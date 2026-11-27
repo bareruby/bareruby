@@ -17,15 +17,18 @@ RSpec.describe BareRuby::Compiler::Pipeline do
       RUBY
 
       let(:expected_text) { <<~TEXT }
-        program
-          source_unit path="main.rb" scope=0 @1
-            body scope=0 @1
-              assignment @1
-                local_target variable=0(x) @1
-                literal kind=integer value=1 @1
-              call name=puts safe_navigation=false @2
-                arguments forwarding=false @2
-                  local_read variable=0(x) @2
+        root
+          programs
+            program path="main.rb" @1
+              statements
+                write @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @1
+                call name=puts safe_navigation=false forwarding=false @2
+                  arguments
+                    local_variable_read name=x depth=0 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }

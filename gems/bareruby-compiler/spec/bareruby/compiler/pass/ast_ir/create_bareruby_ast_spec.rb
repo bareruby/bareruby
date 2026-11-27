@@ -11,18 +11,19 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
     before { File.write("main.rb", source) }
 
     let(:source_header) { <<~TEXT.chomp }
-      program
-        source_unit path="main.rb" scope=0 @1
-          body scope=0 @1
+      root
+        programs
+          program path="main.rb" @1
+            statements
     TEXT
 
     context "with an empty source" do
       let(:source) { "" }
 
       let(:expected_text) { <<~TEXT }
-        program
-          source_unit path="main.rb" scope=0 @1
-            body scope=0 @1
+        root
+          programs
+            program path="main.rb" @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -33,7 +34,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=nil value=nil @1
+                nil @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -44,7 +45,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=true value=nil @1
+                true @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -55,7 +56,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=false value=nil @1
+                false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -66,7 +67,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=integer value=1000 @1
+                integer value=1000 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -77,7 +78,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=float value="1000.5" @1
+                float value="1000.5" @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -88,7 +89,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=string value="a\\n" @1
+                string value="a\\n" @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -99,7 +100,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=symbol value=a @1
+                symbol value=a @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -113,8 +114,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=integer value=1 @1
-              literal kind=integer value=2 @2
+                integer value=1 @1
+                integer value=2 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -128,10 +129,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              assignment @1
-                local_target variable=0(x) @1
-                literal kind=integer value=1 @1
-              local_read variable=0(x) @2
+                write @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @1
+                local_variable_read name=x depth=0 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -145,25 +148,31 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              assignment @1
-                local_target variable=0(x) @1
-                literal kind=integer value=1 @1
-              assignment @2
-                local_target variable=1(y) @2
-                local_read variable=0(x) @2
+                write @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @1
+                write @2
+                  target
+                    local_variable_target name=y depth=0 @2
+                  value
+                    local_variable_read name=x depth=0 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a compound assignment to a local variable" do
+    context "with an operator assignment to a local variable" do
       let(:source) { "x += 1" }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              compound_assignment operator=+ @1
-                local_target variable=0(x) @1
-                literal kind=integer value=1 @1
+                call_write binary_operator=+ @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -174,9 +183,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              logical_assignment operator=or @1
-                local_target variable=0(x) @1
-                literal kind=integer value=1 @1
+                or_write @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -187,9 +198,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              logical_assignment operator=and @1
-                local_target variable=0(x) @1
-                literal kind=integer value=1 @1
+                and_write @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -200,8 +213,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              call name=m safe_navigation=false @1
-                arguments forwarding=false @1
+                call name=m safe_navigation=false forwarding=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -212,10 +224,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              call name=m safe_navigation=false @1
-                arguments forwarding=false @1
-                  literal kind=integer value=1 @1
-                  literal kind=integer value=2 @1
+                call name=m safe_navigation=false forwarding=false @1
+                  arguments
+                    integer value=1 @1
+                    integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -226,10 +238,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              call name=m safe_navigation=false @1
-                literal kind=integer value=1 @1
-                arguments forwarding=false @1
-                  literal kind=integer value=2 @1
+                call name=m safe_navigation=false forwarding=false @1
+                  receiver
+                    integer value=1 @1
+                  arguments
+                    integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -240,10 +253,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              call name=+ safe_navigation=false @1
-                literal kind=integer value=1 @1
-                arguments forwarding=false @1
-                  literal kind=integer value=2 @1
+                call name=+ safe_navigation=false forwarding=false @1
+                  receiver
+                    integer value=1 @1
+                  arguments
+                    integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -254,9 +268,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              call name=m safe_navigation=true @1
-                literal kind=integer value=1 @1
-                arguments forwarding=false @1
+                call name=m safe_navigation=true forwarding=false @1
+                  receiver
+                    integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -267,11 +281,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              call name=m safe_navigation=false @1
-                arguments forwarding=false @1
-                  literal kind=integer value=1 @1
-                  keyword_argument name=a @1
-                    literal kind=integer value=2 @1
+                call name=m safe_navigation=false forwarding=false @1
+                  arguments
+                    integer value=1 @1
+                  keyword_arguments
+                    keyword_argument name=a @1
+                      value
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
