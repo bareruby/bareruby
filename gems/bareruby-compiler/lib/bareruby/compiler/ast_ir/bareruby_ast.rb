@@ -2,30 +2,36 @@
 
 require_relative "bareruby_ast/node_base"
 require_relative "bareruby_ast/sub_code_block_terminal_node"
+require_relative "bareruby_ast/root_node"
+require_relative "bareruby_ast/program_node"
+require_relative "bareruby_ast/statements_node"
 
 module BareRuby
   module Compiler
     module ASTIR
       # BRAST stays one class instead of builder, rewriter and analysis classes, so it grows with each node kind.
       class BareRubyAST # rubocop:disable Metrics/ClassLength
+        attr_reader :root
+
         def initialize
           @nodes = []
           @spans = []
           @sources = []
           @scopes = []
           @variables = []
-          @root = add(Program.new(sources: []), nil)
+          @root = RootNode.new(span: nil)
+          @program = add(Program.new(sources: []), nil)
         end
 
         def add_source(source_unit)
-          program = @nodes[@root]
-          @root = add(program.with(sources: program.sources + [source_unit]), nil)
+          program = @nodes[@program]
+          @program = add(program.with(sources: program.sources + [source_unit]), nil)
           self
         end
 
         def inspect_text
           lines = []
-          inspect_node(@root, 0, lines)
+          inspect_node(@program, 0, lines)
           "#{lines.join("\n")}\n"
         end
 

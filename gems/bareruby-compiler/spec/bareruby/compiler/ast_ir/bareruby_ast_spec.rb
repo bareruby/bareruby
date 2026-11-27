@@ -7,6 +7,28 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
   let(:span) { described_class::Span.new(path:, **coordinates) }
   let(:top) { brast.create_scope(kind: :top_level, variable_parent: nil, lexical_parent: nil) }
 
+  describe "#root" do
+    subject(:root) { brast.root }
+
+    it { is_expected.to be_a(described_class::RootNode) }
+    it { expect(root.span).to be_nil }
+    it { expect(root.parent).to be_nil }
+    it { expect(root.sub_code_blocks).to match(programs: root.programs) }
+    it { expect(root.programs.parent).to equal(root) }
+    it { expect(root.programs.sub_code_block_name).to eq(:programs) }
+
+    context "when two programs are inserted before the terminal node of programs" do
+      let(:first_program) { described_class::ProgramNode.new(span:, path: "a.rb") }
+      let(:second_program) { described_class::ProgramNode.new(span:, path: "b.rb") }
+
+      before { [first_program, second_program].each { brast.root.programs.insert_before(it) } }
+
+      it { expect(root.programs.before).to equal(second_program) }
+      it { expect(second_program.before).to equal(first_program) }
+      it { expect(first_program.before).to equal(root.programs) }
+    end
+  end
+
   describe "#add_source" do
     subject { brast.add_source(source_unit) }
 
