@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require_relative "bareruby_ast/node_base"
+require_relative "bareruby_ast/sub_code_block_terminal_node"
+
 module BareRuby
   module Compiler
     module ASTIR

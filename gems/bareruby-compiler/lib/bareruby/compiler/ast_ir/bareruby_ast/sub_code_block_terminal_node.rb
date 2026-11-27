@@ -1,0 +1,21 @@
+# frozen_string_literal: true
+
+require_relative "node_base"
+
+module BareRuby
+  module Compiler
+    module ASTIR
+      class BareRubyAST
+        class SubCodeBlockTerminalNode < NodeBase
+          def initialize(parent, sub_code_block_name)
+            super(span: nil)
+            @parent = parent
+            @sub_code_block_name = sub_code_block_name
+            @before = self
+            @after = self
+          end
+        end
+      end
+    end
+  end
+end
