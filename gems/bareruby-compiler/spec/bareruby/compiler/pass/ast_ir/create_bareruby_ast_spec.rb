@@ -292,5 +292,393 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       it { is_expected.to eq(expected_text) }
     end
+    context "with a string with interpolated statements and an instance variable" do
+      let(:source) { <<~'RUBY' }
+        "a#{1}b#@x"
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                interpolated_string @1
+                  parts
+                    string value="a" @1
+                    statements @1
+                      body
+                        integer value=1 @1
+                    string value="b" @1
+                    instance_variable_read name=@x @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with adjacent string literals" do
+      let(:source) { <<~RUBY }
+        "a" "b"
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                string value="ab" @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with adjacent string literals with interpolation" do
+      let(:source) { <<~'RUBY' }
+        "a" "#{1}"
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                interpolated_string @1
+                  parts
+                    string value="a" @1
+                    statements @1
+                      body
+                        integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an array literal" do
+      let(:source) { "[1, 2]" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                array @1
+                  elements
+                    integer value=1 @1
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a range literal" do
+      let(:source) { "1..2" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                range exclude_end=false @1
+                  left
+                    integer value=1 @1
+                  right
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an endless range literal that excludes its end" do
+      let(:source) { "1..." }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                range exclude_end=true @1
+                  left
+                    integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with reads of an instance variable, a class variable and a global variable" do
+      let(:source) { <<~RUBY }
+        @a
+        @@b
+        $c
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                instance_variable_read name=@a @1
+                class_variable_read name=@@b @2
+                global_variable_read name=$c @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with reads of a constant, a qualified constant and a constant from the top level" do
+      let(:source) { <<~RUBY }
+        A
+        A::B
+        ::C
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                constant_read name=A lexical_scope=0 @1
+                constant_path name=B lexical_scope=0 @2
+                  receiver
+                    constant_read name=A lexical_scope=0 @2
+                constant_path name=C lexical_scope=0 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with assignments to an instance variable, a class variable and a global variable" do
+      let(:source) { <<~RUBY }
+        @a = 1
+        @@b = 1
+        $c = 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                write @1
+                  target
+                    instance_variable_target name=@a @1
+                  value
+                    integer value=1 @1
+                write @2
+                  target
+                    class_variable_target name=@@b @2
+                  value
+                    integer value=1 @2
+                write @3
+                  target
+                    global_variable_target name=$c @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with operator assignments to an instance variable, a class variable and a global variable" do
+      let(:source) { <<~RUBY }
+        @a += 1
+        @@b -= 1
+        $c *= 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call_write binary_operator=+ @1
+                  target
+                    instance_variable_target name=@a @1
+                  value
+                    integer value=1 @1
+                call_write binary_operator=- @2
+                  target
+                    class_variable_target name=@@b @2
+                  value
+                    integer value=1 @2
+                call_write binary_operator=* @3
+                  target
+                    global_variable_target name=$c @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with or-assignments to an instance variable, a class variable and a global variable" do
+      let(:source) { <<~RUBY }
+        @a ||= 1
+        @@b ||= 1
+        $c ||= 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                or_write @1
+                  target
+                    instance_variable_target name=@a @1
+                  value
+                    integer value=1 @1
+                or_write @2
+                  target
+                    class_variable_target name=@@b @2
+                  value
+                    integer value=1 @2
+                or_write @3
+                  target
+                    global_variable_target name=$c @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with and-assignments to an instance variable, a class variable and a global variable" do
+      let(:source) { <<~RUBY }
+        @a &&= 1
+        @@b &&= 1
+        $c &&= 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                and_write @1
+                  target
+                    instance_variable_target name=@a @1
+                  value
+                    integer value=1 @1
+                and_write @2
+                  target
+                    class_variable_target name=@@b @2
+                  value
+                    integer value=1 @2
+                and_write @3
+                  target
+                    global_variable_target name=$c @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with assignments to a constant, a qualified constant and a constant from the top level" do
+      let(:source) { <<~RUBY }
+        A = 1
+        A::B = 1
+        ::C = 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                write @1
+                  target
+                    constant_target name=A lexical_scope=0 @1
+                  value
+                    integer value=1 @1
+                write @2
+                  target
+                    constant_path_target name=B lexical_scope=0 @2
+                      receiver
+                        constant_read name=A lexical_scope=0 @2
+                  value
+                    integer value=1 @2
+                write @3
+                  target
+                    constant_path_target name=C lexical_scope=0 @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with assignments to an attribute and an index" do
+      let(:source) { <<~RUBY }
+        self.a = 1
+        self&.b = 1
+        self[1] = 3
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                write @1
+                  target
+                    call_target name=a safe_navigation=false @1
+                      receiver
+                        self @1
+                  value
+                    integer value=1 @1
+                write @2
+                  target
+                    call_target name=b safe_navigation=true @2
+                      receiver
+                        self @2
+                  value
+                    integer value=1 @2
+                write @3
+                  target
+                    index_target @3
+                      receiver
+                        self @3
+                      arguments
+                        integer value=1 @3
+                  value
+                    integer value=3 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with operator, or- and and-assignments to an attribute" do
+      let(:source) { <<~RUBY }
+        self.a += 1
+        self.b ||= 1
+        self.c &&= 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call_write binary_operator=+ @1
+                  target
+                    call_target name=a safe_navigation=false @1
+                      receiver
+                        self @1
+                  value
+                    integer value=1 @1
+                or_write @2
+                  target
+                    call_target name=b safe_navigation=false @2
+                      receiver
+                        self @2
+                  value
+                    integer value=1 @2
+                and_write @3
+                  target
+                    call_target name=c safe_navigation=false @3
+                      receiver
+                        self @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with operator, or- and and-assignments to an index" do
+      let(:source) { <<~RUBY }
+        self[1] += 2
+        self[1] ||= 2
+        self[1] &&= 2
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call_write binary_operator=+ @1
+                  target
+                    index_target @1
+                      receiver
+                        self @1
+                      arguments
+                        integer value=1 @1
+                  value
+                    integer value=2 @1
+                or_write @2
+                  target
+                    index_target @2
+                      receiver
+                        self @2
+                      arguments
+                        integer value=1 @2
+                  value
+                    integer value=2 @2
+                and_write @3
+                  target
+                    index_target @3
+                      receiver
+                        self @3
+                      arguments
+                        integer value=1 @3
+                  value
+                    integer value=2 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
