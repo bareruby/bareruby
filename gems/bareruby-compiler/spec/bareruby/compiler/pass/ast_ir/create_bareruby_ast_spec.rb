@@ -843,5 +843,218 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       it { is_expected.to eq(expected_text) }
     end
+    context "with an if with elsif and else" do
+      let(:source) { <<~RUBY }
+        if A
+          1
+        elsif B
+          2
+        else
+          3
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                if @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=1 @2
+                  subsequent
+                    if @3
+                      predicate
+                        constant_read name=B lexical_scope=0 @3
+                      statements
+                        integer value=2 @4
+                      subsequent
+                        integer value=3 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a modifier if" do
+      let(:source) { "1 if A" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                if @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a conditional operator" do
+      let(:source) { "A ? 1 : 2" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                if @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=1 @1
+                  subsequent
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an unless with else" do
+      let(:source) { <<~RUBY }
+        unless A
+          1
+        else
+          2
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                unless @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=1 @2
+                  else_clause
+                    integer value=2 @4
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a case with a value, a when clause with two conditions and else" do
+      let(:source) { <<~RUBY }
+        case A
+        when 1, 2
+          3
+        else
+          4
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                case @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  conditions
+                    when @2
+                      conditions
+                        integer value=1 @2
+                        integer value=2 @2
+                      statements
+                        integer value=3 @3
+                  else_clause
+                    integer value=4 @5
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a case without a value" do
+      let(:source) { <<~RUBY }
+        case
+        when A then 1
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                case @1
+                  conditions
+                    when @2
+                      conditions
+                        constant_read name=A lexical_scope=0 @2
+                      statements
+                        integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with short-circuit operators" do
+      let(:source) { "A && B || C" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                or @1
+                  left
+                    and @1
+                      left
+                        constant_read name=A lexical_scope=0 @1
+                      right
+                        constant_read name=B lexical_scope=0 @1
+                  right
+                    constant_read name=C lexical_scope=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a while loop" do
+      let(:source) { <<~RUBY }
+        while A
+          1
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                while begin_modifier=false @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an until loop" do
+      let(:source) { <<~RUBY }
+        until A
+          1
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                until begin_modifier=false @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a for loop" do
+      let(:source) { <<~RUBY }
+        for x in [1]
+          x
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                for name=x depth=0 @1
+                  collection
+                    array @1
+                      elements
+                        integer value=1 @1
+                  statements
+                    local_variable_read name=x depth=0 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

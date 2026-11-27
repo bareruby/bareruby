@@ -190,6 +190,57 @@ module BareRuby
                   parameter = Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, name: prism_node.name)
                   statements(prism_node.value).each { parameter.value.insert_before(it) }
                   parameter
+                in Prism::IfNode[predicate:, statements: if_statements, subsequent:]
+                  if_node = Compiler::ASTIR::BareRubyAST::IfNode.new(span:)
+                  statements(predicate).each { if_node.predicate.insert_before(it) }
+                  statements(if_statements).each { if_node.statements.insert_before(it) }
+                  statements(subsequent).each { if_node.subsequent.insert_before(it) }
+                  if_node
+                in Prism::UnlessNode[predicate:, statements: unless_statements, else_clause:]
+                  unless_node = Compiler::ASTIR::BareRubyAST::UnlessNode.new(span:)
+                  statements(predicate).each { unless_node.predicate.insert_before(it) }
+                  statements(unless_statements).each { unless_node.statements.insert_before(it) }
+                  statements(else_clause).each { unless_node.else_clause.insert_before(it) }
+                  unless_node
+                in Prism::CaseNode[predicate:, conditions:, else_clause:]
+                  case_node = Compiler::ASTIR::BareRubyAST::CaseNode.new(span:)
+                  statements(predicate).each { case_node.predicate.insert_before(it) }
+                  conditions.each { case_node.conditions.insert_before(node(it)) }
+                  statements(else_clause).each { case_node.else_clause.insert_before(it) }
+                  case_node
+                in Prism::WhenNode[conditions:, statements: when_statements]
+                  when_node = Compiler::ASTIR::BareRubyAST::WhenNode.new(span:)
+                  conditions.each { when_node.conditions.insert_before(node(it)) }
+                  statements(when_statements).each { when_node.statements.insert_before(it) }
+                  when_node
+                in Prism::AndNode[left:, right:]
+                  and_node = Compiler::ASTIR::BareRubyAST::AndNode.new(span:)
+                  statements(left).each { and_node.left.insert_before(it) }
+                  statements(right).each { and_node.right.insert_before(it) }
+                  and_node
+                in Prism::OrNode[left:, right:]
+                  or_node = Compiler::ASTIR::BareRubyAST::OrNode.new(span:)
+                  statements(left).each { or_node.left.insert_before(it) }
+                  statements(right).each { or_node.right.insert_before(it) }
+                  or_node
+                in Prism::WhileNode[predicate:, statements: loop_statements]
+                  begin_modifier = prism_node.begin_modifier?
+                  while_node = Compiler::ASTIR::BareRubyAST::WhileNode.new(span:, begin_modifier:)
+                  statements(predicate).each { while_node.predicate.insert_before(it) }
+                  statements(loop_statements).each { while_node.statements.insert_before(it) }
+                  while_node
+                in Prism::UntilNode[predicate:, statements: loop_statements]
+                  begin_modifier = prism_node.begin_modifier?
+                  until_node = Compiler::ASTIR::BareRubyAST::UntilNode.new(span:, begin_modifier:)
+                  statements(predicate).each { until_node.predicate.insert_before(it) }
+                  statements(loop_statements).each { until_node.statements.insert_before(it) }
+                  until_node
+                in Prism::ForNode[index: Prism::LocalVariableTargetNode[name:, depth:], collection:,
+                                  statements: loop_statements]
+                  for_node = Compiler::ASTIR::BareRubyAST::ForNode.new(span:, name:, depth:)
+                  statements(collection).each { for_node.collection.insert_before(it) }
+                  statements(loop_statements).each { for_node.statements.insert_before(it) }
+                  for_node
                 in Prism::CallNode[name:, receiver:, arguments:]
                   safe_navigation = prism_node.safe_navigation?
                   call = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name:, safe_navigation:, forwarding: false)
@@ -210,6 +261,7 @@ module BareRuby
                 case prism_node
                 in nil then []
                 in Prism::StatementsNode[body:] then body.map { node(it) }
+                in Prism::ElseNode[statements: else_statements] then statements(else_statements)
                 else [node(prism_node)]
                 end
               end
