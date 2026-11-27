@@ -1225,5 +1225,222 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       it { is_expected.to eq(expected_text) }
     end
+    context "with break with a value and next without a value in a loop" do
+      let(:source) { <<~RUBY }
+        while A
+          break 1
+          next
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                while begin_modifier=false @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    break @2
+                      value
+                        integer value=1 @2
+                    next @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with return with a value in a method" do
+      let(:source) { <<~RUBY }
+        def m
+          return 1
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                def name=m forwarding=false @1
+                  body
+                    return @2
+                      value
+                        integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with begin with a rescue clause with a variable, else and ensure" do
+      let(:source) { <<~RUBY }
+        begin
+          1
+        rescue StandardError => e
+          retry
+        else
+          2
+        ensure
+          3
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                begin @1
+                  statements
+                    integer value=1 @2
+                  rescue_clauses
+                    rescue name=e depth=0 @3
+                      exceptions
+                        constant_read name=StandardError lexical_scope=0 @3
+                      statements
+                        retry @4
+                  else_clause
+                    integer value=2 @6
+                  ensure_clause
+                    integer value=3 @8
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with begin with two rescue clauses" do
+      let(:source) { <<~RUBY }
+        begin
+          1
+        rescue A, B
+          2
+        rescue
+          3
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                begin @1
+                  statements
+                    integer value=1 @2
+                  rescue_clauses
+                    rescue @3
+                      exceptions
+                        constant_read name=A lexical_scope=0 @3
+                        constant_read name=B lexical_scope=0 @3
+                      statements
+                        integer value=2 @4
+                    rescue @5
+                      statements
+                        integer value=3 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method whose body has a rescue clause" do
+      let(:source) { <<~RUBY }
+        def m
+          1
+        rescue
+          2
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                def name=m forwarding=false @1
+                  body
+                    begin @1
+                      statements
+                        integer value=1 @2
+                      rescue_clauses
+                        rescue @3
+                          statements
+                            integer value=2 @4
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with begin without rescue or ensure as the value of an assignment" do
+      let(:source) { <<~RUBY }
+        x = begin
+          1
+          2
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                write @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @2
+                    integer value=2 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a loop that tests its condition after its body" do
+      let(:source) { <<~RUBY }
+        begin
+          1
+        end while A
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                while begin_modifier=true @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @3
+                  statements
+                    integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a rescue modifier" do
+      let(:source) { "1 rescue 2" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                rescue_modifier @1
+                  expression
+                    integer value=1 @1
+                  rescue_expression
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with parenthesized statements as the value of an assignment" do
+      let(:source) { "x = (1; 2)" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                write @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @1
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with parenthesized statements as an argument" do
+      let(:source) { "m((1; 2))" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call name=m safe_navigation=false forwarding=false @1
+                  arguments
+                    statements @1
+                      body
+                        integer value=1 @1
+                        integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

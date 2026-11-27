@@ -241,6 +241,46 @@ module BareRuby
                   statements(collection).each { for_node.collection.insert_before(it) }
                   statements(loop_statements).each { for_node.statements.insert_before(it) }
                   for_node
+                in Prism::BreakNode[arguments:]
+                  break_node = Compiler::ASTIR::BareRubyAST::BreakNode.new(span:)
+                  statements(arguments).each { break_node.value.insert_before(it) }
+                  break_node
+                in Prism::NextNode[arguments:]
+                  next_node = Compiler::ASTIR::BareRubyAST::NextNode.new(span:)
+                  statements(arguments).each { next_node.value.insert_before(it) }
+                  next_node
+                in Prism::ReturnNode[arguments:]
+                  return_node = Compiler::ASTIR::BareRubyAST::ReturnNode.new(span:)
+                  statements(arguments).each { return_node.value.insert_before(it) }
+                  return_node
+                in Prism::RetryNode then Compiler::ASTIR::BareRubyAST::RetryNode.new(span:)
+                in Prism::ParenthesesNode | Prism::BeginNode[rescue_clause: nil, ensure_clause: nil]
+                  statements_node = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span:)
+                  statements(prism_node).each { statements_node.body.insert_before(it) }
+                  statements_node
+                in Prism::BeginNode[statements: begin_statements, rescue_clause:, else_clause:, ensure_clause:]
+                  begin_node = Compiler::ASTIR::BareRubyAST::BeginNode.new(span:)
+                  statements(begin_statements).each { begin_node.statements.insert_before(it) }
+                  prism_rescue = rescue_clause
+                  while prism_rescue
+                    begin_node.rescue_clauses.insert_before(node(prism_rescue))
+                    prism_rescue = prism_rescue.subsequent
+                  end
+                  statements(else_clause).each { begin_node.else_clause.insert_before(it) }
+                  statements(ensure_clause).each { begin_node.ensure_clause.insert_before(it) }
+                  begin_node
+                in Prism::RescueNode[exceptions:, reference:, statements: rescue_statements]
+                  name = reference&.name
+                  depth = reference&.depth
+                  rescue_node = Compiler::ASTIR::BareRubyAST::RescueNode.new(span:, name:, depth:)
+                  exceptions.each { rescue_node.exceptions.insert_before(node(it)) }
+                  statements(rescue_statements).each { rescue_node.statements.insert_before(it) }
+                  rescue_node
+                in Prism::RescueModifierNode[expression:, rescue_expression:]
+                  rescue_modifier = Compiler::ASTIR::BareRubyAST::RescueModifierNode.new(span:)
+                  statements(expression).each { rescue_modifier.expression.insert_before(it) }
+                  statements(rescue_expression).each { rescue_modifier.rescue_expression.insert_before(it) }
+                  rescue_modifier
                 in Prism::CallNode[name:, receiver:, arguments:, block:]
                   safe_navigation = prism_node.safe_navigation?
                   forwarding = (arguments in Prism::ArgumentsNode[arguments: [*, Prism::ForwardingArgumentsNode]])
@@ -307,8 +347,12 @@ module BareRuby
               def statements(prism_node)
                 case prism_node
                 in nil then []
-                in Prism::StatementsNode[body:] then body.map { node(it) }
-                in Prism::ElseNode[statements: else_statements] then statements(else_statements)
+                in Prism::StatementsNode[body:] then body.flat_map { statements(it) }
+                in Prism::ElseNode | Prism::EnsureNode then statements(prism_node.statements)
+                in Prism::ParenthesesNode[body:] then statements(body)
+                in Prism::BeginNode[statements: begin_statements, rescue_clause: nil, ensure_clause: nil]
+                  statements(begin_statements)
+                in Prism::ArgumentsNode[arguments: [argument]] then statements(argument)
                 else [node(prism_node)]
                 end
               end
