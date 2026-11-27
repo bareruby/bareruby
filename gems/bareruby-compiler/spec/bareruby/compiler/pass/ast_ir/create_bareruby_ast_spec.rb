@@ -680,5 +680,168 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       it { is_expected.to eq(expected_text) }
     end
+    context "with a class with a superclass whose body reads a constant" do
+      let(:source) { <<~RUBY }
+        class A < B
+          C
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                class @1
+                  constant_path
+                    constant_read name=A lexical_scope=0 @1
+                  superclass
+                    constant_read name=B lexical_scope=0 @1
+                  body
+                    constant_read name=C lexical_scope=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a class whose name is qualified" do
+      let(:source) { <<~RUBY }
+        class A::B
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                class @1
+                  constant_path
+                    constant_path name=B lexical_scope=0 @1
+                      receiver
+                        constant_read name=A lexical_scope=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a module whose body reads a constant" do
+      let(:source) { <<~RUBY }
+        module M
+          C
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                module @1
+                  constant_path
+                    constant_read name=M lexical_scope=0 @1
+                  body
+                    constant_read name=C lexical_scope=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with the singleton class of self whose body reads a constant" do
+      let(:source) { <<~RUBY }
+        class << self
+          C
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                singleton_class @1
+                  expression
+                    self @1
+                  body
+                    constant_read name=C lexical_scope=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method with required, optional, keyword and block parameters" do
+      let(:source) { <<~RUBY }
+        def m(a, b = C, c, d:, e: 2, &f)
+          a
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                def name=m forwarding=false @1
+                  positional_parameters
+                    parameter name=a @1
+                    parameter name=b @1
+                      value
+                        constant_read name=C lexical_scope=1 @1
+                    parameter name=c @1
+                  keyword_parameters
+                    parameter name=d @1
+                    parameter name=e @1
+                      value
+                        integer value=2 @1
+                  block_parameter
+                    parameter name=f @1
+                  body
+                    local_variable_read name=a depth=0 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method on self" do
+      let(:source) { <<~RUBY }
+        def self.m
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                def name=m forwarding=false @1
+                  receiver
+                    self @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method that forwards its arguments with ..." do
+      let(:source) { <<~RUBY }
+        def m(...)
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                def name=m forwarding=true @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a native method definition" do
+      let(:source) { <<~RUBY }
+        Primitive.native_def :<=>, function: :cmp, returns: Int?, parameters: { self: Int, other: Float }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                native_def name=<=> function=cmp signature={parameters: [[:self, {name: :Int, nilable: false}], [:other, {name: :Float, nilable: false}]], returns: {name: :Int, nilable: true}} @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a primitive call" do
+      let(:source) { "Primitive.array_store(1, 2)" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                primitive_call name=array_store @1
+                  arguments
+                    integer value=1 @1
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

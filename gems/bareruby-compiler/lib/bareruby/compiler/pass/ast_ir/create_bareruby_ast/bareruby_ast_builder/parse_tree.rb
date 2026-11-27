@@ -125,6 +125,71 @@ module BareRuby
                   write.target.insert_before(target(prism_node))
                   statements(prism_node.value).each { write.value.insert_before(it) }
                   write
+                in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name: :native_def,
+                                   arguments: Prism::ArgumentsNode[arguments: [method_name, options]]]
+                  option_values = options.elements.to_h { [it.key.unescaped.to_sym, it.value] }
+                  type_nodes = [option_values[:returns], *option_values[:parameters].elements.map(&:value)]
+                  type_names = []
+                  type_nodes.each do |type_node|
+                    case type_node
+                    in Prism::ConstantReadNode[name:] then type_names << { name:, nilable: false }.freeze
+                    in Prism::CallNode[name:]
+                      type_names << { name: name.to_s.delete_suffix("?").to_sym, nilable: true }.freeze
+                    end
+                  end
+                  returns, *parameter_types = type_names
+                  parameter_names = option_values[:parameters].elements.map { it.key.unescaped.to_sym }
+                  parameters = parameter_names.zip(parameter_types).map(&:freeze).freeze
+                  signature = { parameters:, returns: }.freeze
+                  name = method_name.unescaped.to_sym
+                  function = option_values[:function].unescaped.to_sym
+                  Compiler::ASTIR::BareRubyAST::NativeDefNode.new(span:, name:, function:, signature:)
+                in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name:, arguments:]
+                  primitive_call = Compiler::ASTIR::BareRubyAST::PrimitiveCallNode.new(span:, name:)
+                  positionals, = arguments(arguments)
+                  positionals.each { primitive_call.arguments.insert_before(it) }
+                  primitive_call
+                in Prism::ClassNode[constant_path:, superclass:, body:]
+                  definition = Compiler::ASTIR::BareRubyAST::ClassNode.new(span:)
+                  statements(constant_path).each { definition.constant_path.insert_before(it) }
+                  statements(superclass).each { definition.superclass.insert_before(it) }
+                  @scopes << definition
+                  statements(body).each { definition.body.insert_before(it) }
+                  @scopes.pop
+                  definition
+                in Prism::ModuleNode[constant_path:, body:]
+                  definition = Compiler::ASTIR::BareRubyAST::ModuleNode.new(span:)
+                  statements(constant_path).each { definition.constant_path.insert_before(it) }
+                  @scopes << definition
+                  statements(body).each { definition.body.insert_before(it) }
+                  @scopes.pop
+                  definition
+                in Prism::SingletonClassNode[expression:, body:]
+                  definition = Compiler::ASTIR::BareRubyAST::SingletonClassNode.new(span:)
+                  statements(expression).each { definition.expression.insert_before(it) }
+                  @scopes << definition
+                  statements(body).each { definition.body.insert_before(it) }
+                  @scopes.pop
+                  definition
+                in Prism::DefNode[receiver:, name:, parameters:, body:]
+                  forwarding = (parameters in Prism::ParametersNode[keyword_rest: Prism::ForwardingParameterNode])
+                  definition = Compiler::ASTIR::BareRubyAST::DefNode.new(span:, name:, forwarding:)
+                  statements(receiver).each { definition.receiver.insert_before(it) }
+                  @scopes << definition
+                  parameter_nodes = parameters(parameters)
+                  parameter_nodes[:positional_parameters].each { definition.positional_parameters.insert_before(it) }
+                  parameter_nodes[:keyword_parameters].each { definition.keyword_parameters.insert_before(it) }
+                  parameter_nodes[:block_parameter].each { definition.block_parameter.insert_before(it) }
+                  statements(body).each { definition.body.insert_before(it) }
+                  @scopes.pop
+                  definition
+                in Prism::RequiredParameterNode | Prism::RequiredKeywordParameterNode | Prism::BlockParameterNode |
+                   Prism::BlockLocalVariableNode
+                  Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, name: prism_node.name)
+                in Prism::OptionalParameterNode | Prism::OptionalKeywordParameterNode
+                  parameter = Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, name: prism_node.name)
+                  statements(prism_node.value).each { parameter.value.insert_before(it) }
+                  parameter
                 in Prism::CallNode[name:, receiver:, arguments:]
                   safe_navigation = prism_node.safe_navigation?
                   call = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name:, safe_navigation:, forwarding: false)
@@ -156,6 +221,19 @@ module BareRuby
                   positionals = arguments.grep_v(Prism::KeywordHashNode).map { node(it) }
                   keywords = arguments.grep(Prism::KeywordHashNode).flat_map(&:elements).map { node(it) }
                   [positionals, keywords]
+                end
+              end
+
+              def parameters(prism_parameters)
+                case prism_parameters
+                in nil then { positional_parameters: [], keyword_parameters: [], block_parameter: [], block_locals: [] }
+                in Prism::BlockParametersNode[parameters:, locals:]
+                  parameters(parameters).merge(block_locals: locals.map { node(it) })
+                in Prism::ParametersNode[requireds:, optionals:, posts:, keywords:, block:]
+                  positional_parameters = [*requireds, *optionals, *posts].map { node(it) }
+                  keyword_parameters = keywords.map { node(it) }
+                  block_parameter = [block].compact.map { node(it) }
+                  { positional_parameters:, keyword_parameters:, block_parameter:, block_locals: [] }
                 end
               end
 
