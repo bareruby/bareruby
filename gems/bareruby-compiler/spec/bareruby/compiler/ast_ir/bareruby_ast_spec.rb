@@ -510,5 +510,117 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
         it { is_expected.to eq(expected_text) }
       end
     end
+
+    context "with a keyword argument a: 2 and a block argument &b" do
+      let(:keyword_argument) { with_children(described_class::KeywordArgumentNode.new(span:, name: :a), value: [two]) }
+      let(:block_value) { described_class::LocalVariableReadNode.new(span:, name: :b, depth: 0) }
+      let(:block_argument) { with_children(described_class::BlockArgumentNode.new(span:), expression: [block_value]) }
+      let(:arguments) { { arguments: [one], keyword_arguments: [keyword_argument], block: [block_argument] } }
+
+      context "on a safe navigation call with a receiver and a positional argument 1" do
+        let(:call) { described_class::CallNode.new(span:, name: :m, safe_navigation: true, forwarding: false) }
+        let(:receiver) { described_class::SelfNode.new(span:) }
+        let(:statements) { [with_children(call, receiver: [receiver], **arguments)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  call name=m safe_navigation=true forwarding=false @1
+                    receiver
+                      self @1
+                    arguments
+                      integer value=1 @1
+                    keyword_arguments
+                      keyword_argument name=a @1
+                        value
+                          integer value=2 @1
+                    block
+                      block_argument @1
+                        expression
+                          local_variable_read name=b depth=0 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "on super with a positional argument 1" do
+        let(:super_node) { described_class::SuperNode.new(span:, forwarding: false) }
+        let(:statements) { [with_children(super_node, **arguments)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  super forwarding=false @1
+                    arguments
+                      integer value=1 @1
+                    keyword_arguments
+                      keyword_argument name=a @1
+                        value
+                          integer value=2 @1
+                    block
+                      block_argument @1
+                        expression
+                          local_variable_read name=b depth=0 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "on super without arguments and parentheses" do
+        let(:statements) { [with_children(described_class::ForwardingSuperNode.new(span:), block: [block_argument])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  forwarding_super @1
+                    block
+                      block_argument @1
+                        expression
+                          local_variable_read name=b depth=0 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "on yield with a positional argument 1" do
+        let(:yield_node) { described_class::YieldNode.new(span:) }
+        let(:statements) { [with_children(yield_node, arguments: [one], keyword_arguments: [keyword_argument])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  yield @1
+                    arguments
+                      integer value=1 @1
+                    keyword_arguments
+                      keyword_argument name=a @1
+                        value
+                          integer value=2 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+    end
+
+    context "with a call that forwards its arguments with ..." do
+      let(:statements) { [described_class::CallNode.new(span:, name: :m, safe_navigation: false, forwarding: true)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call name=m safe_navigation=false forwarding=true @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a primitive call" do
+      let(:primitive_call) { described_class::PrimitiveCallNode.new(span:, name: :new_instance) }
+      let(:statements) { [with_children(primitive_call, arguments: [one])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                primitive_call name=new_instance @1
+                  arguments
+                    integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

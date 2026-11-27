@@ -34,6 +34,13 @@ require_relative "bareruby_ast/write_node"
 require_relative "bareruby_ast/call_write_node"
 require_relative "bareruby_ast/or_write_node"
 require_relative "bareruby_ast/and_write_node"
+require_relative "bareruby_ast/call_node"
+require_relative "bareruby_ast/keyword_argument_node"
+require_relative "bareruby_ast/block_argument_node"
+require_relative "bareruby_ast/super_node"
+require_relative "bareruby_ast/forwarding_super_node"
+require_relative "bareruby_ast/yield_node"
+require_relative "bareruby_ast/primitive_call_node"
 
 module BareRuby
   module Compiler
