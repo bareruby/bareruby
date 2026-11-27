@@ -35,6 +35,8 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
   describe "#inspect_text" do
     subject { brast.inspect_text }
 
+    let(:one) { described_class::IntegerNode.new(span:, value: 1) }
+    let(:two) { described_class::IntegerNode.new(span:, value: 2) }
     let(:program) { with_children(described_class::ProgramNode.new(span:, path:), statements:) }
     let(:programs) { [program] }
 
@@ -94,6 +96,142 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                 statements @1
                   body
                     statements @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a nil literal" do
+      let(:statements) { [described_class::NilNode.new(span:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                nil @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a true literal" do
+      let(:statements) { [described_class::TrueNode.new(span:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                true @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a false literal" do
+      let(:statements) { [described_class::FalseNode.new(span:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                false @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an integer literal" do
+      let(:statements) { [one] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a float literal" do
+      let(:statements) { [described_class::FloatNode.new(span:, value: "1.5")] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                float value="1.5" @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a string literal" do
+      let(:statements) { [described_class::StringNode.new(span:, value: "a".b.freeze)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                string value="a" @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a symbol literal" do
+      let(:statements) { [described_class::SymbolNode.new(span:, value: :a)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                symbol value=a @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an interpolated string" do
+      let(:text) { described_class::StringNode.new(span:, value: "a".b.freeze) }
+      let(:statements) { [with_children(described_class::InterpolatedStringNode.new(span:), parts: [text, one])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                interpolated_string @1
+                  parts
+                    string value="a" @1
+                    integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an array literal" do
+      let(:statements) { [with_children(described_class::ArrayNode.new(span:), elements: [one, two])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                array @1
+                  elements
+                    integer value=1 @1
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a range literal" do
+      let(:range) { described_class::RangeNode.new(span:, exclude_end: false) }
+      let(:statements) { [with_children(range, left: [one], right: [two])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                range exclude_end=false @1
+                  left
+                    integer value=1 @1
+                  right
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an endless range literal that excludes its end" do
+      let(:range) { described_class::RangeNode.new(span:, exclude_end: true) }
+      let(:statements) { [with_children(range, left: [one])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                range exclude_end=true @1
+                  left
+                    integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

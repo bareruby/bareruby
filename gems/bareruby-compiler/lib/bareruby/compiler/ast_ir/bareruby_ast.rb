@@ -5,6 +5,16 @@ require_relative "bareruby_ast/sub_code_block_terminal_node"
 require_relative "bareruby_ast/root_node"
 require_relative "bareruby_ast/program_node"
 require_relative "bareruby_ast/statements_node"
+require_relative "bareruby_ast/nil_node"
+require_relative "bareruby_ast/true_node"
+require_relative "bareruby_ast/false_node"
+require_relative "bareruby_ast/integer_node"
+require_relative "bareruby_ast/float_node"
+require_relative "bareruby_ast/string_node"
+require_relative "bareruby_ast/symbol_node"
+require_relative "bareruby_ast/interpolated_string_node"
+require_relative "bareruby_ast/array_node"
+require_relative "bareruby_ast/range_node"
 
 module BareRuby
   module Compiler
