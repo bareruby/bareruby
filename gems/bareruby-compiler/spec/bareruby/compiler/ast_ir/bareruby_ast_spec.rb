@@ -830,5 +830,75 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a begin that has a rescue clause" do
+      let(:begin_node) { described_class::BeginNode.new(span:) }
+      let(:body) { described_class::SelfNode.new(span:) }
+      let(:lexical_scope) { program_node }
+      let(:exception) { described_class::ConstantReadNode.new(span:, name: :StandardError, lexical_scope:) }
+      let(:rescue_clause) { with_children(rescue_node, exceptions: [exception], statements: [one]) }
+
+      context "with a variable, else and ensure" do
+        let(:rescue_node) { described_class::RescueNode.new(span:, name: :e, depth: 0) }
+        let(:ensure_value) { described_class::NilNode.new(span:) }
+        let(:clauses) { { rescue_clauses: [rescue_clause], else_clause: [two], ensure_clause: [ensure_value] } }
+        let(:statements) { [with_children(begin_node, statements: [body], **clauses)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  begin @1
+                    statements
+                      self @1
+                    rescue_clauses
+                      rescue name=e depth=0 @1
+                        exceptions
+                          constant_read name=StandardError lexical_scope=0 @1
+                        statements
+                          integer value=1 @1
+                    else_clause
+                      integer value=2 @1
+                    ensure_clause
+                      nil @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "without a variable" do
+        let(:rescue_node) { described_class::RescueNode.new(span:, name: nil, depth: nil) }
+        let(:statements) { [with_children(begin_node, statements: [body], rescue_clauses: [rescue_clause])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  begin @1
+                    statements
+                      self @1
+                    rescue_clauses
+                      rescue @1
+                        exceptions
+                          constant_read name=StandardError lexical_scope=0 @1
+                        statements
+                          integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+    end
+
+    context "with a rescue modifier" do
+      let(:rescue_modifier) { described_class::RescueModifierNode.new(span:) }
+      let(:statements) { [with_children(rescue_modifier, expression: [one], rescue_expression: [two])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                rescue_modifier @1
+                  expression
+                    integer value=1 @1
+                  rescue_expression
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

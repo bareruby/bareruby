@@ -54,6 +54,9 @@ require_relative "bareruby_ast/break_node"
 require_relative "bareruby_ast/next_node"
 require_relative "bareruby_ast/return_node"
 require_relative "bareruby_ast/retry_node"
+require_relative "bareruby_ast/begin_node"
+require_relative "bareruby_ast/rescue_node"
+require_relative "bareruby_ast/rescue_modifier_node"
 
 module BareRuby
   module Compiler
@@ -111,7 +114,7 @@ module BareRuby
 
         def inspect_field(name, value, scope_numbers)
           case value
-          in SubCodeBlockTerminalNode then nil
+          in SubCodeBlockTerminalNode | nil then nil
           in NodeBase then "#{name}=#{scope_numbers.fetch(value)}"
           in Symbol then "#{name}=#{value}"
           else "#{name}=#{value.inspect}"
