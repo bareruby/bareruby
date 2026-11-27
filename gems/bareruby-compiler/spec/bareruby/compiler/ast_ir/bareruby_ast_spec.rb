@@ -37,6 +37,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
     let(:one) { described_class::IntegerNode.new(span:, value: 1) }
     let(:two) { described_class::IntegerNode.new(span:, value: 2) }
+    let(:receiver) { described_class::SelfNode.new(span:) }
     let(:qualifier) { described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node) }
     let(:program_node) { described_class::ProgramNode.new(span:, path:) }
     let(:program) { with_children(program_node, statements:) }
@@ -519,7 +520,6 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       context "on a safe navigation call with a receiver and a positional argument 1" do
         let(:call) { described_class::CallNode.new(span:, name: :m, safe_navigation: true, forwarding: false) }
-        let(:receiver) { described_class::SelfNode.new(span:) }
         let(:statements) { [with_children(call, receiver: [receiver], **arguments)] }
 
         let(:expected_text) { <<~TEXT }
@@ -896,6 +896,161 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                     integer value=1 @1
                   rescue_expression
                     integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a definition whose body reads a constant from its own scope" do
+      let(:constant) { described_class::ConstantReadNode.new(span:, name: :C, lexical_scope: definition) }
+      let(:outer_constant) { described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node) }
+      let(:parameter) { described_class::ParameterNode.new(span:, name: :x) }
+
+      context "for a class with a superclass" do
+        let(:definition) { described_class::ClassNode.new(span:) }
+        let(:superclass) { described_class::ConstantReadNode.new(span:, name: :B, lexical_scope: program_node) }
+        let(:sub_code_blocks) { { constant_path: [outer_constant], superclass: [superclass], body: [constant] } }
+        let(:statements) { [with_children(definition, **sub_code_blocks)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  class @1
+                    constant_path
+                      constant_read name=A lexical_scope=0 @1
+                    superclass
+                      constant_read name=B lexical_scope=0 @1
+                    body
+                      constant_read name=C lexical_scope=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "for a module" do
+        let(:definition) { described_class::ModuleNode.new(span:) }
+        let(:statements) { [with_children(definition, constant_path: [outer_constant], body: [constant])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  module @1
+                    constant_path
+                      constant_read name=A lexical_scope=0 @1
+                    body
+                      constant_read name=C lexical_scope=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "for the singleton class of self" do
+        let(:definition) { described_class::SingletonClassNode.new(span:) }
+        let(:expression) { described_class::SelfNode.new(span:) }
+        let(:statements) { [with_children(definition, expression: [expression], body: [constant])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  singleton_class @1
+                    expression
+                      self @1
+                    body
+                      constant_read name=C lexical_scope=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "for a method on self with required, optional, keyword and block parameters" do
+        let(:definition) { described_class::DefNode.new(span:, name: :m, forwarding: false) }
+        let(:required) { described_class::ParameterNode.new(span:, name: :a) }
+        let(:optional) { with_children(described_class::ParameterNode.new(span:, name: :b), value: [one]) }
+        let(:keyword) { with_children(described_class::ParameterNode.new(span:, name: :c), value: [two]) }
+        let(:block_parameter) { described_class::ParameterNode.new(span:, name: :d) }
+        let(:parameters) { { positional_parameters: [required, optional], keyword_parameters: [keyword] } }
+        let(:sub_code_blocks) { { receiver: [receiver], **parameters, block_parameter: [block_parameter] } }
+        let(:statements) { [with_children(definition, **sub_code_blocks, body: [constant])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  def name=m forwarding=false @1
+                    receiver
+                      self @1
+                    positional_parameters
+                      parameter name=a @1
+                      parameter name=b @1
+                        value
+                          integer value=1 @1
+                    keyword_parameters
+                      parameter name=c @1
+                        value
+                          integer value=2 @1
+                    block_parameter
+                      parameter name=d @1
+                    body
+                      constant_read name=C lexical_scope=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "for a method that forwards its arguments with ..." do
+        let(:definition) { described_class::DefNode.new(span:, name: :m, forwarding: true) }
+        let(:statements) { [with_children(definition, body: [constant])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  def name=m forwarding=true @1
+                    body
+                      constant_read name=C lexical_scope=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "for a block with a trailing comma and a block local variable" do
+        let(:definition) { described_class::BlockNode.new(span:, trailing_comma: true) }
+        let(:block_local) { described_class::ParameterNode.new(span:, name: :y) }
+        let(:sub_code_blocks) { { positional_parameters: [parameter], block_locals: [block_local], body: [constant] } }
+        let(:statements) { [with_children(definition, **sub_code_blocks)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  block trailing_comma=true @1
+                    positional_parameters
+                      parameter name=x @1
+                    block_locals
+                      parameter name=y @1
+                    body
+                      constant_read name=C lexical_scope=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "for a lambda" do
+        let(:definition) { described_class::LambdaNode.new(span:) }
+        let(:statements) { [with_children(definition, positional_parameters: [parameter], body: [constant])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  lambda @1
+                    positional_parameters
+                      parameter name=x @1
+                    body
+                      constant_read name=C lexical_scope=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+    end
+
+    context "with a native method definition" do
+      let(:int) { { name: :Int, nilable: false }.freeze }
+      let(:signature) { { parameters: [[:other, int].freeze].freeze, returns: int }.freeze }
+      let(:statements) { [described_class::NativeDefNode.new(span:, name: :+, function: :integer_add, signature:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                native_def name=+ function=integer_add signature={parameters: [[:other, {name: :Int, nilable: false}]], returns: {name: :Int, nilable: false}} @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

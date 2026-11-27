@@ -57,6 +57,14 @@ require_relative "bareruby_ast/retry_node"
 require_relative "bareruby_ast/begin_node"
 require_relative "bareruby_ast/rescue_node"
 require_relative "bareruby_ast/rescue_modifier_node"
+require_relative "bareruby_ast/def_node"
+require_relative "bareruby_ast/class_node"
+require_relative "bareruby_ast/module_node"
+require_relative "bareruby_ast/singleton_class_node"
+require_relative "bareruby_ast/block_node"
+require_relative "bareruby_ast/lambda_node"
+require_relative "bareruby_ast/native_def_node"
+require_relative "bareruby_ast/parameter_node"
 
 module BareRuby
   module Compiler
@@ -96,7 +104,7 @@ module BareRuby
         end
 
         def scope_opening?(node)
-          node in ProgramNode
+          node in ProgramNode | ClassNode | ModuleNode | SingletonClassNode | DefNode | BlockNode | LambdaNode
         end
 
         def inspect_line(node, scope_numbers)
