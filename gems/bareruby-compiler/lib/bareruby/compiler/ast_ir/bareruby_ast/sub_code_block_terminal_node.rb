@@ -14,6 +14,8 @@ module BareRuby
             @before = self
             @after = self
           end
+
+          def terminal? = true
         end
       end
     end

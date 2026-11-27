@@ -15,6 +15,30 @@ module BareRuby
             @after = nil
             @sub_code_blocks = {}
           end
+
+          def terminal? = false
+
+          def insert_before(new_node)
+            new_node.parent = parent
+            new_node.sub_code_block_name = sub_code_block_name
+            new_node.before = before
+            new_node.after = self
+            before.after = new_node
+            @before = new_node
+          end
+
+          def insert_after(new_node)
+            new_node.parent = parent
+            new_node.sub_code_block_name = sub_code_block_name
+            new_node.before = self
+            new_node.after = after
+            after.before = new_node
+            @after = new_node
+          end
+
+          protected
+
+          attr_writer :parent, :sub_code_block_name, :before, :after
         end
       end
     end
