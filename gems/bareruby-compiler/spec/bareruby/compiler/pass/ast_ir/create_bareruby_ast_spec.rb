@@ -1056,5 +1056,174 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       it { is_expected.to eq(expected_text) }
     end
+    context "with a call with a block with parameters and a block local variable" do
+      let(:source) { <<~RUBY }
+        m do |x, y; z|
+          x
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call name=m safe_navigation=false forwarding=false @1
+                  block
+                    block trailing_comma=false @1
+                      positional_parameters
+                        parameter name=x @1
+                        parameter name=y @1
+                      block_locals
+                        parameter name=z @1
+                      body
+                        local_variable_read name=x depth=0 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call with a block with a trailing comma after its parameter" do
+      let(:source) { "m { |x,| x }" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call name=m safe_navigation=false forwarding=false @1
+                  block
+                    block trailing_comma=true @1
+                      positional_parameters
+                        parameter name=x @1
+                      body
+                        local_variable_read name=x depth=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a block that reads a local variable and a constant from outside it" do
+      let(:source) { <<~RUBY }
+        a = 1
+        m { a + C }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                write @1
+                  target
+                    local_variable_target name=a depth=0 @1
+                  value
+                    integer value=1 @1
+                call name=m safe_navigation=false forwarding=false @2
+                  block
+                    block trailing_comma=false @2
+                      body
+                        call name=+ safe_navigation=false forwarding=false @2
+                          receiver
+                            local_variable_read name=a depth=1 @2
+                          arguments
+                            constant_read name=C lexical_scope=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call with a block argument" do
+      let(:source) { "m(&:x)" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call name=m safe_navigation=false forwarding=false @1
+                  block
+                    block_argument @1
+                      expression
+                        symbol value=x @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a lambda" do
+      let(:source) { "-> (x) { x }" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                lambda @1
+                  positional_parameters
+                    parameter name=x @1
+                  body
+                    local_variable_read name=x depth=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with super with a positional, a keyword and a block argument" do
+      let(:source) { "super(1, a: 2, &:x)" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                super forwarding=false @1
+                  arguments
+                    integer value=1 @1
+                  keyword_arguments
+                    keyword_argument name=a @1
+                      value
+                        integer value=2 @1
+                  block
+                    block_argument @1
+                      expression
+                        symbol value=x @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with super without arguments and parentheses with a block" do
+      let(:source) { "super { 1 }" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                forwarding_super @1
+                  block
+                    block trailing_comma=false @1
+                      body
+                        integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with yield with a positional and a keyword argument" do
+      let(:source) { "yield 1, a: 2" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                yield @1
+                  arguments
+                    integer value=1 @1
+                  keyword_arguments
+                    keyword_argument name=a @1
+                      value
+                        integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method that forwards its arguments to a call and super with ..." do
+      let(:source) { <<~RUBY }
+        def m(...)
+          n(...)
+          super(...)
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                def name=m forwarding=true @1
+                  body
+                    call name=n safe_navigation=false forwarding=true @2
+                    super forwarding=true @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

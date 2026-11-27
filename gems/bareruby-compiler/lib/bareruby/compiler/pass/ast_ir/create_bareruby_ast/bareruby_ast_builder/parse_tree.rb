@@ -241,14 +241,61 @@ module BareRuby
                   statements(collection).each { for_node.collection.insert_before(it) }
                   statements(loop_statements).each { for_node.statements.insert_before(it) }
                   for_node
-                in Prism::CallNode[name:, receiver:, arguments:]
+                in Prism::CallNode[name:, receiver:, arguments:, block:]
                   safe_navigation = prism_node.safe_navigation?
-                  call = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name:, safe_navigation:, forwarding: false)
+                  forwarding = (arguments in Prism::ArgumentsNode[arguments: [*, Prism::ForwardingArgumentsNode]])
+                  call = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name:, safe_navigation:, forwarding:)
                   statements(receiver).each { call.receiver.insert_before(it) }
                   positionals, keywords = arguments(arguments)
                   positionals.each { call.arguments.insert_before(it) }
                   keywords.each { call.keyword_arguments.insert_before(it) }
+                  statements(block).each { call.block.insert_before(it) }
                   call
+                in Prism::BlockNode[parameters:, body:]
+                  trailing_comma = (parameters&.parameters&.rest in Prism::ImplicitRestNode)
+                  block = Compiler::ASTIR::BareRubyAST::BlockNode.new(span:, trailing_comma:)
+                  @scopes << block
+                  parameter_nodes = parameters(parameters)
+                  parameter_nodes[:positional_parameters].each { block.positional_parameters.insert_before(it) }
+                  parameter_nodes[:keyword_parameters].each { block.keyword_parameters.insert_before(it) }
+                  parameter_nodes[:block_parameter].each { block.block_parameter.insert_before(it) }
+                  parameter_nodes[:block_locals].each { block.block_locals.insert_before(it) }
+                  statements(body).each { block.body.insert_before(it) }
+                  @scopes.pop
+                  block
+                in Prism::LambdaNode[parameters:, body:]
+                  lambda_node = Compiler::ASTIR::BareRubyAST::LambdaNode.new(span:)
+                  @scopes << lambda_node
+                  parameter_nodes = parameters(parameters)
+                  parameter_nodes[:positional_parameters].each { lambda_node.positional_parameters.insert_before(it) }
+                  parameter_nodes[:keyword_parameters].each { lambda_node.keyword_parameters.insert_before(it) }
+                  parameter_nodes[:block_parameter].each { lambda_node.block_parameter.insert_before(it) }
+                  parameter_nodes[:block_locals].each { lambda_node.block_locals.insert_before(it) }
+                  statements(body).each { lambda_node.body.insert_before(it) }
+                  @scopes.pop
+                  lambda_node
+                in Prism::BlockArgumentNode[expression:]
+                  block_argument = Compiler::ASTIR::BareRubyAST::BlockArgumentNode.new(span:)
+                  statements(expression).each { block_argument.expression.insert_before(it) }
+                  block_argument
+                in Prism::SuperNode[arguments:, block:]
+                  forwarding = (arguments in Prism::ArgumentsNode[arguments: [*, Prism::ForwardingArgumentsNode]])
+                  super_node = Compiler::ASTIR::BareRubyAST::SuperNode.new(span:, forwarding:)
+                  positionals, keywords = arguments(arguments)
+                  positionals.each { super_node.arguments.insert_before(it) }
+                  keywords.each { super_node.keyword_arguments.insert_before(it) }
+                  statements(block).each { super_node.block.insert_before(it) }
+                  super_node
+                in Prism::ForwardingSuperNode[block:]
+                  super_node = Compiler::ASTIR::BareRubyAST::ForwardingSuperNode.new(span:)
+                  statements(block).each { super_node.block.insert_before(it) }
+                  super_node
+                in Prism::YieldNode[arguments:]
+                  yield_node = Compiler::ASTIR::BareRubyAST::YieldNode.new(span:)
+                  positionals, keywords = arguments(arguments)
+                  positionals.each { yield_node.arguments.insert_before(it) }
+                  keywords.each { yield_node.keyword_arguments.insert_before(it) }
+                  yield_node
                 in Prism::AssocNode[key: Prism::SymbolNode[unescaped:], value:]
                   name = unescaped.to_sym
                   keyword_argument = Compiler::ASTIR::BareRubyAST::KeywordArgumentNode.new(span:, name:)
@@ -270,7 +317,8 @@ module BareRuby
                 case prism_arguments
                 in nil then [[], []]
                 in Prism::ArgumentsNode[arguments:]
-                  positionals = arguments.grep_v(Prism::KeywordHashNode).map { node(it) }
+                  positional_arguments = arguments.grep_v(Prism::KeywordHashNode).grep_v(Prism::ForwardingArgumentsNode)
+                  positionals = positional_arguments.map { node(it) }
                   keywords = arguments.grep(Prism::KeywordHashNode).flat_map(&:elements).map { node(it) }
                   [positionals, keywords]
                 end
