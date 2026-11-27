@@ -31,7 +31,7 @@ module BareRuby
 
         def inspect_text
           lines = []
-          inspect_node(@program, 0, lines)
+          inspect_node(@root, 0, lines)
           "#{lines.join("\n")}\n"
         end
 
@@ -178,44 +178,37 @@ module BareRuby
           @nodes.size - 1
         end
 
-        def each_child(id)
-          values = @nodes[id].to_h
-          NODE_TYPES.fetch(@nodes[id].class)[:fields].each do |field, kind|
-            case kind
-            in :child | :optional_child then yield values[field] if values[field]
-            in :children then values[field].each { yield it }
-            in :own_scope | :scope | :variable | :value then nil
+        def inspect_node(node, depth, lines)
+          lines << "#{"  " * depth}#{inspect_line(node)}"
+          node.sub_code_blocks.each do |name, terminal_node|
+            next if terminal_node.after.terminal?
+
+            lines << "#{"  " * (depth + 1)}#{name}"
+            child = terminal_node.after
+            until child.terminal?
+              inspect_node(child, depth + 2, lines)
+              child = child.after
             end
           end
         end
 
-        def inspect_node(id, depth, lines)
-          lines << "#{"  " * depth}#{inspect_line(id)}"
-          each_child(id) { inspect_node(it, depth + 1, lines) }
+        def inspect_line(node)
+          fields = node.deconstruct_keys(nil).except(:span).filter_map { |name, value| inspect_field(name, value) }
+          [kind_name(node), *fields, inspect_span(node.span)].compact.join(" ")
         end
 
-        def inspect_line(id)
-          type = NODE_TYPES.fetch(@nodes[id].class)
-          values = @nodes[id].to_h
-          fields = type[:fields].map { |field, kind| inspect_field(field, kind, values[field]) }
-          ([type[:name]] + fields + [inspect_span(@spans[id])]).compact.join(" ")
+        def kind_name(node)
+          class_name = node.class.name.split("::").last
+          class_name.delete_suffix("Node").gsub(/(?<=.)(?=[A-Z])/, "_").downcase
         end
 
         def inspect_span(span) = ("@#{span.start_line}" if span)
 
-        def inspect_field(field, kind, value)
-          case kind
-          in :value then "#{field}=#{inspect_value(value)}"
-          in :own_scope | :scope then "#{field}=#{value}"
-          in :variable then "#{field}=#{value}(#{@variables[value].name})" if value
-          in :child | :optional_child | :children then nil
-          end
-        end
-
-        def inspect_value(value)
+        def inspect_field(name, value)
           case value
-          in Symbol then value.to_s
-          else value.inspect
+          in SubCodeBlockTerminalNode then nil
+          in Symbol then "#{name}=#{value}"
+          else "#{name}=#{value.inspect}"
           end
         end
       end

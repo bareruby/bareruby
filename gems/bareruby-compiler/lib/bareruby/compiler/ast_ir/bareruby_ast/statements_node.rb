@@ -14,6 +14,8 @@ module BareRuby
           end
 
           def body = @sub_code_blocks[:body]
+
+          def deconstruct_keys(_keys) = { span:, body: }
         end
       end
     end

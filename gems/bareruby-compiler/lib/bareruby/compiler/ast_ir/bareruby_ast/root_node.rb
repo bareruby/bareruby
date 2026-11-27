@@ -14,6 +14,8 @@ module BareRuby
           end
 
           def programs = @sub_code_blocks[:programs]
+
+          def deconstruct_keys(_keys) = { span:, programs: }
         end
       end
     end

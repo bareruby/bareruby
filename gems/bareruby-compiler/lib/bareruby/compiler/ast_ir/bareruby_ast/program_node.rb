@@ -17,6 +17,8 @@ module BareRuby
           end
 
           def statements = @sub_code_blocks[:statements]
+
+          def deconstruct_keys(_keys) = { span:, path:, statements: }
         end
       end
     end
