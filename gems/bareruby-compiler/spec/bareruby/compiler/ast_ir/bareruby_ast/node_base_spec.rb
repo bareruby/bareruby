@@ -7,6 +7,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
   let(:terminal_node) { BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode.new(parent, :body) }
   let(:first_node) { described_class.new(span:) }
   let(:second_node) { described_class.new(span:) }
+  let(:third_node) { described_class.new(span:) }
   let(:new_node) { described_class.new(span:) }
 
   before { parent.sub_code_blocks[:body] = terminal_node }
@@ -117,6 +118,56 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
       it { expect(chain_by_before(terminal_node)).to match([first_node, new_node, second_node]) }
       it { expect(new_node.parent).to equal(parent) }
       it { expect(new_node.sub_code_block_name).to eq(:body) }
+    end
+  end
+
+  describe "#detach" do
+    subject { second_node.detach }
+
+    before { [first_node, second_node, third_node].each { terminal_node.insert_before(it) } }
+
+    it { is_expected.to equal(second_node) }
+
+    context "when the middle node of three is detached" do
+      before { second_node.detach }
+
+      it { expect(chain_by_after(terminal_node)).to match([first_node, third_node]) }
+      it { expect(chain_by_before(terminal_node)).to match([first_node, third_node]) }
+      it { expect(second_node.parent).to be_nil }
+      it { expect(second_node.sub_code_block_name).to be_nil }
+      it { expect(second_node.before).to be_nil }
+      it { expect(second_node.after).to be_nil }
+    end
+
+    context "when the detached node is inserted into another sub code block" do
+      let(:other_parent) { described_class.new(span:) }
+      let(:other_terminal_node) { BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode.new(other_parent, :value) }
+
+      before { other_terminal_node.insert_before(second_node.detach) }
+
+      it { expect(chain_by_after(other_terminal_node)).to match([second_node]) }
+      it { expect(chain_by_before(other_terminal_node)).to match([second_node]) }
+      it { expect(second_node.parent).to equal(other_parent) }
+      it { expect(second_node.sub_code_block_name).to eq(:value) }
+    end
+  end
+
+  describe "#delete" do
+    subject { second_node.delete }
+
+    before { [first_node, second_node, third_node].each { terminal_node.insert_before(it) } }
+
+    it { is_expected.to be_nil }
+
+    context "when the middle node of three is deleted" do
+      before { second_node.delete }
+
+      it { expect(chain_by_after(terminal_node)).to match([first_node, third_node]) }
+      it { expect(chain_by_before(terminal_node)).to match([first_node, third_node]) }
+      it { expect(second_node.parent).to be_nil }
+      it { expect(second_node.sub_code_block_name).to be_nil }
+      it { expect(second_node.before).to be_nil }
+      it { expect(second_node.after).to be_nil }
     end
   end
 end

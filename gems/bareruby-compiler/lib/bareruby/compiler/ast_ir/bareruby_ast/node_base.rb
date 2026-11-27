@@ -36,6 +36,21 @@ module BareRuby
             @after = new_node
           end
 
+          def detach
+            before.after = after
+            after.before = before
+            @parent = nil
+            @sub_code_block_name = nil
+            @before = nil
+            @after = nil
+            self
+          end
+
+          def delete
+            detach
+            nil
+          end
+
           protected
 
           attr_writer :parent, :sub_code_block_name, :before, :after
