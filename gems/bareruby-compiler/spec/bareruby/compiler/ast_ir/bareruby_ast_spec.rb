@@ -37,7 +37,9 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
     let(:one) { described_class::IntegerNode.new(span:, value: 1) }
     let(:two) { described_class::IntegerNode.new(span:, value: 2) }
-    let(:program) { with_children(described_class::ProgramNode.new(span:, path:), statements:) }
+    let(:qualifier) { described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node) }
+    let(:program_node) { described_class::ProgramNode.new(span:, path:) }
+    let(:program) { with_children(program_node, statements:) }
     let(:programs) { [program] }
 
     before { programs.each { brast.root.programs.insert_before(it) } }
@@ -231,6 +233,213 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
         #{source_header}
                 range exclude_end=true @1
                   left
+                    integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a read of a local variable" do
+      let(:statements) { [described_class::LocalVariableReadNode.new(span:, name: :x, depth: 1)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                local_variable_read name=x depth=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a read of an instance variable" do
+      let(:statements) { [described_class::InstanceVariableReadNode.new(span:, name: :@a)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                instance_variable_read name=@a @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a read of a class variable" do
+      let(:statements) { [described_class::ClassVariableReadNode.new(span:, name: :@@a)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                class_variable_read name=@@a @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a read of a global variable" do
+      let(:statements) { [described_class::GlobalVariableReadNode.new(span:, name: :$a)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                global_variable_read name=$a @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a read of a constant" do
+      let(:statements) { [described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                constant_read name=A lexical_scope=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a read of a constant in the second program" do
+      let(:constant) { described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node) }
+      let(:statements) { [constant] }
+      let(:programs) { [first_program, program] }
+
+      let(:expected_text) { <<~TEXT }
+        root
+          programs
+            program path="a.rb" @1
+            program path="main.rb" @1
+              statements
+                constant_read name=A lexical_scope=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a read of a constant qualified by another constant" do
+      let(:constant) { described_class::ConstantPathNode.new(span:, name: :B, lexical_scope: program_node) }
+      let(:statements) { [with_children(constant, receiver: [qualifier])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                constant_path name=B lexical_scope=0 @1
+                  receiver
+                    constant_read name=A lexical_scope=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a read of a constant from the top level with ::" do
+      let(:statements) { [described_class::ConstantPathNode.new(span:, name: :A, lexical_scope: program_node)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                constant_path name=A lexical_scope=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with self" do
+      let(:statements) { [described_class::SelfNode.new(span:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                self @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a local variable as a target" do
+      let(:statements) { [described_class::LocalVariableTargetNode.new(span:, name: :x, depth: 1)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                local_variable_target name=x depth=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an instance variable as a target" do
+      let(:statements) { [described_class::InstanceVariableTargetNode.new(span:, name: :@a)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                instance_variable_target name=@a @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a class variable as a target" do
+      let(:statements) { [described_class::ClassVariableTargetNode.new(span:, name: :@@a)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                class_variable_target name=@@a @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a global variable as a target" do
+      let(:statements) { [described_class::GlobalVariableTargetNode.new(span:, name: :$a)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                global_variable_target name=$a @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a constant as a target" do
+      let(:statements) { [described_class::ConstantTargetNode.new(span:, name: :A, lexical_scope: program_node)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                constant_target name=A lexical_scope=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a constant qualified by another constant as a target" do
+      let(:target) { described_class::ConstantPathTargetNode.new(span:, name: :B, lexical_scope: program_node) }
+      let(:statements) { [with_children(target, receiver: [qualifier])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                constant_path_target name=B lexical_scope=0 @1
+                  receiver
+                    constant_read name=A lexical_scope=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an attribute as a target" do
+      let(:target) { described_class::CallTargetNode.new(span:, name: :x, safe_navigation: false) }
+      let(:statements) { [with_children(target, receiver: [described_class::SelfNode.new(span:)])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call_target name=x safe_navigation=false @1
+                  receiver
+                    self @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an index as a target" do
+      let(:target) { described_class::IndexTargetNode.new(span:) }
+      let(:statements) { [with_children(target, receiver: [described_class::SelfNode.new(span:)], arguments: [one])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                index_target @1
+                  receiver
+                    self @1
+                  arguments
                     integer value=1 @1
       TEXT
 
