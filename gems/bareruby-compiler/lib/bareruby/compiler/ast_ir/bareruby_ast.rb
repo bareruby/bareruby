@@ -30,6 +30,10 @@ require_relative "bareruby_ast/constant_target_node"
 require_relative "bareruby_ast/constant_path_target_node"
 require_relative "bareruby_ast/call_target_node"
 require_relative "bareruby_ast/index_target_node"
+require_relative "bareruby_ast/write_node"
+require_relative "bareruby_ast/call_write_node"
+require_relative "bareruby_ast/or_write_node"
+require_relative "bareruby_ast/and_write_node"
 
 module BareRuby
   module Compiler

@@ -445,5 +445,70 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with an assignment of 1 to a local variable" do
+      let(:target) { described_class::LocalVariableTargetNode.new(span:, name: :x, depth: 0) }
+
+      context "by =" do
+        let(:statements) { [with_children(described_class::WriteNode.new(span:), target: [target], value: [one])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  write @1
+                    target
+                      local_variable_target name=x depth=0 @1
+                    value
+                      integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "by +=" do
+        let(:write) { described_class::CallWriteNode.new(span:, binary_operator: :+) }
+        let(:statements) { [with_children(write, target: [target], value: [one])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  call_write binary_operator=+ @1
+                    target
+                      local_variable_target name=x depth=0 @1
+                    value
+                      integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "by ||=" do
+        let(:statements) { [with_children(described_class::OrWriteNode.new(span:), target: [target], value: [one])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  or_write @1
+                    target
+                      local_variable_target name=x depth=0 @1
+                    value
+                      integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "by &&=" do
+        let(:statements) { [with_children(described_class::AndWriteNode.new(span:), target: [target], value: [one])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  and_write @1
+                    target
+                      local_variable_target name=x depth=0 @1
+                    value
+                      integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+    end
   end
 end
