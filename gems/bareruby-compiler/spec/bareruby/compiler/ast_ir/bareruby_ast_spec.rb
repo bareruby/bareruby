@@ -622,5 +622,213 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with self as the condition" do
+      let(:condition) { described_class::SelfNode.new(span:) }
+      let(:if_node) { described_class::IfNode.new(span:) }
+
+      context "in an if with both branches" do
+        let(:statements) { [with_children(if_node, predicate: [condition], statements: [one], subsequent: [two])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  if @1
+                    predicate
+                      self @1
+                    statements
+                      integer value=1 @1
+                    subsequent
+                      integer value=2 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "in an if without the true branch" do
+        let(:statements) { [with_children(if_node, predicate: [condition], subsequent: [two])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  if @1
+                    predicate
+                      self @1
+                    subsequent
+                      integer value=2 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "in an unless with an else branch" do
+        let(:unless_node) { described_class::UnlessNode.new(span:) }
+        let(:statements) { [with_children(unless_node, predicate: [condition], statements: [one], else_clause: [two])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  unless @1
+                    predicate
+                      self @1
+                    statements
+                      integer value=1 @1
+                    else_clause
+                      integer value=2 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "in a case with a when clause followed by else" do
+        let(:when_node) { with_children(described_class::WhenNode.new(span:), conditions: [one], statements: [two]) }
+        let(:else_value) { described_class::NilNode.new(span:) }
+        let(:sub_code_blocks) { { predicate: [condition], conditions: [when_node], else_clause: [else_value] } }
+        let(:statements) { [with_children(described_class::CaseNode.new(span:), **sub_code_blocks)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  case @1
+                    predicate
+                      self @1
+                    conditions
+                      when @1
+                        conditions
+                          integer value=1 @1
+                        statements
+                          integer value=2 @1
+                    else_clause
+                      nil @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "in a while loop" do
+        let(:while_node) { described_class::WhileNode.new(span:, begin_modifier: false) }
+        let(:statements) { [with_children(while_node, predicate: [condition], statements: [one])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  while begin_modifier=false @1
+                    predicate
+                      self @1
+                    statements
+                      integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "in an until loop that tests after its body" do
+        let(:until_node) { described_class::UntilNode.new(span:, begin_modifier: true) }
+        let(:statements) { [with_children(until_node, predicate: [condition], statements: [one])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  until begin_modifier=true @1
+                    predicate
+                      self @1
+                    statements
+                      integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+    end
+
+    context "with a short-circuit and" do
+      let(:statements) { [with_children(described_class::AndNode.new(span:), left: [one], right: [two])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                and @1
+                  left
+                    integer value=1 @1
+                  right
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a short-circuit or" do
+      let(:statements) { [with_children(described_class::OrNode.new(span:), left: [one], right: [two])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                or @1
+                  left
+                    integer value=1 @1
+                  right
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a for loop" do
+      let(:for_node) { described_class::ForNode.new(span:, name: :x, depth: 0) }
+      let(:collection) { with_children(described_class::ArrayNode.new(span:), elements: [one]) }
+      let(:statements) { [with_children(for_node, collection: [collection], statements: [two])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                for name=x depth=0 @1
+                  collection
+                    array @1
+                      elements
+                        integer value=1 @1
+                  statements
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a break that passes a value" do
+      let(:statements) { [with_children(described_class::BreakNode.new(span:), value: [one])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                break @1
+                  value
+                    integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a next that passes a value" do
+      let(:statements) { [with_children(described_class::NextNode.new(span:), value: [one])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                next @1
+                  value
+                    integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a return without a value" do
+      let(:statements) { [described_class::ReturnNode.new(span:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                return @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a retry" do
+      let(:statements) { [described_class::RetryNode.new(span:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                retry @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
