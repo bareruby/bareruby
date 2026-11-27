@@ -6,6 +6,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
   let(:parent) { described_class.new(span:) }
   let(:terminal_node) { BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode.new(parent, :body) }
   let(:first_node) { described_class.new(span:) }
+  let(:second_node) { described_class.new(span:) }
   let(:new_node) { described_class.new(span:) }
 
   before { parent.sub_code_blocks[:body] = terminal_node }
@@ -68,6 +69,19 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
       it { expect(chain_by_before(terminal_node)).to match([new_node, first_node]) }
       it { expect(parent.sub_code_blocks).to match(body: terminal_node) }
     end
+
+    context "when the receiver is a node followed by another node" do
+      before do
+        terminal_node.insert_before(first_node)
+        terminal_node.insert_before(second_node)
+        first_node.insert_after(new_node)
+      end
+
+      it { expect(chain_by_after(terminal_node)).to match([first_node, new_node, second_node]) }
+      it { expect(chain_by_before(terminal_node)).to match([first_node, new_node, second_node]) }
+      it { expect(new_node.parent).to equal(parent) }
+      it { expect(new_node.sub_code_block_name).to eq(:body) }
+    end
   end
 
   describe "#insert_before" do
@@ -90,6 +104,19 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
       it { expect(chain_by_after(terminal_node)).to match([first_node, new_node]) }
       it { expect(chain_by_before(terminal_node)).to match([first_node, new_node]) }
       it { expect(parent.sub_code_blocks).to match(body: terminal_node) }
+    end
+
+    context "when the receiver is a node preceded by another node" do
+      before do
+        terminal_node.insert_before(first_node)
+        terminal_node.insert_before(second_node)
+        second_node.insert_before(new_node)
+      end
+
+      it { expect(chain_by_after(terminal_node)).to match([first_node, new_node, second_node]) }
+      it { expect(chain_by_before(terminal_node)).to match([first_node, new_node, second_node]) }
+      it { expect(new_node.parent).to equal(parent) }
+      it { expect(new_node.sub_code_block_name).to eq(:body) }
     end
   end
 end
