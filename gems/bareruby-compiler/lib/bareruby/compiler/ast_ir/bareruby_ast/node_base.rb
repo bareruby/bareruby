@@ -18,6 +18,11 @@ module BareRuby
 
           def terminal? = false
 
+          def replace(replacement)
+            insert_before(replacement)
+            detach
+          end
+
           def insert_before(new_node)
             new_node.parent = parent
             new_node.sub_code_block_name = sub_code_block_name

@@ -170,4 +170,20 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
       it { expect(second_node.after).to be_nil }
     end
   end
+
+  describe "#replace" do
+    before do
+      [first_node, second_node, third_node].each { terminal_node.insert_before(it) }
+      second_node.replace(new_node)
+    end
+
+    it { expect(chain_by_after(terminal_node)).to match([first_node, new_node, third_node]) }
+    it { expect(chain_by_before(terminal_node)).to match([first_node, new_node, third_node]) }
+    it { expect(new_node.parent).to equal(parent) }
+    it { expect(new_node.sub_code_block_name).to eq(:body) }
+    it { expect(second_node.parent).to be_nil }
+    it { expect(second_node.sub_code_block_name).to be_nil }
+    it { expect(second_node.before).to be_nil }
+    it { expect(second_node.after).to be_nil }
+  end
 end
