@@ -1,0 +1,191 @@
+# frozen_string_literal: true
+
+require "tmpdir"
+
+RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
+  describe "#run" do
+    subject { described_class.new(bareruby_ast).run.result.inspect_text }
+
+    around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
+
+    before { File.write("main.rb", source) }
+
+    let(:bareruby_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
+
+    let(:source_header) { <<~TEXT.chomp }
+      root
+        programs
+          program path="main.rb" @1
+            statements
+    TEXT
+
+    context "with an if without syntax sugar" do
+      let(:source) { <<~RUBY }
+        if A
+          1
+        else
+          2
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                if @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=1 @2
+                  subsequent
+                    integer value=2 @4
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an unless with else" do
+      let(:source) { <<~RUBY }
+        unless A
+          1
+        else
+          2
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                if @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=2 @4
+                  subsequent
+                    integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an unless without else" do
+      let(:source) { <<~RUBY }
+        unless A
+          1
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                if @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  subsequent
+                    integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an unless in the body of an unless" do
+      let(:source) { <<~RUBY }
+        unless A
+          unless B
+            1
+          end
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                if @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  subsequent
+                    if @2
+                      predicate
+                        constant_read name=B lexical_scope=0 @2
+                      subsequent
+                        integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a modifier unless in a method body" do
+      let(:source) { <<~RUBY }
+        def m
+          1 unless A
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                def name=m forwarding=false @1
+                  body
+                    if @2
+                      predicate
+                        constant_read name=A lexical_scope=1 @2
+                      subsequent
+                        integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a rescue modifier" do
+      let(:source) { "1 rescue 2" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                begin @1
+                  statements
+                    integer value=1 @1
+                  rescue_clauses
+                    rescue @1
+                      statements
+                        integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a class with a superclass whose body reads a constant" do
+      let(:source) { <<~RUBY }
+        class A < B
+          C
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                class @1
+                  constant_path
+                    constant_read name=A lexical_scope=0 @1
+                  body
+                    call name=include safe_navigation=false forwarding=false @1
+                      arguments
+                        constant_read name=B lexical_scope=0 @1
+                    constant_read name=C lexical_scope=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a class without a superclass" do
+      let(:source) { <<~RUBY }
+        class A
+          C
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                class @1
+                  constant_path
+                    constant_read name=A lexical_scope=0 @1
+                  body
+                    constant_read name=C lexical_scope=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+  end
+end

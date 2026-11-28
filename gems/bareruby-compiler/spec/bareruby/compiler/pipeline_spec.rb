@@ -33,5 +33,25 @@ RSpec.describe BareRuby::Compiler::Pipeline do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a program that calls a method unless a constant is truthy" do
+      let(:source) { "puts 1 unless A" }
+
+      let(:expected_text) { <<~TEXT }
+        root
+          programs
+            program path="main.rb" @1
+              statements
+                if @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  subsequent
+                    call name=puts safe_navigation=false forwarding=false @1
+                      arguments
+                        integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
