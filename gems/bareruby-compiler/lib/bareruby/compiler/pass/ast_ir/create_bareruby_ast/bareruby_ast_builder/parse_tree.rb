@@ -105,6 +105,7 @@ module BareRuby
                   write
                 in Prism::LocalVariableOperatorWriteNode | Prism::InstanceVariableOperatorWriteNode |
                    Prism::ClassVariableOperatorWriteNode | Prism::GlobalVariableOperatorWriteNode |
+                   Prism::ConstantOperatorWriteNode | Prism::ConstantPathOperatorWriteNode |
                    Prism::CallOperatorWriteNode | Prism::IndexOperatorWriteNode
                   binary_operator = prism_node.binary_operator
                   write = Compiler::ASTIR::BareRubyAST::CallWriteNode.new(span:, binary_operator:)
@@ -402,14 +403,17 @@ module BareRuby
                    Prism::GlobalVariableOrWriteNode | Prism::GlobalVariableAndWriteNode
                   span = span(prism_node.name_loc)
                   Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode.new(span:, name: prism_node.name)
-                in Prism::ConstantWriteNode[name:, name_loc:]
-                  span = span(name_loc)
+                in Prism::ConstantWriteNode | Prism::ConstantOperatorWriteNode
+                  span = span(prism_node.name_loc)
+                  name = prism_node.name
                   Compiler::ASTIR::BareRubyAST::ConstantTargetNode.new(span:, name:, lexical_scope: @scopes.last)
-                in Prism::ConstantPathWriteNode[target: Prism::ConstantPathNode[parent:, name:] => path]
+                in Prism::ConstantPathWriteNode | Prism::ConstantPathOperatorWriteNode
+                  path = prism_node.target
                   span = span(path.location)
+                  name = path.name
                   lexical_scope = @scopes.last
                   constant = Compiler::ASTIR::BareRubyAST::ConstantPathTargetNode.new(span:, name:, lexical_scope:)
-                  statements(parent).each { constant.receiver.insert_before(it) }
+                  statements(path.parent).each { constant.receiver.insert_before(it) }
                   constant
                 in Prism::CallNode[name: :[]=, receiver:, arguments: Prism::ArgumentsNode[arguments: [*indexes, _]]]
                   span = span(receiver.location.join(prism_node.closing_loc))
