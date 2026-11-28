@@ -568,6 +568,99 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with operator assignments to a constant, a qualified constant and a constant from the top level" do
+      let(:source) { <<~RUBY }
+        A += 1
+        A::B -= 1
+        ::C *= 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call_write binary_operator=+ @1
+                  target
+                    constant_target name=A lexical_scope=0 @1
+                  value
+                    integer value=1 @1
+                call_write binary_operator=- @2
+                  target
+                    constant_path_target name=B lexical_scope=0 @2
+                      receiver
+                        constant_read name=A lexical_scope=0 @2
+                  value
+                    integer value=1 @2
+                call_write binary_operator=* @3
+                  target
+                    constant_path_target name=C lexical_scope=0 @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with or-assignments to a constant, a qualified constant and a constant from the top level" do
+      let(:source) { <<~RUBY }
+        A ||= 1
+        A::B ||= 1
+        ::C ||= 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                or_write @1
+                  target
+                    constant_target name=A lexical_scope=0 @1
+                  value
+                    integer value=1 @1
+                or_write @2
+                  target
+                    constant_path_target name=B lexical_scope=0 @2
+                      receiver
+                        constant_read name=A lexical_scope=0 @2
+                  value
+                    integer value=1 @2
+                or_write @3
+                  target
+                    constant_path_target name=C lexical_scope=0 @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with and-assignments to a constant, a qualified constant and a constant from the top level" do
+      let(:source) { <<~RUBY }
+        A &&= 1
+        A::B &&= 1
+        ::C &&= 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                and_write @1
+                  target
+                    constant_target name=A lexical_scope=0 @1
+                  value
+                    integer value=1 @1
+                and_write @2
+                  target
+                    constant_path_target name=B lexical_scope=0 @2
+                      receiver
+                        constant_read name=A lexical_scope=0 @2
+                  value
+                    integer value=1 @2
+                and_write @3
+                  target
+                    constant_path_target name=C lexical_scope=0 @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with assignments to an attribute and an index" do
       let(:source) { <<~RUBY }
         self.a = 1
