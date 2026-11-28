@@ -15,6 +15,7 @@ module BareRuby
             def rewrite
               rewrite_children(@root) { conditionals(it) }
               rewrite_children(@root) { rescue_modifier(it) }
+              rewrite_children(@root) { inheritance(it) }
               nil
             end
 
@@ -58,6 +59,17 @@ module BareRuby
                 begin_node
               else node
               end
+            end
+
+            def inheritance(node)
+              return node unless node in Compiler::ASTIR::BareRubyAST::ClassNode[span:, superclass:, body:]
+              return node if superclass.after.terminal?
+
+              call = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name: :include, safe_navigation: false,
+                                                                forwarding: false)
+              move_chain(superclass, call.arguments)
+              body.insert_after(call)
+              node
             end
 
             def move_chain(from_terminal, to_terminal)

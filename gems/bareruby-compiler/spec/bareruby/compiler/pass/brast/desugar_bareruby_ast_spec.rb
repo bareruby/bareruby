@@ -146,5 +146,46 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a class with a superclass whose body reads a constant" do
+      let(:source) { <<~RUBY }
+        class A < B
+          C
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                class @1
+                  constant_path
+                    constant_read name=A lexical_scope=0 @1
+                  body
+                    call name=include safe_navigation=false forwarding=false @1
+                      arguments
+                        constant_read name=B lexical_scope=0 @1
+                    constant_read name=C lexical_scope=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a class without a superclass" do
+      let(:source) { <<~RUBY }
+        class A
+          C
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                class @1
+                  constant_path
+                    constant_read name=A lexical_scope=0 @1
+                  body
+                    constant_read name=C lexical_scope=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
