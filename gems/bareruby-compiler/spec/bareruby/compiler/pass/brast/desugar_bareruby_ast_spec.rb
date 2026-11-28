@@ -41,5 +41,93 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with an unless with else" do
+      let(:source) { <<~RUBY }
+        unless A
+          1
+        else
+          2
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                if @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=2 @4
+                  subsequent
+                    integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an unless without else" do
+      let(:source) { <<~RUBY }
+        unless A
+          1
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                if @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  subsequent
+                    integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an unless in the body of an unless" do
+      let(:source) { <<~RUBY }
+        unless A
+          unless B
+            1
+          end
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                if @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  subsequent
+                    if @2
+                      predicate
+                        constant_read name=B lexical_scope=0 @2
+                      subsequent
+                        integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a modifier unless in a method body" do
+      let(:source) { <<~RUBY }
+        def m
+          1 unless A
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                def name=m forwarding=false @1
+                  body
+                    if @2
+                      predicate
+                        constant_read name=A lexical_scope=1 @2
+                      subsequent
+                        integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
