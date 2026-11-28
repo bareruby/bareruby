@@ -129,5 +129,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a rescue modifier" do
+      let(:source) { "1 rescue 2" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                begin @1
+                  statements
+                    integer value=1 @1
+                  rescue_clauses
+                    rescue @1
+                      statements
+                        integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

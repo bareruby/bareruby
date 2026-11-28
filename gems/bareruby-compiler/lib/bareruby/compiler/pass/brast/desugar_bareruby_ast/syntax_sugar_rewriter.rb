@@ -14,6 +14,7 @@ module BareRuby
 
             def rewrite
               rewrite_children(@root) { conditionals(it) }
+              rewrite_children(@root) { rescue_modifier(it) }
               nil
             end
 
@@ -42,6 +43,19 @@ module BareRuby
                 move_chain(else_clause, if_node.statements)
                 move_chain(statements, if_node.subsequent)
                 if_node
+              else node
+              end
+            end
+
+            def rescue_modifier(node)
+              case node
+              in Compiler::ASTIR::BareRubyAST::RescueModifierNode[span:, expression:, rescue_expression:]
+                begin_node = Compiler::ASTIR::BareRubyAST::BeginNode.new(span:)
+                rescue_node = Compiler::ASTIR::BareRubyAST::RescueNode.new(span:, name: nil, depth: nil)
+                move_chain(expression, begin_node.statements)
+                move_chain(rescue_expression, rescue_node.statements)
+                begin_node.rescue_clauses.insert_before(rescue_node)
+                begin_node
               else node
               end
             end
