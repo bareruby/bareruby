@@ -114,6 +114,7 @@ module BareRuby
                   write
                 in Prism::LocalVariableOrWriteNode | Prism::InstanceVariableOrWriteNode |
                    Prism::ClassVariableOrWriteNode | Prism::GlobalVariableOrWriteNode |
+                   Prism::ConstantOrWriteNode | Prism::ConstantPathOrWriteNode |
                    Prism::CallOrWriteNode | Prism::IndexOrWriteNode
                   write = Compiler::ASTIR::BareRubyAST::OrWriteNode.new(span:)
                   write.target.insert_before(target(prism_node))
@@ -403,11 +404,11 @@ module BareRuby
                    Prism::GlobalVariableOrWriteNode | Prism::GlobalVariableAndWriteNode
                   span = span(prism_node.name_loc)
                   Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode.new(span:, name: prism_node.name)
-                in Prism::ConstantWriteNode | Prism::ConstantOperatorWriteNode
+                in Prism::ConstantWriteNode | Prism::ConstantOperatorWriteNode | Prism::ConstantOrWriteNode
                   span = span(prism_node.name_loc)
                   name = prism_node.name
                   Compiler::ASTIR::BareRubyAST::ConstantTargetNode.new(span:, name:, lexical_scope: @scopes.last)
-                in Prism::ConstantPathWriteNode | Prism::ConstantPathOperatorWriteNode
+                in Prism::ConstantPathWriteNode | Prism::ConstantPathOperatorWriteNode | Prism::ConstantPathOrWriteNode
                   path = prism_node.target
                   span = span(path.location)
                   name = path.name
