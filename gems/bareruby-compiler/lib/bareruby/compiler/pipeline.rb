@@ -7,7 +7,8 @@ module BareRuby
   module Compiler
     class Pipeline
       PASSES = [
-        Pass::ASTIR::CreateBareRubyAST
+        Pass::ASTIR::CreateBareRubyAST,
+        Pass::BRAST::DesugarBareRubyAST
       ].freeze
 
       attr_reader :result
