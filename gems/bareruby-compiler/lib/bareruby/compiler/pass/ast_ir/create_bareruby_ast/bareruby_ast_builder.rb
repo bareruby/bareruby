@@ -20,11 +20,17 @@ module BareRuby
             def brast
               @brast ||= begin
                 bareruby_ast = Compiler::ASTIR::BareRubyAST.new
-                program_node = Prism.parse_file(@entry_point).value
-                parse_tree = ParseTree.new(bareruby_ast, @entry_point, program_node)
-                bareruby_ast.add_source(parse_tree.root_node)
+                add_source(bareruby_ast, @entry_point)
                 bareruby_ast
               end
+            end
+
+            private
+
+            def add_source(bareruby_ast, path)
+              prism_program = Prism.parse_file(path).value
+              parse_tree = ParseTree.new(bareruby_ast, path, prism_program)
+              bareruby_ast.root.programs.insert_before(parse_tree.program_node)
             end
           end
         end

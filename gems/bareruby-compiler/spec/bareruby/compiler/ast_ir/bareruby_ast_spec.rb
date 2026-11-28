@@ -5,63 +5,71 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
   let(:path) { "main.rb" }
   let(:coordinates) { { start_offset: 0, end_offset: 1, start_line: 1, end_line: 1, start_column: 0, end_column: 1 } }
   let(:span) { described_class::Span.new(path:, **coordinates) }
-  let(:top) { brast.create_scope(kind: :top_level, variable_parent: nil, lexical_parent: nil) }
+  let(:first_program) { described_class::ProgramNode.new(span:, path: "a.rb") }
+  let(:second_program) { described_class::ProgramNode.new(span:, path: "b.rb") }
 
-  describe "#add_source" do
-    subject { brast.add_source(source_unit) }
+  def with_children(node, **sub_code_blocks)
+    sub_code_blocks.each { |name, children| children.each { node.sub_code_blocks.fetch(name).insert_before(it) } }
+    node
+  end
 
-    let(:body) { brast.create_body(span:, statements: [], scope: top) }
-    let(:source_unit) { brast.create_source_unit(span:, path:, body:, scope: top) }
+  describe "#root" do
+    subject(:root) { brast.root }
 
-    it { is_expected.to equal(brast) }
+    it { is_expected.to be_a(described_class::RootNode) }
+    it { expect(root.span).to be_nil }
+    it { expect(root.parent).to be_nil }
+    it { expect(root.sub_code_blocks).to match(programs: root.programs) }
+    it { expect(root.programs.parent).to equal(root) }
+    it { expect(root.programs.sub_code_block_name).to eq(:programs) }
+
+    context "when two programs are inserted before the terminal node of programs" do
+      before { [first_program, second_program].each { brast.root.programs.insert_before(it) } }
+
+      it { expect(root.programs.before).to equal(second_program) }
+      it { expect(second_program.before).to equal(first_program) }
+      it { expect(first_program.before).to equal(root.programs) }
+    end
   end
 
   describe "#inspect_text" do
     subject { brast.inspect_text }
 
-    let(:source_body) { brast.create_body(span:, statements: [statement], scope: top) }
-    let(:sources) { [brast.create_source_unit(span:, path:, body: source_body, scope: top)] }
+    let(:one) { described_class::IntegerNode.new(span:, value: 1) }
+    let(:two) { described_class::IntegerNode.new(span:, value: 2) }
+    let(:receiver) { described_class::SelfNode.new(span:) }
+    let(:qualifier) { described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node) }
+    let(:program_node) { described_class::ProgramNode.new(span:, path:) }
+    let(:program) { with_children(program_node, statements:) }
+    let(:programs) { [program] }
 
-    before { sources.each { |source| brast.add_source(source) } }
-
-    let(:one) { brast.create_literal(span:, kind: :integer, value: 1) }
-    let(:two) { brast.create_literal(span:, kind: :integer, value: 2) }
-
-    let(:empty_list_fields) { { positionals: [], keywords: [], block: nil, forwarding: false, trailing_comma: false } }
-    let(:empty_parameters) { brast.create_parameters(span:, **empty_list_fields) }
+    before { programs.each { brast.root.programs.insert_before(it) } }
 
     let(:source_header) { <<~TEXT.chomp }
-      program
-        source_unit path="main.rb" scope=0 @1
-          body scope=0 @1
+      root
+        programs
+          program path="main.rb" @1
+            statements
     TEXT
 
-    context "without sources" do
-      let(:sources) { [] }
+    context "without programs" do
+      let(:programs) { [] }
 
       let(:expected_text) { <<~TEXT }
-        program
+        root
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with two source units" do
-      let(:first_scope) { brast.create_scope(kind: :top_level, variable_parent: nil, lexical_parent: nil) }
-      let(:second_scope) { brast.create_scope(kind: :top_level, variable_parent: nil, lexical_parent: nil) }
-
-      let(:first_body) { brast.create_body(span:, statements: [], scope: first_scope) }
-      let(:second_body) { brast.create_body(span:, statements: [], scope: second_scope) }
-      let(:first_source) { brast.create_source_unit(span:, path: "a.rb", body: first_body, scope: first_scope) }
-      let(:second_source) { brast.create_source_unit(span:, path: "b.rb", body: second_body, scope: second_scope) }
-      let(:sources) { [first_source, second_source] }
+    context "with two programs without statements" do
+      let(:programs) { [first_program, second_program] }
 
       let(:expected_text) { <<~TEXT }
-        program
-          source_unit path="a.rb" scope=0 @1
-            body scope=0 @1
-          source_unit path="b.rb" scope=1 @1
-            body scope=1 @1
+        root
+          programs
+            program path="a.rb" @1
+            program path="b.rb" @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -69,331 +77,966 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
     context "with nodes that start on line 2 and end on line 3" do
       let(:span) { super().with(start_line: 2, end_line: 3) }
-      let(:statement) { one }
+      let(:statements) { [described_class::StatementsNode.new(span:)] }
 
       let(:expected_text) { <<~TEXT }
-        program
-          source_unit path="main.rb" scope=0 @2
-            body scope=0 @2
-              literal kind=integer value=1 @2
+        root
+          programs
+            program path="main.rb" @2
+              statements
+                statements @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with statements in statements" do
+      let(:inner_statements) { described_class::StatementsNode.new(span:) }
+      let(:statements) { [with_children(described_class::StatementsNode.new(span:), body: [inner_statements])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                statements @1
+                  body
+                    statements @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a nil literal" do
-      let(:statement) { brast.create_literal(span:, kind: :nil, value: nil) }
+      let(:statements) { [described_class::NilNode.new(span:)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=nil value=nil @1
+                nil @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a true literal" do
+      let(:statements) { [described_class::TrueNode.new(span:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                true @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a false literal" do
+      let(:statements) { [described_class::FalseNode.new(span:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with an integer literal" do
-      let(:statement) { brast.create_literal(span:, kind: :integer, value: 1) }
+      let(:statements) { [one] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=integer value=1 @1
+                integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a float literal" do
-      let(:statement) { brast.create_literal(span:, kind: :float, value: "1.5") }
+      let(:statements) { [described_class::FloatNode.new(span:, value: "1.5")] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=float value="1.5" @1
+                float value="1.5" @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a string literal" do
-      let(:statement) { brast.create_literal(span:, kind: :string, value: "a".b.freeze) }
+      let(:statements) { [described_class::StringNode.new(span:, value: "a".b.freeze)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=string value="a" @1
+                string value="a" @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a symbol literal" do
-      let(:statement) { brast.create_literal(span:, kind: :symbol, value: :a) }
+      let(:statements) { [described_class::SymbolNode.new(span:, value: :a)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=symbol value=a @1
+                symbol value=a @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an interpolated string" do
+      let(:text) { described_class::StringNode.new(span:, value: "a".b.freeze) }
+      let(:statements) { [with_children(described_class::InterpolatedStringNode.new(span:), parts: [text, one])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                interpolated_string @1
+                  parts
+                    string value="a" @1
+                    integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an array literal" do
+      let(:statements) { [with_children(described_class::ArrayNode.new(span:), elements: [one, two])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                array @1
+                  elements
+                    integer value=1 @1
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a range literal" do
+      let(:range) { described_class::RangeNode.new(span:, exclude_end: false) }
+      let(:statements) { [with_children(range, left: [one], right: [two])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                range exclude_end=false @1
+                  left
+                    integer value=1 @1
+                  right
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an endless range literal that excludes its end" do
+      let(:range) { described_class::RangeNode.new(span:, exclude_end: true) }
+      let(:statements) { [with_children(range, left: [one])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                range exclude_end=true @1
+                  left
+                    integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a read of a local variable" do
-      let(:variable) { brast.declare_local(scope: top, name: :x, kind: :assignment) }
-
-      let(:statement) { brast.create_local_read(span:, variable:) }
+      let(:statements) { [described_class::LocalVariableReadNode.new(span:, name: :x, depth: 1)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              local_read variable=0(x) @1
+                local_variable_read name=x depth=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a read of an instance variable" do
-      let(:statement) { brast.create_instance_variable_read(span:, name: :@a) }
+      let(:statements) { [described_class::InstanceVariableReadNode.new(span:, name: :@a)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              instance_variable_read name=@a @1
+                instance_variable_read name=@a @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a read of a class variable" do
-      let(:statement) { brast.create_class_variable_read(span:, name: :@@a) }
+      let(:statements) { [described_class::ClassVariableReadNode.new(span:, name: :@@a)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              class_variable_read name=@@a @1
+                class_variable_read name=@@a @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with an assignment of 1" do
-      let(:statement) { brast.create_assignment(span:, target:, value: one) }
-
-      context "to a local variable" do
-        let(:variable) { brast.declare_local(scope: top, name: :x, kind: :assignment) }
-
-        let(:target) { brast.create_local_target(span:, variable:) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                assignment @1
-                  local_target variable=0(x) @1
-                  literal kind=integer value=1 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "to an instance variable" do
-        let(:target) { brast.create_instance_variable_target(span:, name: :@a) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                assignment @1
-                  instance_variable_target name=@a @1
-                  literal kind=integer value=1 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "to a class variable" do
-        let(:target) { brast.create_class_variable_target(span:, name: :@@a) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                assignment @1
-                  class_variable_target name=@@a @1
-                  literal kind=integer value=1 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "to a constant" do
-        let(:lexical_scope) { top }
-        let(:constant) { brast.create_constant_reference(span:, form: :lexical, parent: nil, name: :A, lexical_scope:) }
-        let(:target) { brast.create_constant_target(span:, constant:) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                assignment @1
-                  constant_target @1
-                    constant_reference form=lexical name=A lexical_scope=0 @1
-                  literal kind=integer value=1 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "to an attribute" do
-        let(:receiver) { brast.create_self_reference(span:) }
-        let(:target) { brast.create_attribute_target(span:, receiver:, name: :a, safe_navigation: false) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                assignment @1
-                  attribute_target name=a safe_navigation=false @1
-                    self_reference @1
-                  literal kind=integer value=1 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "to an index" do
-        let(:receiver) { brast.create_self_reference(span:) }
-        let(:zero) { brast.create_literal(span:, kind: :integer, value: 0) }
-        let(:arguments) { brast.create_arguments(span:, positionals: [zero], keywords: [], forwarding: false) }
-        let(:target) { brast.create_index_target(span:, receiver:, arguments:) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                assignment @1
-                  index_target @1
-                    self_reference @1
-                    arguments forwarding=false @1
-                      literal kind=integer value=0 @1
-                  literal kind=integer value=1 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-    end
-
-    context "with a compound assignment" do
-      let(:target) { brast.create_instance_variable_target(span:, name: :@a) }
-      let(:statement) { brast.create_compound_assignment(span:, target:, operator: :+, value: one) }
+    context "with a read of a global variable" do
+      let(:statements) { [described_class::GlobalVariableReadNode.new(span:, name: :$a)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              compound_assignment operator=+ @1
+                global_variable_read name=$a @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a read of a constant" do
+      let(:statements) { [described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                constant_read name=A lexical_scope=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a read of a constant in the second program" do
+      let(:constant) { described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node) }
+      let(:statements) { [constant] }
+      let(:programs) { [first_program, program] }
+
+      let(:expected_text) { <<~TEXT }
+        root
+          programs
+            program path="a.rb" @1
+            program path="main.rb" @1
+              statements
+                constant_read name=A lexical_scope=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a read of a constant qualified by another constant" do
+      let(:constant) { described_class::ConstantPathNode.new(span:, name: :B, lexical_scope: program_node) }
+      let(:statements) { [with_children(constant, receiver: [qualifier])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                constant_path name=B lexical_scope=0 @1
+                  receiver
+                    constant_read name=A lexical_scope=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a read of a constant from the top level with ::" do
+      let(:statements) { [described_class::ConstantPathNode.new(span:, name: :A, lexical_scope: program_node)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                constant_path name=A lexical_scope=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with self" do
+      let(:statements) { [described_class::SelfNode.new(span:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                self @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a local variable as a target" do
+      let(:statements) { [described_class::LocalVariableTargetNode.new(span:, name: :x, depth: 1)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                local_variable_target name=x depth=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an instance variable as a target" do
+      let(:statements) { [described_class::InstanceVariableTargetNode.new(span:, name: :@a)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
                 instance_variable_target name=@a @1
-                literal kind=integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a logical assignment" do
-      let(:target) { brast.create_instance_variable_target(span:, name: :@a) }
-      let(:statement) { brast.create_logical_assignment(span:, target:, operator: :or, value: one) }
+    context "with a class variable as a target" do
+      let(:statements) { [described_class::ClassVariableTargetNode.new(span:, name: :@@a)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              logical_assignment operator=or @1
-                instance_variable_target name=@a @1
-                literal kind=integer value=1 @1
+                class_variable_target name=@@a @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a definition in its own scope" do
-      let(:scope) { brast.create_scope(kind:, variable_parent: nil, lexical_parent: top) }
+    context "with a global variable as a target" do
+      let(:statements) { [described_class::GlobalVariableTargetNode.new(span:, name: :$a)] }
 
-      let(:body) { brast.create_body(span:, statements: [], scope:) }
-      let(:lexical_lookup) { { form: :lexical, parent: nil, lexical_scope: top } }
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                global_variable_target name=$a @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a constant as a target" do
+      let(:statements) { [described_class::ConstantTargetNode.new(span:, name: :A, lexical_scope: program_node)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                constant_target name=A lexical_scope=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a constant qualified by another constant as a target" do
+      let(:target) { described_class::ConstantPathTargetNode.new(span:, name: :B, lexical_scope: program_node) }
+      let(:statements) { [with_children(target, receiver: [qualifier])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                constant_path_target name=B lexical_scope=0 @1
+                  receiver
+                    constant_read name=A lexical_scope=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an attribute as a target" do
+      let(:target) { described_class::CallTargetNode.new(span:, name: :x, safe_navigation: false) }
+      let(:statements) { [with_children(target, receiver: [described_class::SelfNode.new(span:)])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call_target name=x safe_navigation=false @1
+                  receiver
+                    self @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an index as a target" do
+      let(:target) { described_class::IndexTargetNode.new(span:) }
+      let(:statements) { [with_children(target, receiver: [described_class::SelfNode.new(span:)], arguments: [one])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                index_target @1
+                  receiver
+                    self @1
+                  arguments
+                    integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an assignment of 1 to a local variable" do
+      let(:target) { described_class::LocalVariableTargetNode.new(span:, name: :x, depth: 0) }
+
+      context "by =" do
+        let(:statements) { [with_children(described_class::WriteNode.new(span:), target: [target], value: [one])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  write @1
+                    target
+                      local_variable_target name=x depth=0 @1
+                    value
+                      integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "by +=" do
+        let(:write) { described_class::CallWriteNode.new(span:, binary_operator: :+) }
+        let(:statements) { [with_children(write, target: [target], value: [one])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  call_write binary_operator=+ @1
+                    target
+                      local_variable_target name=x depth=0 @1
+                    value
+                      integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "by ||=" do
+        let(:statements) { [with_children(described_class::OrWriteNode.new(span:), target: [target], value: [one])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  or_write @1
+                    target
+                      local_variable_target name=x depth=0 @1
+                    value
+                      integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "by &&=" do
+        let(:statements) { [with_children(described_class::AndWriteNode.new(span:), target: [target], value: [one])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  and_write @1
+                    target
+                      local_variable_target name=x depth=0 @1
+                    value
+                      integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+    end
+
+    context "with a keyword argument a: 2 and a block argument &b" do
+      let(:keyword_argument) { with_children(described_class::KeywordArgumentNode.new(span:, name: :a), value: [two]) }
+      let(:block_value) { described_class::LocalVariableReadNode.new(span:, name: :b, depth: 0) }
+      let(:block_argument) { with_children(described_class::BlockArgumentNode.new(span:), expression: [block_value]) }
+      let(:arguments) { { arguments: [one], keyword_arguments: [keyword_argument], block: [block_argument] } }
+
+      context "on a safe navigation call with a receiver and a positional argument 1" do
+        let(:call) { described_class::CallNode.new(span:, name: :m, safe_navigation: true, forwarding: false) }
+        let(:statements) { [with_children(call, receiver: [receiver], **arguments)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  call name=m safe_navigation=true forwarding=false @1
+                    receiver
+                      self @1
+                    arguments
+                      integer value=1 @1
+                    keyword_arguments
+                      keyword_argument name=a @1
+                        value
+                          integer value=2 @1
+                    block
+                      block_argument @1
+                        expression
+                          local_variable_read name=b depth=0 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "on super with a positional argument 1" do
+        let(:super_node) { described_class::SuperNode.new(span:, forwarding: false) }
+        let(:statements) { [with_children(super_node, **arguments)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  super forwarding=false @1
+                    arguments
+                      integer value=1 @1
+                    keyword_arguments
+                      keyword_argument name=a @1
+                        value
+                          integer value=2 @1
+                    block
+                      block_argument @1
+                        expression
+                          local_variable_read name=b depth=0 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "on super without arguments and parentheses" do
+        let(:statements) { [with_children(described_class::ForwardingSuperNode.new(span:), block: [block_argument])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  forwarding_super @1
+                    block
+                      block_argument @1
+                        expression
+                          local_variable_read name=b depth=0 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "on yield with a positional argument 1" do
+        let(:yield_node) { described_class::YieldNode.new(span:) }
+        let(:statements) { [with_children(yield_node, arguments: [one], keyword_arguments: [keyword_argument])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  yield @1
+                    arguments
+                      integer value=1 @1
+                    keyword_arguments
+                      keyword_argument name=a @1
+                        value
+                          integer value=2 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+    end
+
+    context "with a call that forwards its arguments with ..." do
+      let(:statements) { [described_class::CallNode.new(span:, name: :m, safe_navigation: false, forwarding: true)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call name=m safe_navigation=false forwarding=true @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a primitive call" do
+      let(:primitive_call) { described_class::PrimitiveCallNode.new(span:, name: :new_instance) }
+      let(:statements) { [with_children(primitive_call, arguments: [one])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                primitive_call name=new_instance @1
+                  arguments
+                    integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with self as the condition" do
+      let(:condition) { described_class::SelfNode.new(span:) }
+      let(:if_node) { described_class::IfNode.new(span:) }
+
+      context "in an if with both branches" do
+        let(:statements) { [with_children(if_node, predicate: [condition], statements: [one], subsequent: [two])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  if @1
+                    predicate
+                      self @1
+                    statements
+                      integer value=1 @1
+                    subsequent
+                      integer value=2 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "in an if without the true branch" do
+        let(:statements) { [with_children(if_node, predicate: [condition], subsequent: [two])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  if @1
+                    predicate
+                      self @1
+                    subsequent
+                      integer value=2 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "in an unless with an else branch" do
+        let(:unless_node) { described_class::UnlessNode.new(span:) }
+        let(:statements) { [with_children(unless_node, predicate: [condition], statements: [one], else_clause: [two])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  unless @1
+                    predicate
+                      self @1
+                    statements
+                      integer value=1 @1
+                    else_clause
+                      integer value=2 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "in a case with a when clause followed by else" do
+        let(:when_node) { with_children(described_class::WhenNode.new(span:), conditions: [one], statements: [two]) }
+        let(:else_value) { described_class::NilNode.new(span:) }
+        let(:sub_code_blocks) { { predicate: [condition], conditions: [when_node], else_clause: [else_value] } }
+        let(:statements) { [with_children(described_class::CaseNode.new(span:), **sub_code_blocks)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  case @1
+                    predicate
+                      self @1
+                    conditions
+                      when @1
+                        conditions
+                          integer value=1 @1
+                        statements
+                          integer value=2 @1
+                    else_clause
+                      nil @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "in a while loop" do
+        let(:while_node) { described_class::WhileNode.new(span:, begin_modifier: false) }
+        let(:statements) { [with_children(while_node, predicate: [condition], statements: [one])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  while begin_modifier=false @1
+                    predicate
+                      self @1
+                    statements
+                      integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "in an until loop that tests after its body" do
+        let(:until_node) { described_class::UntilNode.new(span:, begin_modifier: true) }
+        let(:statements) { [with_children(until_node, predicate: [condition], statements: [one])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  until begin_modifier=true @1
+                    predicate
+                      self @1
+                    statements
+                      integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+    end
+
+    context "with a short-circuit and" do
+      let(:statements) { [with_children(described_class::AndNode.new(span:), left: [one], right: [two])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                and @1
+                  left
+                    integer value=1 @1
+                  right
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a short-circuit or" do
+      let(:statements) { [with_children(described_class::OrNode.new(span:), left: [one], right: [two])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                or @1
+                  left
+                    integer value=1 @1
+                  right
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a for loop" do
+      let(:for_node) { described_class::ForNode.new(span:, name: :x, depth: 0) }
+      let(:collection) { with_children(described_class::ArrayNode.new(span:), elements: [one]) }
+      let(:statements) { [with_children(for_node, collection: [collection], statements: [two])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                for name=x depth=0 @1
+                  collection
+                    array @1
+                      elements
+                        integer value=1 @1
+                  statements
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a break that passes a value" do
+      let(:statements) { [with_children(described_class::BreakNode.new(span:), value: [one])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                break @1
+                  value
+                    integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a next that passes a value" do
+      let(:statements) { [with_children(described_class::NextNode.new(span:), value: [one])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                next @1
+                  value
+                    integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a return without a value" do
+      let(:statements) { [described_class::ReturnNode.new(span:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                return @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a retry" do
+      let(:statements) { [described_class::RetryNode.new(span:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                retry @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a begin that has a rescue clause" do
+      let(:begin_node) { described_class::BeginNode.new(span:) }
+      let(:body) { described_class::SelfNode.new(span:) }
+      let(:lexical_scope) { program_node }
+      let(:exception) { described_class::ConstantReadNode.new(span:, name: :StandardError, lexical_scope:) }
+      let(:rescue_clause) { with_children(rescue_node, exceptions: [exception], statements: [one]) }
+
+      context "with a variable, else and ensure" do
+        let(:rescue_node) { described_class::RescueNode.new(span:, name: :e, depth: 0) }
+        let(:ensure_value) { described_class::NilNode.new(span:) }
+        let(:clauses) { { rescue_clauses: [rescue_clause], else_clause: [two], ensure_clause: [ensure_value] } }
+        let(:statements) { [with_children(begin_node, statements: [body], **clauses)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  begin @1
+                    statements
+                      self @1
+                    rescue_clauses
+                      rescue name=e depth=0 @1
+                        exceptions
+                          constant_read name=StandardError lexical_scope=0 @1
+                        statements
+                          integer value=1 @1
+                    else_clause
+                      integer value=2 @1
+                    ensure_clause
+                      nil @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "without a variable" do
+        let(:rescue_node) { described_class::RescueNode.new(span:, name: nil, depth: nil) }
+        let(:statements) { [with_children(begin_node, statements: [body], rescue_clauses: [rescue_clause])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  begin @1
+                    statements
+                      self @1
+                    rescue_clauses
+                      rescue @1
+                        exceptions
+                          constant_read name=StandardError lexical_scope=0 @1
+                        statements
+                          integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+    end
+
+    context "with a rescue modifier" do
+      let(:rescue_modifier) { described_class::RescueModifierNode.new(span:) }
+      let(:statements) { [with_children(rescue_modifier, expression: [one], rescue_expression: [two])] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                rescue_modifier @1
+                  expression
+                    integer value=1 @1
+                  rescue_expression
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a definition whose body reads a constant from its own scope" do
+      let(:constant) { described_class::ConstantReadNode.new(span:, name: :C, lexical_scope: definition) }
+      let(:outer_constant) { described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node) }
+      let(:parameter) { described_class::ParameterNode.new(span:, name: :x) }
 
       context "for a class with a superclass" do
-        let(:kind) { :class }
-        let(:name) { brast.create_constant_reference(span:, name: :C, **lexical_lookup) }
-        let(:superclass) { brast.create_constant_reference(span:, name: :B, **lexical_lookup) }
-        let(:statement) { brast.create_class_definition(span:, name:, superclass:, body:, scope:) }
+        let(:definition) { described_class::ClassNode.new(span:) }
+        let(:superclass) { described_class::ConstantReadNode.new(span:, name: :B, lexical_scope: program_node) }
+        let(:sub_code_blocks) { { constant_path: [outer_constant], superclass: [superclass], body: [constant] } }
+        let(:statements) { [with_children(definition, **sub_code_blocks)] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                class_definition scope=1 @1
-                  constant_reference form=lexical name=C lexical_scope=0 @1
-                  constant_reference form=lexical name=B lexical_scope=0 @1
-                  body scope=1 @1
+                  class @1
+                    constant_path
+                      constant_read name=A lexical_scope=0 @1
+                    superclass
+                      constant_read name=B lexical_scope=0 @1
+                    body
+                      constant_read name=C lexical_scope=1 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
 
       context "for a module" do
-        let(:kind) { :module }
-        let(:name) { brast.create_constant_reference(span:, name: :M, **lexical_lookup) }
-        let(:statement) { brast.create_module_definition(span:, name:, body:, scope:) }
+        let(:definition) { described_class::ModuleNode.new(span:) }
+        let(:statements) { [with_children(definition, constant_path: [outer_constant], body: [constant])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                module_definition scope=1 @1
-                  constant_reference form=lexical name=M lexical_scope=0 @1
-                  body scope=1 @1
+                  module @1
+                    constant_path
+                      constant_read name=A lexical_scope=0 @1
+                    body
+                      constant_read name=C lexical_scope=1 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
 
       context "for the singleton class of self" do
-        let(:kind) { :singleton_class }
-        let(:target) { brast.create_self_reference(span:) }
-        let(:statement) { brast.create_singleton_class_definition(span:, target:, body:, scope:) }
+        let(:definition) { described_class::SingletonClassNode.new(span:) }
+        let(:expression) { described_class::SelfNode.new(span:) }
+        let(:statements) { [with_children(definition, expression: [expression], body: [constant])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                singleton_class_definition scope=1 @1
-                  self_reference @1
-                  body scope=1 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-    end
-
-    context "with a method definition" do
-      let(:scope) { brast.create_scope(kind: :method, variable_parent: nil, lexical_parent: top) }
-
-      let(:body) { brast.create_body(span:, statements: [], scope:) }
-      let(:statement) { brast.create_method_definition(span:, target:, name: :m, parameters:, body:, scope:) }
-
-      context "on self" do
-        let(:target) { brast.create_self_reference(span:) }
-        let(:parameters) { empty_parameters }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                method_definition name=m scope=1 @1
-                  self_reference @1
-                  parameters forwarding=false trailing_comma=false @1
-                  body scope=1 @1
+                  singleton_class @1
+                    expression
+                      self @1
+                    body
+                      constant_read name=C lexical_scope=1 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
 
-      context "with required, optional, keyword and block parameters" do
-        let(:parameter_names) { %i[a b k blk] }
-        let(:ids) { parameter_names.to_h { |name| [name, brast.declare_local(scope:, name:, kind: :parameter)] } }
-
-        let(:target) { nil }
-
-        let(:required) { brast.create_parameter(span:, kind: :required, variable: ids.fetch(:a), default: nil) }
-        let(:optional) { brast.create_parameter(span:, kind: :optional, variable: ids.fetch(:b), default: one) }
-        let(:keyword) { brast.create_parameter(span:, kind: :keyword_required, variable: ids.fetch(:k), default: nil) }
-        let(:block) { brast.create_parameter(span:, kind: :block, variable: ids.fetch(:blk), default: nil) }
-        let(:positionals) { [required, optional] }
-        let(:keywords) { [keyword] }
-        let(:flags) { { forwarding: false, trailing_comma: false } }
-        let(:parameters) { brast.create_parameters(span:, positionals:, keywords:, block:, **flags) }
+      context "for a method on self with required, optional, keyword and block parameters" do
+        let(:definition) { described_class::DefNode.new(span:, name: :m, forwarding: false) }
+        let(:required) { described_class::ParameterNode.new(span:, name: :a) }
+        let(:optional) { with_children(described_class::ParameterNode.new(span:, name: :b), value: [one]) }
+        let(:keyword) { with_children(described_class::ParameterNode.new(span:, name: :c), value: [two]) }
+        let(:block_parameter) { described_class::ParameterNode.new(span:, name: :d) }
+        let(:parameters) { { positional_parameters: [required, optional], keyword_parameters: [keyword] } }
+        let(:sub_code_blocks) { { receiver: [receiver], **parameters, block_parameter: [block_parameter] } }
+        let(:statements) { [with_children(definition, **sub_code_blocks, body: [constant])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                method_definition name=m scope=1 @1
-                  parameters forwarding=false trailing_comma=false @1
-                    parameter kind=required variable=0(a) @1
-                    parameter kind=optional variable=1(b) @1
-                      literal kind=integer value=1 @1
-                    parameter kind=keyword_required variable=2(k) @1
-                    parameter kind=block variable=3(blk) @1
-                  body scope=1 @1
+                  def name=m forwarding=false @1
+                    receiver
+                      self @1
+                    positional_parameters
+                      parameter name=a @1
+                      parameter name=b @1
+                        value
+                          integer value=1 @1
+                    keyword_parameters
+                      parameter name=c @1
+                        value
+                          integer value=2 @1
+                    block_parameter
+                      parameter name=d @1
+                    body
+                      constant_read name=C lexical_scope=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "for a method that forwards its arguments with ..." do
+        let(:definition) { described_class::DefNode.new(span:, name: :m, forwarding: true) }
+        let(:statements) { [with_children(definition, body: [constant])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  def name=m forwarding=true @1
+                    body
+                      constant_read name=C lexical_scope=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "for a block with a trailing comma and a block local variable" do
+        let(:definition) { described_class::BlockNode.new(span:, trailing_comma: true) }
+        let(:block_local) { described_class::ParameterNode.new(span:, name: :y) }
+        let(:sub_code_blocks) { { positional_parameters: [parameter], block_locals: [block_local], body: [constant] } }
+        let(:statements) { [with_children(definition, **sub_code_blocks)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  block trailing_comma=true @1
+                    positional_parameters
+                      parameter name=x @1
+                    block_locals
+                      parameter name=y @1
+                    body
+                      constant_read name=C lexical_scope=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "for a lambda" do
+        let(:definition) { described_class::LambdaNode.new(span:) }
+        let(:statements) { [with_children(definition, positional_parameters: [parameter], body: [constant])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                  lambda @1
+                    positional_parameters
+                      parameter name=x @1
+                    body
+                      constant_read name=C lexical_scope=1 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -403,401 +1046,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     context "with a native method definition" do
       let(:int) { { name: :Int, nilable: false }.freeze }
       let(:signature) { { parameters: [[:other, int].freeze].freeze, returns: int }.freeze }
-      let(:statement) { brast.create_native_definition(span:, name: :+, function: :integer_add, signature:) }
+      let(:statements) { [described_class::NativeDefNode.new(span:, name: :+, function: :integer_add, signature:)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              native_definition name=+ function=integer_add signature={parameters: [[:other, {name: :Int, nilable: false}]], returns: {name: :Int, nilable: false}} @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a constant reference from the top level with ::" do
-      let(:statement) { brast.create_constant_reference(span:, form: :root, parent: nil, name: :A, lexical_scope: top) }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-              constant_reference form=root name=A lexical_scope=0 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a constant reference qualified by another constant" do
-      let(:lexical_scope) { top }
-      let(:parent) { brast.create_constant_reference(span:, form: :lexical, parent: nil, name: :A, lexical_scope:) }
-      let(:statement) { brast.create_constant_reference(span:, form: :qualified, parent:, name: :B, lexical_scope:) }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-              constant_reference form=qualified name=B lexical_scope=0 @1
-                constant_reference form=lexical name=A lexical_scope=0 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a positional argument" do
-      let(:keywords) { [] }
-      let(:arguments) { brast.create_arguments(span:, positionals: [one], keywords:, forwarding: false) }
-
-      context "on a safe navigation call with a block" do
-        let(:scope) { brast.create_scope(kind: :block, variable_parent: top, lexical_parent: top) }
-
-        let(:receiver) { brast.create_self_reference(span:) }
-
-        let(:body) { brast.create_body(span:, statements: [], scope:) }
-        let(:block_literal) { brast.create_block(span:, parameters: empty_parameters, body:, scope:) }
-        let(:block) { brast.create_block_argument(span:, kind: :literal, value: block_literal) }
-        let(:statement) { brast.create_call(span:, receiver:, name: :m, arguments:, block:, safe_navigation: true) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                call name=m safe_navigation=true @1
-                  self_reference @1
-                  arguments forwarding=false @1
-                    literal kind=integer value=1 @1
-                  block_argument kind=literal @1
-                    block scope=1 @1
-                      parameters forwarding=false trailing_comma=false @1
-                      body scope=1 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "on a call with a keyword argument" do
-        let(:keyword) { brast.create_keyword_argument(span:, name: :k, value: two) }
-        let(:keywords) { [keyword] }
-        let(:safe_navigation) { false }
-        let(:statement) { brast.create_call(span:, receiver: nil, name: :m, arguments:, block: nil, safe_navigation:) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                call name=m safe_navigation=false @1
-                  arguments forwarding=false @1
-                    literal kind=integer value=1 @1
-                    keyword_argument name=k @1
-                      literal kind=integer value=2 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "on a super call with a block passed by expression" do
-        let(:value) { brast.create_literal(span:, kind: :nil, value: nil) }
-        let(:block) { brast.create_block_argument(span:, kind: :expression, value:) }
-        let(:statement) { brast.create_super_call(span:, arguments:, block:) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                super_call @1
-                  arguments forwarding=false @1
-                    literal kind=integer value=1 @1
-                  block_argument kind=expression @1
-                    literal kind=nil value=nil @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "on yield" do
-        let(:statement) { brast.create_yield_call(span:, arguments:) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                yield_call @1
-                  arguments forwarding=false @1
-                    literal kind=integer value=1 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "on a primitive call" do
-        let(:statement) { brast.create_primitive_call(span:, name: :new_instance, arguments:) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                primitive_call name=new_instance @1
-                  arguments forwarding=false @1
-                    literal kind=integer value=1 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-    end
-
-    context "with a lambda" do
-      let(:scope) { brast.create_scope(kind: :lambda, variable_parent: top, lexical_parent: top) }
-
-      let(:body) { brast.create_body(span:, statements: [], scope:) }
-      let(:statement) { brast.create_lambda(span:, parameters: empty_parameters, body:, scope:) }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-              lambda scope=1 @1
-                parameters forwarding=false trailing_comma=false @1
-                body scope=1 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with self as the condition" do
-      let(:condition) { brast.create_self_reference(span:) }
-
-      context "in an if with both branches" do
-        let(:consequent) { brast.create_body(span:, statements: [one], scope: top) }
-        let(:alternative) { brast.create_body(span:, statements: [two], scope: top) }
-        let(:statement) { brast.create_conditional(span:, condition:, consequent:, alternative:) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                conditional @1
-                  self_reference @1
-                  body scope=0 @1
-                    literal kind=integer value=1 @1
-                  body scope=0 @1
-                    literal kind=integer value=2 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "in an if without branches" do
-        let(:statement) { brast.create_conditional(span:, condition:, consequent: nil, alternative: nil) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                conditional @1
-                  self_reference @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "in an unless with an else branch" do
-        let(:body) { brast.create_body(span:, statements: [one], scope: top) }
-        let(:alternative) { brast.create_body(span:, statements: [two], scope: top) }
-        let(:statement) { brast.create_unless_conditional(span:, condition:, body:, alternative:) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                unless_conditional @1
-                  self_reference @1
-                  body scope=0 @1
-                    literal kind=integer value=1 @1
-                  body scope=0 @1
-                    literal kind=integer value=2 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "in a when clause followed by else" do
-        let(:when_body) { brast.create_body(span:, statements: [one], scope: top) }
-        let(:when_clause) { brast.create_when_clause(span:, conditions: [condition], body: when_body) }
-        let(:alternative) { brast.create_body(span:, statements: [two], scope: top) }
-        let(:statement) { brast.create_case_branch(span:, whens: [when_clause], alternative:) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                case_branch @1
-                  when_clause @1
-                    self_reference @1
-                    body scope=0 @1
-                      literal kind=integer value=1 @1
-                  body scope=0 @1
-                    literal kind=integer value=2 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "in a while loop" do
-        let(:body) { brast.create_body(span:, statements: [one], scope: top) }
-        let(:statement) { brast.create_loop(span:, kind: :while, condition:, body:, test: :before) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                loop kind=while test=before @1
-                  self_reference @1
-                  body scope=0 @1
-                    literal kind=integer value=1 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-    end
-
-    context "with a short-circuit operator" do
-      let(:statement) { brast.create_logical(span:, operator: :and, left: one, right: two) }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-              logical operator=and @1
-                literal kind=integer value=1 @1
-                literal kind=integer value=2 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a for loop" do
-      let(:variable) { brast.declare_local(scope: top, name: :i, kind: :for) }
-
-      let(:collection) { brast.create_self_reference(span:) }
-      let(:body) { brast.create_body(span:, statements: [one], scope: top) }
-      let(:statement) { brast.create_for_loop(span:, variable:, collection:, body:) }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-              for_loop variable=0(i) @1
-                self_reference @1
-                body scope=0 @1
-                  literal kind=integer value=1 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a parenthesized sequence" do
-      let(:body) { brast.create_body(span:, statements: [one, two], scope: top) }
-      let(:statement) { brast.create_sequence(span:, body:) }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-              sequence @1
-                body scope=0 @1
-                  literal kind=integer value=1 @1
-                  literal kind=integer value=2 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a break that passes a value" do
-      let(:statement) { brast.create_transfer(span:, kind: :break, value: one) }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-              transfer kind=break @1
-                literal kind=integer value=1 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with an exception region" do
-      let(:rescues) { [rescue_clause] }
-      let(:statement) { brast.create_exception_region(span:, body:, rescues:, alternative:, ensure_body:) }
-
-      context "with a rescue variable, else and ensure" do
-        let(:variable) { brast.declare_local(scope: top, name: :e, kind: :rescue) }
-
-        let(:three) { brast.create_literal(span:, kind: :integer, value: 3) }
-        let(:four) { brast.create_literal(span:, kind: :integer, value: 4) }
-
-        let(:body) { brast.create_body(span:, statements: [one], scope: top) }
-
-        let(:lexical_scope) { top }
-        let(:name) { :StandardError }
-        let(:exception) { brast.create_constant_reference(span:, form: :lexical, parent: nil, name:, lexical_scope:) }
-        let(:exception_classes) { [exception] }
-        let(:rescue_body) { brast.create_body(span:, statements: [two], scope: top) }
-        let(:rescue_clause) { brast.create_rescue_clause(span:, exception_classes:, variable:, body: rescue_body) }
-
-        let(:alternative) { brast.create_body(span:, statements: [three], scope: top) }
-        let(:ensure_body) { brast.create_body(span:, statements: [four], scope: top) }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                exception_region @1
-                  body scope=0 @1
-                    literal kind=integer value=1 @1
-                  rescue_clause variable=0(e) @1
-                    constant_reference form=lexical name=StandardError lexical_scope=0 @1
-                    body scope=0 @1
-                      literal kind=integer value=2 @1
-                  body scope=0 @1
-                    literal kind=integer value=3 @1
-                  body scope=0 @1
-                    literal kind=integer value=4 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "with a rescue clause without a variable" do
-        let(:body) { brast.create_body(span:, statements: [], scope: top) }
-        let(:rescue_body) { brast.create_body(span:, statements: [], scope: top) }
-        let(:exception_classes) { [] }
-        let(:rescue_clause) { brast.create_rescue_clause(span:, exception_classes:, variable: nil, body: rescue_body) }
-        let(:alternative) { nil }
-        let(:ensure_body) { nil }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                exception_region @1
-                  body scope=0 @1
-                  rescue_clause @1
-                    body scope=0 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-    end
-
-    context "with a rescue modifier" do
-      let(:statement) { brast.create_rescue_modifier(span:, expression: one, rescue_value: two) }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-              rescue_modifier @1
-                literal kind=integer value=1 @1
-                literal kind=integer value=2 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with an interpolated string" do
-      let(:text) { brast.create_literal(span:, kind: :string, value: "a".b.freeze) }
-      let(:statement) { brast.create_interpolation(span:, parts: [text, one]) }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-              interpolation @1
-                literal kind=string value="a" @1
-                literal kind=integer value=1 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with an array literal" do
-      let(:statement) { brast.create_array_literal(span:, elements: [one, two]) }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-              array_literal @1
-                literal kind=integer value=1 @1
-                literal kind=integer value=2 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a range literal" do
-      let(:statement) { brast.create_range_literal(span:, low: one, high: two, exclusive: false) }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-              range_literal exclusive=false @1
-                literal kind=integer value=1 @1
-                literal kind=integer value=2 @1
+                native_def name=+ function=integer_add signature={parameters: [[:other, {name: :Int, nilable: false}]], returns: {name: :Int, nilable: false}} @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

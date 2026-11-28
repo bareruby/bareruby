@@ -1,0 +1,27 @@
+# frozen_string_literal: true
+
+require_relative "node_base"
+require_relative "sub_code_block_terminal_node"
+
+module BareRuby
+  module Compiler
+    module ASTIR
+      class BareRubyAST
+        class CallTargetNode < NodeBase
+          attr_reader :name, :safe_navigation
+
+          def initialize(span:, name:, safe_navigation:)
+            super(span:)
+            @name = name
+            @safe_navigation = safe_navigation
+            @sub_code_blocks = { receiver: SubCodeBlockTerminalNode.new(self, :receiver) }
+          end
+
+          def receiver = @sub_code_blocks[:receiver]
+
+          def deconstruct_keys(_keys) = { span:, receiver:, name:, safe_navigation: }
+        end
+      end
+    end
+  end
+end

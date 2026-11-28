@@ -11,18 +11,19 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
     before { File.write("main.rb", source) }
 
     let(:source_header) { <<~TEXT.chomp }
-      program
-        source_unit path="main.rb" scope=0 @1
-          body scope=0 @1
+      root
+        programs
+          program path="main.rb" @1
+            statements
     TEXT
 
     context "with an empty source" do
       let(:source) { "" }
 
       let(:expected_text) { <<~TEXT }
-        program
-          source_unit path="main.rb" scope=0 @1
-            body scope=0 @1
+        root
+          programs
+            program path="main.rb" @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -33,7 +34,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=nil value=nil @1
+                nil @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -44,7 +45,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=true value=nil @1
+                true @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -55,7 +56,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=false value=nil @1
+                false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -66,7 +67,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=integer value=1000 @1
+                integer value=1000 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -77,7 +78,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=float value="1000.5" @1
+                float value="1000.5" @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -88,7 +89,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=string value="a\\n" @1
+                string value="a\\n" @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -99,7 +100,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=symbol value=a @1
+                symbol value=a @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -113,8 +114,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              literal kind=integer value=1 @1
-              literal kind=integer value=2 @2
+                integer value=1 @1
+                integer value=2 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -128,10 +129,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              assignment @1
-                local_target variable=0(x) @1
-                literal kind=integer value=1 @1
-              local_read variable=0(x) @2
+                write @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @1
+                local_variable_read name=x depth=0 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -145,25 +148,31 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              assignment @1
-                local_target variable=0(x) @1
-                literal kind=integer value=1 @1
-              assignment @2
-                local_target variable=1(y) @2
-                local_read variable=0(x) @2
+                write @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @1
+                write @2
+                  target
+                    local_variable_target name=y depth=0 @2
+                  value
+                    local_variable_read name=x depth=0 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a compound assignment to a local variable" do
+    context "with an operator assignment to a local variable" do
       let(:source) { "x += 1" }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              compound_assignment operator=+ @1
-                local_target variable=0(x) @1
-                literal kind=integer value=1 @1
+                call_write binary_operator=+ @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -174,9 +183,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              logical_assignment operator=or @1
-                local_target variable=0(x) @1
-                literal kind=integer value=1 @1
+                or_write @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -187,9 +198,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              logical_assignment operator=and @1
-                local_target variable=0(x) @1
-                literal kind=integer value=1 @1
+                and_write @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -200,8 +213,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              call name=m safe_navigation=false @1
-                arguments forwarding=false @1
+                call name=m safe_navigation=false forwarding=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -212,10 +224,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              call name=m safe_navigation=false @1
-                arguments forwarding=false @1
-                  literal kind=integer value=1 @1
-                  literal kind=integer value=2 @1
+                call name=m safe_navigation=false forwarding=false @1
+                  arguments
+                    integer value=1 @1
+                    integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -226,10 +238,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              call name=m safe_navigation=false @1
-                literal kind=integer value=1 @1
-                arguments forwarding=false @1
-                  literal kind=integer value=2 @1
+                call name=m safe_navigation=false forwarding=false @1
+                  receiver
+                    integer value=1 @1
+                  arguments
+                    integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -240,10 +253,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              call name=+ safe_navigation=false @1
-                literal kind=integer value=1 @1
-                arguments forwarding=false @1
-                  literal kind=integer value=2 @1
+                call name=+ safe_navigation=false forwarding=false @1
+                  receiver
+                    integer value=1 @1
+                  arguments
+                    integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -254,9 +268,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              call name=m safe_navigation=true @1
-                literal kind=integer value=1 @1
-                arguments forwarding=false @1
+                call name=m safe_navigation=true forwarding=false @1
+                  receiver
+                    integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -267,11 +281,1163 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-              call name=m safe_navigation=false @1
-                arguments forwarding=false @1
-                  literal kind=integer value=1 @1
-                  keyword_argument name=a @1
-                    literal kind=integer value=2 @1
+                call name=m safe_navigation=false forwarding=false @1
+                  arguments
+                    integer value=1 @1
+                  keyword_arguments
+                    keyword_argument name=a @1
+                      value
+                        integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+    context "with a string with interpolated statements and an instance variable" do
+      let(:source) { <<~'RUBY' }
+        "a#{1}b#@x"
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                interpolated_string @1
+                  parts
+                    string value="a" @1
+                    statements @1
+                      body
+                        integer value=1 @1
+                    string value="b" @1
+                    instance_variable_read name=@x @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with adjacent string literals" do
+      let(:source) { <<~RUBY }
+        "a" "b"
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                string value="ab" @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with adjacent string literals with interpolation" do
+      let(:source) { <<~'RUBY' }
+        "a" "#{1}"
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                interpolated_string @1
+                  parts
+                    string value="a" @1
+                    statements @1
+                      body
+                        integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an array literal" do
+      let(:source) { "[1, 2]" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                array @1
+                  elements
+                    integer value=1 @1
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a range literal" do
+      let(:source) { "1..2" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                range exclude_end=false @1
+                  left
+                    integer value=1 @1
+                  right
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an endless range literal that excludes its end" do
+      let(:source) { "1..." }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                range exclude_end=true @1
+                  left
+                    integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with reads of an instance variable, a class variable and a global variable" do
+      let(:source) { <<~RUBY }
+        @a
+        @@b
+        $c
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                instance_variable_read name=@a @1
+                class_variable_read name=@@b @2
+                global_variable_read name=$c @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with reads of a constant, a qualified constant and a constant from the top level" do
+      let(:source) { <<~RUBY }
+        A
+        A::B
+        ::C
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                constant_read name=A lexical_scope=0 @1
+                constant_path name=B lexical_scope=0 @2
+                  receiver
+                    constant_read name=A lexical_scope=0 @2
+                constant_path name=C lexical_scope=0 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with assignments to an instance variable, a class variable and a global variable" do
+      let(:source) { <<~RUBY }
+        @a = 1
+        @@b = 1
+        $c = 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                write @1
+                  target
+                    instance_variable_target name=@a @1
+                  value
+                    integer value=1 @1
+                write @2
+                  target
+                    class_variable_target name=@@b @2
+                  value
+                    integer value=1 @2
+                write @3
+                  target
+                    global_variable_target name=$c @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with operator assignments to an instance variable, a class variable and a global variable" do
+      let(:source) { <<~RUBY }
+        @a += 1
+        @@b -= 1
+        $c *= 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call_write binary_operator=+ @1
+                  target
+                    instance_variable_target name=@a @1
+                  value
+                    integer value=1 @1
+                call_write binary_operator=- @2
+                  target
+                    class_variable_target name=@@b @2
+                  value
+                    integer value=1 @2
+                call_write binary_operator=* @3
+                  target
+                    global_variable_target name=$c @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with or-assignments to an instance variable, a class variable and a global variable" do
+      let(:source) { <<~RUBY }
+        @a ||= 1
+        @@b ||= 1
+        $c ||= 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                or_write @1
+                  target
+                    instance_variable_target name=@a @1
+                  value
+                    integer value=1 @1
+                or_write @2
+                  target
+                    class_variable_target name=@@b @2
+                  value
+                    integer value=1 @2
+                or_write @3
+                  target
+                    global_variable_target name=$c @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with and-assignments to an instance variable, a class variable and a global variable" do
+      let(:source) { <<~RUBY }
+        @a &&= 1
+        @@b &&= 1
+        $c &&= 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                and_write @1
+                  target
+                    instance_variable_target name=@a @1
+                  value
+                    integer value=1 @1
+                and_write @2
+                  target
+                    class_variable_target name=@@b @2
+                  value
+                    integer value=1 @2
+                and_write @3
+                  target
+                    global_variable_target name=$c @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with assignments to a constant, a qualified constant and a constant from the top level" do
+      let(:source) { <<~RUBY }
+        A = 1
+        A::B = 1
+        ::C = 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                write @1
+                  target
+                    constant_target name=A lexical_scope=0 @1
+                  value
+                    integer value=1 @1
+                write @2
+                  target
+                    constant_path_target name=B lexical_scope=0 @2
+                      receiver
+                        constant_read name=A lexical_scope=0 @2
+                  value
+                    integer value=1 @2
+                write @3
+                  target
+                    constant_path_target name=C lexical_scope=0 @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with assignments to an attribute and an index" do
+      let(:source) { <<~RUBY }
+        self.a = 1
+        self&.b = 1
+        self[1] = 3
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                write @1
+                  target
+                    call_target name=a safe_navigation=false @1
+                      receiver
+                        self @1
+                  value
+                    integer value=1 @1
+                write @2
+                  target
+                    call_target name=b safe_navigation=true @2
+                      receiver
+                        self @2
+                  value
+                    integer value=1 @2
+                write @3
+                  target
+                    index_target @3
+                      receiver
+                        self @3
+                      arguments
+                        integer value=1 @3
+                  value
+                    integer value=3 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with operator, or- and and-assignments to an attribute" do
+      let(:source) { <<~RUBY }
+        self.a += 1
+        self.b ||= 1
+        self.c &&= 1
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call_write binary_operator=+ @1
+                  target
+                    call_target name=a safe_navigation=false @1
+                      receiver
+                        self @1
+                  value
+                    integer value=1 @1
+                or_write @2
+                  target
+                    call_target name=b safe_navigation=false @2
+                      receiver
+                        self @2
+                  value
+                    integer value=1 @2
+                and_write @3
+                  target
+                    call_target name=c safe_navigation=false @3
+                      receiver
+                        self @3
+                  value
+                    integer value=1 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with operator, or- and and-assignments to an index" do
+      let(:source) { <<~RUBY }
+        self[1] += 2
+        self[1] ||= 2
+        self[1] &&= 2
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call_write binary_operator=+ @1
+                  target
+                    index_target @1
+                      receiver
+                        self @1
+                      arguments
+                        integer value=1 @1
+                  value
+                    integer value=2 @1
+                or_write @2
+                  target
+                    index_target @2
+                      receiver
+                        self @2
+                      arguments
+                        integer value=1 @2
+                  value
+                    integer value=2 @2
+                and_write @3
+                  target
+                    index_target @3
+                      receiver
+                        self @3
+                      arguments
+                        integer value=1 @3
+                  value
+                    integer value=2 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+    context "with a class with a superclass whose body reads a constant" do
+      let(:source) { <<~RUBY }
+        class A < B
+          C
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                class @1
+                  constant_path
+                    constant_read name=A lexical_scope=0 @1
+                  superclass
+                    constant_read name=B lexical_scope=0 @1
+                  body
+                    constant_read name=C lexical_scope=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a class whose name is qualified" do
+      let(:source) { <<~RUBY }
+        class A::B
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                class @1
+                  constant_path
+                    constant_path name=B lexical_scope=0 @1
+                      receiver
+                        constant_read name=A lexical_scope=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a module whose body reads a constant" do
+      let(:source) { <<~RUBY }
+        module M
+          C
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                module @1
+                  constant_path
+                    constant_read name=M lexical_scope=0 @1
+                  body
+                    constant_read name=C lexical_scope=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with the singleton class of self whose body reads a constant" do
+      let(:source) { <<~RUBY }
+        class << self
+          C
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                singleton_class @1
+                  expression
+                    self @1
+                  body
+                    constant_read name=C lexical_scope=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method with required, optional, keyword and block parameters" do
+      let(:source) { <<~RUBY }
+        def m(a, b = C, c, d:, e: 2, &f)
+          a
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                def name=m forwarding=false @1
+                  positional_parameters
+                    parameter name=a @1
+                    parameter name=b @1
+                      value
+                        constant_read name=C lexical_scope=1 @1
+                    parameter name=c @1
+                  keyword_parameters
+                    parameter name=d @1
+                    parameter name=e @1
+                      value
+                        integer value=2 @1
+                  block_parameter
+                    parameter name=f @1
+                  body
+                    local_variable_read name=a depth=0 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method on self" do
+      let(:source) { <<~RUBY }
+        def self.m
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                def name=m forwarding=false @1
+                  receiver
+                    self @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method that forwards its arguments with ..." do
+      let(:source) { <<~RUBY }
+        def m(...)
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                def name=m forwarding=true @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a native method definition" do
+      let(:source) { <<~RUBY }
+        Primitive.native_def :<=>, function: :cmp, returns: Int?, parameters: { self: Int, other: Float }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                native_def name=<=> function=cmp signature={parameters: [[:self, {name: :Int, nilable: false}], [:other, {name: :Float, nilable: false}]], returns: {name: :Int, nilable: true}} @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a primitive call" do
+      let(:source) { "Primitive.array_store(1, 2)" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                primitive_call name=array_store @1
+                  arguments
+                    integer value=1 @1
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+    context "with an if with elsif and else" do
+      let(:source) { <<~RUBY }
+        if A
+          1
+        elsif B
+          2
+        else
+          3
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                if @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=1 @2
+                  subsequent
+                    if @3
+                      predicate
+                        constant_read name=B lexical_scope=0 @3
+                      statements
+                        integer value=2 @4
+                      subsequent
+                        integer value=3 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a modifier if" do
+      let(:source) { "1 if A" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                if @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a conditional operator" do
+      let(:source) { "A ? 1 : 2" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                if @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=1 @1
+                  subsequent
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an unless with else" do
+      let(:source) { <<~RUBY }
+        unless A
+          1
+        else
+          2
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                unless @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=1 @2
+                  else_clause
+                    integer value=2 @4
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a case with a value, a when clause with two conditions and else" do
+      let(:source) { <<~RUBY }
+        case A
+        when 1, 2
+          3
+        else
+          4
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                case @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  conditions
+                    when @2
+                      conditions
+                        integer value=1 @2
+                        integer value=2 @2
+                      statements
+                        integer value=3 @3
+                  else_clause
+                    integer value=4 @5
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a case without a value" do
+      let(:source) { <<~RUBY }
+        case
+        when A then 1
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                case @1
+                  conditions
+                    when @2
+                      conditions
+                        constant_read name=A lexical_scope=0 @2
+                      statements
+                        integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with short-circuit operators" do
+      let(:source) { "A && B || C" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                or @1
+                  left
+                    and @1
+                      left
+                        constant_read name=A lexical_scope=0 @1
+                      right
+                        constant_read name=B lexical_scope=0 @1
+                  right
+                    constant_read name=C lexical_scope=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a while loop" do
+      let(:source) { <<~RUBY }
+        while A
+          1
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                while begin_modifier=false @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an until loop" do
+      let(:source) { <<~RUBY }
+        until A
+          1
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                until begin_modifier=false @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a for loop" do
+      let(:source) { <<~RUBY }
+        for x in [1]
+          x
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                for name=x depth=0 @1
+                  collection
+                    array @1
+                      elements
+                        integer value=1 @1
+                  statements
+                    local_variable_read name=x depth=0 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+    context "with a call with a block with parameters and a block local variable" do
+      let(:source) { <<~RUBY }
+        m do |x, y; z|
+          x
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call name=m safe_navigation=false forwarding=false @1
+                  block
+                    block trailing_comma=false @1
+                      positional_parameters
+                        parameter name=x @1
+                        parameter name=y @1
+                      block_locals
+                        parameter name=z @1
+                      body
+                        local_variable_read name=x depth=0 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call with a block with a trailing comma after its parameter" do
+      let(:source) { "m { |x,| x }" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call name=m safe_navigation=false forwarding=false @1
+                  block
+                    block trailing_comma=true @1
+                      positional_parameters
+                        parameter name=x @1
+                      body
+                        local_variable_read name=x depth=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a block that reads a local variable and a constant from outside it" do
+      let(:source) { <<~RUBY }
+        a = 1
+        m { a + C }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                write @1
+                  target
+                    local_variable_target name=a depth=0 @1
+                  value
+                    integer value=1 @1
+                call name=m safe_navigation=false forwarding=false @2
+                  block
+                    block trailing_comma=false @2
+                      body
+                        call name=+ safe_navigation=false forwarding=false @2
+                          receiver
+                            local_variable_read name=a depth=1 @2
+                          arguments
+                            constant_read name=C lexical_scope=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call with a block argument" do
+      let(:source) { "m(&:x)" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call name=m safe_navigation=false forwarding=false @1
+                  block
+                    block_argument @1
+                      expression
+                        symbol value=x @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a lambda" do
+      let(:source) { "-> (x) { x }" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                lambda @1
+                  positional_parameters
+                    parameter name=x @1
+                  body
+                    local_variable_read name=x depth=0 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with super with a positional, a keyword and a block argument" do
+      let(:source) { "super(1, a: 2, &:x)" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                super forwarding=false @1
+                  arguments
+                    integer value=1 @1
+                  keyword_arguments
+                    keyword_argument name=a @1
+                      value
+                        integer value=2 @1
+                  block
+                    block_argument @1
+                      expression
+                        symbol value=x @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with super without arguments and parentheses with a block" do
+      let(:source) { "super { 1 }" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                forwarding_super @1
+                  block
+                    block trailing_comma=false @1
+                      body
+                        integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with yield with a positional and a keyword argument" do
+      let(:source) { "yield 1, a: 2" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                yield @1
+                  arguments
+                    integer value=1 @1
+                  keyword_arguments
+                    keyword_argument name=a @1
+                      value
+                        integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method that forwards its arguments to a call and super with ..." do
+      let(:source) { <<~RUBY }
+        def m(...)
+          n(...)
+          super(...)
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                def name=m forwarding=true @1
+                  body
+                    call name=n safe_navigation=false forwarding=true @2
+                    super forwarding=true @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+    context "with break with a value and next without a value in a loop" do
+      let(:source) { <<~RUBY }
+        while A
+          break 1
+          next
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                while begin_modifier=false @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @1
+                  statements
+                    break @2
+                      value
+                        integer value=1 @2
+                    next @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with return with a value in a method" do
+      let(:source) { <<~RUBY }
+        def m
+          return 1
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                def name=m forwarding=false @1
+                  body
+                    return @2
+                      value
+                        integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with begin with a rescue clause with a variable, else and ensure" do
+      let(:source) { <<~RUBY }
+        begin
+          1
+        rescue StandardError => e
+          retry
+        else
+          2
+        ensure
+          3
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                begin @1
+                  statements
+                    integer value=1 @2
+                  rescue_clauses
+                    rescue name=e depth=0 @3
+                      exceptions
+                        constant_read name=StandardError lexical_scope=0 @3
+                      statements
+                        retry @4
+                  else_clause
+                    integer value=2 @6
+                  ensure_clause
+                    integer value=3 @8
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with begin with two rescue clauses" do
+      let(:source) { <<~RUBY }
+        begin
+          1
+        rescue A, B
+          2
+        rescue
+          3
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                begin @1
+                  statements
+                    integer value=1 @2
+                  rescue_clauses
+                    rescue @3
+                      exceptions
+                        constant_read name=A lexical_scope=0 @3
+                        constant_read name=B lexical_scope=0 @3
+                      statements
+                        integer value=2 @4
+                    rescue @5
+                      statements
+                        integer value=3 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method whose body has a rescue clause" do
+      let(:source) { <<~RUBY }
+        def m
+          1
+        rescue
+          2
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                def name=m forwarding=false @1
+                  body
+                    begin @1
+                      statements
+                        integer value=1 @2
+                      rescue_clauses
+                        rescue @3
+                          statements
+                            integer value=2 @4
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with begin without rescue or ensure as the value of an assignment" do
+      let(:source) { <<~RUBY }
+        x = begin
+          1
+          2
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                write @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @2
+                    integer value=2 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a loop that tests its condition after its body" do
+      let(:source) { <<~RUBY }
+        begin
+          1
+        end while A
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                while begin_modifier=true @1
+                  predicate
+                    constant_read name=A lexical_scope=0 @3
+                  statements
+                    integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a rescue modifier" do
+      let(:source) { "1 rescue 2" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                rescue_modifier @1
+                  expression
+                    integer value=1 @1
+                  rescue_expression
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with parenthesized statements as the value of an assignment" do
+      let(:source) { "x = (1; 2)" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                write @1
+                  target
+                    local_variable_target name=x depth=0 @1
+                  value
+                    integer value=1 @1
+                    integer value=2 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with parenthesized statements as an argument" do
+      let(:source) { "m((1; 2))" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                call name=m safe_navigation=false forwarding=false @1
+                  arguments
+                    statements @1
+                      body
+                        integer value=1 @1
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

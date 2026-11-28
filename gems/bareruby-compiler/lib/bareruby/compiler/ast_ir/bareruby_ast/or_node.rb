@@ -1,0 +1,27 @@
+# frozen_string_literal: true
+
+require_relative "node_base"
+require_relative "sub_code_block_terminal_node"
+
+module BareRuby
+  module Compiler
+    module ASTIR
+      class BareRubyAST
+        class OrNode < NodeBase
+          def initialize(span:)
+            super
+            @sub_code_blocks = {
+              left: SubCodeBlockTerminalNode.new(self, :left),
+              right: SubCodeBlockTerminalNode.new(self, :right)
+            }
+          end
+
+          def left = @sub_code_blocks[:left]
+          def right = @sub_code_blocks[:right]
+
+          def deconstruct_keys(_keys) = { span:, left:, right: }
+        end
+      end
+    end
+  end
+end
