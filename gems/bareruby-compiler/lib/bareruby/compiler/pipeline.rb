@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "pass/ast_ir/create_bareruby_ast"
+require_relative "pass/brast/desugar_bareruby_ast"
 
 module BareRuby
   module Compiler
