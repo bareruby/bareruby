@@ -49,6 +49,7 @@ require_relative "bareruby_ast/begin_node"
 require_relative "bareruby_ast/rescue_node"
 require_relative "bareruby_ast/rescue_modifier_node"
 require_relative "bareruby_ast/method_definition_node"
+require_relative "bareruby_ast/class_definition_node"
 require_relative "bareruby_ast/class_node"
 require_relative "bareruby_ast/module_node"
 require_relative "bareruby_ast/singleton_class_node"
@@ -94,9 +95,8 @@ module BareRuby
         def reference_numbers(nodes)
           referenced = {}.compare_by_identity
           nodes.each do |node|
-            node.deconstruct_keys(nil).each_value do |value|
-              referenced[value] = true if (value in NodeBase) && !value.terminal?
-            end
+            references = node.deconstruct_keys(nil).values.flatten.grep(NodeBase).reject(&:terminal?)
+            references.each { referenced[it] = true }
           end
           numbers = {}.compare_by_identity
           nodes.each { numbers[it] = numbers.size + 1 if referenced.key?(it) }
@@ -135,8 +135,9 @@ module BareRuby
 
         def inspect_field(name, value, numbers)
           case value
-          in SubCodeBlockTerminalNode | nil then nil
+          in SubCodeBlockTerminalNode | nil | [] then nil
           in NodeBase then "#{name}=##{numbers.fetch(value)}"
+          in [NodeBase, *] then "#{name}=#{value.map { "##{numbers.fetch(it)}" }.join(",")}"
           in Symbol then "#{name}=#{value}"
           else "#{name}=#{value.inspect}"
           end
