@@ -1,0 +1,303 @@
+# frozen_string_literal: true
+
+require "tmpdir"
+
+RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector do
+  def method_names(owner) = definitions[owner][:methods].transform_values { it.map(&:name) }
+  def method_kinds(owner) = definitions[owner][:methods].transform_values { it.map(&:kind) }
+
+  describe "#collect" do
+    subject(:definitions) { described_class.new(bareruby_ast.root).collect }
+
+    around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
+
+    before { File.write("main.rb", source) }
+
+    let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
+    let(:bareruby_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
+    let(:prelude) { "class BasicObject\nend\nclass Object < BasicObject\nend\n" }
+    let(:class_entry) { { kind: :class, includes: [], methods: {}, constants: {} } }
+    let(:singleton_entry) { { kind: :singleton_class, includes: [], methods: {}, constants: {} } }
+    let(:object_constants) { { BasicObject: :BasicObject, Object: :Object } }
+
+    context "with an empty source" do
+      let(:source) { "" }
+
+      it { is_expected.to be_empty }
+    end
+
+    context "with the definitions of BasicObject and Object" do
+      let(:source) { prelude }
+
+      let(:names) { %i[BasicObject Object] }
+      let(:object) { class_entry.merge(includes: [:BasicObject], constants: object_constants) }
+
+      it { expect(definitions.keys).to contain_exactly(*names, *names.map { :"#<Class:#{it}>" }) }
+      it { expect(definitions[:BasicObject]).to eq(class_entry) }
+      it { expect(definitions[:"#<Class:BasicObject>"]).to eq(singleton_entry.merge(includes: [:Class])) }
+      it { expect(definitions[:Object]).to eq(object) }
+      it { expect(definitions[:"#<Class:Object>"]).to eq(singleton_entry.merge(includes: [:"#<Class:BasicObject>"])) }
+    end
+
+    context "with a class and a module" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+        end
+        module M
+        end
+      RUBY
+
+      it { expect(definitions[:A]).to eq(class_entry.merge(includes: [:Object])) }
+      it { expect(definitions[:"#<Class:A>"]).to eq(singleton_entry.merge(includes: [:"#<Class:Object>"])) }
+      it { expect(definitions[:M]).to eq(class_entry.merge(kind: :module)) }
+      it { expect(definitions[:"#<Class:M>"]).to eq(singleton_entry.merge(includes: [:Module])) }
+      it { expect(definitions[:Object][:constants]).to eq(object_constants.merge(A: :A, M: :M)) }
+    end
+
+    context "with a class opened twice" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+        end
+        class A
+        end
+      RUBY
+
+      let(:names) { %i[BasicObject Object A] }
+
+      it { expect(definitions.keys).to contain_exactly(*names, *names.map { :"#<Class:#{it}>" }) }
+    end
+
+    context "with a class in the body of a module" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+          class C
+          end
+        end
+      RUBY
+
+      it { expect(definitions[:M][:constants]).to eq(C: :"M::C") }
+      it { expect(definitions[:"M::C"]).to eq(class_entry.merge(includes: [:Object])) }
+    end
+
+    context "with a class whose name is qualified by a module" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+        end
+        class M::C
+        end
+      RUBY
+
+      it { expect(definitions[:M][:constants]).to eq(C: :"M::C") }
+    end
+
+    context "with a class from the top level with :: in the body of a module" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+          class ::A
+          end
+        end
+      RUBY
+
+      it { expect(definitions[:Object][:constants]).to eq(object_constants.merge(M: :M, A: :A)) }
+    end
+
+    context "with a class in the body of an if" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        if true
+          class A
+          end
+        end
+      RUBY
+
+      it { expect(definitions).not_to include(:A) }
+    end
+
+    context "with methods of a class, its singleton class and the top level" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+          def m
+          end
+          def self.s
+          end
+          class << self
+            def t
+            end
+          end
+        end
+        def A.k
+        end
+        def top
+        end
+      RUBY
+
+      it { expect(method_names(:A)).to eq(m: [:m]) }
+      it { expect(method_names(:"#<Class:A>")).to eq(s: [:s], t: [:t], k: [:k]) }
+      it { expect(method_names(:Object)).to eq(top: [:top]) }
+    end
+
+    context "with a method in the body of a method" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def m
+          def n
+          end
+        end
+      RUBY
+
+      it { expect(definitions[:Object][:methods].keys).to eq([:m]) }
+    end
+
+    context "with a method defined twice" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def m
+        end
+        def m
+        end
+      RUBY
+
+      it { expect(definitions[:Object][:methods][:m].map { it.span.start_line }).to eq([8]) }
+    end
+
+    context "with two native method definitions of the same name" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module K
+          Primitive.native_def :p, function: :p_int, returns: nil, parameters: { value: Int }
+          Primitive.native_def :p, function: :p_bool, returns: nil, parameters: { value: Bool }
+        end
+      RUBY
+
+      it { expect(definitions[:K][:methods][:p].map(&:function)).to eq(%i[p_int p_bool]) }
+    end
+
+    context "with a native method definition, a method and a native method definition of the same name" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module K
+          Primitive.native_def :p, function: :p_int, returns: nil, parameters: { value: Int }
+          def p(value)
+          end
+          Primitive.native_def :p, function: :p_bool, returns: nil, parameters: { value: Bool }
+        end
+      RUBY
+
+      it { expect(definitions[:K][:methods][:p].map(&:function)).to eq([:p_bool]) }
+    end
+
+    context "with a class with a superclass" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+        end
+        class B < A
+        end
+      RUBY
+
+      it { expect(definitions[:B][:includes]).to eq([:A]) }
+      it { expect(definitions[:"#<Class:B>"][:includes]).to eq([:"#<Class:A>"]) }
+    end
+
+    context "with a class whose superclass is written when it is reopened after an include" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+        end
+        class A
+          include M
+        end
+        class A < Object
+        end
+      RUBY
+
+      it { expect(definitions[:A][:includes]).to eq(%i[Object M]) }
+    end
+
+    context "with includes of modules in a class" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+        end
+        module N
+        end
+        class A
+          include M, N
+          include M
+        end
+      RUBY
+
+      it { expect(definitions[:A][:includes]).to eq(%i[Object N M]) }
+    end
+
+    context "with an extend in a class" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+        end
+        class A
+          extend M
+        end
+      RUBY
+
+      it { expect(definitions[:"#<Class:A>"][:includes]).to eq(%i[#<Class:Object> M]) }
+    end
+
+    context "with an include in a module" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+        end
+        module N
+          include M
+        end
+      RUBY
+
+      it { expect(definitions[:N][:includes]).to eq([:M]) }
+    end
+
+    context "with undef_method of two names in the singleton class of a class" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+          class << self
+            undef_method :new, :allocate
+          end
+        end
+      RUBY
+
+      it { expect(method_kinds(:"#<Class:A>")).to eq(new: [:undef_method], allocate: [:undef_method]) }
+    end
+
+    context "with undef_method of a method defined before it" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def m
+        end
+        undef_method :m
+      RUBY
+
+      it { expect(method_kinds(:Object)).to eq(m: [:undef_method]) }
+    end
+
+    context "with a class whose superclass is written only when it is reopened" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class B
+        end
+        class A
+        end
+        class A < B
+        end
+      RUBY
+
+      it { expect(definitions[:A][:includes]).to eq([:B]) }
+    end
+  end
+end
