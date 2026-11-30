@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "infer_types/definition_collector"
+require_relative "infer_types/type_inferrer"
 
 module BareRuby
   module Compiler
@@ -14,7 +15,8 @@ module BareRuby
           end
 
           def run
-            DefinitionCollector.new(@result.root).collect
+            definitions = DefinitionCollector.new(@result.root).collect
+            TypeInferrer.new(@result.root, definitions).infer
 
             self
           end
