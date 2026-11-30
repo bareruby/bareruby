@@ -127,5 +127,268 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a call in the first body of a class of a singleton method that a later body of the class defines" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+          tag
+        end
+        class ::A
+          def self.tag = 1
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    class @6
+                      constant_path
+                        variable_read name=A qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=#<Class:A>
+                          body
+                            call name=tag safe_navigation=false forwarding=false callee=#2 @7
+                    class @9
+                      constant_path
+                        variable_read name=A qualified=true @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition #1 name=self type=#<Class:A>
+                          body
+                            method_definition #2 name=tag kind=def forwarding=false return_variable=#3 @10
+                              receiver
+                                variable_read qualified=false variable=#1 @10
+                              body
+                                scope @10
+                                  variables
+                                    variable_definition name=self type=#<Class:A>
+                                    variable_definition #3 type=Int32
+                                  body
+                                    integer value=1 @10
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call in the singleton class body of a class of a method of Class" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class Module < Object
+        end
+        class Class < Module
+        end
+        class Class
+          def mark(x) = x
+        end
+        class A
+          class << self
+            def mark(x) = false
+            result = mark(7)
+          end
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    class @6
+                      constant_path
+                        variable_read name=Module qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=#<Class:Module>
+                    class @8
+                      constant_path
+                        variable_read name=Class qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Class>
+                    class @10
+                      constant_path
+                        variable_read name=Class qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition name=self type=#<Class:Class>
+                          body
+                            method_definition #1 name=mark kind=def forwarding=false return_variable=#3 @11
+                              positional_parameters
+                                parameter variable=#2 @11
+                              body
+                                scope @11
+                                  variables
+                                    variable_definition name=self type=#<Class:#<Class:A>>
+                                    variable_definition #2 name=x type=Int32
+                                    variable_definition #3 type=Int32
+                                  body
+                                    variable_read qualified=false variable=#2 @11
+                    class @13
+                      constant_path
+                        variable_read name=A qualified=false @13
+                      body
+                        scope @13
+                          variables
+                            variable_definition #4 name=self type=#<Class:A>
+                          body
+                            singleton_class @14
+                              expression
+                                variable_read qualified=false variable=#4 @14
+                              body
+                                scope @14
+                                  variables
+                                    variable_definition name=self type=#<Class:#<Class:A>>
+                                    variable_definition #5 name=result type=Int32
+                                  body
+                                    method_definition name=mark kind=def forwarding=false return_variable=#7 @15
+                                      positional_parameters
+                                        parameter variable=#6 @15
+                                      body
+                                        scope @15
+                                          variables
+                                            variable_definition name=self
+                                            variable_definition #6 name=x
+                                            variable_definition #7
+                                          body
+                                            false @15
+                                    write @16
+                                      target
+                                        variable_target qualified=false variable=#5 @16
+                                      value
+                                        call name=mark safe_navigation=false forwarding=false callee=#1 @16
+                                          arguments
+                                            argument parameter=#2 @16
+                                              value
+                                                integer value=7 @16
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with calls in the singleton class bodies of a module and of a class with a superclass" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class Module < Object
+        end
+        class Class < Module
+        end
+        class Module
+          def self.tag = 1
+        end
+        class Class
+          def self.tag = 1.5
+        end
+        module M
+        end
+        class Parent
+        end
+        class Child < Parent
+        end
+        class << M
+          tag
+        end
+        class << Child
+          tag
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    class @6
+                      constant_path
+                        variable_read name=Module qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=#<Class:Module>
+                    class @8
+                      constant_path
+                        variable_read name=Class qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Class>
+                    class @10
+                      constant_path
+                        variable_read name=Module qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition #1 name=self type=#<Class:Module>
+                          body
+                            method_definition #2 name=tag kind=def forwarding=false return_variable=#3 @11
+                              receiver
+                                variable_read qualified=false variable=#1 @11
+                              body
+                                scope @11
+                                  variables
+                                    variable_definition name=self type=#<Class:#<Class:M>>
+                                    variable_definition #3 type=Int32
+                                  body
+                                    integer value=1 @11
+                    class @13
+                      constant_path
+                        variable_read name=Class qualified=false @13
+                      body
+                        scope @13
+                          variables
+                            variable_definition #4 name=self type=#<Class:Class>
+                          body
+                            method_definition #5 name=tag kind=def forwarding=false return_variable=#6 @14
+                              receiver
+                                variable_read qualified=false variable=#4 @14
+                              body
+                                scope @14
+                                  variables
+                                    variable_definition name=self type=#<Class:#<Class:Child>>
+                                    variable_definition #6 type=Float
+                                  body
+                                    float value="1.5" @14
+                    module @16
+                      constant_path
+                        variable_read name=M qualified=false @16
+                      body
+                        scope @16
+                          variables
+                            variable_definition name=self type=#<Class:M>
+                    class @18
+                      constant_path
+                        variable_read name=Parent qualified=false @18
+                      body
+                        scope @18
+                          variables
+                            variable_definition name=self type=#<Class:Parent>
+                    class @20
+                      constant_path
+                        variable_read name=Child qualified=false @20
+                      body
+                        scope @20
+                          variables
+                            variable_definition name=self type=#<Class:Child>
+                    singleton_class @22
+                      expression
+                        variable_read name=M qualified=false @22
+                      body
+                        scope @22
+                          variables
+                            variable_definition name=self type=#<Class:#<Class:M>>
+                          body
+                            call name=tag safe_navigation=false forwarding=false callee=#2 @23
+                    singleton_class @25
+                      expression
+                        variable_read name=Child qualified=false @25
+                      body
+                        scope @25
+                          variables
+                            variable_definition name=self type=#<Class:#<Class:Child>>
+                          body
+                            call name=tag safe_navigation=false forwarding=false callee=#5 @26
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
