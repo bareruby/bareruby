@@ -16,6 +16,7 @@ module BareRuby
               @root = root
               @definitions = {}
               @lexical_classes = []
+              @body_self_classes = []
             end
 
             def collect
@@ -27,6 +28,7 @@ module BareRuby
                 program = program.after
               end
               apply_parents
+              link_body_self_parents
               @definitions
             end
 
@@ -43,7 +45,12 @@ module BareRuby
                   case statement
                   in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode
                     class_name(statement)
-                  in Compiler::ASTIR::BareRubyAST::SingletonClassNode then singleton_class_name(statement)
+                  in Compiler::ASTIR::BareRubyAST::SingletonClassNode
+                    opened = singleton_class_name(statement)
+                    body_self = :"#<Class:#{opened}>"
+                    @definitions[body_self] ||= { kind: :singleton_class, includes: [], methods: {}, constants: {} }
+                    @body_self_classes << body_self unless @body_self_classes.include?(body_self)
+                    opened
                   in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode
                     register_method(method_definition_target(statement), statement)
                   in Compiler::ASTIR::BareRubyAST::CallNode[name: :include, span: ^class_span]
@@ -140,6 +147,28 @@ module BareRuby
                   else next
                   end
                 @definitions[:"#<Class:#{name}>"][:includes].unshift(singleton_parent)
+              end
+              nil
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop links each body self and the singleton classes above it
+            def link_body_self_parents
+              pending = @body_self_classes.dup
+              until pending.empty?
+                body_self = pending.shift
+                opened = body_self.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                parent = @definitions.dig(opened, :includes, 0)
+                next unless parent
+
+                parent_singleton = :"#<Class:#{parent}>"
+                includes = @definitions[body_self][:includes]
+                next if includes.first == parent_singleton
+
+                includes.unshift(parent_singleton)
+                next unless @definitions.dig(parent, :kind) == :singleton_class
+
+                @definitions[parent_singleton] ||= { kind: :singleton_class, includes: [], methods: {}, constants: {} }
+                pending << parent_singleton
               end
               nil
             end

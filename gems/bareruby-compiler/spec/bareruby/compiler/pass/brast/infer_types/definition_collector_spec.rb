@@ -299,5 +299,33 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
 
       it { expect(definitions[:A][:includes]).to eq([:B]) }
     end
+
+    context "with the bodies of the singleton classes of a module and of a class with a superclass" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class Module < Object
+        end
+        class Class < Module
+        end
+        module M
+        end
+        class Parent
+        end
+        class Child < Parent
+        end
+        class << M
+        end
+        class << Child
+        end
+        class << Child
+        end
+      RUBY
+
+      it { expect(definitions[:"#<Class:#<Class:M>>"]).to eq(singleton_entry.merge(includes: [:"#<Class:Module>"])) }
+      it { expect(definitions[:"#<Class:#<Class:Child>>"][:includes]).to eq([:"#<Class:#<Class:Parent>>"]) }
+      it { expect(definitions[:"#<Class:#<Class:Parent>>"][:includes]).to eq([:"#<Class:#<Class:Object>>"]) }
+      it { expect(definitions[:"#<Class:#<Class:Object>>"][:includes]).to eq([:"#<Class:#<Class:BasicObject>>"]) }
+      it { expect(definitions[:"#<Class:#<Class:BasicObject>>"][:includes]).to eq([:"#<Class:Class>"]) }
+    end
   end
 end
