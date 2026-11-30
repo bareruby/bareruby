@@ -8,11 +8,8 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class ModuleNode < NodeBase
-          attr_accessor :definition
-
           def initialize(span:)
             super
-            @definition = nil
             @sub_code_blocks = {
               constant_path: SubCodeBlockTerminalNode.new(self, :constant_path),
               body: SubCodeBlockTerminalNode.new(self, :body)
@@ -22,7 +19,7 @@ module BareRuby
           def constant_path = @sub_code_blocks[:constant_path]
           def body = @sub_code_blocks[:body]
 
-          def deconstruct_keys(_keys) = { span:, constant_path:, body:, definition: }
+          def deconstruct_keys(_keys) = { span:, constant_path:, body: }
         end
       end
     end

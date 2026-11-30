@@ -19,8 +19,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     it { is_expected.to be_a(described_class::RootNode) }
     it { expect(root.span).to be_nil }
     it { expect(root.parent).to be_nil }
-    it { expect(root.sub_code_blocks.keys).to match(%i[programs definitions global_variables]) }
-    it { expect(root.sub_code_blocks.values).to match([root.programs, root.definitions, root.global_variables]) }
+    it { expect(root.sub_code_blocks).to match(programs: root.programs) }
     it { expect(root.programs.parent).to equal(root) }
     it { expect(root.programs.sub_code_block_name).to eq(:programs) }
 
@@ -330,6 +329,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a read of a variable by its name with a type" do
+      let(:read) { described_class::VariableReadNode.new(span:, name: :@a, qualified: false, variable: nil) }
+      let(:statements) { [read.tap { it.type = :Int32 }] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    variable_read name=@a qualified=false type=Int32 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a read of a constant qualified by another constant" do
       let(:constant) { described_class::VariableReadNode.new(span:, name: :B, qualified: true, variable: nil) }
       let(:statements) { [with_children(constant, receiver: [qualifier])] }
@@ -361,6 +372,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       let(:expected_text) { <<~TEXT }
         #{source_header}
                     variable_target name=@a qualified=false @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a variable as a target by its name with a type" do
+      let(:target) { described_class::VariableTargetNode.new(span:, name: :@a, qualified: false, variable: nil) }
+      let(:statements) { [target.tap { it.type = :Int32 }] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    variable_target name=@a qualified=false type=Int32 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -694,51 +717,6 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
         it { is_expected.to eq(expected_text) }
       end
-    end
-
-    context "with class definitions and a global variable that the program refers to" do
-      let(:object) { described_class::ClassDefinitionNode.new(span: nil, name: :Object, kind: :class) }
-      let(:counter) { described_class::ClassDefinitionNode.new(span: nil, name: :Counter, kind: :class) }
-      let(:comparable) { described_class::ClassDefinitionNode.new(span: nil, name: :Comparable, kind: :module) }
-      let(:singleton) { described_class::ClassDefinitionNode.new(span: nil, name: nil, kind: :singleton_class) }
-      let(:constant) { described_class::VariableDefinitionNode.new(span:, name: :Counter) }
-      let(:instance_variable) { described_class::VariableDefinitionNode.new(span:, name: :@count) }
-      let(:global_variable) { described_class::VariableDefinitionNode.new(span:, name: :$g) }
-      let(:return_variable) { nil }
-      let(:method_attributes) { { span:, name: :m, kind: :def, function: nil, forwarding: false, return_variable: } }
-      let(:method_definition) { described_class::MethodDefinitionNode.new(**method_attributes) }
-      let(:class_node) { described_class::ClassNode.new(span:).tap { it.definition = counter } }
-      let(:statements) { [class_node, method_definition] }
-
-      before do
-        with_children(object, constant_definitions: [constant])
-        constant.class_definition = counter
-        with_children(counter, instance_variable_definitions: [instance_variable])
-        with_children(counter, singleton_class_definition: [singleton])
-        counter.includes.push(object, comparable)
-        counter.method_definitions.push(method_definition)
-        with_children(brast.root, definitions: [object, counter, comparable], global_variables: [global_variable])
-      end
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                    class definition=#3 @1
-                    method_definition #1 name=m kind=def forwarding=false @1
-          definitions
-            class_definition #2 name=Object kind=class
-              constant_definitions
-                variable_definition name=Counter class_definition=#3 @1
-            class_definition #3 name=Counter kind=class includes=#2,#4 method_definitions=#1
-              instance_variable_definitions
-                variable_definition name=@count @1
-              singleton_class_definition
-                class_definition kind=singleton_class
-            class_definition #4 name=Comparable kind=module
-          global_variables
-            variable_definition name=$g @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
     end
 
     context "with the value of the subject of a case" do

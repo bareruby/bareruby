@@ -10,18 +10,12 @@ module BareRuby
         class RootNode < NodeBase
           def initialize(span:)
             super
-            @sub_code_blocks = {
-              programs: SubCodeBlockTerminalNode.new(self, :programs),
-              definitions: SubCodeBlockTerminalNode.new(self, :definitions),
-              global_variables: SubCodeBlockTerminalNode.new(self, :global_variables)
-            }
+            @sub_code_blocks = { programs: SubCodeBlockTerminalNode.new(self, :programs) }
           end
 
           def programs = @sub_code_blocks[:programs]
-          def definitions = @sub_code_blocks[:definitions]
-          def global_variables = @sub_code_blocks[:global_variables]
 
-          def deconstruct_keys(_keys) = { span:, programs:, definitions:, global_variables: }
+          def deconstruct_keys(_keys) = { span:, programs: }
         end
       end
     end
