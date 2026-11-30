@@ -6,7 +6,7 @@ module BareRuby
   module Compiler
     module ASTIR
       class BareRubyAST
-        class SelfNode < NodeBase
+        class CaseSubjectNode < NodeBase
           def deconstruct_keys(_keys) = { span: }
         end
       end

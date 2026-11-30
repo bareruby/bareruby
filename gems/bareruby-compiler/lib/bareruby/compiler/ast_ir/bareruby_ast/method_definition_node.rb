@@ -7,13 +7,21 @@ module BareRuby
   module Compiler
     module ASTIR
       class BareRubyAST
-        class DefNode < NodeBase
-          attr_reader :name, :forwarding
+        class MethodDefinitionNode < NodeBase
+          attr_reader :name, :kind, :function, :forwarding, :return_variable
+          attr_accessor :visibility
 
-          def initialize(span:, name:, forwarding:)
+          # Every value field fixed when a node is made is a keyword of new, and a method has six of them.
+          # The sub code blocks stay one literal per line as in the other node classes.
+          # rubocop:disable-next Metrics/MethodLength, Metrics/ParameterLists
+          def initialize(span:, name:, kind:, function:, forwarding:, return_variable:)
             super(span:)
             @name = name
+            @kind = kind
+            @function = function
             @forwarding = forwarding
+            @return_variable = return_variable
+            @visibility = nil
             @sub_code_blocks = {
               receiver: SubCodeBlockTerminalNode.new(self, :receiver),
               positional_parameters: SubCodeBlockTerminalNode.new(self, :positional_parameters),
@@ -31,7 +39,8 @@ module BareRuby
 
           def deconstruct_keys(_keys)
             {
-              span:, receiver:, name:, positional_parameters:, keyword_parameters:, block_parameter:, body:, forwarding:
+              span:, receiver:, name:, kind:, function:, forwarding:, return_variable:, visibility:,
+              positional_parameters:, keyword_parameters:, block_parameter:, body:
             }
           end
         end

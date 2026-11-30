@@ -7,19 +7,21 @@ module BareRuby
   module Compiler
     module ASTIR
       class BareRubyAST
-        class CallTargetNode < NodeBase
-          attr_reader :name, :safe_navigation
+        class VariableTargetNode < NodeBase
+          attr_reader :name, :qualified
+          attr_accessor :variable
 
-          def initialize(span:, name:, safe_navigation:)
+          def initialize(span:, name:, qualified:, variable:)
             super(span:)
             @name = name
-            @safe_navigation = safe_navigation
+            @qualified = qualified
+            @variable = variable
             @sub_code_blocks = { receiver: SubCodeBlockTerminalNode.new(self, :receiver) }
           end
 
           def receiver = @sub_code_blocks[:receiver]
 
-          def deconstruct_keys(_keys) = { span:, receiver:, name:, safe_navigation: }
+          def deconstruct_keys(_keys) = { span:, receiver:, name:, qualified:, variable: }
         end
       end
     end

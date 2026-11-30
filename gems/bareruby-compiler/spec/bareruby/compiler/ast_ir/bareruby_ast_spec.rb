@@ -19,7 +19,8 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     it { is_expected.to be_a(described_class::RootNode) }
     it { expect(root.span).to be_nil }
     it { expect(root.parent).to be_nil }
-    it { expect(root.sub_code_blocks).to match(programs: root.programs) }
+    it { expect(root.sub_code_blocks.keys).to match(%i[programs definitions global_variables]) }
+    it { expect(root.sub_code_blocks.values).to match([root.programs, root.definitions, root.global_variables]) }
     it { expect(root.programs.parent).to equal(root) }
     it { expect(root.programs.sub_code_block_name).to eq(:programs) }
 
@@ -37,10 +38,14 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
     let(:one) { described_class::IntegerNode.new(span:, value: 1) }
     let(:two) { described_class::IntegerNode.new(span:, value: 2) }
-    let(:receiver) { described_class::SelfNode.new(span:) }
-    let(:qualifier) { described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node) }
+    let(:argument_one) { with_children(described_class::ArgumentNode.new(span:, name: nil), value: [one]) }
+    let(:receiver) { described_class::VariableReadNode.new(span:, name: :R, qualified: false, variable: nil) }
+    let(:qualifier) { described_class::VariableReadNode.new(span:, name: :A, qualified: false, variable: nil) }
     let(:program_node) { described_class::ProgramNode.new(span:, path:) }
-    let(:program) { with_children(program_node, statements:) }
+    let(:program_variables) { [] }
+    let(:program_scope_node) { described_class::ScopeNode.new(span:) }
+    let(:program_scope) { with_children(program_scope_node, variables: program_variables, body: statements) }
+    let(:program) { with_children(program_node, scope: [program_scope]) }
     let(:programs) { [program] }
 
     before { programs.each { brast.root.programs.insert_before(it) } }
@@ -49,7 +54,9 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       root
         programs
           program path="main.rb" @1
-            statements
+            scope
+              scope @1
+                body
     TEXT
 
     context "without programs" do
@@ -83,8 +90,10 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
         root
           programs
             program path="main.rb" @2
-              statements
-                statements @2
+              scope
+                scope @2
+                  body
+                    statements @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -96,9 +105,9 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                statements @1
-                  body
                     statements @1
+                      body
+                        statements @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -109,7 +118,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                nil @1
+                    nil @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -120,7 +129,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                true @1
+                    true @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -131,7 +140,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                false @1
+                    false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -142,7 +151,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                integer value=1 @1
+                    integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -153,7 +162,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                float value="1.5" @1
+                    float value="1.5" @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -164,7 +173,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                string value="a" @1
+                    string value="a" @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -175,7 +184,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                symbol value=a @1
+                    symbol value=a @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -187,10 +196,10 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                interpolated_string @1
-                  parts
-                    string value="a" @1
-                    integer value=1 @1
+                    interpolated_string @1
+                      parts
+                        string value="a" @1
+                        integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -201,10 +210,10 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                array @1
-                  elements
-                    integer value=1 @1
-                    integer value=2 @1
+                    array @1
+                      elements
+                        integer value=1 @1
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -216,11 +225,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                range exclude_end=false @1
-                  left
-                    integer value=1 @1
-                  right
-                    integer value=2 @1
+                    range exclude_end=false @1
+                      left
+                        integer value=1 @1
+                      right
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -232,200 +241,154 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                range exclude_end=true @1
-                  left
-                    integer value=1 @1
+                    range exclude_end=true @1
+                      left
+                        integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a read of a local variable" do
-      let(:statements) { [described_class::LocalVariableReadNode.new(span:, name: :x, depth: 1)] }
+    context "with a scope that defines variables" do
+      let(:self_definition) { described_class::VariableDefinitionNode.new(span:, name: :self) }
+      let(:x) { described_class::VariableDefinitionNode.new(span:, name: :x) }
+      let(:y) { described_class::VariableDefinitionNode.new(span:, name: :y) }
+      let(:scope) { described_class::ScopeNode.new(span:) }
+
+      context "when the body reads one of them" do
+        let(:read) { described_class::VariableReadNode.new(span:, name: nil, qualified: false, variable: x) }
+        let(:statements) { [with_children(scope, variables: [self_definition, x], body: [read])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                      scope @1
+                        variables
+                          variable_definition name=self @1
+                          variable_definition #1 name=x @1
+                        body
+                          variable_read qualified=false variable=#1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "when the body reads them in the reverse order of their definitions" do
+        let(:read_y) { described_class::VariableReadNode.new(span:, name: nil, qualified: false, variable: y) }
+        let(:read_x) { described_class::VariableReadNode.new(span:, name: nil, qualified: false, variable: x) }
+        let(:statements) { [with_children(scope, variables: [x, y], body: [read_y, read_x])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                      scope @1
+                        variables
+                          variable_definition #1 name=x @1
+                          variable_definition #2 name=y @1
+                        body
+                          variable_read qualified=false variable=#2 @1
+                          variable_read qualified=false variable=#1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "when a statement before the scope reads one of them" do
+        let(:read) { described_class::VariableReadNode.new(span:, name: nil, qualified: false, variable: x) }
+        let(:statements) { [read, with_children(scope, variables: [x])] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                      variable_read qualified=false variable=#1 @1
+                      scope @1
+                        variables
+                          variable_definition #1 name=x @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+    end
+
+    context "with a nameless variable definition with a type" do
+      let(:definition) { described_class::VariableDefinitionNode.new(span:, name: nil) }
+      let(:statements) { [definition.tap { it.type = :Int32 }] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                local_variable_read name=x depth=1 @1
+                    variable_definition type=Int32 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a read of an instance variable" do
-      let(:statements) { [described_class::InstanceVariableReadNode.new(span:, name: :@a)] }
+    context "with a read of a variable by its name" do
+      let(:statements) { [described_class::VariableReadNode.new(span:, name: :@a, qualified: false, variable: nil)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                instance_variable_read name=@a @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a read of a class variable" do
-      let(:statements) { [described_class::ClassVariableReadNode.new(span:, name: :@@a)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                class_variable_read name=@@a @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a read of a global variable" do
-      let(:statements) { [described_class::GlobalVariableReadNode.new(span:, name: :$a)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                global_variable_read name=$a @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a read of a constant" do
-      let(:statements) { [described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                constant_read name=A lexical_scope=0 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a read of a constant in the second program" do
-      let(:constant) { described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node) }
-      let(:statements) { [constant] }
-      let(:programs) { [first_program, program] }
-
-      let(:expected_text) { <<~TEXT }
-        root
-          programs
-            program path="a.rb" @1
-            program path="main.rb" @1
-              statements
-                constant_read name=A lexical_scope=1 @1
+                    variable_read name=@a qualified=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a read of a constant qualified by another constant" do
-      let(:constant) { described_class::ConstantPathNode.new(span:, name: :B, lexical_scope: program_node) }
+      let(:constant) { described_class::VariableReadNode.new(span:, name: :B, qualified: true, variable: nil) }
       let(:statements) { [with_children(constant, receiver: [qualifier])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                constant_path name=B lexical_scope=0 @1
-                  receiver
-                    constant_read name=A lexical_scope=0 @1
+                    variable_read name=B qualified=true @1
+                      receiver
+                        variable_read name=A qualified=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a read of a constant from the top level with ::" do
-      let(:statements) { [described_class::ConstantPathNode.new(span:, name: :A, lexical_scope: program_node)] }
+      let(:statements) { [described_class::VariableReadNode.new(span:, name: :A, qualified: true, variable: nil)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                constant_path name=A lexical_scope=0 @1
+                    variable_read name=A qualified=true @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with self" do
-      let(:statements) { [described_class::SelfNode.new(span:)] }
+    context "with a variable as a target by its name" do
+      let(:statements) { [described_class::VariableTargetNode.new(span:, name: :@a, qualified: false, variable: nil)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                self @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a local variable as a target" do
-      let(:statements) { [described_class::LocalVariableTargetNode.new(span:, name: :x, depth: 1)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                local_variable_target name=x depth=1 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with an instance variable as a target" do
-      let(:statements) { [described_class::InstanceVariableTargetNode.new(span:, name: :@a)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                instance_variable_target name=@a @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a class variable as a target" do
-      let(:statements) { [described_class::ClassVariableTargetNode.new(span:, name: :@@a)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                class_variable_target name=@@a @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a global variable as a target" do
-      let(:statements) { [described_class::GlobalVariableTargetNode.new(span:, name: :$a)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                global_variable_target name=$a @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a constant as a target" do
-      let(:statements) { [described_class::ConstantTargetNode.new(span:, name: :A, lexical_scope: program_node)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                constant_target name=A lexical_scope=0 @1
+                    variable_target name=@a qualified=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a constant qualified by another constant as a target" do
-      let(:target) { described_class::ConstantPathTargetNode.new(span:, name: :B, lexical_scope: program_node) }
+      let(:target) { described_class::VariableTargetNode.new(span:, name: :B, qualified: true, variable: nil) }
       let(:statements) { [with_children(target, receiver: [qualifier])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                constant_path_target name=B lexical_scope=0 @1
-                  receiver
-                    constant_read name=A lexical_scope=0 @1
+                    variable_target name=B qualified=true @1
+                      receiver
+                        variable_read name=A qualified=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with an attribute as a target" do
-      let(:target) { described_class::CallTargetNode.new(span:, name: :x, safe_navigation: false) }
-      let(:statements) { [with_children(target, receiver: [described_class::SelfNode.new(span:)])] }
+      let(:target) { described_class::AttributeTargetNode.new(span:, name: :x, safe_navigation: false) }
+      let(:statements) { [with_children(target, receiver: [receiver])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                call_target name=x safe_navigation=false @1
-                  receiver
-                    self @1
+                    attribute_target name=x safe_navigation=false @1
+                      receiver
+                        variable_read name=R qualified=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -433,49 +396,51 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
     context "with an index as a target" do
       let(:target) { described_class::IndexTargetNode.new(span:) }
-      let(:statements) { [with_children(target, receiver: [described_class::SelfNode.new(span:)], arguments: [one])] }
+      let(:statements) { [with_children(target, receiver: [receiver], arguments: [argument_one])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                index_target @1
-                  receiver
-                    self @1
-                  arguments
-                    integer value=1 @1
+                    index_target @1
+                      receiver
+                        variable_read name=R qualified=false @1
+                      arguments
+                        argument @1
+                          value
+                            integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with an assignment of 1 to a local variable" do
-      let(:target) { described_class::LocalVariableTargetNode.new(span:, name: :x, depth: 0) }
+    context "with an assignment of 1 to an instance variable" do
+      let(:target) { described_class::VariableTargetNode.new(span:, name: :@x, qualified: false, variable: nil) }
 
       context "by =" do
         let(:statements) { [with_children(described_class::WriteNode.new(span:), target: [target], value: [one])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  write @1
-                    target
-                      local_variable_target name=x depth=0 @1
-                    value
-                      integer value=1 @1
+                      write @1
+                        target
+                          variable_target name=@x qualified=false @1
+                        value
+                          integer value=1 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
 
       context "by +=" do
-        let(:write) { described_class::CallWriteNode.new(span:, binary_operator: :+) }
+        let(:write) { described_class::OperatorWriteNode.new(span:, binary_operator: :+) }
         let(:statements) { [with_children(write, target: [target], value: [one])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  call_write binary_operator=+ @1
-                    target
-                      local_variable_target name=x depth=0 @1
-                    value
-                      integer value=1 @1
+                      operator_write binary_operator=+ @1
+                        target
+                          variable_target name=@x qualified=false @1
+                        value
+                          integer value=1 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -486,11 +451,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  or_write @1
-                    target
-                      local_variable_target name=x depth=0 @1
-                    value
-                      integer value=1 @1
+                      or_write @1
+                        target
+                          variable_target name=@x qualified=false @1
+                        value
+                          integer value=1 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -501,11 +466,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  and_write @1
-                    target
-                      local_variable_target name=x depth=0 @1
-                    value
-                      integer value=1 @1
+                      and_write @1
+                        target
+                          variable_target name=@x qualified=false @1
+                        value
+                          integer value=1 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -513,10 +478,10 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
 
     context "with a keyword argument a: 2 and a block argument &b" do
-      let(:keyword_argument) { with_children(described_class::KeywordArgumentNode.new(span:, name: :a), value: [two]) }
-      let(:block_value) { described_class::LocalVariableReadNode.new(span:, name: :b, depth: 0) }
+      let(:keyword_argument) { with_children(described_class::ArgumentNode.new(span:, name: :a), value: [two]) }
+      let(:block_value) { described_class::VariableReadNode.new(span:, name: :@b, qualified: false, variable: nil) }
       let(:block_argument) { with_children(described_class::BlockArgumentNode.new(span:), expression: [block_value]) }
-      let(:arguments) { { arguments: [one], keyword_arguments: [keyword_argument], block: [block_argument] } }
+      let(:arguments) { { arguments: [argument_one, keyword_argument], block: [block_argument] } }
 
       context "on a safe navigation call with a receiver and a positional argument 1" do
         let(:call) { described_class::CallNode.new(span:, name: :m, safe_navigation: true, forwarding: false) }
@@ -524,19 +489,20 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  call name=m safe_navigation=true forwarding=false @1
-                    receiver
-                      self @1
-                    arguments
-                      integer value=1 @1
-                    keyword_arguments
-                      keyword_argument name=a @1
-                        value
-                          integer value=2 @1
-                    block
-                      block_argument @1
-                        expression
-                          local_variable_read name=b depth=0 @1
+                      call name=m safe_navigation=true forwarding=false @1
+                        receiver
+                          variable_read name=R qualified=false @1
+                        arguments
+                          argument @1
+                            value
+                              integer value=1 @1
+                          argument name=a @1
+                            value
+                              integer value=2 @1
+                        block
+                          block_argument @1
+                            expression
+                              variable_read name=@b qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -548,50 +514,46 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  super forwarding=false @1
-                    arguments
-                      integer value=1 @1
-                    keyword_arguments
-                      keyword_argument name=a @1
-                        value
-                          integer value=2 @1
-                    block
-                      block_argument @1
-                        expression
-                          local_variable_read name=b depth=0 @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
-      context "on super without arguments and parentheses" do
-        let(:statements) { [with_children(described_class::ForwardingSuperNode.new(span:), block: [block_argument])] }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                  forwarding_super @1
-                    block
-                      block_argument @1
-                        expression
-                          local_variable_read name=b depth=0 @1
+                      super forwarding=false @1
+                        arguments
+                          argument @1
+                            value
+                              integer value=1 @1
+                          argument name=a @1
+                            value
+                              integer value=2 @1
+                        block
+                          block_argument @1
+                            expression
+                              variable_read name=@b qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
 
       context "on yield with a positional argument 1" do
-        let(:yield_node) { described_class::YieldNode.new(span:) }
-        let(:statements) { [with_children(yield_node, arguments: [one], keyword_arguments: [keyword_argument])] }
+        let(:block_definition) { described_class::VariableDefinitionNode.new(span:, name: nil) }
+        let(:program_variables) { [block_definition] }
+        let(:yield_node) { described_class::YieldNode.new(span:, block_parameter: block_definition) }
+        let(:statements) { [with_children(yield_node, arguments: [argument_one, keyword_argument])] }
 
         let(:expected_text) { <<~TEXT }
-          #{source_header}
-                  yield @1
-                    arguments
-                      integer value=1 @1
-                    keyword_arguments
-                      keyword_argument name=a @1
-                        value
-                          integer value=2 @1
+          root
+            programs
+              program path="main.rb" @1
+                scope
+                  scope @1
+                    variables
+                      variable_definition #1 @1
+                    body
+                      yield block_parameter=#1 @1
+                        arguments
+                          argument @1
+                            value
+                              integer value=1 @1
+                          argument name=a @1
+                            value
+                              integer value=2 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -603,7 +565,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                call name=m safe_navigation=false forwarding=true @1
+                    call name=m safe_navigation=false forwarding=true @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -615,16 +577,16 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                primitive_call name=new_instance @1
-                  arguments
-                    integer value=1 @1
+                    primitive_call name=new_instance @1
+                      arguments
+                        integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with self as the condition" do
-      let(:condition) { described_class::SelfNode.new(span:) }
+    context "with a variable as the condition" do
+      let(:condition) { receiver }
       let(:if_node) { described_class::IfNode.new(span:) }
 
       context "in an if with both branches" do
@@ -632,13 +594,13 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  if @1
-                    predicate
-                      self @1
-                    statements
-                      integer value=1 @1
-                    subsequent
-                      integer value=2 @1
+                      if @1
+                        predicate
+                          variable_read name=R qualified=false @1
+                        statements
+                          integer value=1 @1
+                        subsequent
+                          integer value=2 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -649,11 +611,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  if @1
-                    predicate
-                      self @1
-                    subsequent
-                      integer value=2 @1
+                      if @1
+                        predicate
+                          variable_read name=R qualified=false @1
+                        subsequent
+                          integer value=2 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -665,13 +627,13 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  unless @1
-                    predicate
-                      self @1
-                    statements
-                      integer value=1 @1
-                    else_clause
-                      integer value=2 @1
+                      unless @1
+                        predicate
+                          variable_read name=R qualified=false @1
+                        statements
+                          integer value=1 @1
+                        else_clause
+                          integer value=2 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -685,17 +647,17 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  case @1
-                    predicate
-                      self @1
-                    conditions
-                      when @1
+                      case @1
+                        predicate
+                          variable_read name=R qualified=false @1
                         conditions
-                          integer value=1 @1
-                        statements
-                          integer value=2 @1
-                    else_clause
-                      nil @1
+                          when @1
+                            conditions
+                              integer value=1 @1
+                            statements
+                              integer value=2 @1
+                        else_clause
+                          nil @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -707,11 +669,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  while begin_modifier=false @1
-                    predicate
-                      self @1
-                    statements
-                      integer value=1 @1
+                      while begin_modifier=false @1
+                        predicate
+                          variable_read name=R qualified=false @1
+                        statements
+                          integer value=1 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -723,15 +685,71 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  until begin_modifier=true @1
-                    predicate
-                      self @1
-                    statements
-                      integer value=1 @1
+                      until begin_modifier=true @1
+                        predicate
+                          variable_read name=R qualified=false @1
+                        statements
+                          integer value=1 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
+    end
+
+    context "with class definitions and a global variable that the program refers to" do
+      let(:object) { described_class::ClassDefinitionNode.new(span: nil, name: :Object, kind: :class) }
+      let(:counter) { described_class::ClassDefinitionNode.new(span: nil, name: :Counter, kind: :class) }
+      let(:comparable) { described_class::ClassDefinitionNode.new(span: nil, name: :Comparable, kind: :module) }
+      let(:singleton) { described_class::ClassDefinitionNode.new(span: nil, name: nil, kind: :singleton_class) }
+      let(:constant) { described_class::VariableDefinitionNode.new(span:, name: :Counter) }
+      let(:instance_variable) { described_class::VariableDefinitionNode.new(span:, name: :@count) }
+      let(:global_variable) { described_class::VariableDefinitionNode.new(span:, name: :$g) }
+      let(:return_variable) { nil }
+      let(:method_attributes) { { span:, name: :m, kind: :def, function: nil, forwarding: false, return_variable: } }
+      let(:method_definition) { described_class::MethodDefinitionNode.new(**method_attributes) }
+      let(:class_node) { described_class::ClassNode.new(span:).tap { it.definition = counter } }
+      let(:statements) { [class_node, method_definition] }
+
+      before do
+        with_children(object, constant_definitions: [constant])
+        constant.class_definition = counter
+        with_children(counter, instance_variable_definitions: [instance_variable])
+        with_children(counter, singleton_class_definition: [singleton])
+        counter.includes.push(object, comparable)
+        counter.method_definitions.push(method_definition)
+        with_children(brast.root, definitions: [object, counter, comparable], global_variables: [global_variable])
+      end
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    class definition=#3 @1
+                    method_definition #1 name=m kind=def forwarding=false @1
+          definitions
+            class_definition #2 name=Object kind=class
+              constant_definitions
+                variable_definition name=Counter class_definition=#3 @1
+            class_definition #3 name=Counter kind=class includes=#2,#4 method_definitions=#1
+              instance_variable_definitions
+                variable_definition name=@count @1
+              singleton_class_definition
+                class_definition kind=singleton_class
+            class_definition #4 name=Comparable kind=module
+          global_variables
+            variable_definition name=$g @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with the value of the subject of a case" do
+      let(:statements) { [described_class::CaseSubjectNode.new(span:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    case_subject @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
     end
 
     context "with a short-circuit and" do
@@ -739,11 +757,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                and @1
-                  left
-                    integer value=1 @1
-                  right
-                    integer value=2 @1
+                    and @1
+                      left
+                        integer value=1 @1
+                      right
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -754,78 +772,104 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                or @1
-                  left
-                    integer value=1 @1
-                  right
-                    integer value=2 @1
+                    or @1
+                      left
+                        integer value=1 @1
+                      right
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a for loop" do
-      let(:for_node) { described_class::ForNode.new(span:, name: :x, depth: 0) }
+      let(:x) { described_class::VariableDefinitionNode.new(span:, name: :x) }
+      let(:program_variables) { [x] }
+      let(:for_node) { described_class::ForNode.new(span:, variable: x) }
       let(:collection) { with_children(described_class::ArrayNode.new(span:), elements: [one]) }
       let(:statements) { [with_children(for_node, collection: [collection], statements: [two])] }
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                for name=x depth=0 @1
-                  collection
-                    array @1
-                      elements
-                        integer value=1 @1
-                  statements
-                    integer value=2 @1
+        root
+          programs
+            program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition #1 name=x @1
+                  body
+                    for variable=#1 @1
+                      collection
+                        array @1
+                          elements
+                            integer value=1 @1
+                      statements
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a break that passes a value" do
-      let(:statements) { [with_children(described_class::BreakNode.new(span:), value: [one])] }
+    context "with a jump in the body of a loop" do
+      let(:while_node) { described_class::WhileNode.new(span:, begin_modifier: false) }
+      let(:statements) { [with_children(while_node, statements: [jump])] }
+
+      context "for a break that passes a value" do
+        let(:jump) { with_children(described_class::BreakNode.new(span:, target: while_node), value: [one]) }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                      while #1 begin_modifier=false @1
+                        statements
+                          break target=#1 @1
+                            value
+                              integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "for a next that passes a value" do
+        let(:jump) { with_children(described_class::NextNode.new(span:, target: while_node), value: [one]) }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                      while #1 begin_modifier=false @1
+                        statements
+                          next target=#1 @1
+                            value
+                              integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+    end
+
+    context "with a return without a value at the top level" do
+      let(:statements) { [described_class::ReturnNode.new(span:, target: nil)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                break @1
-                  value
-                    integer value=1 @1
+                    return @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a next that passes a value" do
-      let(:statements) { [with_children(described_class::NextNode.new(span:), value: [one])] }
+    context "with a retry in a rescue clause" do
+      let(:begin_node) { described_class::BeginNode.new(span:) }
+      let(:rescue_node) { described_class::RescueNode.new(span:, variable: nil) }
+      let(:retry_node) { described_class::RetryNode.new(span:, target: begin_node) }
+      let(:rescue_clause) { with_children(rescue_node, statements: [retry_node]) }
+      let(:statements) { [with_children(begin_node, rescue_clauses: [rescue_clause])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                next @1
-                  value
-                    integer value=1 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a return without a value" do
-      let(:statements) { [described_class::ReturnNode.new(span:)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                return @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a retry" do
-      let(:statements) { [described_class::RetryNode.new(span:)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                retry @1
+                    begin #1 @1
+                      rescue_clauses
+                        rescue @1
+                          statements
+                            retry target=#1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -833,52 +877,61 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
     context "with a begin that has a rescue clause" do
       let(:begin_node) { described_class::BeginNode.new(span:) }
-      let(:body) { described_class::SelfNode.new(span:) }
-      let(:lexical_scope) { program_node }
-      let(:exception) { described_class::ConstantReadNode.new(span:, name: :StandardError, lexical_scope:) }
+      let(:body) { receiver }
+      let(:name) { :StandardError }
+      let(:exception) { described_class::VariableReadNode.new(span:, name:, qualified: false, variable: nil) }
       let(:rescue_clause) { with_children(rescue_node, exceptions: [exception], statements: [one]) }
 
       context "with a variable, else and ensure" do
-        let(:rescue_node) { described_class::RescueNode.new(span:, name: :e, depth: 0) }
+        let(:e) { described_class::VariableDefinitionNode.new(span:, name: :e) }
+        let(:program_variables) { [e] }
+        let(:rescue_node) { described_class::RescueNode.new(span:, variable: e) }
         let(:ensure_value) { described_class::NilNode.new(span:) }
         let(:clauses) { { rescue_clauses: [rescue_clause], else_clause: [two], ensure_clause: [ensure_value] } }
         let(:statements) { [with_children(begin_node, statements: [body], **clauses)] }
 
         let(:expected_text) { <<~TEXT }
-          #{source_header}
-                  begin @1
-                    statements
-                      self @1
-                    rescue_clauses
-                      rescue name=e depth=0 @1
-                        exceptions
-                          constant_read name=StandardError lexical_scope=0 @1
+          root
+            programs
+              program path="main.rb" @1
+                scope
+                  scope @1
+                    variables
+                      variable_definition #1 name=e @1
+                    body
+                      begin @1
                         statements
-                          integer value=1 @1
-                    else_clause
-                      integer value=2 @1
-                    ensure_clause
-                      nil @1
+                          variable_read name=R qualified=false @1
+                        rescue_clauses
+                          rescue variable=#1 @1
+                            exceptions
+                              variable_read name=StandardError qualified=false @1
+                            statements
+                              integer value=1 @1
+                        else_clause
+                          integer value=2 @1
+                        ensure_clause
+                          nil @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
 
       context "without a variable" do
-        let(:rescue_node) { described_class::RescueNode.new(span:, name: nil, depth: nil) }
+        let(:rescue_node) { described_class::RescueNode.new(span:, variable: nil) }
         let(:statements) { [with_children(begin_node, statements: [body], rescue_clauses: [rescue_clause])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  begin @1
-                    statements
-                      self @1
-                    rescue_clauses
-                      rescue @1
-                        exceptions
-                          constant_read name=StandardError lexical_scope=0 @1
+                      begin @1
                         statements
-                          integer value=1 @1
+                          variable_read name=R qualified=false @1
+                        rescue_clauses
+                          rescue @1
+                            exceptions
+                              variable_read name=StandardError qualified=false @1
+                            statements
+                              integer value=1 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -891,36 +944,43 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                rescue_modifier @1
-                  expression
-                    integer value=1 @1
-                  rescue_expression
-                    integer value=2 @1
+                    rescue_modifier @1
+                      expression
+                        integer value=1 @1
+                      rescue_expression
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a definition whose body reads a constant from its own scope" do
-      let(:constant) { described_class::ConstantReadNode.new(span:, name: :C, lexical_scope: definition) }
-      let(:outer_constant) { described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node) }
-      let(:parameter) { described_class::ParameterNode.new(span:, name: :x) }
+    context "with a definition whose body is a scope" do
+      let(:constant) { described_class::VariableReadNode.new(span:, name: :C, qualified: false, variable: nil) }
+      let(:outer_constant) { described_class::VariableReadNode.new(span:, name: :A, qualified: false, variable: nil) }
+      let(:x) { described_class::VariableDefinitionNode.new(span:, name: :x) }
+      let(:parameter) { described_class::ParameterNode.new(span:, variable: x) }
+      let(:return_variable) { described_class::VariableDefinitionNode.new(span:, name: nil) }
+      let(:method_attributes) { { span:, name: :m, kind: :def, function: nil, forwarding: false, return_variable: } }
+      let(:scope_variables) { [] }
+      let(:scope) { with_children(described_class::ScopeNode.new(span:), variables: scope_variables, body: [constant]) }
 
       context "for a class with a superclass" do
         let(:definition) { described_class::ClassNode.new(span:) }
-        let(:superclass) { described_class::ConstantReadNode.new(span:, name: :B, lexical_scope: program_node) }
-        let(:sub_code_blocks) { { constant_path: [outer_constant], superclass: [superclass], body: [constant] } }
+        let(:superclass) { described_class::VariableReadNode.new(span:, name: :B, qualified: false, variable: nil) }
+        let(:sub_code_blocks) { { constant_path: [outer_constant], superclass: [superclass], body: [scope] } }
         let(:statements) { [with_children(definition, **sub_code_blocks)] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  class @1
-                    constant_path
-                      constant_read name=A lexical_scope=0 @1
-                    superclass
-                      constant_read name=B lexical_scope=0 @1
-                    body
-                      constant_read name=C lexical_scope=1 @1
+                      class @1
+                        constant_path
+                          variable_read name=A qualified=false @1
+                        superclass
+                          variable_read name=B qualified=false @1
+                        body
+                          scope @1
+                            body
+                              variable_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -928,15 +988,17 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       context "for a module" do
         let(:definition) { described_class::ModuleNode.new(span:) }
-        let(:statements) { [with_children(definition, constant_path: [outer_constant], body: [constant])] }
+        let(:statements) { [with_children(definition, constant_path: [outer_constant], body: [scope])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  module @1
-                    constant_path
-                      constant_read name=A lexical_scope=0 @1
-                    body
-                      constant_read name=C lexical_scope=1 @1
+                      module @1
+                        constant_path
+                          variable_read name=A qualified=false @1
+                        body
+                          scope @1
+                            body
+                              variable_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -944,113 +1006,150 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       context "for the singleton class of self" do
         let(:definition) { described_class::SingletonClassNode.new(span:) }
-        let(:expression) { described_class::SelfNode.new(span:) }
-        let(:statements) { [with_children(definition, expression: [expression], body: [constant])] }
+        let(:expression) { receiver }
+        let(:statements) { [with_children(definition, expression: [expression], body: [scope])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  singleton_class @1
-                    expression
-                      self @1
-                    body
-                      constant_read name=C lexical_scope=1 @1
+                      singleton_class @1
+                        expression
+                          variable_read name=R qualified=false @1
+                        body
+                          scope @1
+                            body
+                              variable_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
 
       context "for a method on self with required, optional, keyword and block parameters" do
-        let(:definition) { described_class::DefNode.new(span:, name: :m, forwarding: false) }
-        let(:required) { described_class::ParameterNode.new(span:, name: :a) }
-        let(:optional) { with_children(described_class::ParameterNode.new(span:, name: :b), value: [one]) }
-        let(:keyword) { with_children(described_class::ParameterNode.new(span:, name: :c), value: [two]) }
-        let(:block_parameter) { described_class::ParameterNode.new(span:, name: :d) }
+        let(:definition) { described_class::MethodDefinitionNode.new(**method_attributes) }
+        let(:a) { described_class::VariableDefinitionNode.new(span:, name: :a) }
+        let(:b) { described_class::VariableDefinitionNode.new(span:, name: :b) }
+        let(:c) { described_class::VariableDefinitionNode.new(span:, name: :c) }
+        let(:d) { described_class::VariableDefinitionNode.new(span:, name: :d) }
+        let(:scope_variables) { [a, b, c, d, return_variable] }
+        let(:required) { described_class::ParameterNode.new(span:, variable: a) }
+        let(:optional) { with_children(described_class::ParameterNode.new(span:, variable: b), value: [one]) }
+        let(:keyword) { with_children(described_class::ParameterNode.new(span:, variable: c), value: [two]) }
+        let(:block_parameter) { described_class::ParameterNode.new(span:, variable: d) }
         let(:parameters) { { positional_parameters: [required, optional], keyword_parameters: [keyword] } }
         let(:sub_code_blocks) { { receiver: [receiver], **parameters, block_parameter: [block_parameter] } }
-        let(:statements) { [with_children(definition, **sub_code_blocks, body: [constant])] }
+        let(:statements) { [with_children(definition, **sub_code_blocks, body: [scope])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  def name=m forwarding=false @1
-                    receiver
-                      self @1
-                    positional_parameters
-                      parameter name=a @1
-                      parameter name=b @1
-                        value
-                          integer value=1 @1
-                    keyword_parameters
-                      parameter name=c @1
-                        value
-                          integer value=2 @1
-                    block_parameter
-                      parameter name=d @1
-                    body
-                      constant_read name=C lexical_scope=1 @1
+                      method_definition name=m kind=def forwarding=false return_variable=#5 @1
+                        receiver
+                          variable_read name=R qualified=false @1
+                        positional_parameters
+                          parameter variable=#1 @1
+                          parameter variable=#2 @1
+                            value
+                              integer value=1 @1
+                        keyword_parameters
+                          parameter variable=#3 @1
+                            value
+                              integer value=2 @1
+                        block_parameter
+                          parameter variable=#4 @1
+                        body
+                          scope @1
+                            variables
+                              variable_definition #1 name=a @1
+                              variable_definition #2 name=b @1
+                              variable_definition #3 name=c @1
+                              variable_definition #4 name=d @1
+                              variable_definition #5 @1
+                            body
+                              variable_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
 
       context "for a method that forwards its arguments with ..." do
-        let(:definition) { described_class::DefNode.new(span:, name: :m, forwarding: true) }
-        let(:statements) { [with_children(definition, body: [constant])] }
+        let(:definition) { described_class::MethodDefinitionNode.new(**method_attributes, forwarding: true) }
+        let(:scope_variables) { [return_variable] }
+        let(:statements) { [with_children(definition, body: [scope])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  def name=m forwarding=true @1
-                    body
-                      constant_read name=C lexical_scope=1 @1
+                      method_definition name=m kind=def forwarding=true return_variable=#1 @1
+                        body
+                          scope @1
+                            variables
+                              variable_definition #1 @1
+                            body
+                              variable_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
 
       context "for a block with a trailing comma and a block local variable" do
-        let(:definition) { described_class::BlockNode.new(span:, trailing_comma: true) }
-        let(:block_local) { described_class::ParameterNode.new(span:, name: :y) }
-        let(:sub_code_blocks) { { positional_parameters: [parameter], block_locals: [block_local], body: [constant] } }
-        let(:statements) { [with_children(definition, **sub_code_blocks)] }
+        let(:definition) { described_class::BlockNode.new(span:, trailing_comma: true, return_variable:) }
+        let(:y) { described_class::VariableDefinitionNode.new(span:, name: :y) }
+        let(:scope_variables) { [x, y, return_variable] }
+        let(:statements) { [with_children(definition, positional_parameters: [parameter], body: [scope])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  block trailing_comma=true @1
-                    positional_parameters
-                      parameter name=x @1
-                    block_locals
-                      parameter name=y @1
-                    body
-                      constant_read name=C lexical_scope=1 @1
+                      block trailing_comma=true return_variable=#2 @1
+                        positional_parameters
+                          parameter variable=#1 @1
+                        body
+                          scope @1
+                            variables
+                              variable_definition #1 name=x @1
+                              variable_definition name=y @1
+                              variable_definition #2 @1
+                            body
+                              variable_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
 
       context "for a lambda" do
-        let(:definition) { described_class::LambdaNode.new(span:) }
-        let(:statements) { [with_children(definition, positional_parameters: [parameter], body: [constant])] }
+        let(:definition) { described_class::LambdaNode.new(span:, return_variable:) }
+        let(:scope_variables) { [x, return_variable] }
+        let(:statements) { [with_children(definition, positional_parameters: [parameter], body: [scope])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                  lambda @1
-                    positional_parameters
-                      parameter name=x @1
-                    body
-                      constant_read name=C lexical_scope=1 @1
+                      lambda return_variable=#2 @1
+                        positional_parameters
+                          parameter variable=#1 @1
+                        body
+                          scope @1
+                            variables
+                              variable_definition #1 name=x @1
+                              variable_definition #2 @1
+                            body
+                              variable_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
     end
 
-    context "with a native method definition" do
-      let(:int) { { name: :Int, nilable: false }.freeze }
-      let(:signature) { { parameters: [[:other, int].freeze].freeze, returns: int }.freeze }
-      let(:statements) { [described_class::NativeDefNode.new(span:, name: :+, function: :integer_add, signature:)] }
+    context "with a native method definition whose return value has a type" do
+      let(:return_variable) { described_class::VariableDefinitionNode.new(span:, name: nil).tap { it.type = :Int } }
+      let(:scope) { with_children(described_class::ScopeNode.new(span:), variables: [return_variable]) }
+      let(:function) { :add }
+      let(:method_attributes) { { span:, name: :+, kind: :native_def, function:, forwarding: false, return_variable: } }
+      let(:definition) { described_class::MethodDefinitionNode.new(**method_attributes) }
+      let(:statements) { [with_children(definition, body: [scope])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                native_def name=+ function=integer_add signature={parameters: [[:other, {name: :Int, nilable: false}]], returns: {name: :Int, nilable: false}} @1
+                    method_definition name=+ kind=native_def function=add forwarding=false return_variable=#1 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition #1 type=Int @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

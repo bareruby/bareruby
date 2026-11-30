@@ -17,14 +17,18 @@ module BareRuby
                 @path = path
                 @prism_program = prism_program
                 @scopes = []
+                @jump_targets = []
               end
 
               def program_node
                 @program_node ||= begin
                   span = span(@prism_program.location)
                   program = Compiler::ASTIR::BareRubyAST::ProgramNode.new(span:, path: @path)
-                  @scopes << program
-                  statements(@prism_program.statements).each { program.statements.insert_before(it) }
+                  scope = scope_node(span, @prism_program.locals, with_self: true)
+                  @scopes << scope
+                  statements(@prism_program.statements).each { scope.body.insert_before(it) }
+                  @scopes.pop
+                  program.scope.insert_before(scope)
                   program
                 end
               end
@@ -39,7 +43,9 @@ module BareRuby
                 in Prism::NilNode then Compiler::ASTIR::BareRubyAST::NilNode.new(span:)
                 in Prism::TrueNode then Compiler::ASTIR::BareRubyAST::TrueNode.new(span:)
                 in Prism::FalseNode then Compiler::ASTIR::BareRubyAST::FalseNode.new(span:)
-                in Prism::SelfNode then Compiler::ASTIR::BareRubyAST::SelfNode.new(span:)
+                in Prism::SelfNode
+                  variable = self_variable
+                  Compiler::ASTIR::BareRubyAST::VariableReadNode.new(span:, name: nil, qualified: false, variable:)
                 in Prism::IntegerNode[value:] then Compiler::ASTIR::BareRubyAST::IntegerNode.new(span:, value:)
                 in Prism::FloatNode
                   Compiler::ASTIR::BareRubyAST::FloatNode.new(span:, value: prism_node.slice.delete("_").freeze)
@@ -78,18 +84,16 @@ module BareRuby
                   statements(right).each { range.right.insert_before(it) }
                   range
                 in Prism::LocalVariableReadNode[name:, depth:]
-                  Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:, name:, depth:)
-                in Prism::InstanceVariableReadNode[name:]
-                  Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode.new(span:, name:)
-                in Prism::ClassVariableReadNode[name:]
-                  Compiler::ASTIR::BareRubyAST::ClassVariableReadNode.new(span:, name:)
-                in Prism::GlobalVariableReadNode[name:]
-                  Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode.new(span:, name:)
-                in Prism::ConstantReadNode[name:]
-                  Compiler::ASTIR::BareRubyAST::ConstantReadNode.new(span:, name:, lexical_scope: @scopes.last)
+                  variable = local_variable(name, depth)
+                  Compiler::ASTIR::BareRubyAST::VariableReadNode.new(span:, name: nil, qualified: false, variable:)
+                in Prism::InstanceVariableReadNode | Prism::ClassVariableReadNode | Prism::GlobalVariableReadNode |
+                   Prism::ConstantReadNode
+                  name = prism_node.name
+                  Compiler::ASTIR::BareRubyAST::VariableReadNode.new(span:, name:, qualified: false, variable: nil)
                 in Prism::ConstantPathNode[parent:, name:]
-                  lexical_scope = @scopes.last
-                  constant = Compiler::ASTIR::BareRubyAST::ConstantPathNode.new(span:, name:, lexical_scope:)
+                  constant = Compiler::ASTIR::BareRubyAST::VariableReadNode.new(
+                    span:, name:, qualified: true, variable: nil
+                  )
                   statements(parent).each { constant.receiver.insert_before(it) }
                   constant
                 in Prism::LocalVariableWriteNode | Prism::InstanceVariableWriteNode | Prism::ClassVariableWriteNode |
@@ -108,7 +112,7 @@ module BareRuby
                    Prism::ConstantOperatorWriteNode | Prism::ConstantPathOperatorWriteNode |
                    Prism::CallOperatorWriteNode | Prism::IndexOperatorWriteNode
                   binary_operator = prism_node.binary_operator
-                  write = Compiler::ASTIR::BareRubyAST::CallWriteNode.new(span:, binary_operator:)
+                  write = Compiler::ASTIR::BareRubyAST::OperatorWriteNode.new(span:, binary_operator:)
                   write.target.insert_before(target(prism_node))
                   statements(prism_node.value).each { write.value.insert_before(it) }
                   write
@@ -135,62 +139,92 @@ module BareRuby
                   type_names = []
                   type_nodes.each do |type_node|
                     case type_node
-                    in Prism::ConstantReadNode[name:] then type_names << { name:, nilable: false }.freeze
-                    in Prism::CallNode[name:]
-                      type_names << { name: name.to_s.delete_suffix("?").to_sym, nilable: true }.freeze
+                    in Prism::ConstantReadNode | Prism::CallNode then type_names << type_node.name
+                    in Prism::NilNode then type_names << :nil
                     end
                   end
                   returns, *parameter_types = type_names
-                  parameter_names = option_values[:parameters].elements.map { it.key.unescaped.to_sym }
-                  parameters = parameter_names.zip(parameter_types).map(&:freeze).freeze
-                  signature = { parameters:, returns: }.freeze
+                  scope = scope_node(span, [], with_self: true)
+                  parameter_nodes = []
+                  option_values[:parameters].elements.zip(parameter_types).each do |assoc, type|
+                    key = assoc.key.unescaped.to_sym
+                    if key == :self
+                      scope.variables.after.type = type
+                    else
+                      variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: key)
+                      variable.type = type
+                      scope.variables.insert_before(variable)
+                      assoc_span = span(assoc.location)
+                      parameter_nodes << Compiler::ASTIR::BareRubyAST::ParameterNode.new(span: assoc_span, variable:)
+                    end
+                  end
+                  return_variable = return_variable(scope)
+                  return_variable.type = returns
                   name = method_name.unescaped.to_sym
                   function = option_values[:function].unescaped.to_sym
-                  Compiler::ASTIR::BareRubyAST::NativeDefNode.new(span:, name:, function:, signature:)
+                  definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(
+                    span:, name:, kind: :native_def, function:, forwarding: false, return_variable:
+                  )
+                  parameter_nodes.each { definition.positional_parameters.insert_before(it) }
+                  definition.body.insert_before(scope)
+                  definition
                 in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name:, arguments:]
                   primitive_call = Compiler::ASTIR::BareRubyAST::PrimitiveCallNode.new(span:, name:)
-                  positionals, = arguments(arguments)
-                  positionals.each { primitive_call.arguments.insert_before(it) }
+                  arguments&.arguments&.each { primitive_call.arguments.insert_before(node(it)) }
                   primitive_call
-                in Prism::ClassNode[constant_path:, superclass:, body:]
+                in Prism::ClassNode[constant_path:, superclass:, body:, locals:]
                   definition = Compiler::ASTIR::BareRubyAST::ClassNode.new(span:)
                   statements(constant_path).each { definition.constant_path.insert_before(it) }
                   statements(superclass).each { definition.superclass.insert_before(it) }
-                  @scopes << definition
-                  statements(body).each { definition.body.insert_before(it) }
+                  scope = scope_node(span, locals, with_self: true)
+                  @scopes << scope
+                  statements(body).each { scope.body.insert_before(it) }
                   @scopes.pop
+                  definition.body.insert_before(scope)
                   definition
-                in Prism::ModuleNode[constant_path:, body:]
+                in Prism::ModuleNode[constant_path:, body:, locals:]
                   definition = Compiler::ASTIR::BareRubyAST::ModuleNode.new(span:)
                   statements(constant_path).each { definition.constant_path.insert_before(it) }
-                  @scopes << definition
-                  statements(body).each { definition.body.insert_before(it) }
+                  scope = scope_node(span, locals, with_self: true)
+                  @scopes << scope
+                  statements(body).each { scope.body.insert_before(it) }
                   @scopes.pop
+                  definition.body.insert_before(scope)
                   definition
-                in Prism::SingletonClassNode[expression:, body:]
+                in Prism::SingletonClassNode[expression:, body:, locals:]
                   definition = Compiler::ASTIR::BareRubyAST::SingletonClassNode.new(span:)
                   statements(expression).each { definition.expression.insert_before(it) }
-                  @scopes << definition
-                  statements(body).each { definition.body.insert_before(it) }
+                  scope = scope_node(span, locals, with_self: true)
+                  @scopes << scope
+                  statements(body).each { scope.body.insert_before(it) }
                   @scopes.pop
+                  definition.body.insert_before(scope)
                   definition
-                in Prism::DefNode[receiver:, name:, parameters:, body:]
+                in Prism::DefNode[receiver:, name:, parameters:, body:, locals:]
                   forwarding = (parameters in Prism::ParametersNode[keyword_rest: Prism::ForwardingParameterNode])
-                  definition = Compiler::ASTIR::BareRubyAST::DefNode.new(span:, name:, forwarding:)
+                  scope = scope_node(span, locals, with_self: true)
+                  return_variable = return_variable(scope)
+                  definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(
+                    span:, name:, kind: :def, function: nil, forwarding:, return_variable:
+                  )
                   statements(receiver).each { definition.receiver.insert_before(it) }
-                  @scopes << definition
-                  parameter_nodes = parameters(parameters)
+                  definition.body.insert_before(scope)
+                  @jump_targets << definition
+                  parameter_nodes = parameters(parameters, scope)
                   parameter_nodes[:positional_parameters].each { definition.positional_parameters.insert_before(it) }
                   parameter_nodes[:keyword_parameters].each { definition.keyword_parameters.insert_before(it) }
                   parameter_nodes[:block_parameter].each { definition.block_parameter.insert_before(it) }
-                  statements(body).each { definition.body.insert_before(it) }
+                  @scopes << scope
+                  statements(body).each { scope.body.insert_before(it) }
                   @scopes.pop
+                  @jump_targets.pop
                   definition
-                in Prism::RequiredParameterNode | Prism::RequiredKeywordParameterNode | Prism::BlockParameterNode |
-                   Prism::BlockLocalVariableNode
-                  Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, name: prism_node.name)
+                in Prism::RequiredParameterNode | Prism::RequiredKeywordParameterNode | Prism::BlockParameterNode
+                  variable = local_variable(prism_node.name, 0)
+                  Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, variable:)
                 in Prism::OptionalParameterNode | Prism::OptionalKeywordParameterNode
-                  parameter = Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, name: prism_node.name)
+                  variable = local_variable(prism_node.name, 0)
+                  parameter = Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, variable:)
                   statements(prism_node.value).each { parameter.value.insert_before(it) }
                   parameter
                 in Prism::IfNode[predicate:, statements: if_statements, subsequent:]
@@ -208,14 +242,29 @@ module BareRuby
                 in Prism::CaseNode[predicate:, conditions:, else_clause:]
                   case_node = Compiler::ASTIR::BareRubyAST::CaseNode.new(span:)
                   statements(predicate).each { case_node.predicate.insert_before(it) }
-                  conditions.each { case_node.conditions.insert_before(node(it)) }
+                  conditions.each do |prism_when|
+                    when_node = Compiler::ASTIR::BareRubyAST::WhenNode.new(span: span(prism_when.location))
+                    prism_when.conditions.each do |prism_condition|
+                      condition = node(prism_condition)
+                      if predicate
+                        condition_span = condition.span
+                        call = Compiler::ASTIR::BareRubyAST::CallNode.new(
+                          span: condition_span, name: :===, safe_navigation: false, forwarding: false
+                        )
+                        call.receiver.insert_before(condition)
+                        argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span: condition_span, name: nil)
+                        subject = Compiler::ASTIR::BareRubyAST::CaseSubjectNode.new(span: condition_span)
+                        argument.value.insert_before(subject)
+                        call.arguments.insert_before(argument)
+                        condition = call
+                      end
+                      when_node.conditions.insert_before(condition)
+                    end
+                    statements(prism_when.statements).each { when_node.statements.insert_before(it) }
+                    case_node.conditions.insert_before(when_node)
+                  end
                   statements(else_clause).each { case_node.else_clause.insert_before(it) }
                   case_node
-                in Prism::WhenNode[conditions:, statements: when_statements]
-                  when_node = Compiler::ASTIR::BareRubyAST::WhenNode.new(span:)
-                  conditions.each { when_node.conditions.insert_before(node(it)) }
-                  statements(when_statements).each { when_node.statements.insert_before(it) }
-                  when_node
                 in Prism::AndNode[left:, right:]
                   and_node = Compiler::ASTIR::BareRubyAST::AndNode.new(span:)
                   statements(left).each { and_node.left.insert_before(it) }
@@ -229,34 +278,45 @@ module BareRuby
                 in Prism::WhileNode[predicate:, statements: loop_statements]
                   begin_modifier = prism_node.begin_modifier?
                   while_node = Compiler::ASTIR::BareRubyAST::WhileNode.new(span:, begin_modifier:)
+                  @jump_targets << while_node
                   statements(predicate).each { while_node.predicate.insert_before(it) }
                   statements(loop_statements).each { while_node.statements.insert_before(it) }
+                  @jump_targets.pop
                   while_node
                 in Prism::UntilNode[predicate:, statements: loop_statements]
                   begin_modifier = prism_node.begin_modifier?
                   until_node = Compiler::ASTIR::BareRubyAST::UntilNode.new(span:, begin_modifier:)
+                  @jump_targets << until_node
                   statements(predicate).each { until_node.predicate.insert_before(it) }
                   statements(loop_statements).each { until_node.statements.insert_before(it) }
+                  @jump_targets.pop
                   until_node
                 in Prism::ForNode[index: Prism::LocalVariableTargetNode[name:, depth:], collection:,
                                   statements: loop_statements]
-                  for_node = Compiler::ASTIR::BareRubyAST::ForNode.new(span:, name:, depth:)
+                  for_node = Compiler::ASTIR::BareRubyAST::ForNode.new(span:, variable: local_variable(name, depth))
                   statements(collection).each { for_node.collection.insert_before(it) }
+                  @jump_targets << for_node
                   statements(loop_statements).each { for_node.statements.insert_before(it) }
+                  @jump_targets.pop
                   for_node
                 in Prism::BreakNode[arguments:]
-                  break_node = Compiler::ASTIR::BareRubyAST::BreakNode.new(span:)
+                  target = jump_target(prism_node)
+                  break_node = Compiler::ASTIR::BareRubyAST::BreakNode.new(span:, target:)
                   statements(arguments).each { break_node.value.insert_before(it) }
                   break_node
                 in Prism::NextNode[arguments:]
-                  next_node = Compiler::ASTIR::BareRubyAST::NextNode.new(span:)
+                  target = jump_target(prism_node)
+                  next_node = Compiler::ASTIR::BareRubyAST::NextNode.new(span:, target:)
                   statements(arguments).each { next_node.value.insert_before(it) }
                   next_node
                 in Prism::ReturnNode[arguments:]
-                  return_node = Compiler::ASTIR::BareRubyAST::ReturnNode.new(span:)
+                  target = jump_target(prism_node)
+                  return_node = Compiler::ASTIR::BareRubyAST::ReturnNode.new(span:, target:)
                   statements(arguments).each { return_node.value.insert_before(it) }
                   return_node
-                in Prism::RetryNode then Compiler::ASTIR::BareRubyAST::RetryNode.new(span:)
+                in Prism::RetryNode
+                  target = jump_target(prism_node)
+                  Compiler::ASTIR::BareRubyAST::RetryNode.new(span:, target:)
                 in Prism::ParenthesesNode | Prism::BeginNode[rescue_clause: nil, ensure_clause: nil]
                   statements_node = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span:)
                   statements(prism_node).each { statements_node.body.insert_before(it) }
@@ -265,17 +325,18 @@ module BareRuby
                   begin_node = Compiler::ASTIR::BareRubyAST::BeginNode.new(span:)
                   statements(begin_statements).each { begin_node.statements.insert_before(it) }
                   prism_rescue = rescue_clause
+                  @jump_targets << begin_node
                   while prism_rescue
                     begin_node.rescue_clauses.insert_before(node(prism_rescue))
                     prism_rescue = prism_rescue.subsequent
                   end
+                  @jump_targets.pop
                   statements(else_clause).each { begin_node.else_clause.insert_before(it) }
                   statements(ensure_clause).each { begin_node.ensure_clause.insert_before(it) }
                   begin_node
                 in Prism::RescueNode[exceptions:, reference:, statements: rescue_statements]
-                  name = reference&.name
-                  depth = reference&.depth
-                  rescue_node = Compiler::ASTIR::BareRubyAST::RescueNode.new(span:, name:, depth:)
+                  variable = (local_variable(reference.name, reference.depth) if reference)
+                  rescue_node = Compiler::ASTIR::BareRubyAST::RescueNode.new(span:, variable:)
                   exceptions.each { rescue_node.exceptions.insert_before(node(it)) }
                   statements(rescue_statements).each { rescue_node.statements.insert_before(it) }
                   rescue_node
@@ -287,35 +348,43 @@ module BareRuby
                 in Prism::CallNode[name:, receiver:, arguments:, block:]
                   safe_navigation = prism_node.safe_navigation?
                   forwarding = (arguments in Prism::ArgumentsNode[arguments: [*, Prism::ForwardingArgumentsNode]])
+                  in_method = @jump_targets.any?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+                  block_parameter if name == :block_given? && receiver.nil? && in_method
                   call = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name:, safe_navigation:, forwarding:)
                   statements(receiver).each { call.receiver.insert_before(it) }
-                  positionals, keywords = arguments(arguments)
-                  positionals.each { call.arguments.insert_before(it) }
-                  keywords.each { call.keyword_arguments.insert_before(it) }
+                  arguments(arguments).each { call.arguments.insert_before(it) }
                   statements(block).each { call.block.insert_before(it) }
                   call
-                in Prism::BlockNode[parameters:, body:]
+                in Prism::BlockNode[parameters:, body:, locals:]
                   trailing_comma = (parameters&.parameters&.rest in Prism::ImplicitRestNode)
-                  block = Compiler::ASTIR::BareRubyAST::BlockNode.new(span:, trailing_comma:)
-                  @scopes << block
-                  parameter_nodes = parameters(parameters)
+                  scope = scope_node(span, locals, with_self: false)
+                  return_variable = return_variable(scope)
+                  block = Compiler::ASTIR::BareRubyAST::BlockNode.new(span:, trailing_comma:, return_variable:)
+                  parameter_nodes = parameters(parameters, scope)
                   parameter_nodes[:positional_parameters].each { block.positional_parameters.insert_before(it) }
                   parameter_nodes[:keyword_parameters].each { block.keyword_parameters.insert_before(it) }
                   parameter_nodes[:block_parameter].each { block.block_parameter.insert_before(it) }
-                  parameter_nodes[:block_locals].each { block.block_locals.insert_before(it) }
-                  statements(body).each { block.body.insert_before(it) }
+                  @scopes << scope
+                  @jump_targets << block
+                  statements(body).each { scope.body.insert_before(it) }
+                  @jump_targets.pop
                   @scopes.pop
+                  block.body.insert_before(scope)
                   block
-                in Prism::LambdaNode[parameters:, body:]
-                  lambda_node = Compiler::ASTIR::BareRubyAST::LambdaNode.new(span:)
-                  @scopes << lambda_node
-                  parameter_nodes = parameters(parameters)
+                in Prism::LambdaNode[parameters:, body:, locals:]
+                  scope = scope_node(span, locals, with_self: false)
+                  return_variable = return_variable(scope)
+                  lambda_node = Compiler::ASTIR::BareRubyAST::LambdaNode.new(span:, return_variable:)
+                  parameter_nodes = parameters(parameters, scope)
                   parameter_nodes[:positional_parameters].each { lambda_node.positional_parameters.insert_before(it) }
                   parameter_nodes[:keyword_parameters].each { lambda_node.keyword_parameters.insert_before(it) }
                   parameter_nodes[:block_parameter].each { lambda_node.block_parameter.insert_before(it) }
-                  parameter_nodes[:block_locals].each { lambda_node.block_locals.insert_before(it) }
-                  statements(body).each { lambda_node.body.insert_before(it) }
+                  @scopes << scope
+                  @jump_targets << lambda_node
+                  statements(body).each { scope.body.insert_before(it) }
+                  @jump_targets.pop
                   @scopes.pop
+                  lambda_node.body.insert_before(scope)
                   lambda_node
                 in Prism::BlockArgumentNode[expression:]
                   block_argument = Compiler::ASTIR::BareRubyAST::BlockArgumentNode.new(span:)
@@ -324,26 +393,41 @@ module BareRuby
                 in Prism::SuperNode[arguments:, block:]
                   forwarding = (arguments in Prism::ArgumentsNode[arguments: [*, Prism::ForwardingArgumentsNode]])
                   super_node = Compiler::ASTIR::BareRubyAST::SuperNode.new(span:, forwarding:)
-                  positionals, keywords = arguments(arguments)
-                  positionals.each { super_node.arguments.insert_before(it) }
-                  keywords.each { super_node.keyword_arguments.insert_before(it) }
+                  arguments(arguments).each { super_node.arguments.insert_before(it) }
                   statements(block).each { super_node.block.insert_before(it) }
                   super_node
                 in Prism::ForwardingSuperNode[block:]
-                  super_node = Compiler::ASTIR::BareRubyAST::ForwardingSuperNode.new(span:)
+                  method_definition = @jump_targets.rfind { it in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode }
+                  forwarding = method_definition.forwarding
+                  super_node = Compiler::ASTIR::BareRubyAST::SuperNode.new(span:, forwarding:)
+                  parameter_chains = [method_definition.positional_parameters, method_definition.keyword_parameters]
+                  parameter_chains.each do |terminal_node|
+                    keyword = terminal_node.equal?(method_definition.keyword_parameters)
+                    parameter = terminal_node.after
+                    until parameter.terminal?
+                      variable = parameter.variable
+                      argument_name = (variable.name if keyword)
+                      argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span:, name: argument_name)
+                      read = Compiler::ASTIR::BareRubyAST::VariableReadNode.new(
+                        span:, name: nil, qualified: false, variable:
+                      )
+                      argument.value.insert_before(read)
+                      super_node.arguments.insert_before(argument)
+                      parameter = parameter.after
+                    end
+                  end
                   statements(block).each { super_node.block.insert_before(it) }
                   super_node
                 in Prism::YieldNode[arguments:]
-                  yield_node = Compiler::ASTIR::BareRubyAST::YieldNode.new(span:)
-                  positionals, keywords = arguments(arguments)
-                  positionals.each { yield_node.arguments.insert_before(it) }
-                  keywords.each { yield_node.keyword_arguments.insert_before(it) }
+                  variable = block_parameter
+                  yield_node = Compiler::ASTIR::BareRubyAST::YieldNode.new(span:, block_parameter: variable)
+                  arguments(arguments).each { yield_node.arguments.insert_before(it) }
                   yield_node
                 in Prism::AssocNode[key: Prism::SymbolNode[unescaped:], value:]
                   name = unescaped.to_sym
-                  keyword_argument = Compiler::ASTIR::BareRubyAST::KeywordArgumentNode.new(span:, name:)
-                  statements(value).each { keyword_argument.value.insert_before(it) }
-                  keyword_argument
+                  argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span:, name:)
+                  statements(value).each { argument.value.insert_before(it) }
+                  argument
                 end
               end
 
@@ -361,26 +445,28 @@ module BareRuby
               end
 
               def arguments(prism_arguments)
-                case prism_arguments
-                in nil then [[], []]
-                in Prism::ArgumentsNode[arguments:]
-                  positional_arguments = arguments.grep_v(Prism::KeywordHashNode).grep_v(Prism::ForwardingArgumentsNode)
-                  positionals = positional_arguments.map { node(it) }
-                  keywords = arguments.grep(Prism::KeywordHashNode).flat_map(&:elements).map { node(it) }
-                  [positionals, keywords]
+                argument_nodes = []
+                prism_arguments&.arguments&.each do |prism_argument|
+                  next argument_nodes.concat(prism_argument.elements.map { node(it) }) if prism_argument in Prism::KeywordHashNode
+                  next if prism_argument in Prism::ForwardingArgumentsNode
+
+                  argument_span = span(prism_argument.location)
+                  argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span: argument_span, name: nil)
+                  argument.value.insert_before(node(prism_argument))
+                  argument_nodes << argument
                 end
+                argument_nodes
               end
 
-              def parameters(prism_parameters)
+              def parameters(prism_parameters, scope_node)
                 case prism_parameters
-                in nil then { positional_parameters: [], keyword_parameters: [], block_parameter: [], block_locals: [] }
-                in Prism::BlockParametersNode[parameters:, locals:]
-                  parameters(parameters).merge(block_locals: locals.map { node(it) })
+                in nil then { positional_parameters: [], keyword_parameters: [], block_parameter: [] }
+                in Prism::BlockParametersNode[parameters:] then parameters(parameters, scope_node)
                 in Prism::ParametersNode[requireds:, optionals:, posts:, keywords:, block:]
-                  positional_parameters = [*requireds, *optionals, *posts].map { node(it) }
-                  keyword_parameters = keywords.map { node(it) }
-                  block_parameter = [block].compact.map { node(it) }
-                  { positional_parameters:, keyword_parameters:, block_parameter:, block_locals: [] }
+                  @scopes << scope_node
+                  { positional_parameters: [*requireds, *optionals, *posts].map { node(it) },
+                    keyword_parameters: keywords.map { node(it) },
+                    block_parameter: [block].compact.map { node(it) } }.tap { @scopes.pop }
                 end
               end
 
@@ -391,63 +477,114 @@ module BareRuby
                 in Prism::LocalVariableWriteNode | Prism::LocalVariableOperatorWriteNode |
                    Prism::LocalVariableOrWriteNode | Prism::LocalVariableAndWriteNode
                   span = span(prism_node.name_loc)
-                  name = prism_node.name
-                  Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode.new(span:, name:, depth: prism_node.depth)
+                  variable = local_variable(prism_node.name, prism_node.depth)
+                  Compiler::ASTIR::BareRubyAST::VariableTargetNode.new(span:, name: nil, qualified: false, variable:)
                 in Prism::InstanceVariableWriteNode | Prism::InstanceVariableOperatorWriteNode |
-                   Prism::InstanceVariableOrWriteNode | Prism::InstanceVariableAndWriteNode
-                  span = span(prism_node.name_loc)
-                  Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode.new(span:, name: prism_node.name)
-                in Prism::ClassVariableWriteNode | Prism::ClassVariableOperatorWriteNode |
-                   Prism::ClassVariableOrWriteNode | Prism::ClassVariableAndWriteNode
-                  span = span(prism_node.name_loc)
-                  Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode.new(span:, name: prism_node.name)
-                in Prism::GlobalVariableWriteNode | Prism::GlobalVariableOperatorWriteNode |
-                   Prism::GlobalVariableOrWriteNode | Prism::GlobalVariableAndWriteNode
-                  span = span(prism_node.name_loc)
-                  Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode.new(span:, name: prism_node.name)
-                in Prism::ConstantWriteNode | Prism::ConstantOperatorWriteNode |
+                   Prism::InstanceVariableOrWriteNode | Prism::InstanceVariableAndWriteNode |
+                   Prism::ClassVariableWriteNode | Prism::ClassVariableOperatorWriteNode |
+                   Prism::ClassVariableOrWriteNode | Prism::ClassVariableAndWriteNode |
+                   Prism::GlobalVariableWriteNode | Prism::GlobalVariableOperatorWriteNode |
+                   Prism::GlobalVariableOrWriteNode | Prism::GlobalVariableAndWriteNode |
+                   Prism::ConstantWriteNode | Prism::ConstantOperatorWriteNode |
                    Prism::ConstantOrWriteNode | Prism::ConstantAndWriteNode
                   span = span(prism_node.name_loc)
                   name = prism_node.name
-                  Compiler::ASTIR::BareRubyAST::ConstantTargetNode.new(span:, name:, lexical_scope: @scopes.last)
+                  Compiler::ASTIR::BareRubyAST::VariableTargetNode.new(span:, name:, qualified: false, variable: nil)
                 in Prism::ConstantPathWriteNode | Prism::ConstantPathOperatorWriteNode |
                    Prism::ConstantPathOrWriteNode | Prism::ConstantPathAndWriteNode
                   path = prism_node.target
                   span = span(path.location)
-                  name = path.name
-                  lexical_scope = @scopes.last
-                  constant = Compiler::ASTIR::BareRubyAST::ConstantPathTargetNode.new(span:, name:, lexical_scope:)
+                  constant = Compiler::ASTIR::BareRubyAST::VariableTargetNode.new(
+                    span:, name: path.name, qualified: true, variable: nil
+                  )
                   statements(path.parent).each { constant.receiver.insert_before(it) }
                   constant
                 in Prism::CallNode[name: :[]=, receiver:, arguments: Prism::ArgumentsNode[arguments: [*indexes, _]]]
                   span = span(receiver.location.join(prism_node.closing_loc))
                   index = Compiler::ASTIR::BareRubyAST::IndexTargetNode.new(span:)
                   statements(receiver).each { index.receiver.insert_before(it) }
-                  indexes.each { index.arguments.insert_before(node(it)) }
+                  indexes.each do |prism_index|
+                    argument_span = span(prism_index.location)
+                    argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span: argument_span, name: nil)
+                    argument.value.insert_before(node(prism_index))
+                    index.arguments.insert_before(argument)
+                  end
                   index
                 in Prism::CallNode[name:, receiver:, message_loc:]
                   span = span(receiver.location.join(message_loc))
                   safe_navigation = prism_node.safe_navigation?
                   name = name.to_s.delete_suffix("=").to_sym
-                  call = Compiler::ASTIR::BareRubyAST::CallTargetNode.new(span:, name:, safe_navigation:)
+                  call = Compiler::ASTIR::BareRubyAST::AttributeTargetNode.new(span:, name:, safe_navigation:)
                   statements(receiver).each { call.receiver.insert_before(it) }
                   call
                 in Prism::CallOperatorWriteNode | Prism::CallOrWriteNode | Prism::CallAndWriteNode
                   span = span(prism_node.receiver.location.join(prism_node.message_loc))
                   name = prism_node.read_name
                   safe_navigation = prism_node.safe_navigation?
-                  call = Compiler::ASTIR::BareRubyAST::CallTargetNode.new(span:, name:, safe_navigation:)
+                  call = Compiler::ASTIR::BareRubyAST::AttributeTargetNode.new(span:, name:, safe_navigation:)
                   statements(prism_node.receiver).each { call.receiver.insert_before(it) }
                   call
                 in Prism::IndexOperatorWriteNode | Prism::IndexOrWriteNode | Prism::IndexAndWriteNode
                   span = span(prism_node.receiver.location.join(prism_node.closing_loc))
                   index = Compiler::ASTIR::BareRubyAST::IndexTargetNode.new(span:)
                   statements(prism_node.receiver).each { index.receiver.insert_before(it) }
-                  positionals, keywords = arguments(prism_node.arguments)
-                  positionals.each { index.arguments.insert_before(it) }
-                  keywords.each { index.keyword_arguments.insert_before(it) }
+                  arguments(prism_node.arguments).each { index.arguments.insert_before(it) }
                   index
                 end
+              end
+
+              def scope_node(span, locals, with_self:)
+                scope = Compiler::ASTIR::BareRubyAST::ScopeNode.new(span:)
+                if with_self
+                  self_definition = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: :self)
+                  scope.variables.insert_before(self_definition)
+                end
+                locals.each do |name|
+                  definition = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name:)
+                  scope.variables.insert_before(definition)
+                end
+                scope
+              end
+
+              def return_variable(scope_node)
+                variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: nil)
+                scope_node.variables.insert_before(variable)
+                variable
+              end
+
+              def jump_target(prism_node)
+                ast = Compiler::ASTIR::BareRubyAST
+                target_classes =
+                  case prism_node
+                  in Prism::BreakNode | Prism::NextNode
+                    [ast::WhileNode, ast::UntilNode, ast::ForNode, ast::BlockNode, ast::LambdaNode]
+                  in Prism::ReturnNode then [ast::MethodDefinitionNode, ast::LambdaNode]
+                  in Prism::RetryNode then [ast::BeginNode]
+                  end
+                @jump_targets.rfind { target_classes.include?(it.class) }
+              end
+
+              def block_parameter
+                method_definition = @jump_targets.rfind { it in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode }
+                parameter = method_definition.block_parameter.after
+                return parameter.variable unless parameter.terminal?
+
+                variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: nil)
+                method_definition.body.after.variables.insert_before(variable)
+                parameter = Compiler::ASTIR::BareRubyAST::ParameterNode.new(span: nil, variable:)
+                method_definition.block_parameter.insert_before(parameter)
+                variable
+              end
+
+              def local_variable(name, depth)
+                variable = @scopes[-1 - depth].variables.after
+                variable = variable.after until variable.name == name
+                variable
+              end
+
+              def self_variable
+                scope = @scopes.rfind { it.variables.after in Compiler::ASTIR::BareRubyAST::VariableDefinitionNode[name: :self] }
+                scope.variables.after
               end
 
               def span(location)

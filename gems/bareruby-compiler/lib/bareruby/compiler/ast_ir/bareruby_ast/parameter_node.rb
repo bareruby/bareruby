@@ -8,17 +8,17 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class ParameterNode < NodeBase
-          attr_reader :name
+          attr_reader :variable
 
-          def initialize(span:, name:)
+          def initialize(span:, variable:)
             super(span:)
-            @name = name
+            @variable = variable
             @sub_code_blocks = { value: SubCodeBlockTerminalNode.new(self, :value) }
           end
 
           def value = @sub_code_blocks[:value]
 
-          def deconstruct_keys(_keys) = { span:, name:, value: }
+          def deconstruct_keys(_keys) = { span:, variable:, value: }
         end
       end
     end

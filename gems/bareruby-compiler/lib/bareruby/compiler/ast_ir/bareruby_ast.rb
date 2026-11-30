@@ -4,6 +4,8 @@ require_relative "bareruby_ast/node_base"
 require_relative "bareruby_ast/sub_code_block_terminal_node"
 require_relative "bareruby_ast/root_node"
 require_relative "bareruby_ast/program_node"
+require_relative "bareruby_ast/scope_node"
+require_relative "bareruby_ast/variable_definition_node"
 require_relative "bareruby_ast/statements_node"
 require_relative "bareruby_ast/nil_node"
 require_relative "bareruby_ast/true_node"
@@ -15,30 +17,18 @@ require_relative "bareruby_ast/symbol_node"
 require_relative "bareruby_ast/interpolated_string_node"
 require_relative "bareruby_ast/array_node"
 require_relative "bareruby_ast/range_node"
-require_relative "bareruby_ast/local_variable_read_node"
-require_relative "bareruby_ast/instance_variable_read_node"
-require_relative "bareruby_ast/class_variable_read_node"
-require_relative "bareruby_ast/global_variable_read_node"
-require_relative "bareruby_ast/constant_read_node"
-require_relative "bareruby_ast/constant_path_node"
-require_relative "bareruby_ast/self_node"
-require_relative "bareruby_ast/local_variable_target_node"
-require_relative "bareruby_ast/instance_variable_target_node"
-require_relative "bareruby_ast/class_variable_target_node"
-require_relative "bareruby_ast/global_variable_target_node"
-require_relative "bareruby_ast/constant_target_node"
-require_relative "bareruby_ast/constant_path_target_node"
-require_relative "bareruby_ast/call_target_node"
+require_relative "bareruby_ast/variable_read_node"
+require_relative "bareruby_ast/variable_target_node"
+require_relative "bareruby_ast/attribute_target_node"
 require_relative "bareruby_ast/index_target_node"
 require_relative "bareruby_ast/write_node"
-require_relative "bareruby_ast/call_write_node"
+require_relative "bareruby_ast/operator_write_node"
 require_relative "bareruby_ast/or_write_node"
 require_relative "bareruby_ast/and_write_node"
 require_relative "bareruby_ast/call_node"
-require_relative "bareruby_ast/keyword_argument_node"
+require_relative "bareruby_ast/argument_node"
 require_relative "bareruby_ast/block_argument_node"
 require_relative "bareruby_ast/super_node"
-require_relative "bareruby_ast/forwarding_super_node"
 require_relative "bareruby_ast/yield_node"
 require_relative "bareruby_ast/primitive_call_node"
 require_relative "bareruby_ast/if_node"
@@ -47,6 +37,7 @@ require_relative "bareruby_ast/and_node"
 require_relative "bareruby_ast/or_node"
 require_relative "bareruby_ast/case_node"
 require_relative "bareruby_ast/when_node"
+require_relative "bareruby_ast/case_subject_node"
 require_relative "bareruby_ast/while_node"
 require_relative "bareruby_ast/until_node"
 require_relative "bareruby_ast/for_node"
@@ -57,13 +48,13 @@ require_relative "bareruby_ast/retry_node"
 require_relative "bareruby_ast/begin_node"
 require_relative "bareruby_ast/rescue_node"
 require_relative "bareruby_ast/rescue_modifier_node"
-require_relative "bareruby_ast/def_node"
+require_relative "bareruby_ast/method_definition_node"
+require_relative "bareruby_ast/class_definition_node"
 require_relative "bareruby_ast/class_node"
 require_relative "bareruby_ast/module_node"
 require_relative "bareruby_ast/singleton_class_node"
 require_relative "bareruby_ast/block_node"
 require_relative "bareruby_ast/lambda_node"
-require_relative "bareruby_ast/native_def_node"
 require_relative "bareruby_ast/parameter_node"
 
 module BareRuby
@@ -79,38 +70,60 @@ module BareRuby
         end
 
         def inspect_text
+          nodes = []
+          nodes_in_order(@root, nodes)
+          numbers = reference_numbers(nodes)
           lines = []
-          inspect_node(@root, 0, lines, {}.compare_by_identity)
+          inspect_node(@root, 0, lines, numbers)
           "#{lines.join("\n")}\n"
         end
 
         private
 
-        def inspect_node(node, depth, lines, scope_numbers)
-          scope_numbers[node] = scope_numbers.size if scope_opening?(node)
-          lines << "#{"  " * depth}#{inspect_line(node, scope_numbers)}"
-          node.sub_code_blocks.each_value { inspect_sub_code_block(it, depth + 1, lines, scope_numbers) }
+        def nodes_in_order(node, nodes)
+          nodes << node
+          node.sub_code_blocks.each_value do |terminal_node|
+            child = terminal_node.after
+            until child.terminal?
+              nodes_in_order(child, nodes)
+              child = child.after
+            end
+          end
+          nil
         end
 
-        def inspect_sub_code_block(terminal_node, depth, lines, scope_numbers)
+        def reference_numbers(nodes)
+          referenced = {}.compare_by_identity
+          nodes.each do |node|
+            references = node.deconstruct_keys(nil).values.flatten.grep(NodeBase).reject(&:terminal?)
+            references.each { referenced[it] = true }
+          end
+          numbers = {}.compare_by_identity
+          nodes.each { numbers[it] = numbers.size + 1 if referenced.key?(it) }
+          numbers
+        end
+
+        def inspect_node(node, depth, lines, numbers)
+          lines << "#{"  " * depth}#{inspect_line(node, numbers)}"
+          node.sub_code_blocks.each_value { inspect_sub_code_block(it, depth + 1, lines, numbers) }
+        end
+
+        def inspect_sub_code_block(terminal_node, depth, lines, numbers)
           return if terminal_node.after.terminal?
 
           lines << "#{"  " * depth}#{terminal_node.sub_code_block_name}"
           node = terminal_node.after
           until node.terminal?
-            inspect_node(node, depth + 1, lines, scope_numbers)
+            inspect_node(node, depth + 1, lines, numbers)
             node = node.after
           end
         end
 
-        def scope_opening?(node)
-          node in ProgramNode | ClassNode | ModuleNode | SingletonClassNode | DefNode | BlockNode | LambdaNode
-        end
-
-        def inspect_line(node, scope_numbers)
+        def inspect_line(node, numbers)
+          number = ("##{numbers[node]}" if numbers.key?(node))
           fields = node.deconstruct_keys(nil).except(:span)
-          inspected_fields = fields.filter_map { |name, value| inspect_field(name, value, scope_numbers) }
-          [kind_name(node), *inspected_fields, inspect_span(node.span)].compact.join(" ")
+          inspected_fields = fields.filter_map { |name, value| inspect_field(name, value, numbers) }
+          [kind_name(node), number, *inspected_fields, inspect_span(node.span)].compact.join(" ")
         end
 
         def kind_name(node)
@@ -120,10 +133,11 @@ module BareRuby
 
         def inspect_span(span) = ("@#{span.start_line}" if span)
 
-        def inspect_field(name, value, scope_numbers)
+        def inspect_field(name, value, numbers)
           case value
-          in SubCodeBlockTerminalNode | nil then nil
-          in NodeBase then "#{name}=#{scope_numbers.fetch(value)}"
+          in SubCodeBlockTerminalNode | nil | [] then nil
+          in NodeBase then "#{name}=##{numbers.fetch(value)}"
+          in [NodeBase, *] then "#{name}=#{value.map { "##{numbers.fetch(it)}" }.join(",")}"
           in Symbol then "#{name}=#{value}"
           else "#{name}=#{value.inspect}"
           end

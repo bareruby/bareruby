@@ -8,12 +8,13 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class ForNode < NodeBase
-          attr_reader :name, :depth
+          attr_reader :variable
+          attr_accessor :each_callee
 
-          def initialize(span:, name:, depth:)
+          def initialize(span:, variable:)
             super(span:)
-            @name = name
-            @depth = depth
+            @variable = variable
+            @each_callee = nil
             @sub_code_blocks = {
               collection: SubCodeBlockTerminalNode.new(self, :collection),
               statements: SubCodeBlockTerminalNode.new(self, :statements)
@@ -23,7 +24,7 @@ module BareRuby
           def collection = @sub_code_blocks[:collection]
           def statements = @sub_code_blocks[:statements]
 
-          def deconstruct_keys(_keys) = { span:, name:, depth:, collection:, statements: }
+          def deconstruct_keys(_keys) = { span:, variable:, each_callee:, collection:, statements: }
         end
       end
     end
