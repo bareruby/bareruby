@@ -12,11 +12,103 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
 
     let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
     let(:bareruby_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
+    let(:prelude) { "class BasicObject\nend\nclass Object < BasicObject\nend\n" }
+    let(:class_entry) { { kind: :class, includes: [], methods: {}, constants: {} } }
+    let(:singleton_entry) { { kind: :singleton_class, includes: [], methods: {}, constants: {} } }
+    let(:object_constants) { { BasicObject: :BasicObject, Object: :Object } }
 
     context "with an empty source" do
       let(:source) { "" }
 
       it { is_expected.to be_empty }
+    end
+
+    context "with the definitions of BasicObject and Object" do
+      let(:source) { prelude }
+
+      let(:names) { %i[BasicObject Object] }
+
+      it { expect(definitions.keys).to contain_exactly(*names, *names.map { :"#<Class:#{it}>" }) }
+      it { expect(definitions[:BasicObject]).to eq(class_entry) }
+      it { expect(definitions[:Object]).to eq(class_entry.merge(constants: object_constants)) }
+      it { expect(definitions[:"#<Class:Object>"]).to eq(singleton_entry) }
+    end
+
+    context "with a class and a module" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+        end
+        module M
+        end
+      RUBY
+
+      it { expect(definitions[:A]).to eq(class_entry) }
+      it { expect(definitions[:M]).to eq(class_entry.merge(kind: :module)) }
+      it { expect(definitions[:Object][:constants]).to eq(object_constants.merge(A: :A, M: :M)) }
+    end
+
+    context "with a class opened twice" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+        end
+        class A
+        end
+      RUBY
+
+      let(:names) { %i[BasicObject Object A] }
+
+      it { expect(definitions.keys).to contain_exactly(*names, *names.map { :"#<Class:#{it}>" }) }
+    end
+
+    context "with a class in the body of a module" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+          class C
+          end
+        end
+      RUBY
+
+      it { expect(definitions[:M][:constants]).to eq(C: :"M::C") }
+      it { expect(definitions[:"M::C"]).to eq(class_entry) }
+    end
+
+    context "with a class whose name is qualified by a module" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+        end
+        class M::C
+        end
+      RUBY
+
+      it { expect(definitions[:M][:constants]).to eq(C: :"M::C") }
+    end
+
+    context "with a class from the top level with :: in the body of a module" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+          class ::A
+          end
+        end
+      RUBY
+
+      it { expect(definitions[:Object][:constants]).to eq(object_constants.merge(M: :M, A: :A)) }
+    end
+
+    context "with a class in the body of an if" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        if true
+          class A
+          end
+        end
+      RUBY
+
+      it { expect(definitions).not_to include(:A) }
     end
   end
 end
