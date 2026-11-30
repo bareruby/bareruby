@@ -3,6 +3,8 @@
 require "tmpdir"
 
 RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector do
+  def method_names(owner) = definitions[owner][:methods].transform_values { it.map(&:name) }
+
   describe "#collect" do
     subject(:definitions) { described_class.new(bareruby_ast.root).collect }
 
@@ -109,6 +111,42 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
       RUBY
 
       it { expect(definitions).not_to include(:A) }
+    end
+
+    context "with methods of a class, its singleton class and the top level" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+          def m
+          end
+          def self.s
+          end
+          class << self
+            def t
+            end
+          end
+        end
+        def A.k
+        end
+        def top
+        end
+      RUBY
+
+      it { expect(method_names(:A)).to eq(m: [:m]) }
+      it { expect(method_names(:"#<Class:A>")).to eq(s: [:s], t: [:t], k: [:k]) }
+      it { expect(method_names(:Object)).to eq(top: [:top]) }
+    end
+
+    context "with a method in the body of a method" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def m
+          def n
+          end
+        end
+      RUBY
+
+      it { expect(definitions[:Object][:methods].keys).to eq([:m]) }
     end
   end
 end

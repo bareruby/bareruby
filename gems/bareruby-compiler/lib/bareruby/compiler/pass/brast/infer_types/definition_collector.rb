@@ -26,11 +26,21 @@ module BareRuby
 
             private
 
+            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of definition statement
             def collect_statements(scope_node)
               statement = scope_node.body.after
               until statement.terminal?
-                if statement in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode
-                  @lexical_classes.push(class_name(statement))
+                owner =
+                  case statement
+                  in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode
+                    class_name(statement)
+                  in Compiler::ASTIR::BareRubyAST::SingletonClassNode then singleton_class_name(statement)
+                  in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode
+                    register_method(method_definition_target(statement), statement)
+                  else nil
+                  end
+                if owner
+                  @lexical_classes.push(owner)
                   collect_statements(statement.body.after)
                   @lexical_classes.pop
                 end
@@ -44,6 +54,23 @@ module BareRuby
               owner = receiver.after.terminal? ? :Object : lookup_constant(receiver.after) if qualified
               kind = definition_node.is_a?(Compiler::ASTIR::BareRubyAST::ClassNode) ? :class : :module
               @definitions.dig(owner, :constants, name) || add_class(name, kind, owner)
+            end
+
+            def singleton_class_name(definition_node)
+              expression = definition_node.expression.after
+              :"#<Class:#{expression.name ? lookup_constant(expression) : @lexical_classes.last}>"
+            end
+
+            def method_definition_target(method_definition)
+              receiver = method_definition.receiver.after
+              return @lexical_classes.last if receiver.terminal?
+
+              :"#<Class:#{receiver.name ? lookup_constant(receiver) : @lexical_classes.last}>"
+            end
+
+            def register_method(owner, method_definition)
+              (@definitions[owner][:methods][method_definition.name] ||= []) << method_definition
+              nil
             end
 
             def add_class(name, kind, owner)
