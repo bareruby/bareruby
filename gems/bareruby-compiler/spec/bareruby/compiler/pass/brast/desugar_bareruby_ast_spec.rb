@@ -122,11 +122,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    def name=m forwarding=false @1
+                    method_definition name=m kind=def forwarding=false return_variable=#1 @1
                       body
                         scope @1
                           variables
                             variable_definition name=self
+                            variable_definition #1
                           body
                             if @2
                               predicate

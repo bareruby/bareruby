@@ -885,6 +885,8 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       let(:outer_constant) { described_class::VariableReadNode.new(span:, name: :A, qualified: false, variable: nil) }
       let(:x) { described_class::VariableDefinitionNode.new(span:, name: :x) }
       let(:parameter) { described_class::ParameterNode.new(span:, variable: x) }
+      let(:return_variable) { described_class::VariableDefinitionNode.new(span:, name: nil) }
+      let(:method_attributes) { { span:, name: :m, kind: :def, function: nil, forwarding: false, return_variable: } }
       let(:scope_variables) { [] }
       let(:scope) { with_children(described_class::ScopeNode.new(span:), variables: scope_variables, body: [constant]) }
 
@@ -948,12 +950,12 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       end
 
       context "for a method on self with required, optional, keyword and block parameters" do
-        let(:definition) { described_class::DefNode.new(span:, name: :m, forwarding: false) }
+        let(:definition) { described_class::MethodDefinitionNode.new(**method_attributes) }
         let(:a) { described_class::VariableDefinitionNode.new(span:, name: :a) }
         let(:b) { described_class::VariableDefinitionNode.new(span:, name: :b) }
         let(:c) { described_class::VariableDefinitionNode.new(span:, name: :c) }
         let(:d) { described_class::VariableDefinitionNode.new(span:, name: :d) }
-        let(:scope_variables) { [a, b, c, d] }
+        let(:scope_variables) { [a, b, c, d, return_variable] }
         let(:required) { described_class::ParameterNode.new(span:, variable: a) }
         let(:optional) { with_children(described_class::ParameterNode.new(span:, variable: b), value: [one]) }
         let(:keyword) { with_children(described_class::ParameterNode.new(span:, variable: c), value: [two]) }
@@ -964,7 +966,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                      def name=m forwarding=false @1
+                      method_definition name=m kind=def forwarding=false return_variable=#5 @1
                         receiver
                           variable_read name=R qualified=false @1
                         positional_parameters
@@ -985,6 +987,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                               variable_definition #2 name=b @1
                               variable_definition #3 name=c @1
                               variable_definition #4 name=d @1
+                              variable_definition #5 @1
                             body
                               variable_read name=C qualified=false @1
         TEXT
@@ -993,14 +996,17 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       end
 
       context "for a method that forwards its arguments with ..." do
-        let(:definition) { described_class::DefNode.new(span:, name: :m, forwarding: true) }
+        let(:definition) { described_class::MethodDefinitionNode.new(**method_attributes, forwarding: true) }
+        let(:scope_variables) { [return_variable] }
         let(:statements) { [with_children(definition, body: [scope])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                      def name=m forwarding=true @1
+                      method_definition name=m kind=def forwarding=true return_variable=#1 @1
                         body
                           scope @1
+                            variables
+                              variable_definition #1 @1
                             body
                               variable_read name=C qualified=false @1
         TEXT
@@ -1009,14 +1015,14 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       end
 
       context "for a block with a trailing comma and a block local variable" do
-        let(:definition) { described_class::BlockNode.new(span:, trailing_comma: true) }
+        let(:definition) { described_class::BlockNode.new(span:, trailing_comma: true, return_variable:) }
         let(:y) { described_class::VariableDefinitionNode.new(span:, name: :y) }
-        let(:scope_variables) { [x, y] }
+        let(:scope_variables) { [x, y, return_variable] }
         let(:statements) { [with_children(definition, positional_parameters: [parameter], body: [scope])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                      block trailing_comma=true @1
+                      block trailing_comma=true return_variable=#2 @1
                         positional_parameters
                           parameter variable=#1 @1
                         body
@@ -1024,6 +1030,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                             variables
                               variable_definition #1 name=x @1
                               variable_definition name=y @1
+                              variable_definition #2 @1
                             body
                               variable_read name=C qualified=false @1
         TEXT
@@ -1032,19 +1039,20 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       end
 
       context "for a lambda" do
-        let(:definition) { described_class::LambdaNode.new(span:) }
-        let(:scope_variables) { [x] }
+        let(:definition) { described_class::LambdaNode.new(span:, return_variable:) }
+        let(:scope_variables) { [x, return_variable] }
         let(:statements) { [with_children(definition, positional_parameters: [parameter], body: [scope])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                      lambda @1
+                      lambda return_variable=#2 @1
                         positional_parameters
                           parameter variable=#1 @1
                         body
                           scope @1
                             variables
                               variable_definition #1 name=x @1
+                              variable_definition #2 @1
                             body
                               variable_read name=C qualified=false @1
         TEXT
@@ -1053,14 +1061,21 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       end
     end
 
-    context "with a native method definition" do
-      let(:int) { { name: :Int, nilable: false }.freeze }
-      let(:signature) { { parameters: [[:other, int].freeze].freeze, returns: int }.freeze }
-      let(:statements) { [described_class::NativeDefNode.new(span:, name: :+, function: :integer_add, signature:)] }
+    context "with a native method definition whose return value has a type" do
+      let(:return_variable) { described_class::VariableDefinitionNode.new(span:, name: nil).tap { it.type = :Int } }
+      let(:scope) { with_children(described_class::ScopeNode.new(span:), variables: [return_variable]) }
+      let(:function) { :add }
+      let(:method_attributes) { { span:, name: :+, kind: :native_def, function:, forwarding: false, return_variable: } }
+      let(:definition) { described_class::MethodDefinitionNode.new(**method_attributes) }
+      let(:statements) { [with_children(definition, body: [scope])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    native_def name=+ function=integer_add signature={parameters: [[:other, {name: :Int, nilable: false}]], returns: {name: :Int, nilable: false}} @1
+                    method_definition name=+ kind=native_def function=add forwarding=false return_variable=#1 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition #1 type=Int @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

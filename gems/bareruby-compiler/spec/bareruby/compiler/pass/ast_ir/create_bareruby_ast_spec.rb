@@ -915,7 +915,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    def name=m forwarding=false @1
+                    method_definition name=m kind=def forwarding=false return_variable=#7 @1
                       positional_parameters
                         parameter variable=#1 @1
                         parameter variable=#2 @1
@@ -939,6 +939,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                             variable_definition #4 name=d
                             variable_definition #5 name=e
                             variable_definition #6 name=f
+                            variable_definition #7
                           body
                             variable_read qualified=false variable=#1 @2
       TEXT
@@ -954,13 +955,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header_with_self}
-                    def name=m forwarding=false @1
+                    method_definition name=m kind=def forwarding=false return_variable=#2 @1
                       receiver
                         variable_read qualified=false variable=#1 @1
                       body
                         scope @1
                           variables
                             variable_definition name=self
+                            variable_definition #2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -974,24 +976,54 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    def name=m forwarding=true @1
+                    method_definition name=m kind=def forwarding=true return_variable=#1 @1
                       body
                         scope @1
                           variables
                             variable_definition name=self
+                            variable_definition #1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a native method definition" do
+    context "with a native method definition with the type of self" do
       let(:source) { <<~RUBY }
         Primitive.native_def :<=>, function: :cmp, returns: Int?, parameters: { self: Int, other: Float }
       RUBY
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    native_def name=<=> function=cmp signature={parameters: [[:self, {name: :Int, nilable: false}], [:other, {name: :Float, nilable: false}]], returns: {name: :Int, nilable: true}} @1
+                    method_definition name=<=> kind=native_def function=cmp forwarding=false return_variable=#2 @1
+                      positional_parameters
+                        parameter variable=#1 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=Int
+                            variable_definition #1 name=other type=Float
+                            variable_definition #2 type=Int?
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a native method definition that returns nil without the type of self" do
+      let(:source) { <<~RUBY }
+        Primitive.native_def :puts, function: :puts_int, returns: nil, parameters: { value: Int }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    method_definition name=puts kind=native_def function=puts_int forwarding=false return_variable=#2 @1
+                      positional_parameters
+                        parameter variable=#1 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                            variable_definition #1 name=value type=Int
+                            variable_definition #2 type=nil
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1235,7 +1267,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         #{source_header}
                     call name=m safe_navigation=false forwarding=false @1
                       block
-                        block trailing_comma=false @1
+                        block trailing_comma=false return_variable=#3 @1
                           positional_parameters
                             parameter variable=#1 @1
                             parameter variable=#2 @1
@@ -1245,6 +1277,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                                 variable_definition #1 name=x
                                 variable_definition #2 name=y
                                 variable_definition name=z
+                                variable_definition #3
                               body
                                 variable_read qualified=false variable=#1 @2
       TEXT
@@ -1259,13 +1292,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         #{source_header}
                     call name=m safe_navigation=false forwarding=false @1
                       block
-                        block trailing_comma=true @1
+                        block trailing_comma=true return_variable=#2 @1
                           positional_parameters
                             parameter variable=#1 @1
                           body
                             scope @1
                               variables
                                 variable_definition #1 name=x
+                                variable_definition #2
                               body
                                 variable_read qualified=false variable=#1 @1
       TEXT
@@ -1296,9 +1330,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                         integer value=1 @1
                     call name=m safe_navigation=false forwarding=false @2
                       block
-                        block trailing_comma=false @2
+                        block trailing_comma=false return_variable=#2 @2
                           body
                             scope @2
+                              variables
+                                variable_definition #2
                               body
                                 call name=+ safe_navigation=false forwarding=false @2
                                   receiver
@@ -1330,13 +1366,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    lambda @1
+                    lambda return_variable=#2 @1
                       positional_parameters
                         parameter variable=#1 @1
                       body
                         scope @1
                           variables
                             variable_definition #1 name=x
+                            variable_definition #2
                           body
                             variable_read qualified=false variable=#1 @1
       TEXT
@@ -1372,9 +1409,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         #{source_header}
                     forwarding_super @1
                       block
-                        block trailing_comma=false @1
+                        block trailing_comma=false return_variable=#1 @1
                           body
                             scope @1
+                              variables
+                                variable_definition #1
                               body
                                 integer value=1 @1
       TEXT
@@ -1409,11 +1448,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    def name=m forwarding=true @1
+                    method_definition name=m kind=def forwarding=true return_variable=#1 @1
                       body
                         scope @1
                           variables
                             variable_definition name=self
+                            variable_definition #1
                           body
                             call name=n safe_navigation=false forwarding=true @2
                             super forwarding=true @3
@@ -1454,11 +1494,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    def name=m forwarding=false @1
+                    method_definition name=m kind=def forwarding=false return_variable=#1 @1
                       body
                         scope @1
                           variables
                             variable_definition name=self
+                            variable_definition #1
                           body
                             return @2
                               value
@@ -1551,11 +1592,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    def name=m forwarding=false @1
+                    method_definition name=m kind=def forwarding=false return_variable=#1 @1
                       body
                         scope @1
                           variables
                             variable_definition name=self
+                            variable_definition #1
                           body
                             begin @1
                               statements

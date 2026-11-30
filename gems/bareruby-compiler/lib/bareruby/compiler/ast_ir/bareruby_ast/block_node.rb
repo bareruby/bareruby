@@ -8,11 +8,12 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class BlockNode < NodeBase
-          attr_reader :trailing_comma
+          attr_reader :trailing_comma, :return_variable
 
-          def initialize(span:, trailing_comma:)
+          def initialize(span:, trailing_comma:, return_variable:)
             super(span:)
             @trailing_comma = trailing_comma
+            @return_variable = return_variable
             @sub_code_blocks = {
               positional_parameters: SubCodeBlockTerminalNode.new(self, :positional_parameters),
               keyword_parameters: SubCodeBlockTerminalNode.new(self, :keyword_parameters),
@@ -27,7 +28,10 @@ module BareRuby
           def body = @sub_code_blocks[:body]
 
           def deconstruct_keys(_keys)
-            { span:, positional_parameters:, keyword_parameters:, block_parameter:, body:, trailing_comma: }
+            {
+              span:, positional_parameters:, keyword_parameters:, block_parameter:, body:, trailing_comma:,
+              return_variable:
+            }
           end
         end
       end

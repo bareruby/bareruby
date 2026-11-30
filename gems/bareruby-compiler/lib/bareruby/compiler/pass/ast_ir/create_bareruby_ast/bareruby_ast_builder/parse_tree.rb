@@ -138,18 +138,35 @@ module BareRuby
                   type_names = []
                   type_nodes.each do |type_node|
                     case type_node
-                    in Prism::ConstantReadNode[name:] then type_names << { name:, nilable: false }.freeze
-                    in Prism::CallNode[name:]
-                      type_names << { name: name.to_s.delete_suffix("?").to_sym, nilable: true }.freeze
+                    in Prism::ConstantReadNode | Prism::CallNode then type_names << type_node.name
+                    in Prism::NilNode then type_names << :nil
                     end
                   end
                   returns, *parameter_types = type_names
-                  parameter_names = option_values[:parameters].elements.map { it.key.unescaped.to_sym }
-                  parameters = parameter_names.zip(parameter_types).map(&:freeze).freeze
-                  signature = { parameters:, returns: }.freeze
+                  scope = scope_node(span, [], with_self: true)
+                  parameter_nodes = []
+                  option_values[:parameters].elements.zip(parameter_types).each do |assoc, type|
+                    key = assoc.key.unescaped.to_sym
+                    if key == :self
+                      scope.variables.after.type = type
+                    else
+                      variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: key)
+                      variable.type = type
+                      scope.variables.insert_before(variable)
+                      assoc_span = span(assoc.location)
+                      parameter_nodes << Compiler::ASTIR::BareRubyAST::ParameterNode.new(span: assoc_span, variable:)
+                    end
+                  end
+                  return_variable = return_variable(scope)
+                  return_variable.type = returns
                   name = method_name.unescaped.to_sym
                   function = option_values[:function].unescaped.to_sym
-                  Compiler::ASTIR::BareRubyAST::NativeDefNode.new(span:, name:, function:, signature:)
+                  definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(
+                    span:, name:, kind: :native_def, function:, forwarding: false, return_variable:
+                  )
+                  parameter_nodes.each { definition.positional_parameters.insert_before(it) }
+                  definition.body.insert_before(scope)
+                  definition
                 in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name:, arguments:]
                   primitive_call = Compiler::ASTIR::BareRubyAST::PrimitiveCallNode.new(span:, name:)
                   positionals, = arguments(arguments)
@@ -185,9 +202,12 @@ module BareRuby
                   definition
                 in Prism::DefNode[receiver:, name:, parameters:, body:, locals:]
                   forwarding = (parameters in Prism::ParametersNode[keyword_rest: Prism::ForwardingParameterNode])
-                  definition = Compiler::ASTIR::BareRubyAST::DefNode.new(span:, name:, forwarding:)
-                  statements(receiver).each { definition.receiver.insert_before(it) }
                   scope = scope_node(span, locals, with_self: true)
+                  return_variable = return_variable(scope)
+                  definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(
+                    span:, name:, kind: :def, function: nil, forwarding:, return_variable:
+                  )
+                  statements(receiver).each { definition.receiver.insert_before(it) }
                   parameter_nodes = parameters(parameters, scope)
                   parameter_nodes[:positional_parameters].each { definition.positional_parameters.insert_before(it) }
                   parameter_nodes[:keyword_parameters].each { definition.keyword_parameters.insert_before(it) }
@@ -307,8 +327,9 @@ module BareRuby
                   call
                 in Prism::BlockNode[parameters:, body:, locals:]
                   trailing_comma = (parameters&.parameters&.rest in Prism::ImplicitRestNode)
-                  block = Compiler::ASTIR::BareRubyAST::BlockNode.new(span:, trailing_comma:)
                   scope = scope_node(span, locals, with_self: false)
+                  return_variable = return_variable(scope)
+                  block = Compiler::ASTIR::BareRubyAST::BlockNode.new(span:, trailing_comma:, return_variable:)
                   parameter_nodes = parameters(parameters, scope)
                   parameter_nodes[:positional_parameters].each { block.positional_parameters.insert_before(it) }
                   parameter_nodes[:keyword_parameters].each { block.keyword_parameters.insert_before(it) }
@@ -319,8 +340,9 @@ module BareRuby
                   block.body.insert_before(scope)
                   block
                 in Prism::LambdaNode[parameters:, body:, locals:]
-                  lambda_node = Compiler::ASTIR::BareRubyAST::LambdaNode.new(span:)
                   scope = scope_node(span, locals, with_self: false)
+                  return_variable = return_variable(scope)
+                  lambda_node = Compiler::ASTIR::BareRubyAST::LambdaNode.new(span:, return_variable:)
                   parameter_nodes = parameters(parameters, scope)
                   parameter_nodes[:positional_parameters].each { lambda_node.positional_parameters.insert_before(it) }
                   parameter_nodes[:keyword_parameters].each { lambda_node.keyword_parameters.insert_before(it) }
@@ -467,6 +489,12 @@ module BareRuby
                   scope.variables.insert_before(definition)
                 end
                 scope
+              end
+
+              def return_variable(scope_node)
+                variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: nil)
+                scope_node.variables.insert_before(variable)
+                variable
               end
 
               def local_variable(name, depth)

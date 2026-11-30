@@ -8,8 +8,11 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class LambdaNode < NodeBase
-          def initialize(span:)
-            super
+          attr_reader :return_variable
+
+          def initialize(span:, return_variable:)
+            super(span:)
+            @return_variable = return_variable
             @sub_code_blocks = {
               positional_parameters: SubCodeBlockTerminalNode.new(self, :positional_parameters),
               keyword_parameters: SubCodeBlockTerminalNode.new(self, :keyword_parameters),
@@ -24,7 +27,7 @@ module BareRuby
           def body = @sub_code_blocks[:body]
 
           def deconstruct_keys(_keys)
-            { span:, positional_parameters:, keyword_parameters:, block_parameter:, body: }
+            { span:, positional_parameters:, keyword_parameters:, block_parameter:, body:, return_variable: }
           end
         end
       end
