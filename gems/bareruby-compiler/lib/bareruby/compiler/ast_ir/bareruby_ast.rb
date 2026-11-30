@@ -4,6 +4,8 @@ require_relative "bareruby_ast/node_base"
 require_relative "bareruby_ast/sub_code_block_terminal_node"
 require_relative "bareruby_ast/root_node"
 require_relative "bareruby_ast/program_node"
+require_relative "bareruby_ast/scope_node"
+require_relative "bareruby_ast/variable_definition_node"
 require_relative "bareruby_ast/statements_node"
 require_relative "bareruby_ast/nil_node"
 require_relative "bareruby_ast/true_node"
@@ -71,33 +73,61 @@ module BareRuby
         end
 
         def inspect_text
+          nodes = []
+          nodes_in_order(@root, nodes)
+          numbers = reference_numbers(nodes)
           lines = []
-          inspect_node(@root, 0, lines)
+          inspect_node(@root, 0, lines, numbers)
           "#{lines.join("\n")}\n"
         end
 
         private
 
-        def inspect_node(node, depth, lines)
-          lines << "#{"  " * depth}#{inspect_line(node)}"
-          node.sub_code_blocks.each_value { inspect_sub_code_block(it, depth + 1, lines) }
+        def nodes_in_order(node, nodes)
+          nodes << node
+          node.sub_code_blocks.each_value do |terminal_node|
+            child = terminal_node.after
+            until child.terminal?
+              nodes_in_order(child, nodes)
+              child = child.after
+            end
+          end
+          nil
         end
 
-        def inspect_sub_code_block(terminal_node, depth, lines)
+        def reference_numbers(nodes)
+          referenced = {}.compare_by_identity
+          nodes.each do |node|
+            node.deconstruct_keys(nil).each_value do |value|
+              referenced[value] = true if (value in NodeBase) && !value.terminal?
+            end
+          end
+          numbers = {}.compare_by_identity
+          nodes.each { numbers[it] = numbers.size + 1 if referenced.key?(it) }
+          numbers
+        end
+
+        def inspect_node(node, depth, lines, numbers)
+          lines << "#{"  " * depth}#{inspect_line(node, numbers)}"
+          node.sub_code_blocks.each_value { inspect_sub_code_block(it, depth + 1, lines, numbers) }
+        end
+
+        def inspect_sub_code_block(terminal_node, depth, lines, numbers)
           return if terminal_node.after.terminal?
 
           lines << "#{"  " * depth}#{terminal_node.sub_code_block_name}"
           node = terminal_node.after
           until node.terminal?
-            inspect_node(node, depth + 1, lines)
+            inspect_node(node, depth + 1, lines, numbers)
             node = node.after
           end
         end
 
-        def inspect_line(node)
+        def inspect_line(node, numbers)
+          number = ("##{numbers[node]}" if numbers.key?(node))
           fields = node.deconstruct_keys(nil).except(:span)
-          inspected_fields = fields.filter_map { |name, value| inspect_field(name, value) }
-          [kind_name(node), *inspected_fields, inspect_span(node.span)].compact.join(" ")
+          inspected_fields = fields.filter_map { |name, value| inspect_field(name, value, numbers) }
+          [kind_name(node), number, *inspected_fields, inspect_span(node.span)].compact.join(" ")
         end
 
         def kind_name(node)
@@ -107,9 +137,10 @@ module BareRuby
 
         def inspect_span(span) = ("@#{span.start_line}" if span)
 
-        def inspect_field(name, value)
+        def inspect_field(name, value, numbers)
           case value
           in SubCodeBlockTerminalNode | nil then nil
+          in NodeBase then "#{name}=##{numbers.fetch(value)}"
           in Symbol then "#{name}=#{value}"
           else "#{name}=#{value.inspect}"
           end
