@@ -128,6 +128,73 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with calls of a method on a 32-bit and then on a 64-bit integer argument" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def id(x) = x
+        a = id(1)
+        b = id(3_000_000_000)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        root
+          programs
+            program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self type=Object
+                    variable_definition #1 name=a type=Int64
+                    variable_definition #2 name=b type=Int64
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        variable_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    method_definition #3 name=id kind=def forwarding=false return_variable=#5 @6
+                      positional_parameters
+                        parameter variable=#4 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #4 name=x type=Int64
+                            variable_definition #5 type=Int64
+                          body
+                            variable_read qualified=false variable=#4 @6
+                    write @7
+                      target
+                        variable_target qualified=false variable=#1 @7
+                      value
+                        call name=id safe_navigation=false forwarding=false callee=#3 @7
+                          arguments
+                            argument parameter=#4 @7
+                              value
+                                integer value=1 @7
+                    write @8
+                      target
+                        variable_target qualified=false variable=#2 @8
+                      value
+                        call name=id safe_navigation=false forwarding=false callee=#3 @8
+                          arguments
+                            argument parameter=#4 @8
+                              value
+                                integer value=3000000000 @8
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a call in the first body of a class of a singleton method that a later body of the class defines" do
       let(:source) { <<~RUBY }
         #{prelude}

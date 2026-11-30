@@ -14,15 +14,22 @@ module BareRuby
             def initialize(root, definitions)
               @root = root
               @definitions = definitions
+              @changed = false
               @inferred = {}.compare_by_identity
             end
 
+            # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
             def infer
               replace_int_names
-              program = @root.programs.after
-              until program.terminal?
-                infer_program(program)
-                program = program.after
+              loop do
+                @changed = false
+                @inferred = {}.compare_by_identity
+                program = @root.programs.after
+                until program.terminal?
+                  infer_program(program)
+                  program = program.after
+                end
+                break unless @changed
               end
               nil
             end
@@ -215,12 +222,17 @@ module BareRuby
               return other if type_name.nil?
               return type_name if other.nil? || type_name == other
 
-              nil
+              chains = [%i[Int8 Int16 Int32 Int64], %i[UInt8 UInt16 UInt32 UInt64]]
+              chain = chains.find { it.include?(type_name) && it.include?(other) }
+              chain[[chain.index(type_name), chain.index(other)].max] if chain
             end
 
             def widen(variable_definition, type_name)
               type = least_upper_bound(variable_definition.type, type_name)
-              variable_definition.type = type if type
+              return if type.nil? || type == variable_definition.type
+
+              variable_definition.type = type
+              @changed = true
               nil
             end
           end

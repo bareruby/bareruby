@@ -945,5 +945,217 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a local variable assigned a 32-bit and then a 64-bit integer" do
+      let(:source) { <<~RUBY }
+        a = 1
+        a = 3_000_000_000
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int64
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        integer value=1 @1
+                    write @2
+                      target
+                        variable_target qualified=false variable=#1 @2
+                      value
+                        integer value=3000000000 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a local variable assigned an 8-bit and then a 16-bit unsigned integer" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :byte, function: :byte, returns: Byte, parameters: {}
+          Primitive.native_def :half, function: :half, returns: UInt16, parameters: {}
+        end
+        a = 1.byte
+        a = 1.half
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=UInt16
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #2 name=byte kind=native_def function=byte forwarding=false return_variable=#3 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #3 type=UInt8
+                            method_definition #4 name=half kind=native_def function=half forwarding=false return_variable=#5 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5 type=UInt16
+                    write @5
+                      target
+                        variable_target qualified=false variable=#1 @5
+                      value
+                        call name=byte safe_navigation=false forwarding=false callee=#2 @5
+                          receiver
+                            integer value=1 @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#1 @6
+                      value
+                        call name=half safe_navigation=false forwarding=false callee=#4 @6
+                          receiver
+                            integer value=1 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a local variable assigned a signed integer, an unsigned integer and a float" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :byte, function: :byte, returns: Byte, parameters: {}
+        end
+        b = 1
+        b = 1.byte
+        b = 1.5
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=b type=Int32
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #2 name=byte kind=native_def function=byte forwarding=false return_variable=#3 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #3 type=UInt8
+                    write @4
+                      target
+                        variable_target qualified=false variable=#1 @4
+                      value
+                        integer value=1 @4
+                    write @5
+                      target
+                        variable_target qualified=false variable=#1 @5
+                      value
+                        call name=byte safe_navigation=false forwarding=false callee=#2 @5
+                          receiver
+                            integer value=1 @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#1 @6
+                      value
+                        float value="1.5" @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with calls of a method on a 32-bit and then on a 64-bit integer" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def me = self
+        end
+        a = 1.me
+        b = 3_000_000_000.me
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int64
+                    variable_definition #2 name=b type=Int64
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #3 name=me kind=def forwarding=false return_variable=#5 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition #4 name=self type=Int64
+                                    variable_definition #5 type=Int64
+                                  body
+                                    variable_read qualified=false variable=#4 @2
+                    write @4
+                      target
+                        variable_target qualified=false variable=#1 @4
+                      value
+                        call name=me safe_navigation=false forwarding=false callee=#3 @4
+                          receiver
+                            integer value=1 @4
+                    write @5
+                      target
+                        variable_target qualified=false variable=#2 @5
+                      value
+                        call name=me safe_navigation=false forwarding=false callee=#3 @5
+                          receiver
+                            integer value=3000000000 @5
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call of a method that returns a 32-bit integer with return and ends with a 64-bit integer" do
+      let(:source) { <<~RUBY }
+        #{prelude}def f
+          return 1
+          3_000_000_000
+        end
+        a = f
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int64
+                  body
+        #{prelude_classes}
+                    method_definition #2 name=f kind=def forwarding=false return_variable=#3 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #3 type=Int64
+                          body
+                            return target=#2 @6
+                              value
+                                integer value=1 @6
+                            integer value=3000000000 @7
+                    write @9
+                      target
+                        variable_target qualified=false variable=#1 @9
+                      value
+                        call name=f safe_navigation=false forwarding=false callee=#2 @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
