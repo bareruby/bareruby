@@ -7,19 +7,21 @@ module BareRuby
   module Compiler
     module ASTIR
       class BareRubyAST
-        class ConstantPathNode < NodeBase
-          attr_reader :name, :lexical_scope
+        class VariableTargetNode < NodeBase
+          attr_reader :name, :qualified
+          attr_accessor :variable
 
-          def initialize(span:, name:, lexical_scope:)
+          def initialize(span:, name:, qualified:, variable:)
             super(span:)
             @name = name
-            @lexical_scope = lexical_scope
+            @qualified = qualified
+            @variable = variable
             @sub_code_blocks = { receiver: SubCodeBlockTerminalNode.new(self, :receiver) }
           end
 
           def receiver = @sub_code_blocks[:receiver]
 
-          def deconstruct_keys(_keys) = { span:, receiver:, name:, lexical_scope: }
+          def deconstruct_keys(_keys) = { span:, receiver:, name:, qualified:, variable: }
         end
       end
     end

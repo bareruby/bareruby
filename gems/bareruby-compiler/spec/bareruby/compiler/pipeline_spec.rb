@@ -44,7 +44,7 @@ RSpec.describe BareRuby::Compiler::Pipeline do
               statements
                 if @1
                   predicate
-                    constant_read name=A lexical_scope=0 @1
+                    variable_read name=A qualified=false @1
                   subsequent
                     call name=puts safe_navigation=false forwarding=false @1
                       arguments

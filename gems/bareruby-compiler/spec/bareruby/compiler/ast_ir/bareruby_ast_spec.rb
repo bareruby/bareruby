@@ -38,7 +38,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     let(:one) { described_class::IntegerNode.new(span:, value: 1) }
     let(:two) { described_class::IntegerNode.new(span:, value: 2) }
     let(:receiver) { described_class::SelfNode.new(span:) }
-    let(:qualifier) { described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node) }
+    let(:qualifier) { described_class::VariableReadNode.new(span:, name: :A, qualified: false, variable: nil) }
     let(:program_node) { described_class::ProgramNode.new(span:, path:) }
     let(:program) { with_children(program_node, statements:) }
     let(:programs) { [program] }
@@ -251,87 +251,37 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a read of an instance variable" do
-      let(:statements) { [described_class::InstanceVariableReadNode.new(span:, name: :@a)] }
+    context "with a read of a variable by its name" do
+      let(:statements) { [described_class::VariableReadNode.new(span:, name: :@a, qualified: false, variable: nil)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                instance_variable_read name=@a @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a read of a class variable" do
-      let(:statements) { [described_class::ClassVariableReadNode.new(span:, name: :@@a)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                class_variable_read name=@@a @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a read of a global variable" do
-      let(:statements) { [described_class::GlobalVariableReadNode.new(span:, name: :$a)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                global_variable_read name=$a @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a read of a constant" do
-      let(:statements) { [described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                constant_read name=A lexical_scope=0 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a read of a constant in the second program" do
-      let(:constant) { described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node) }
-      let(:statements) { [constant] }
-      let(:programs) { [first_program, program] }
-
-      let(:expected_text) { <<~TEXT }
-        root
-          programs
-            program path="a.rb" @1
-            program path="main.rb" @1
-              statements
-                constant_read name=A lexical_scope=1 @1
+                variable_read name=@a qualified=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a read of a constant qualified by another constant" do
-      let(:constant) { described_class::ConstantPathNode.new(span:, name: :B, lexical_scope: program_node) }
+      let(:constant) { described_class::VariableReadNode.new(span:, name: :B, qualified: true, variable: nil) }
       let(:statements) { [with_children(constant, receiver: [qualifier])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                constant_path name=B lexical_scope=0 @1
+                variable_read name=B qualified=true @1
                   receiver
-                    constant_read name=A lexical_scope=0 @1
+                    variable_read name=A qualified=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a read of a constant from the top level with ::" do
-      let(:statements) { [described_class::ConstantPathNode.new(span:, name: :A, lexical_scope: program_node)] }
+      let(:statements) { [described_class::VariableReadNode.new(span:, name: :A, qualified: true, variable: nil)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                constant_path name=A lexical_scope=0 @1
+                variable_read name=A qualified=true @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -359,59 +309,26 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with an instance variable as a target" do
-      let(:statements) { [described_class::InstanceVariableTargetNode.new(span:, name: :@a)] }
+    context "with a variable as a target by its name" do
+      let(:statements) { [described_class::VariableTargetNode.new(span:, name: :@a, qualified: false, variable: nil)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                instance_variable_target name=@a @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a class variable as a target" do
-      let(:statements) { [described_class::ClassVariableTargetNode.new(span:, name: :@@a)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                class_variable_target name=@@a @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a global variable as a target" do
-      let(:statements) { [described_class::GlobalVariableTargetNode.new(span:, name: :$a)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                global_variable_target name=$a @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a constant as a target" do
-      let(:statements) { [described_class::ConstantTargetNode.new(span:, name: :A, lexical_scope: program_node)] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                constant_target name=A lexical_scope=0 @1
+                variable_target name=@a qualified=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a constant qualified by another constant as a target" do
-      let(:target) { described_class::ConstantPathTargetNode.new(span:, name: :B, lexical_scope: program_node) }
+      let(:target) { described_class::VariableTargetNode.new(span:, name: :B, qualified: true, variable: nil) }
       let(:statements) { [with_children(target, receiver: [qualifier])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                constant_path_target name=B lexical_scope=0 @1
+                variable_target name=B qualified=true @1
                   receiver
-                    constant_read name=A lexical_scope=0 @1
+                    variable_read name=A qualified=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -834,8 +751,8 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     context "with a begin that has a rescue clause" do
       let(:begin_node) { described_class::BeginNode.new(span:) }
       let(:body) { described_class::SelfNode.new(span:) }
-      let(:lexical_scope) { program_node }
-      let(:exception) { described_class::ConstantReadNode.new(span:, name: :StandardError, lexical_scope:) }
+      let(:name) { :StandardError }
+      let(:exception) { described_class::VariableReadNode.new(span:, name:, qualified: false, variable: nil) }
       let(:rescue_clause) { with_children(rescue_node, exceptions: [exception], statements: [one]) }
 
       context "with a variable, else and ensure" do
@@ -852,7 +769,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                     rescue_clauses
                       rescue name=e depth=0 @1
                         exceptions
-                          constant_read name=StandardError lexical_scope=0 @1
+                          variable_read name=StandardError qualified=false @1
                         statements
                           integer value=1 @1
                     else_clause
@@ -876,7 +793,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                     rescue_clauses
                       rescue @1
                         exceptions
-                          constant_read name=StandardError lexical_scope=0 @1
+                          variable_read name=StandardError qualified=false @1
                         statements
                           integer value=1 @1
         TEXT
@@ -902,13 +819,13 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
 
     context "with a definition whose body reads a constant from its own scope" do
-      let(:constant) { described_class::ConstantReadNode.new(span:, name: :C, lexical_scope: definition) }
-      let(:outer_constant) { described_class::ConstantReadNode.new(span:, name: :A, lexical_scope: program_node) }
+      let(:constant) { described_class::VariableReadNode.new(span:, name: :C, qualified: false, variable: nil) }
+      let(:outer_constant) { described_class::VariableReadNode.new(span:, name: :A, qualified: false, variable: nil) }
       let(:parameter) { described_class::ParameterNode.new(span:, name: :x) }
 
       context "for a class with a superclass" do
         let(:definition) { described_class::ClassNode.new(span:) }
-        let(:superclass) { described_class::ConstantReadNode.new(span:, name: :B, lexical_scope: program_node) }
+        let(:superclass) { described_class::VariableReadNode.new(span:, name: :B, qualified: false, variable: nil) }
         let(:sub_code_blocks) { { constant_path: [outer_constant], superclass: [superclass], body: [constant] } }
         let(:statements) { [with_children(definition, **sub_code_blocks)] }
 
@@ -916,11 +833,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                   class @1
                     constant_path
-                      constant_read name=A lexical_scope=0 @1
+                      variable_read name=A qualified=false @1
                     superclass
-                      constant_read name=B lexical_scope=0 @1
+                      variable_read name=B qualified=false @1
                     body
-                      constant_read name=C lexical_scope=1 @1
+                      variable_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -934,9 +851,9 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                   module @1
                     constant_path
-                      constant_read name=A lexical_scope=0 @1
+                      variable_read name=A qualified=false @1
                     body
-                      constant_read name=C lexical_scope=1 @1
+                      variable_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -953,7 +870,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                     expression
                       self @1
                     body
-                      constant_read name=C lexical_scope=1 @1
+                      variable_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -986,7 +903,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                     block_parameter
                       parameter name=d @1
                     body
-                      constant_read name=C lexical_scope=1 @1
+                      variable_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -1000,7 +917,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                   def name=m forwarding=true @1
                     body
-                      constant_read name=C lexical_scope=1 @1
+                      variable_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -1020,7 +937,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                     block_locals
                       parameter name=y @1
                     body
-                      constant_read name=C lexical_scope=1 @1
+                      variable_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -1036,7 +953,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                     positional_parameters
                       parameter name=x @1
                     body
-                      constant_read name=C lexical_scope=1 @1
+                      variable_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
