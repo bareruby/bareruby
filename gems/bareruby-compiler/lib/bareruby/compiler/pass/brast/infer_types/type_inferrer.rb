@@ -8,12 +8,15 @@ module BareRuby
       module BRAST
         class InferTypes
           class TypeInferrer
+            INT_WIDTH = 32
+
             def initialize(root, definitions)
               @root = root
               @definitions = definitions
             end
 
             def infer
+              replace_int_names
               program = @root.programs.after
               until program.terminal?
                 infer_program(program)
@@ -23,6 +26,20 @@ module BareRuby
             end
 
             private
+
+            # rubocop:disable-next Metrics/AbcSize -- one loop walks the variable chain of every native_def row in the table
+            def replace_int_names
+              names = { Int: :"Int#{INT_WIDTH}", Byte: :UInt8, Int?: :"Int#{INT_WIDTH}?", Byte?: :UInt8? }
+              rows = @definitions.values.flat_map { it[:methods].values.flatten }.select { it.kind == :native_def }
+              rows.each do |row|
+                variable = row.body.after.variables.after
+                until variable.terminal?
+                  variable.type = names.fetch(variable.type, variable.type)
+                  variable = variable.after
+                end
+              end
+              nil
+            end
 
             def infer_program(program)
               infer_statements(program.scope.after.body)

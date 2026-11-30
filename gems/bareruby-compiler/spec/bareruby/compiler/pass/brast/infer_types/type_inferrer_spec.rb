@@ -241,5 +241,47 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with native method definitions whose types are Int, Byte, Int? and Byte?" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :f, function: :f_int, returns: Int, parameters: { self: Int, value: Byte }
+          Primitive.native_def :g, function: :g_opt, returns: Int?, parameters: { value: Byte? }
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition name=f kind=native_def function=f_int forwarding=false return_variable=#2 @2
+                              positional_parameters
+                                parameter variable=#1 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #1 name=value type=UInt8
+                                    variable_definition #2 type=Int32
+                            method_definition name=g kind=native_def function=g_opt forwarding=false return_variable=#4 @3
+                              positional_parameters
+                                parameter variable=#3 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #3 name=value type=UInt8?
+                                    variable_definition #4 type=Int32?
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
