@@ -26,10 +26,13 @@ module BareRuby
 
             private
 
-            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of definition statement
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of definition statement
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of definition statement
             def collect_statements(scope_node)
+              class_span = (scope_node.parent.span if scope_node.parent.is_a?(Compiler::ASTIR::BareRubyAST::ClassNode))
               statement = scope_node.body.after
               until statement.terminal?
+                following = statement.after
                 owner =
                   case statement
                   in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode
@@ -37,6 +40,13 @@ module BareRuby
                   in Compiler::ASTIR::BareRubyAST::SingletonClassNode then singleton_class_name(statement)
                   in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode
                     register_method(method_definition_target(statement), statement)
+                  in Compiler::ASTIR::BareRubyAST::CallNode[name: :include, span: ^class_span]
+                    parent = lookup_constant(statement.arguments.after.value.after)
+                    includes = @definitions[@lexical_classes.last][:includes]
+                    includes.unshift(parent) unless includes.first == parent
+                    statement.delete
+                  in Compiler::ASTIR::BareRubyAST::CallNode[name: :include | :extend, receiver:]
+                    register_include(@lexical_classes.last, statement) if receiver.after.terminal?
                   else nil
                   end
                 if owner
@@ -44,7 +54,7 @@ module BareRuby
                   collect_statements(statement.body.after)
                   @lexical_classes.pop
                 end
-                statement = statement.after
+                statement = following
               end
             end
 
@@ -74,6 +84,17 @@ module BareRuby
               same_names.clear unless rows
               same_names << method_definition
               nil
+            end
+
+            def register_include(owner, call)
+              includes = @definitions[call.name == :extend ? :"#<Class:#{owner}>" : owner][:includes]
+              argument = call.arguments.before
+              until argument.terminal?
+                name = lookup_constant(argument.value.after)
+                includes << name unless includes.include?(name)
+                argument = argument.before
+              end
+              call.delete
             end
 
             def add_class(name, kind, owner)

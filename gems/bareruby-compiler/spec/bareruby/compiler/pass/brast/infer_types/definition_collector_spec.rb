@@ -29,10 +29,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
       let(:source) { prelude }
 
       let(:names) { %i[BasicObject Object] }
+      let(:object) { class_entry.merge(includes: [:BasicObject], constants: object_constants) }
 
       it { expect(definitions.keys).to contain_exactly(*names, *names.map { :"#<Class:#{it}>" }) }
       it { expect(definitions[:BasicObject]).to eq(class_entry) }
-      it { expect(definitions[:Object]).to eq(class_entry.merge(constants: object_constants)) }
+      it { expect(definitions[:Object]).to eq(object) }
       it { expect(definitions[:"#<Class:Object>"]).to eq(singleton_entry) }
     end
 
@@ -185,6 +186,75 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
       RUBY
 
       it { expect(definitions[:K][:methods][:p].map(&:function)).to eq([:p_bool]) }
+    end
+
+    context "with a class with a superclass" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+        end
+        class B < A
+        end
+      RUBY
+
+      it { expect(definitions[:B][:includes]).to eq([:A]) }
+    end
+
+    context "with a class whose superclass is written when it is reopened after an include" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+        end
+        class A
+          include M
+        end
+        class A < Object
+        end
+      RUBY
+
+      it { expect(definitions[:A][:includes]).to eq(%i[Object M]) }
+    end
+
+    context "with includes of modules in a class" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+        end
+        module N
+        end
+        class A
+          include M, N
+          include M
+        end
+      RUBY
+
+      it { expect(definitions[:A][:includes]).to eq(%i[N M]) }
+    end
+
+    context "with an extend in a class" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+        end
+        class A
+          extend M
+        end
+      RUBY
+
+      it { expect(definitions[:"#<Class:A>"][:includes]).to eq([:M]) }
+    end
+
+    context "with an include in a module" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+        end
+        module N
+          include M
+        end
+      RUBY
+
+      it { expect(definitions[:N][:includes]).to eq([:M]) }
     end
   end
 end
