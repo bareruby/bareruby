@@ -8,12 +8,11 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class RescueNode < NodeBase
-          attr_reader :name, :depth
+          attr_reader :variable
 
-          def initialize(span:, name:, depth:)
+          def initialize(span:, variable:)
             super(span:)
-            @name = name
-            @depth = depth
+            @variable = variable
             @sub_code_blocks = {
               exceptions: SubCodeBlockTerminalNode.new(self, :exceptions),
               statements: SubCodeBlockTerminalNode.new(self, :statements)
@@ -23,7 +22,7 @@ module BareRuby
           def exceptions = @sub_code_blocks[:exceptions]
           def statements = @sub_code_blocks[:statements]
 
-          def deconstruct_keys(_keys) = { span:, exceptions:, name:, depth:, statements: }
+          def deconstruct_keys(_keys) = { span:, exceptions:, variable:, statements: }
         end
       end
     end

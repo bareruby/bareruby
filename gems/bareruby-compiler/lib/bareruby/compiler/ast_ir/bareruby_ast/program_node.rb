@@ -13,12 +13,12 @@ module BareRuby
           def initialize(span:, path:)
             super(span:)
             @path = path
-            @sub_code_blocks = { statements: SubCodeBlockTerminalNode.new(self, :statements) }
+            @sub_code_blocks = { scope: SubCodeBlockTerminalNode.new(self, :scope) }
           end
 
-          def statements = @sub_code_blocks[:statements]
+          def scope = @sub_code_blocks[:scope]
 
-          def deconstruct_keys(_keys) = { span:, path:, statements: }
+          def deconstruct_keys(_keys) = { span:, path:, scope: }
         end
       end
     end

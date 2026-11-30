@@ -14,7 +14,34 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       root
         programs
           program path="main.rb" @1
-            statements
+            scope
+              scope @1
+                variables
+                  variable_definition name=self
+                body
+    TEXT
+
+    let(:source_header_with_x) { <<~TEXT.chomp }
+      root
+        programs
+          program path="main.rb" @1
+            scope
+              scope @1
+                variables
+                  variable_definition name=self
+                  variable_definition #1 name=x
+                body
+    TEXT
+
+    let(:source_header_with_self) { <<~TEXT.chomp }
+      root
+        programs
+          program path="main.rb" @1
+            scope
+              scope @1
+                variables
+                  variable_definition #1 name=self
+                body
     TEXT
 
     context "with an empty source" do
@@ -24,6 +51,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         root
           programs
             program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -34,7 +65,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                nil @1
+                    nil @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -45,7 +76,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                true @1
+                    true @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -56,7 +87,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                false @1
+                    false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -67,7 +98,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                integer value=1000 @1
+                    integer value=1000 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -78,7 +109,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                float value="1000.5" @1
+                    float value="1000.5" @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -89,7 +120,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                string value="a\\n" @1
+                    string value="a\\n" @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -100,7 +131,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                symbol value=a @1
+                    symbol value=a @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -114,8 +145,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                integer value=1 @1
-                integer value=2 @2
+                    integer value=1 @1
+                    integer value=2 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -128,13 +159,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       RUBY
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                write @1
-                  target
-                    local_variable_target name=x depth=0 @1
-                  value
-                    integer value=1 @1
-                local_variable_read name=x depth=0 @2
+        #{source_header_with_x}
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        integer value=1 @1
+                    variable_read qualified=false variable=#1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -147,17 +178,26 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       RUBY
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                write @1
-                  target
-                    local_variable_target name=x depth=0 @1
-                  value
-                    integer value=1 @1
-                write @2
-                  target
-                    local_variable_target name=y depth=0 @2
-                  value
-                    local_variable_read name=x depth=0 @2
+        root
+          programs
+            program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self
+                    variable_definition #1 name=x
+                    variable_definition #2 name=y
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        integer value=1 @1
+                    write @2
+                      target
+                        variable_target qualified=false variable=#2 @2
+                      value
+                        variable_read qualified=false variable=#1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -167,12 +207,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       let(:source) { "x += 1" }
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                call_write binary_operator=+ @1
-                  target
-                    local_variable_target name=x depth=0 @1
-                  value
-                    integer value=1 @1
+        #{source_header_with_x}
+                    call_write binary_operator=+ @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -182,12 +222,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       let(:source) { "x ||= 1" }
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                or_write @1
-                  target
-                    local_variable_target name=x depth=0 @1
-                  value
-                    integer value=1 @1
+        #{source_header_with_x}
+                    or_write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -197,12 +237,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       let(:source) { "x &&= 1" }
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                and_write @1
-                  target
-                    local_variable_target name=x depth=0 @1
-                  value
-                    integer value=1 @1
+        #{source_header_with_x}
+                    and_write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -213,7 +253,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                call name=m safe_navigation=false forwarding=false @1
+                    call name=m safe_navigation=false forwarding=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -224,10 +264,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                call name=m safe_navigation=false forwarding=false @1
-                  arguments
-                    integer value=1 @1
-                    integer value=2 @1
+                    call name=m safe_navigation=false forwarding=false @1
+                      arguments
+                        integer value=1 @1
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -238,11 +278,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                call name=m safe_navigation=false forwarding=false @1
-                  receiver
-                    integer value=1 @1
-                  arguments
-                    integer value=2 @1
+                    call name=m safe_navigation=false forwarding=false @1
+                      receiver
+                        integer value=1 @1
+                      arguments
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -253,11 +293,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                call name=+ safe_navigation=false forwarding=false @1
-                  receiver
-                    integer value=1 @1
-                  arguments
-                    integer value=2 @1
+                    call name=+ safe_navigation=false forwarding=false @1
+                      receiver
+                        integer value=1 @1
+                      arguments
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -268,9 +308,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                call name=m safe_navigation=true forwarding=false @1
-                  receiver
-                    integer value=1 @1
+                    call name=m safe_navigation=true forwarding=false @1
+                      receiver
+                        integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -281,13 +321,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                call name=m safe_navigation=false forwarding=false @1
-                  arguments
-                    integer value=1 @1
-                  keyword_arguments
-                    keyword_argument name=a @1
-                      value
-                        integer value=2 @1
+                    call name=m safe_navigation=false forwarding=false @1
+                      arguments
+                        integer value=1 @1
+                      keyword_arguments
+                        keyword_argument name=a @1
+                          value
+                            integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -299,14 +339,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                interpolated_string @1
-                  parts
-                    string value="a" @1
-                    statements @1
-                      body
-                        integer value=1 @1
-                    string value="b" @1
-                    variable_read name=@x qualified=false @1
+                    interpolated_string @1
+                      parts
+                        string value="a" @1
+                        statements @1
+                          body
+                            integer value=1 @1
+                        string value="b" @1
+                        variable_read name=@x qualified=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -319,7 +359,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                string value="ab" @1
+                    string value="ab" @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -332,12 +372,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                interpolated_string @1
-                  parts
-                    string value="a" @1
-                    statements @1
-                      body
-                        integer value=1 @1
+                    interpolated_string @1
+                      parts
+                        string value="a" @1
+                        statements @1
+                          body
+                            integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -348,10 +388,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                array @1
-                  elements
-                    integer value=1 @1
-                    integer value=2 @1
+                    array @1
+                      elements
+                        integer value=1 @1
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -362,11 +402,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                range exclude_end=false @1
-                  left
-                    integer value=1 @1
-                  right
-                    integer value=2 @1
+                    range exclude_end=false @1
+                      left
+                        integer value=1 @1
+                      right
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -377,9 +417,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                range exclude_end=true @1
-                  left
-                    integer value=1 @1
+                    range exclude_end=true @1
+                      left
+                        integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -394,9 +434,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                variable_read name=@a qualified=false @1
-                variable_read name=@@b qualified=false @2
-                variable_read name=$c qualified=false @3
+                    variable_read name=@a qualified=false @1
+                    variable_read name=@@b qualified=false @2
+                    variable_read name=$c qualified=false @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -411,11 +451,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                variable_read name=A qualified=false @1
-                variable_read name=B qualified=true @2
-                  receiver
-                    variable_read name=A qualified=false @2
-                variable_read name=C qualified=true @3
+                    variable_read name=A qualified=false @1
+                    variable_read name=B qualified=true @2
+                      receiver
+                        variable_read name=A qualified=false @2
+                    variable_read name=C qualified=true @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -430,21 +470,21 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                write @1
-                  target
-                    variable_target name=@a qualified=false @1
-                  value
-                    integer value=1 @1
-                write @2
-                  target
-                    variable_target name=@@b qualified=false @2
-                  value
-                    integer value=1 @2
-                write @3
-                  target
-                    variable_target name=$c qualified=false @3
-                  value
-                    integer value=1 @3
+                    write @1
+                      target
+                        variable_target name=@a qualified=false @1
+                      value
+                        integer value=1 @1
+                    write @2
+                      target
+                        variable_target name=@@b qualified=false @2
+                      value
+                        integer value=1 @2
+                    write @3
+                      target
+                        variable_target name=$c qualified=false @3
+                      value
+                        integer value=1 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -459,21 +499,21 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                call_write binary_operator=+ @1
-                  target
-                    variable_target name=@a qualified=false @1
-                  value
-                    integer value=1 @1
-                call_write binary_operator=- @2
-                  target
-                    variable_target name=@@b qualified=false @2
-                  value
-                    integer value=1 @2
-                call_write binary_operator=* @3
-                  target
-                    variable_target name=$c qualified=false @3
-                  value
-                    integer value=1 @3
+                    call_write binary_operator=+ @1
+                      target
+                        variable_target name=@a qualified=false @1
+                      value
+                        integer value=1 @1
+                    call_write binary_operator=- @2
+                      target
+                        variable_target name=@@b qualified=false @2
+                      value
+                        integer value=1 @2
+                    call_write binary_operator=* @3
+                      target
+                        variable_target name=$c qualified=false @3
+                      value
+                        integer value=1 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -488,21 +528,21 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                or_write @1
-                  target
-                    variable_target name=@a qualified=false @1
-                  value
-                    integer value=1 @1
-                or_write @2
-                  target
-                    variable_target name=@@b qualified=false @2
-                  value
-                    integer value=1 @2
-                or_write @3
-                  target
-                    variable_target name=$c qualified=false @3
-                  value
-                    integer value=1 @3
+                    or_write @1
+                      target
+                        variable_target name=@a qualified=false @1
+                      value
+                        integer value=1 @1
+                    or_write @2
+                      target
+                        variable_target name=@@b qualified=false @2
+                      value
+                        integer value=1 @2
+                    or_write @3
+                      target
+                        variable_target name=$c qualified=false @3
+                      value
+                        integer value=1 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -517,21 +557,21 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                and_write @1
-                  target
-                    variable_target name=@a qualified=false @1
-                  value
-                    integer value=1 @1
-                and_write @2
-                  target
-                    variable_target name=@@b qualified=false @2
-                  value
-                    integer value=1 @2
-                and_write @3
-                  target
-                    variable_target name=$c qualified=false @3
-                  value
-                    integer value=1 @3
+                    and_write @1
+                      target
+                        variable_target name=@a qualified=false @1
+                      value
+                        integer value=1 @1
+                    and_write @2
+                      target
+                        variable_target name=@@b qualified=false @2
+                      value
+                        integer value=1 @2
+                    and_write @3
+                      target
+                        variable_target name=$c qualified=false @3
+                      value
+                        integer value=1 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -546,23 +586,23 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                write @1
-                  target
-                    variable_target name=A qualified=false @1
-                  value
-                    integer value=1 @1
-                write @2
-                  target
-                    variable_target name=B qualified=true @2
-                      receiver
-                        variable_read name=A qualified=false @2
-                  value
-                    integer value=1 @2
-                write @3
-                  target
-                    variable_target name=C qualified=true @3
-                  value
-                    integer value=1 @3
+                    write @1
+                      target
+                        variable_target name=A qualified=false @1
+                      value
+                        integer value=1 @1
+                    write @2
+                      target
+                        variable_target name=B qualified=true @2
+                          receiver
+                            variable_read name=A qualified=false @2
+                      value
+                        integer value=1 @2
+                    write @3
+                      target
+                        variable_target name=C qualified=true @3
+                      value
+                        integer value=1 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -577,23 +617,23 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                call_write binary_operator=+ @1
-                  target
-                    variable_target name=A qualified=false @1
-                  value
-                    integer value=1 @1
-                call_write binary_operator=- @2
-                  target
-                    variable_target name=B qualified=true @2
-                      receiver
-                        variable_read name=A qualified=false @2
-                  value
-                    integer value=1 @2
-                call_write binary_operator=* @3
-                  target
-                    variable_target name=C qualified=true @3
-                  value
-                    integer value=1 @3
+                    call_write binary_operator=+ @1
+                      target
+                        variable_target name=A qualified=false @1
+                      value
+                        integer value=1 @1
+                    call_write binary_operator=- @2
+                      target
+                        variable_target name=B qualified=true @2
+                          receiver
+                            variable_read name=A qualified=false @2
+                      value
+                        integer value=1 @2
+                    call_write binary_operator=* @3
+                      target
+                        variable_target name=C qualified=true @3
+                      value
+                        integer value=1 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -608,23 +648,23 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                or_write @1
-                  target
-                    variable_target name=A qualified=false @1
-                  value
-                    integer value=1 @1
-                or_write @2
-                  target
-                    variable_target name=B qualified=true @2
-                      receiver
-                        variable_read name=A qualified=false @2
-                  value
-                    integer value=1 @2
-                or_write @3
-                  target
-                    variable_target name=C qualified=true @3
-                  value
-                    integer value=1 @3
+                    or_write @1
+                      target
+                        variable_target name=A qualified=false @1
+                      value
+                        integer value=1 @1
+                    or_write @2
+                      target
+                        variable_target name=B qualified=true @2
+                          receiver
+                            variable_read name=A qualified=false @2
+                      value
+                        integer value=1 @2
+                    or_write @3
+                      target
+                        variable_target name=C qualified=true @3
+                      value
+                        integer value=1 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -639,23 +679,23 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                and_write @1
-                  target
-                    variable_target name=A qualified=false @1
-                  value
-                    integer value=1 @1
-                and_write @2
-                  target
-                    variable_target name=B qualified=true @2
-                      receiver
-                        variable_read name=A qualified=false @2
-                  value
-                    integer value=1 @2
-                and_write @3
-                  target
-                    variable_target name=C qualified=true @3
-                  value
-                    integer value=1 @3
+                    and_write @1
+                      target
+                        variable_target name=A qualified=false @1
+                      value
+                        integer value=1 @1
+                    and_write @2
+                      target
+                        variable_target name=B qualified=true @2
+                          receiver
+                            variable_read name=A qualified=false @2
+                      value
+                        integer value=1 @2
+                    and_write @3
+                      target
+                        variable_target name=C qualified=true @3
+                      value
+                        integer value=1 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -669,30 +709,30 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       RUBY
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                write @1
-                  target
-                    call_target name=a safe_navigation=false @1
-                      receiver
-                        self @1
-                  value
-                    integer value=1 @1
-                write @2
-                  target
-                    call_target name=b safe_navigation=true @2
-                      receiver
-                        self @2
-                  value
-                    integer value=1 @2
-                write @3
-                  target
-                    index_target @3
-                      receiver
-                        self @3
-                      arguments
-                        integer value=1 @3
-                  value
-                    integer value=3 @3
+        #{source_header_with_self}
+                    write @1
+                      target
+                        call_target name=a safe_navigation=false @1
+                          receiver
+                            variable_read qualified=false variable=#1 @1
+                      value
+                        integer value=1 @1
+                    write @2
+                      target
+                        call_target name=b safe_navigation=true @2
+                          receiver
+                            variable_read qualified=false variable=#1 @2
+                      value
+                        integer value=1 @2
+                    write @3
+                      target
+                        index_target @3
+                          receiver
+                            variable_read qualified=false variable=#1 @3
+                          arguments
+                            integer value=1 @3
+                      value
+                        integer value=3 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -706,28 +746,28 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       RUBY
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                call_write binary_operator=+ @1
-                  target
-                    call_target name=a safe_navigation=false @1
-                      receiver
-                        self @1
-                  value
-                    integer value=1 @1
-                or_write @2
-                  target
-                    call_target name=b safe_navigation=false @2
-                      receiver
-                        self @2
-                  value
-                    integer value=1 @2
-                and_write @3
-                  target
-                    call_target name=c safe_navigation=false @3
-                      receiver
-                        self @3
-                  value
-                    integer value=1 @3
+        #{source_header_with_self}
+                    call_write binary_operator=+ @1
+                      target
+                        call_target name=a safe_navigation=false @1
+                          receiver
+                            variable_read qualified=false variable=#1 @1
+                      value
+                        integer value=1 @1
+                    or_write @2
+                      target
+                        call_target name=b safe_navigation=false @2
+                          receiver
+                            variable_read qualified=false variable=#1 @2
+                      value
+                        integer value=1 @2
+                    and_write @3
+                      target
+                        call_target name=c safe_navigation=false @3
+                          receiver
+                            variable_read qualified=false variable=#1 @3
+                      value
+                        integer value=1 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -741,34 +781,34 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       RUBY
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                call_write binary_operator=+ @1
-                  target
-                    index_target @1
-                      receiver
-                        self @1
-                      arguments
-                        integer value=1 @1
-                  value
-                    integer value=2 @1
-                or_write @2
-                  target
-                    index_target @2
-                      receiver
-                        self @2
-                      arguments
-                        integer value=1 @2
-                  value
-                    integer value=2 @2
-                and_write @3
-                  target
-                    index_target @3
-                      receiver
-                        self @3
-                      arguments
-                        integer value=1 @3
-                  value
-                    integer value=2 @3
+        #{source_header_with_self}
+                    call_write binary_operator=+ @1
+                      target
+                        index_target @1
+                          receiver
+                            variable_read qualified=false variable=#1 @1
+                          arguments
+                            integer value=1 @1
+                      value
+                        integer value=2 @1
+                    or_write @2
+                      target
+                        index_target @2
+                          receiver
+                            variable_read qualified=false variable=#1 @2
+                          arguments
+                            integer value=1 @2
+                      value
+                        integer value=2 @2
+                    and_write @3
+                      target
+                        index_target @3
+                          receiver
+                            variable_read qualified=false variable=#1 @3
+                          arguments
+                            integer value=1 @3
+                      value
+                        integer value=2 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -782,13 +822,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                class @1
-                  constant_path
-                    variable_read name=A qualified=false @1
-                  superclass
-                    variable_read name=B qualified=false @1
-                  body
-                    variable_read name=C qualified=false @2
+                    class @1
+                      constant_path
+                        variable_read name=A qualified=false @1
+                      superclass
+                        variable_read name=B qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                          body
+                            variable_read name=C qualified=false @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -802,11 +846,15 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                class @1
-                  constant_path
-                    variable_read name=B qualified=true @1
-                      receiver
-                        variable_read name=A qualified=false @1
+                    class @1
+                      constant_path
+                        variable_read name=B qualified=true @1
+                          receiver
+                            variable_read name=A qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -821,11 +869,15 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                module @1
-                  constant_path
-                    variable_read name=M qualified=false @1
-                  body
-                    variable_read name=C qualified=false @2
+                    module @1
+                      constant_path
+                        variable_read name=M qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                          body
+                            variable_read name=C qualified=false @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -839,12 +891,16 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       RUBY
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                singleton_class @1
-                  expression
-                    self @1
-                  body
-                    variable_read name=C qualified=false @2
+        #{source_header_with_self}
+                    singleton_class @1
+                      expression
+                        variable_read qualified=false variable=#1 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                          body
+                            variable_read name=C qualified=false @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -859,22 +915,32 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                def name=m forwarding=false @1
-                  positional_parameters
-                    parameter name=a @1
-                    parameter name=b @1
-                      value
-                        variable_read name=C qualified=false @1
-                    parameter name=c @1
-                  keyword_parameters
-                    parameter name=d @1
-                    parameter name=e @1
-                      value
-                        integer value=2 @1
-                  block_parameter
-                    parameter name=f @1
-                  body
-                    local_variable_read name=a depth=0 @2
+                    def name=m forwarding=false @1
+                      positional_parameters
+                        parameter variable=#1 @1
+                        parameter variable=#2 @1
+                          value
+                            variable_read name=C qualified=false @1
+                        parameter variable=#3 @1
+                      keyword_parameters
+                        parameter variable=#4 @1
+                        parameter variable=#5 @1
+                          value
+                            integer value=2 @1
+                      block_parameter
+                        parameter variable=#6 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                            variable_definition #1 name=a
+                            variable_definition #2 name=b
+                            variable_definition #3 name=c
+                            variable_definition #4 name=d
+                            variable_definition #5 name=e
+                            variable_definition #6 name=f
+                          body
+                            variable_read qualified=false variable=#1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -887,10 +953,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       RUBY
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                def name=m forwarding=false @1
-                  receiver
-                    self @1
+        #{source_header_with_self}
+                    def name=m forwarding=false @1
+                      receiver
+                        variable_read qualified=false variable=#1 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -904,7 +974,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                def name=m forwarding=true @1
+                    def name=m forwarding=true @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -917,7 +991,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                native_def name=<=> function=cmp signature={parameters: [[:self, {name: :Int, nilable: false}], [:other, {name: :Float, nilable: false}]], returns: {name: :Int, nilable: true}} @1
+                    native_def name=<=> function=cmp signature={parameters: [[:self, {name: :Int, nilable: false}], [:other, {name: :Float, nilable: false}]], returns: {name: :Int, nilable: true}} @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -928,10 +1002,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                primitive_call name=array_store @1
-                  arguments
-                    integer value=1 @1
-                    integer value=2 @1
+                    primitive_call name=array_store @1
+                      arguments
+                        integer value=1 @1
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -949,19 +1023,19 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                if @1
-                  predicate
-                    variable_read name=A qualified=false @1
-                  statements
-                    integer value=1 @2
-                  subsequent
-                    if @3
+                    if @1
                       predicate
-                        variable_read name=B qualified=false @3
+                        variable_read name=A qualified=false @1
                       statements
-                        integer value=2 @4
+                        integer value=1 @2
                       subsequent
-                        integer value=3 @6
+                        if @3
+                          predicate
+                            variable_read name=B qualified=false @3
+                          statements
+                            integer value=2 @4
+                          subsequent
+                            integer value=3 @6
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -972,11 +1046,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                if @1
-                  predicate
-                    variable_read name=A qualified=false @1
-                  statements
-                    integer value=1 @1
+                    if @1
+                      predicate
+                        variable_read name=A qualified=false @1
+                      statements
+                        integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -987,13 +1061,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                if @1
-                  predicate
-                    variable_read name=A qualified=false @1
-                  statements
-                    integer value=1 @1
-                  subsequent
-                    integer value=2 @1
+                    if @1
+                      predicate
+                        variable_read name=A qualified=false @1
+                      statements
+                        integer value=1 @1
+                      subsequent
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1010,13 +1084,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                unless @1
-                  predicate
-                    variable_read name=A qualified=false @1
-                  statements
-                    integer value=1 @2
-                  else_clause
-                    integer value=2 @4
+                    unless @1
+                      predicate
+                        variable_read name=A qualified=false @1
+                      statements
+                        integer value=1 @2
+                      else_clause
+                        integer value=2 @4
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1034,18 +1108,18 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                case @1
-                  predicate
-                    variable_read name=A qualified=false @1
-                  conditions
-                    when @2
+                    case @1
+                      predicate
+                        variable_read name=A qualified=false @1
                       conditions
-                        integer value=1 @2
-                        integer value=2 @2
-                      statements
-                        integer value=3 @3
-                  else_clause
-                    integer value=4 @5
+                        when @2
+                          conditions
+                            integer value=1 @2
+                            integer value=2 @2
+                          statements
+                            integer value=3 @3
+                      else_clause
+                        integer value=4 @5
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1060,13 +1134,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                case @1
-                  conditions
-                    when @2
+                    case @1
                       conditions
-                        variable_read name=A qualified=false @2
-                      statements
-                        integer value=1 @2
+                        when @2
+                          conditions
+                            variable_read name=A qualified=false @2
+                          statements
+                            integer value=1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1077,15 +1151,15 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                or @1
-                  left
-                    and @1
+                    or @1
                       left
-                        variable_read name=A qualified=false @1
+                        and @1
+                          left
+                            variable_read name=A qualified=false @1
+                          right
+                            variable_read name=B qualified=false @1
                       right
-                        variable_read name=B qualified=false @1
-                  right
-                    variable_read name=C qualified=false @1
+                        variable_read name=C qualified=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1100,11 +1174,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                while begin_modifier=false @1
-                  predicate
-                    variable_read name=A qualified=false @1
-                  statements
-                    integer value=1 @2
+                    while begin_modifier=false @1
+                      predicate
+                        variable_read name=A qualified=false @1
+                      statements
+                        integer value=1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1119,11 +1193,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                until begin_modifier=false @1
-                  predicate
-                    variable_read name=A qualified=false @1
-                  statements
-                    integer value=1 @2
+                    until begin_modifier=false @1
+                      predicate
+                        variable_read name=A qualified=false @1
+                      statements
+                        integer value=1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1137,18 +1211,19 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       RUBY
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                for name=x depth=0 @1
-                  collection
-                    array @1
-                      elements
-                        integer value=1 @1
-                  statements
-                    local_variable_read name=x depth=0 @2
+        #{source_header_with_x}
+                    for variable=#1 @1
+                      collection
+                        array @1
+                          elements
+                            integer value=1 @1
+                      statements
+                        variable_read qualified=false variable=#1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
+
     context "with a call with a block with parameters and a block local variable" do
       let(:source) { <<~RUBY }
         m do |x, y; z|
@@ -1158,16 +1233,20 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                call name=m safe_navigation=false forwarding=false @1
-                  block
-                    block trailing_comma=false @1
-                      positional_parameters
-                        parameter name=x @1
-                        parameter name=y @1
-                      block_locals
-                        parameter name=z @1
-                      body
-                        local_variable_read name=x depth=0 @2
+                    call name=m safe_navigation=false forwarding=false @1
+                      block
+                        block trailing_comma=false @1
+                          positional_parameters
+                            parameter variable=#1 @1
+                            parameter variable=#2 @1
+                          body
+                            scope @1
+                              variables
+                                variable_definition #1 name=x
+                                variable_definition #2 name=y
+                                variable_definition name=z
+                              body
+                                variable_read qualified=false variable=#1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1178,13 +1257,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                call name=m safe_navigation=false forwarding=false @1
-                  block
-                    block trailing_comma=true @1
-                      positional_parameters
-                        parameter name=x @1
-                      body
-                        local_variable_read name=x depth=0 @1
+                    call name=m safe_navigation=false forwarding=false @1
+                      block
+                        block trailing_comma=true @1
+                          positional_parameters
+                            parameter variable=#1 @1
+                          body
+                            scope @1
+                              variables
+                                variable_definition #1 name=x
+                              body
+                                variable_read qualified=false variable=#1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1197,21 +1280,31 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       RUBY
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                write @1
-                  target
-                    local_variable_target name=a depth=0 @1
-                  value
-                    integer value=1 @1
-                call name=m safe_navigation=false forwarding=false @2
-                  block
-                    block trailing_comma=false @2
-                      body
-                        call name=+ safe_navigation=false forwarding=false @2
-                          receiver
-                            local_variable_read name=a depth=1 @2
-                          arguments
-                            variable_read name=C qualified=false @2
+        root
+          programs
+            program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self
+                    variable_definition #1 name=a
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        integer value=1 @1
+                    call name=m safe_navigation=false forwarding=false @2
+                      block
+                        block trailing_comma=false @2
+                          body
+                            scope @2
+                              body
+                                call name=+ safe_navigation=false forwarding=false @2
+                                  receiver
+                                    variable_read qualified=false variable=#1 @2
+                                  arguments
+                                    variable_read name=C qualified=false @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1222,11 +1315,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                call name=m safe_navigation=false forwarding=false @1
-                  block
-                    block_argument @1
-                      expression
-                        symbol value=x @1
+                    call name=m safe_navigation=false forwarding=false @1
+                      block
+                        block_argument @1
+                          expression
+                            symbol value=x @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1237,11 +1330,15 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                lambda @1
-                  positional_parameters
-                    parameter name=x @1
-                  body
-                    local_variable_read name=x depth=0 @1
+                    lambda @1
+                      positional_parameters
+                        parameter variable=#1 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition #1 name=x
+                          body
+                            variable_read qualified=false variable=#1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1252,17 +1349,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                super forwarding=false @1
-                  arguments
-                    integer value=1 @1
-                  keyword_arguments
-                    keyword_argument name=a @1
-                      value
-                        integer value=2 @1
-                  block
-                    block_argument @1
-                      expression
-                        symbol value=x @1
+                    super forwarding=false @1
+                      arguments
+                        integer value=1 @1
+                      keyword_arguments
+                        keyword_argument name=a @1
+                          value
+                            integer value=2 @1
+                      block
+                        block_argument @1
+                          expression
+                            symbol value=x @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1273,11 +1370,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                forwarding_super @1
-                  block
-                    block trailing_comma=false @1
-                      body
-                        integer value=1 @1
+                    forwarding_super @1
+                      block
+                        block trailing_comma=false @1
+                          body
+                            scope @1
+                              body
+                                integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1288,13 +1387,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                yield @1
-                  arguments
-                    integer value=1 @1
-                  keyword_arguments
-                    keyword_argument name=a @1
-                      value
-                        integer value=2 @1
+                    yield @1
+                      arguments
+                        integer value=1 @1
+                      keyword_arguments
+                        keyword_argument name=a @1
+                          value
+                            integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1310,14 +1409,19 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                def name=m forwarding=true @1
-                  body
-                    call name=n safe_navigation=false forwarding=true @2
-                    super forwarding=true @3
+                    def name=m forwarding=true @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                          body
+                            call name=n safe_navigation=false forwarding=true @2
+                            super forwarding=true @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
+
     context "with break with a value and next without a value in a loop" do
       let(:source) { <<~RUBY }
         while A
@@ -1328,14 +1432,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                while begin_modifier=false @1
-                  predicate
-                    variable_read name=A qualified=false @1
-                  statements
-                    break @2
-                      value
-                        integer value=1 @2
-                    next @3
+                    while begin_modifier=false @1
+                      predicate
+                        variable_read name=A qualified=false @1
+                      statements
+                        break @2
+                          value
+                            integer value=1 @2
+                        next @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1350,11 +1454,15 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                def name=m forwarding=false @1
-                  body
-                    return @2
-                      value
-                        integer value=1 @2
+                    def name=m forwarding=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                          body
+                            return @2
+                              value
+                                integer value=1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1374,20 +1482,28 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       RUBY
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                begin @1
-                  statements
-                    integer value=1 @2
-                  rescue_clauses
-                    rescue name=e depth=0 @3
-                      exceptions
-                        variable_read name=StandardError qualified=false @3
+        root
+          programs
+            program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self
+                    variable_definition #1 name=e
+                  body
+                    begin @1
                       statements
-                        retry @4
-                  else_clause
-                    integer value=2 @6
-                  ensure_clause
-                    integer value=3 @8
+                        integer value=1 @2
+                      rescue_clauses
+                        rescue variable=#1 @3
+                          exceptions
+                            variable_read name=StandardError qualified=false @3
+                          statements
+                            retry @4
+                      else_clause
+                        integer value=2 @6
+                      ensure_clause
+                        integer value=3 @8
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1406,19 +1522,19 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                begin @1
-                  statements
-                    integer value=1 @2
-                  rescue_clauses
-                    rescue @3
-                      exceptions
-                        variable_read name=A qualified=false @3
-                        variable_read name=B qualified=false @3
+                    begin @1
                       statements
-                        integer value=2 @4
-                    rescue @5
-                      statements
-                        integer value=3 @6
+                        integer value=1 @2
+                      rescue_clauses
+                        rescue @3
+                          exceptions
+                            variable_read name=A qualified=false @3
+                            variable_read name=B qualified=false @3
+                          statements
+                            integer value=2 @4
+                        rescue @5
+                          statements
+                            integer value=3 @6
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1435,15 +1551,19 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                def name=m forwarding=false @1
-                  body
-                    begin @1
-                      statements
-                        integer value=1 @2
-                      rescue_clauses
-                        rescue @3
-                          statements
-                            integer value=2 @4
+                    def name=m forwarding=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                          body
+                            begin @1
+                              statements
+                                integer value=1 @2
+                              rescue_clauses
+                                rescue @3
+                                  statements
+                                    integer value=2 @4
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1458,13 +1578,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       RUBY
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                write @1
-                  target
-                    local_variable_target name=x depth=0 @1
-                  value
-                    integer value=1 @2
-                    integer value=2 @3
+        #{source_header_with_x}
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        integer value=1 @2
+                        integer value=2 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1479,11 +1599,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                while begin_modifier=true @1
-                  predicate
-                    variable_read name=A qualified=false @3
-                  statements
-                    integer value=1 @2
+                    while begin_modifier=true @1
+                      predicate
+                        variable_read name=A qualified=false @3
+                      statements
+                        integer value=1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1494,11 +1614,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                rescue_modifier @1
-                  expression
-                    integer value=1 @1
-                  rescue_expression
-                    integer value=2 @1
+                    rescue_modifier @1
+                      expression
+                        integer value=1 @1
+                      rescue_expression
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1508,13 +1628,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       let(:source) { "x = (1; 2)" }
 
       let(:expected_text) { <<~TEXT }
-        #{source_header}
-                write @1
-                  target
-                    local_variable_target name=x depth=0 @1
-                  value
-                    integer value=1 @1
-                    integer value=2 @1
+        #{source_header_with_x}
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        integer value=1 @1
+                        integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1525,12 +1645,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                call name=m safe_navigation=false forwarding=false @1
-                  arguments
-                    statements @1
-                      body
-                        integer value=1 @1
-                        integer value=2 @1
+                    call name=m safe_navigation=false forwarding=false @1
+                      arguments
+                        statements @1
+                          body
+                            integer value=1 @1
+                            integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

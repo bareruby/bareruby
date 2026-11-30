@@ -52,7 +52,7 @@ module BareRuby
               case node
               in Compiler::ASTIR::BareRubyAST::RescueModifierNode[span:, expression:, rescue_expression:]
                 begin_node = Compiler::ASTIR::BareRubyAST::BeginNode.new(span:)
-                rescue_node = Compiler::ASTIR::BareRubyAST::RescueNode.new(span:, name: nil, depth: nil)
+                rescue_node = Compiler::ASTIR::BareRubyAST::RescueNode.new(span:, variable: nil)
                 move_chain(expression, begin_node.statements)
                 move_chain(rescue_expression, rescue_node.statements)
                 begin_node.rescue_clauses.insert_before(rescue_node)
@@ -68,7 +68,7 @@ module BareRuby
               call = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name: :include, safe_navigation: false,
                                                                 forwarding: false)
               move_chain(superclass, call.arguments)
-              body.insert_after(call)
+              body.after.body.insert_after(call)
               node
             end
 

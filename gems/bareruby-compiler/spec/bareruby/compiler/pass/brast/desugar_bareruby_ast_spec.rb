@@ -16,7 +16,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
       root
         programs
           program path="main.rb" @1
-            statements
+            scope
+              scope @1
+                variables
+                  variable_definition name=self
+                body
     TEXT
 
     context "with an if without syntax sugar" do
@@ -30,13 +34,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                if @1
-                  predicate
-                    variable_read name=A qualified=false @1
-                  statements
-                    integer value=1 @2
-                  subsequent
-                    integer value=2 @4
+                    if @1
+                      predicate
+                        variable_read name=A qualified=false @1
+                      statements
+                        integer value=1 @2
+                      subsequent
+                        integer value=2 @4
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -53,13 +57,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                if @1
-                  predicate
-                    variable_read name=A qualified=false @1
-                  statements
-                    integer value=2 @4
-                  subsequent
-                    integer value=1 @2
+                    if @1
+                      predicate
+                        variable_read name=A qualified=false @1
+                      statements
+                        integer value=2 @4
+                      subsequent
+                        integer value=1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -74,11 +78,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                if @1
-                  predicate
-                    variable_read name=A qualified=false @1
-                  subsequent
-                    integer value=1 @2
+                    if @1
+                      predicate
+                        variable_read name=A qualified=false @1
+                      subsequent
+                        integer value=1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -95,15 +99,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                if @1
-                  predicate
-                    variable_read name=A qualified=false @1
-                  subsequent
-                    if @2
+                    if @1
                       predicate
-                        variable_read name=B qualified=false @2
+                        variable_read name=A qualified=false @1
                       subsequent
-                        integer value=1 @3
+                        if @2
+                          predicate
+                            variable_read name=B qualified=false @2
+                          subsequent
+                            integer value=1 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -118,13 +122,17 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                def name=m forwarding=false @1
-                  body
-                    if @2
-                      predicate
-                        variable_read name=A qualified=false @2
-                      subsequent
-                        integer value=1 @2
+                    def name=m forwarding=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                          body
+                            if @2
+                              predicate
+                                variable_read name=A qualified=false @2
+                              subsequent
+                                integer value=1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -135,13 +143,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                begin @1
-                  statements
-                    integer value=1 @1
-                  rescue_clauses
-                    rescue @1
+                    begin @1
                       statements
-                        integer value=2 @1
+                        integer value=1 @1
+                      rescue_clauses
+                        rescue @1
+                          statements
+                            integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -156,14 +164,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                class @1
-                  constant_path
-                    variable_read name=A qualified=false @1
-                  body
-                    call name=include safe_navigation=false forwarding=false @1
-                      arguments
-                        variable_read name=B qualified=false @1
-                    variable_read name=C qualified=false @2
+                    class @1
+                      constant_path
+                        variable_read name=A qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                          body
+                            call name=include safe_navigation=false forwarding=false @1
+                              arguments
+                                variable_read name=B qualified=false @1
+                            variable_read name=C qualified=false @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -178,11 +190,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                class @1
-                  constant_path
-                    variable_read name=A qualified=false @1
-                  body
-                    variable_read name=C qualified=false @2
+                    class @1
+                      constant_path
+                        variable_read name=A qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                          body
+                            variable_read name=C qualified=false @2
       TEXT
 
       it { is_expected.to eq(expected_text) }

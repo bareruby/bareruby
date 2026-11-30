@@ -20,15 +20,20 @@ RSpec.describe BareRuby::Compiler::Pipeline do
         root
           programs
             program path="main.rb" @1
-              statements
-                write @1
-                  target
-                    local_variable_target name=x depth=0 @1
-                  value
-                    integer value=1 @1
-                call name=puts safe_navigation=false forwarding=false @2
-                  arguments
-                    local_variable_read name=x depth=0 @2
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self
+                    variable_definition #1 name=x
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        integer value=1 @1
+                    call name=puts safe_navigation=false forwarding=false @2
+                      arguments
+                        variable_read qualified=false variable=#1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -41,14 +46,18 @@ RSpec.describe BareRuby::Compiler::Pipeline do
         root
           programs
             program path="main.rb" @1
-              statements
-                if @1
-                  predicate
-                    variable_read name=A qualified=false @1
-                  subsequent
-                    call name=puts safe_navigation=false forwarding=false @1
-                      arguments
-                        integer value=1 @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self
+                  body
+                    if @1
+                      predicate
+                        variable_read name=A qualified=false @1
+                      subsequent
+                        call name=puts safe_navigation=false forwarding=false @1
+                          arguments
+                            integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
