@@ -4,6 +4,7 @@ require "tmpdir"
 
 RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector do
   def method_names(owner) = definitions[owner][:methods].transform_values { it.map(&:name) }
+  def method_kinds(owner) = definitions[owner][:methods].transform_values { it.map(&:kind) }
 
   describe "#collect" do
     subject(:definitions) { described_class.new(bareruby_ast.root).collect }
@@ -255,6 +256,30 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
       RUBY
 
       it { expect(definitions[:N][:includes]).to eq([:M]) }
+    end
+
+    context "with undef_method of two names in the singleton class of a class" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+          class << self
+            undef_method :new, :allocate
+          end
+        end
+      RUBY
+
+      it { expect(method_kinds(:"#<Class:A>")).to eq(new: [:undef_method], allocate: [:undef_method]) }
+    end
+
+    context "with undef_method of a method defined before it" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def m
+        end
+        undef_method :m
+      RUBY
+
+      it { expect(method_kinds(:Object)).to eq(m: [:undef_method]) }
     end
   end
 end

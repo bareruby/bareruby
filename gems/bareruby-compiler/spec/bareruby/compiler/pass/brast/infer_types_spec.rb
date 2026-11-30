@@ -81,5 +81,20 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with undef_method of two names" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        undef_method :a, :b
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    method_definition name=a kind=undef_method forwarding=false @6
+                    method_definition name=b kind=undef_method forwarding=false @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

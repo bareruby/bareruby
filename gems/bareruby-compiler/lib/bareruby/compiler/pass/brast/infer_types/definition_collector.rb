@@ -7,7 +7,11 @@ module BareRuby
     module Pass
       module BRAST
         class InferTypes
-          class DefinitionCollector
+          # DefinitionCollector stays one class instead of one per kind of definition statement,
+          # so it grows with each kind of definition the language accepts.
+          class DefinitionCollector # rubocop:disable Metrics/ClassLength
+            UNDEF_METHOD = { kind: :undef_method, function: nil, forwarding: false, return_variable: nil }.freeze
+
             def initialize(root)
               @root = root
               @definitions = {}
@@ -47,6 +51,8 @@ module BareRuby
                     statement.delete
                   in Compiler::ASTIR::BareRubyAST::CallNode[name: :include | :extend, receiver:]
                     register_include(@lexical_classes.last, statement) if receiver.after.terminal?
+                  in Compiler::ASTIR::BareRubyAST::CallNode[name: :undef_method, receiver:]
+                    replace_undef_method(@lexical_classes.last, statement) if receiver.after.terminal?
                   else nil
                   end
                 if owner
@@ -93,6 +99,18 @@ module BareRuby
                 name = lookup_constant(argument.value.after)
                 includes << name unless includes.include?(name)
                 argument = argument.before
+              end
+              call.delete
+            end
+
+            def replace_undef_method(owner, call)
+              argument = call.arguments.after
+              until argument.terminal?
+                attributes = { span: argument.span, name: argument.value.after.value, **UNDEF_METHOD }
+                definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(**attributes)
+                call.insert_before(definition)
+                register_method(owner, definition)
+                argument = argument.after
               end
               call.delete
             end
