@@ -208,7 +208,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header_with_x}
-                    call_write binary_operator=+ @1
+                    operator_write binary_operator=+ @1
                       target
                         variable_target qualified=false variable=#1 @1
                       value
@@ -508,17 +508,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call_write binary_operator=+ @1
+                    operator_write binary_operator=+ @1
                       target
                         variable_target name=@a qualified=false @1
                       value
                         integer value=1 @1
-                    call_write binary_operator=- @2
+                    operator_write binary_operator=- @2
                       target
                         variable_target name=@@b qualified=false @2
                       value
                         integer value=1 @2
-                    call_write binary_operator=* @3
+                    operator_write binary_operator=* @3
                       target
                         variable_target name=$c qualified=false @3
                       value
@@ -626,19 +626,19 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call_write binary_operator=+ @1
+                    operator_write binary_operator=+ @1
                       target
                         variable_target name=A qualified=false @1
                       value
                         integer value=1 @1
-                    call_write binary_operator=- @2
+                    operator_write binary_operator=- @2
                       target
                         variable_target name=B qualified=true @2
                           receiver
                             variable_read name=A qualified=false @2
                       value
                         integer value=1 @2
-                    call_write binary_operator=* @3
+                    operator_write binary_operator=* @3
                       target
                         variable_target name=C qualified=true @3
                       value
@@ -721,14 +721,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         #{source_header_with_self}
                     write @1
                       target
-                        call_target name=a safe_navigation=false @1
+                        attribute_target name=a safe_navigation=false @1
                           receiver
                             variable_read qualified=false variable=#1 @1
                       value
                         integer value=1 @1
                     write @2
                       target
-                        call_target name=b safe_navigation=true @2
+                        attribute_target name=b safe_navigation=true @2
                           receiver
                             variable_read qualified=false variable=#1 @2
                       value
@@ -758,23 +758,23 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header_with_self}
-                    call_write binary_operator=+ @1
+                    operator_write binary_operator=+ @1
                       target
-                        call_target name=a safe_navigation=false @1
+                        attribute_target name=a safe_navigation=false @1
                           receiver
                             variable_read qualified=false variable=#1 @1
                       value
                         integer value=1 @1
                     or_write @2
                       target
-                        call_target name=b safe_navigation=false @2
+                        attribute_target name=b safe_navigation=false @2
                           receiver
                             variable_read qualified=false variable=#1 @2
                       value
                         integer value=1 @2
                     and_write @3
                       target
-                        call_target name=c safe_navigation=false @3
+                        attribute_target name=c safe_navigation=false @3
                           receiver
                             variable_read qualified=false variable=#1 @3
                       value
@@ -793,7 +793,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header_with_self}
-                    call_write binary_operator=+ @1
+                    operator_write binary_operator=+ @1
                       target
                         index_target @1
                           receiver

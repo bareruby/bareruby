@@ -112,7 +112,7 @@ module BareRuby
                    Prism::ConstantOperatorWriteNode | Prism::ConstantPathOperatorWriteNode |
                    Prism::CallOperatorWriteNode | Prism::IndexOperatorWriteNode
                   binary_operator = prism_node.binary_operator
-                  write = Compiler::ASTIR::BareRubyAST::CallWriteNode.new(span:, binary_operator:)
+                  write = Compiler::ASTIR::BareRubyAST::OperatorWriteNode.new(span:, binary_operator:)
                   write.target.insert_before(target(prism_node))
                   statements(prism_node.value).each { write.value.insert_before(it) }
                   write
@@ -482,14 +482,14 @@ module BareRuby
                   span = span(receiver.location.join(message_loc))
                   safe_navigation = prism_node.safe_navigation?
                   name = name.to_s.delete_suffix("=").to_sym
-                  call = Compiler::ASTIR::BareRubyAST::CallTargetNode.new(span:, name:, safe_navigation:)
+                  call = Compiler::ASTIR::BareRubyAST::AttributeTargetNode.new(span:, name:, safe_navigation:)
                   statements(receiver).each { call.receiver.insert_before(it) }
                   call
                 in Prism::CallOperatorWriteNode | Prism::CallOrWriteNode | Prism::CallAndWriteNode
                   span = span(prism_node.receiver.location.join(prism_node.message_loc))
                   name = prism_node.read_name
                   safe_navigation = prism_node.safe_navigation?
-                  call = Compiler::ASTIR::BareRubyAST::CallTargetNode.new(span:, name:, safe_navigation:)
+                  call = Compiler::ASTIR::BareRubyAST::AttributeTargetNode.new(span:, name:, safe_navigation:)
                   statements(prism_node.receiver).each { call.receiver.insert_before(it) }
                   call
                 in Prism::IndexOperatorWriteNode | Prism::IndexOrWriteNode | Prism::IndexAndWriteNode

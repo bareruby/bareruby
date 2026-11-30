@@ -380,12 +380,12 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
 
     context "with an attribute as a target" do
-      let(:target) { described_class::CallTargetNode.new(span:, name: :x, safe_navigation: false) }
+      let(:target) { described_class::AttributeTargetNode.new(span:, name: :x, safe_navigation: false) }
       let(:statements) { [with_children(target, receiver: [receiver])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call_target name=x safe_navigation=false @1
+                    attribute_target name=x safe_navigation=false @1
                       receiver
                         variable_read name=R qualified=false @1
       TEXT
@@ -430,12 +430,12 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       end
 
       context "by +=" do
-        let(:write) { described_class::CallWriteNode.new(span:, binary_operator: :+) }
+        let(:write) { described_class::OperatorWriteNode.new(span:, binary_operator: :+) }
         let(:statements) { [with_children(write, target: [target], value: [one])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                      call_write binary_operator=+ @1
+                      operator_write binary_operator=+ @1
                         target
                           variable_target name=@x qualified=false @1
                         value
