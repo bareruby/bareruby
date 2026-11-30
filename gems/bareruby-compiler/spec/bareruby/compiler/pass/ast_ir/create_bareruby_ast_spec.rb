@@ -1163,8 +1163,20 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                       conditions
                         when @2
                           conditions
-                            integer value=1 @2
-                            integer value=2 @2
+                            call name==== safe_navigation=false forwarding=false @2
+                              receiver
+                                integer value=1 @2
+                              arguments
+                                argument @2
+                                  value
+                                    case_subject @2
+                            call name==== safe_navigation=false forwarding=false @2
+                              receiver
+                                integer value=2 @2
+                              arguments
+                                argument @2
+                                  value
+                                    case_subject @2
                           statements
                             integer value=3 @3
                       else_clause

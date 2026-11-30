@@ -695,6 +695,17 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       end
     end
 
+    context "with the value of the subject of a case" do
+      let(:statements) { [described_class::CaseSubjectNode.new(span:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    case_subject @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a short-circuit and" do
       let(:statements) { [with_children(described_class::AndNode.new(span:), left: [one], right: [two])] }
 

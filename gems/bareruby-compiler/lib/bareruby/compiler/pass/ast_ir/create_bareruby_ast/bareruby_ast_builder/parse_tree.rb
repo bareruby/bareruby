@@ -242,14 +242,29 @@ module BareRuby
                 in Prism::CaseNode[predicate:, conditions:, else_clause:]
                   case_node = Compiler::ASTIR::BareRubyAST::CaseNode.new(span:)
                   statements(predicate).each { case_node.predicate.insert_before(it) }
-                  conditions.each { case_node.conditions.insert_before(node(it)) }
+                  conditions.each do |prism_when|
+                    when_node = Compiler::ASTIR::BareRubyAST::WhenNode.new(span: span(prism_when.location))
+                    prism_when.conditions.each do |prism_condition|
+                      condition = node(prism_condition)
+                      if predicate
+                        condition_span = condition.span
+                        call = Compiler::ASTIR::BareRubyAST::CallNode.new(
+                          span: condition_span, name: :===, safe_navigation: false, forwarding: false
+                        )
+                        call.receiver.insert_before(condition)
+                        argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span: condition_span, name: nil)
+                        subject = Compiler::ASTIR::BareRubyAST::CaseSubjectNode.new(span: condition_span)
+                        argument.value.insert_before(subject)
+                        call.arguments.insert_before(argument)
+                        condition = call
+                      end
+                      when_node.conditions.insert_before(condition)
+                    end
+                    statements(prism_when.statements).each { when_node.statements.insert_before(it) }
+                    case_node.conditions.insert_before(when_node)
+                  end
                   statements(else_clause).each { case_node.else_clause.insert_before(it) }
                   case_node
-                in Prism::WhenNode[conditions:, statements: when_statements]
-                  when_node = Compiler::ASTIR::BareRubyAST::WhenNode.new(span:)
-                  conditions.each { when_node.conditions.insert_before(node(it)) }
-                  statements(when_statements).each { when_node.statements.insert_before(it) }
-                  when_node
                 in Prism::AndNode[left:, right:]
                   and_node = Compiler::ASTIR::BareRubyAST::AndNode.new(span:)
                   statements(left).each { and_node.left.insert_before(it) }
