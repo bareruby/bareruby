@@ -8,18 +8,17 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class YieldNode < NodeBase
-          def initialize(span:)
-            super
-            @sub_code_blocks = {
-              arguments: SubCodeBlockTerminalNode.new(self, :arguments),
-              keyword_arguments: SubCodeBlockTerminalNode.new(self, :keyword_arguments)
-            }
+          attr_reader :block_parameter
+
+          def initialize(span:, block_parameter:)
+            super(span:)
+            @block_parameter = block_parameter
+            @sub_code_blocks = { arguments: SubCodeBlockTerminalNode.new(self, :arguments) }
           end
 
           def arguments = @sub_code_blocks[:arguments]
-          def keyword_arguments = @sub_code_blocks[:keyword_arguments]
 
-          def deconstruct_keys(_keys) = { span:, arguments:, keyword_arguments: }
+          def deconstruct_keys(_keys) = { span:, arguments:, block_parameter: }
         end
       end
     end

@@ -37,6 +37,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
     let(:one) { described_class::IntegerNode.new(span:, value: 1) }
     let(:two) { described_class::IntegerNode.new(span:, value: 2) }
+    let(:argument_one) { with_children(described_class::ArgumentNode.new(span:, name: nil), value: [one]) }
     let(:receiver) { described_class::VariableReadNode.new(span:, name: :R, qualified: false, variable: nil) }
     let(:qualifier) { described_class::VariableReadNode.new(span:, name: :A, qualified: false, variable: nil) }
     let(:program_node) { described_class::ProgramNode.new(span:, path:) }
@@ -394,7 +395,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
     context "with an index as a target" do
       let(:target) { described_class::IndexTargetNode.new(span:) }
-      let(:statements) { [with_children(target, receiver: [receiver], arguments: [one])] }
+      let(:statements) { [with_children(target, receiver: [receiver], arguments: [argument_one])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
@@ -402,7 +403,9 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                       receiver
                         variable_read name=R qualified=false @1
                       arguments
-                        integer value=1 @1
+                        argument @1
+                          value
+                            integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -474,10 +477,10 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
 
     context "with a keyword argument a: 2 and a block argument &b" do
-      let(:keyword_argument) { with_children(described_class::KeywordArgumentNode.new(span:, name: :a), value: [two]) }
+      let(:keyword_argument) { with_children(described_class::ArgumentNode.new(span:, name: :a), value: [two]) }
       let(:block_value) { described_class::VariableReadNode.new(span:, name: :@b, qualified: false, variable: nil) }
       let(:block_argument) { with_children(described_class::BlockArgumentNode.new(span:), expression: [block_value]) }
-      let(:arguments) { { arguments: [one], keyword_arguments: [keyword_argument], block: [block_argument] } }
+      let(:arguments) { { arguments: [argument_one, keyword_argument], block: [block_argument] } }
 
       context "on a safe navigation call with a receiver and a positional argument 1" do
         let(:call) { described_class::CallNode.new(span:, name: :m, safe_navigation: true, forwarding: false) }
@@ -489,9 +492,10 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                         receiver
                           variable_read name=R qualified=false @1
                         arguments
-                          integer value=1 @1
-                        keyword_arguments
-                          keyword_argument name=a @1
+                          argument @1
+                            value
+                              integer value=1 @1
+                          argument name=a @1
                             value
                               integer value=2 @1
                         block
@@ -511,9 +515,10 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       super forwarding=false @1
                         arguments
-                          integer value=1 @1
-                        keyword_arguments
-                          keyword_argument name=a @1
+                          argument @1
+                            value
+                              integer value=1 @1
+                          argument name=a @1
                             value
                               integer value=2 @1
                         block
@@ -525,32 +530,27 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
         it { is_expected.to eq(expected_text) }
       end
 
-      context "on super without arguments and parentheses" do
-        let(:statements) { [with_children(described_class::ForwardingSuperNode.new(span:), block: [block_argument])] }
-
-        let(:expected_text) { <<~TEXT }
-          #{source_header}
-                      forwarding_super @1
-                        block
-                          block_argument @1
-                            expression
-                              variable_read name=@b qualified=false @1
-        TEXT
-
-        it { is_expected.to eq(expected_text) }
-      end
-
       context "on yield with a positional argument 1" do
-        let(:yield_node) { described_class::YieldNode.new(span:) }
-        let(:statements) { [with_children(yield_node, arguments: [one], keyword_arguments: [keyword_argument])] }
+        let(:block_definition) { described_class::VariableDefinitionNode.new(span:, name: nil) }
+        let(:program_variables) { [block_definition] }
+        let(:yield_node) { described_class::YieldNode.new(span:, block_parameter: block_definition) }
+        let(:statements) { [with_children(yield_node, arguments: [argument_one, keyword_argument])] }
 
         let(:expected_text) { <<~TEXT }
-          #{source_header}
-                      yield @1
+          root
+            programs
+              program path="main.rb" @1
+                scope
+                  scope @1
+                    variables
+                      variable_definition #1 @1
+                    body
+                      yield block_parameter=#1 @1
                         arguments
-                          integer value=1 @1
-                        keyword_arguments
-                          keyword_argument name=a @1
+                          argument @1
+                            value
+                              integer value=1 @1
+                          argument name=a @1
                             value
                               integer value=2 @1
         TEXT

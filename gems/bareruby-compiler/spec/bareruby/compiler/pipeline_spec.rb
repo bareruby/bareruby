@@ -33,7 +33,9 @@ RSpec.describe BareRuby::Compiler::Pipeline do
                         integer value=1 @1
                     call name=puts safe_navigation=false forwarding=false @2
                       arguments
-                        variable_read qualified=false variable=#1 @2
+                        argument @2
+                          value
+                            variable_read qualified=false variable=#1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -57,7 +59,9 @@ RSpec.describe BareRuby::Compiler::Pipeline do
                       subsequent
                         call name=puts safe_navigation=false forwarding=false @1
                           arguments
-                            integer value=1 @1
+                            argument @1
+                              value
+                                integer value=1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

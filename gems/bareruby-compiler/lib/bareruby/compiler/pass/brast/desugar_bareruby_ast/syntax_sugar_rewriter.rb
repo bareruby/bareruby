@@ -67,7 +67,9 @@ module BareRuby
 
               call = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name: :include, safe_navigation: false,
                                                                 forwarding: false)
-              move_chain(superclass, call.arguments)
+              argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span:, name: nil)
+              move_chain(superclass, argument.value)
+              call.arguments.insert_before(argument)
               body.after.body.insert_after(call)
               node
             end

@@ -9,27 +9,30 @@ module BareRuby
       class BareRubyAST
         class CallNode < NodeBase
           attr_reader :name, :safe_navigation, :forwarding
+          attr_accessor :callee, :nil_callee
 
+          # The sub code blocks stay one literal per line as in the other node classes.
+          # rubocop:disable-next Metrics/MethodLength
           def initialize(span:, name:, safe_navigation:, forwarding:)
             super(span:)
             @name = name
             @safe_navigation = safe_navigation
             @forwarding = forwarding
+            @callee = nil
+            @nil_callee = nil
             @sub_code_blocks = {
               receiver: SubCodeBlockTerminalNode.new(self, :receiver),
               arguments: SubCodeBlockTerminalNode.new(self, :arguments),
-              keyword_arguments: SubCodeBlockTerminalNode.new(self, :keyword_arguments),
               block: SubCodeBlockTerminalNode.new(self, :block)
             }
           end
 
           def receiver = @sub_code_blocks[:receiver]
           def arguments = @sub_code_blocks[:arguments]
-          def keyword_arguments = @sub_code_blocks[:keyword_arguments]
           def block = @sub_code_blocks[:block]
 
           def deconstruct_keys(_keys)
-            { span:, receiver:, name:, arguments:, keyword_arguments:, block:, safe_navigation:, forwarding: }
+            { span:, receiver:, name:, arguments:, block:, safe_navigation:, forwarding:, callee:, nil_callee: }
           end
         end
       end

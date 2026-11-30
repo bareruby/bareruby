@@ -8,20 +8,22 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class IndexTargetNode < NodeBase
+          attr_accessor :reader_callee, :writer_callee
+
           def initialize(span:)
             super
+            @reader_callee = nil
+            @writer_callee = nil
             @sub_code_blocks = {
               receiver: SubCodeBlockTerminalNode.new(self, :receiver),
-              arguments: SubCodeBlockTerminalNode.new(self, :arguments),
-              keyword_arguments: SubCodeBlockTerminalNode.new(self, :keyword_arguments)
+              arguments: SubCodeBlockTerminalNode.new(self, :arguments)
             }
           end
 
           def receiver = @sub_code_blocks[:receiver]
           def arguments = @sub_code_blocks[:arguments]
-          def keyword_arguments = @sub_code_blocks[:keyword_arguments]
 
-          def deconstruct_keys(_keys) = { span:, receiver:, arguments:, keyword_arguments: }
+          def deconstruct_keys(_keys) = { span:, receiver:, arguments:, reader_callee:, writer_callee: }
         end
       end
     end

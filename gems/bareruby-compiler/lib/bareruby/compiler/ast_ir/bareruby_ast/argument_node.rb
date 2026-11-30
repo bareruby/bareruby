@@ -7,18 +7,20 @@ module BareRuby
   module Compiler
     module ASTIR
       class BareRubyAST
-        class KeywordArgumentNode < NodeBase
+        class ArgumentNode < NodeBase
           attr_reader :name
+          attr_accessor :parameter
 
           def initialize(span:, name:)
             super(span:)
             @name = name
+            @parameter = nil
             @sub_code_blocks = { value: SubCodeBlockTerminalNode.new(self, :value) }
           end
 
           def value = @sub_code_blocks[:value]
 
-          def deconstruct_keys(_keys) = { span:, name:, value: }
+          def deconstruct_keys(_keys) = { span:, name:, parameter:, value: }
         end
       end
     end

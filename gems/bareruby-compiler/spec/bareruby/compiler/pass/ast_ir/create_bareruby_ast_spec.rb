@@ -266,8 +266,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         #{source_header}
                     call name=m safe_navigation=false forwarding=false @1
                       arguments
-                        integer value=1 @1
-                        integer value=2 @1
+                        argument @1
+                          value
+                            integer value=1 @1
+                        argument @1
+                          value
+                            integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -282,7 +286,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                       receiver
                         integer value=1 @1
                       arguments
-                        integer value=2 @1
+                        argument @1
+                          value
+                            integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -297,7 +303,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                       receiver
                         integer value=1 @1
                       arguments
-                        integer value=2 @1
+                        argument @1
+                          value
+                            integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -323,9 +331,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         #{source_header}
                     call name=m safe_navigation=false forwarding=false @1
                       arguments
-                        integer value=1 @1
-                      keyword_arguments
-                        keyword_argument name=a @1
+                        argument @1
+                          value
+                            integer value=1 @1
+                        argument name=a @1
                           value
                             integer value=2 @1
       TEXT
@@ -730,7 +739,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                           receiver
                             variable_read qualified=false variable=#1 @3
                           arguments
-                            integer value=1 @3
+                            argument @3
+                              value
+                                integer value=1 @3
                       value
                         integer value=3 @3
       TEXT
@@ -788,7 +799,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                           receiver
                             variable_read qualified=false variable=#1 @1
                           arguments
-                            integer value=1 @1
+                            argument @1
+                              value
+                                integer value=1 @1
                       value
                         integer value=2 @1
                     or_write @2
@@ -797,7 +810,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                           receiver
                             variable_read qualified=false variable=#1 @2
                           arguments
-                            integer value=1 @2
+                            argument @2
+                              value
+                                integer value=1 @2
                       value
                         integer value=2 @2
                     and_write @3
@@ -806,7 +821,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                           receiver
                             variable_read qualified=false variable=#1 @3
                           arguments
-                            integer value=1 @3
+                            argument @3
+                              value
+                                integer value=1 @3
                       value
                         integer value=2 @3
       TEXT
@@ -1340,7 +1357,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                                   receiver
                                     variable_read qualified=false variable=#1 @2
                                   arguments
-                                    variable_read name=C qualified=false @2
+                                    argument @2
+                                      value
+                                        variable_read name=C qualified=false @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1388,9 +1407,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         #{source_header}
                     super forwarding=false @1
                       arguments
-                        integer value=1 @1
-                      keyword_arguments
-                        keyword_argument name=a @1
+                        argument @1
+                          value
+                            integer value=1 @1
+                        argument name=a @1
                           value
                             integer value=2 @1
                       block
@@ -1402,37 +1422,177 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with super without arguments and parentheses with a block" do
-      let(:source) { "super { 1 }" }
+    context "with super without arguments and parentheses with a block in a method with parameters" do
+      let(:source) { <<~RUBY }
+        def m(a, b = 1, c:, &d)
+          super { 1 }
+        end
+      RUBY
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    forwarding_super @1
-                      block
-                        block trailing_comma=false return_variable=#1 @1
+                    method_definition name=m kind=def forwarding=false return_variable=#5 @1
+                      positional_parameters
+                        parameter variable=#1 @1
+                        parameter variable=#2 @1
+                          value
+                            integer value=1 @1
+                      keyword_parameters
+                        parameter variable=#3 @1
+                      block_parameter
+                        parameter variable=#4 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                            variable_definition #1 name=a
+                            variable_definition #2 name=b
+                            variable_definition #3 name=c
+                            variable_definition #4 name=d
+                            variable_definition #5
                           body
-                            scope @1
-                              variables
-                                variable_definition #1
-                              body
-                                integer value=1 @1
+                            super forwarding=false @2
+                              arguments
+                                argument @2
+                                  value
+                                    variable_read qualified=false variable=#1 @2
+                                argument @2
+                                  value
+                                    variable_read qualified=false variable=#2 @2
+                                argument name=c @2
+                                  value
+                                    variable_read qualified=false variable=#3 @2
+                              block
+                                block trailing_comma=false return_variable=#6 @2
+                                  body
+                                    scope @2
+                                      variables
+                                        variable_definition #6
+                                      body
+                                        integer value=1 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with yield with a positional and a keyword argument" do
-      let(:source) { "yield 1, a: 2" }
+    context "with super without arguments and parentheses in a method that forwards its arguments with ..." do
+      let(:source) { <<~RUBY }
+        def m(...)
+          super
+        end
+      RUBY
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    yield @1
-                      arguments
-                        integer value=1 @1
-                      keyword_arguments
-                        keyword_argument name=a @1
-                          value
-                            integer value=2 @1
+                    method_definition name=m kind=def forwarding=true return_variable=#1 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                            variable_definition #1
+                          body
+                            super forwarding=true @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with yield with a positional and a keyword argument in a method without a block parameter" do
+      let(:source) { <<~RUBY }
+        def m
+          yield 1, a: 2
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    method_definition name=m kind=def forwarding=false return_variable=#1 @1
+                      block_parameter
+                        parameter variable=#2
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                            variable_definition #1
+                            variable_definition #2
+                          body
+                            yield block_parameter=#2 @2
+                              arguments
+                                argument @2
+                                  value
+                                    integer value=1 @2
+                                argument name=a @2
+                                  value
+                                    integer value=2 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with yield in a block in a method with a block parameter" do
+      let(:source) { <<~RUBY }
+        def m(&b)
+          n { yield }
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    method_definition name=m kind=def forwarding=false return_variable=#2 @1
+                      block_parameter
+                        parameter variable=#1 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                            variable_definition #1 name=b
+                            variable_definition #2
+                          body
+                            call name=n safe_navigation=false forwarding=false @2
+                              block
+                                block trailing_comma=false return_variable=#3 @2
+                                  body
+                                    scope @2
+                                      variables
+                                        variable_definition #3
+                                      body
+                                        yield block_parameter=#1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with block_given? in a method without a block parameter" do
+      let(:source) { <<~RUBY }
+        def m
+          block_given?
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    method_definition name=m kind=def forwarding=false return_variable=#1 @1
+                      block_parameter
+                        parameter variable=#2
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                            variable_definition #1
+                            variable_definition #2
+                          body
+                            call name=block_given? safe_navigation=false forwarding=false @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with block_given? at the top level" do
+      let(:source) { "block_given?" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    call name=block_given? safe_navigation=false forwarding=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1689,10 +1849,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         #{source_header}
                     call name=m safe_navigation=false forwarding=false @1
                       arguments
-                        statements @1
-                          body
-                            integer value=1 @1
-                            integer value=2 @1
+                        argument @1
+                          value
+                            statements @1
+                              body
+                                integer value=1 @1
+                                integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

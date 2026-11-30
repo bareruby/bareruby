@@ -175,7 +175,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
                           body
                             call name=include safe_navigation=false forwarding=false @1
                               arguments
-                                variable_read name=B qualified=false @1
+                                argument @1
+                                  value
+                                    variable_read name=B qualified=false @1
                             variable_read name=C qualified=false @2
       TEXT
 
