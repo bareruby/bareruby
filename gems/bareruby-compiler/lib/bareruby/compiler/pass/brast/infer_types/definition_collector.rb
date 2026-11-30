@@ -25,6 +25,7 @@ module BareRuby
                 collect_statements(program.scope.after)
                 program = program.after
               end
+              apply_parents
               @definitions
             end
 
@@ -122,6 +123,23 @@ module BareRuby
               @definitions[singleton] ||= { kind: :singleton_class, includes: [], methods: {}, constants: {} }
               (@definitions[owner] ||= { includes: [], methods: {}, constants: {} })[:constants][name] = full_name
               full_name
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one branch per case of the parent rule
+            def apply_parents
+              @definitions.each do |name, entry|
+                singleton_parent =
+                  case [entry[:kind], name]
+                  in [:module, _] then :Module
+                  in [:class, :BasicObject] then :Class
+                  in [:class, _]
+                    entry[:includes].unshift(:Object) unless @definitions.dig(entry[:includes].first, :kind) == :class
+                    :"#<Class:#{entry[:includes].first}>"
+                  else next
+                  end
+                @definitions[:"#<Class:#{name}>"][:includes].unshift(singleton_parent)
+              end
+              nil
             end
 
             def lookup_constant(read)

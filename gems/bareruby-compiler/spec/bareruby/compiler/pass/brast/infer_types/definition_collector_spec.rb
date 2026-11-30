@@ -34,8 +34,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
 
       it { expect(definitions.keys).to contain_exactly(*names, *names.map { :"#<Class:#{it}>" }) }
       it { expect(definitions[:BasicObject]).to eq(class_entry) }
+      it { expect(definitions[:"#<Class:BasicObject>"]).to eq(singleton_entry.merge(includes: [:Class])) }
       it { expect(definitions[:Object]).to eq(object) }
-      it { expect(definitions[:"#<Class:Object>"]).to eq(singleton_entry) }
+      it { expect(definitions[:"#<Class:Object>"]).to eq(singleton_entry.merge(includes: [:"#<Class:BasicObject>"])) }
     end
 
     context "with a class and a module" do
@@ -47,8 +48,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
         end
       RUBY
 
-      it { expect(definitions[:A]).to eq(class_entry) }
+      it { expect(definitions[:A]).to eq(class_entry.merge(includes: [:Object])) }
+      it { expect(definitions[:"#<Class:A>"]).to eq(singleton_entry.merge(includes: [:"#<Class:Object>"])) }
       it { expect(definitions[:M]).to eq(class_entry.merge(kind: :module)) }
+      it { expect(definitions[:"#<Class:M>"]).to eq(singleton_entry.merge(includes: [:Module])) }
       it { expect(definitions[:Object][:constants]).to eq(object_constants.merge(A: :A, M: :M)) }
     end
 
@@ -76,7 +79,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
       RUBY
 
       it { expect(definitions[:M][:constants]).to eq(C: :"M::C") }
-      it { expect(definitions[:"M::C"]).to eq(class_entry) }
+      it { expect(definitions[:"M::C"]).to eq(class_entry.merge(includes: [:Object])) }
     end
 
     context "with a class whose name is qualified by a module" do
@@ -199,6 +202,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
       RUBY
 
       it { expect(definitions[:B][:includes]).to eq([:A]) }
+      it { expect(definitions[:"#<Class:B>"][:includes]).to eq([:"#<Class:A>"]) }
     end
 
     context "with a class whose superclass is written when it is reopened after an include" do
@@ -229,7 +233,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
         end
       RUBY
 
-      it { expect(definitions[:A][:includes]).to eq(%i[N M]) }
+      it { expect(definitions[:A][:includes]).to eq(%i[Object N M]) }
     end
 
     context "with an extend in a class" do
@@ -242,7 +246,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
         end
       RUBY
 
-      it { expect(definitions[:"#<Class:A>"][:includes]).to eq([:M]) }
+      it { expect(definitions[:"#<Class:A>"][:includes]).to eq(%i[#<Class:Object> M]) }
     end
 
     context "with an include in a module" do
@@ -280,6 +284,20 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
       RUBY
 
       it { expect(method_kinds(:Object)).to eq(m: [:undef_method]) }
+    end
+
+    context "with a class whose superclass is written only when it is reopened" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class B
+        end
+        class A
+        end
+        class A < B
+        end
+      RUBY
+
+      it { expect(definitions[:A][:includes]).to eq([:B]) }
     end
   end
 end
