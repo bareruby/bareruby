@@ -23,7 +23,7 @@ RSpec.describe BareRuby::Compiler::Pipeline do
               scope
                 scope @1
                   variables
-                    variable_definition name=self
+                    variable_definition name=self type=Object
                     variable_definition #1 name=x
                   body
                     write @1
@@ -51,7 +51,7 @@ RSpec.describe BareRuby::Compiler::Pipeline do
               scope
                 scope @1
                   variables
-                    variable_definition name=self
+                    variable_definition name=self type=Object
                   body
                     if @1
                       predicate

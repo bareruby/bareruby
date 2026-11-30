@@ -22,6 +22,7 @@ module BareRuby
               program = @root.programs.after
               until program.terminal?
                 @lexical_classes = [:Object]
+                program.scope.after.variables.after.type = :Object
                 collect_statements(program.scope.after)
                 program = program.after
               end
@@ -57,6 +58,7 @@ module BareRuby
                   else nil
                   end
                 if owner
+                  statement.body.after.variables.after.type = :"#<Class:#{owner}>"
                   @lexical_classes.push(owner)
                   collect_statements(statement.body.after)
                   @lexical_classes.pop

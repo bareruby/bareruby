@@ -21,7 +21,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
             scope
               scope @1
                 variables
-                  variable_definition name=self
+                  variable_definition name=self type=Object
                 body
                   class @1
                     constant_path
@@ -29,14 +29,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                     body
                       scope @1
                         variables
-                          variable_definition name=self
+                          variable_definition name=self type=#<Class:BasicObject>
                   class @3
                     constant_path
                       variable_read name=Object qualified=false @3
                     body
                       scope @3
                         variables
-                          variable_definition name=self
+                          variable_definition name=self type=#<Class:Object>
     TEXT
 
     context "with the definitions of BasicObject and Object" do
@@ -67,16 +67,47 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                       body
                         scope @6
                           variables
-                            variable_definition name=self
+                            variable_definition name=self type=#<Class:M>
                     class @8
                       constant_path
                         variable_read name=A qualified=false @8
                       body
                         scope @8
                           variables
-                            variable_definition name=self
+                            variable_definition name=self type=#<Class:A>
                           body
                             variable_read name=C qualified=false @11
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a class in the body of a module" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+          class C
+          end
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    module @6
+                      constant_path
+                        variable_read name=M qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=#<Class:M>
+                          body
+                            class @7
+                              constant_path
+                                variable_read name=C qualified=false @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=#<Class:M::C>
       TEXT
 
       it { is_expected.to eq(expected_text) }
