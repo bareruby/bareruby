@@ -2,13 +2,15 @@
 
 require_relative "pass/ast_ir/create_bareruby_ast"
 require_relative "pass/brast/desugar_bareruby_ast"
+require_relative "pass/brast/infer_types"
 
 module BareRuby
   module Compiler
     class Pipeline
       PASSES = [
         Pass::ASTIR::CreateBareRubyAST,
-        Pass::BRAST::DesugarBareRubyAST
+        Pass::BRAST::DesugarBareRubyAST,
+        Pass::BRAST::InferTypes
       ].freeze
 
       attr_reader :result
