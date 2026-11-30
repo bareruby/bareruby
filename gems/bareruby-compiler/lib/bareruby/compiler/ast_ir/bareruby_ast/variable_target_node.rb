@@ -9,19 +9,20 @@ module BareRuby
       class BareRubyAST
         class VariableTargetNode < NodeBase
           attr_reader :name, :qualified
-          attr_accessor :variable
+          attr_accessor :variable, :type
 
           def initialize(span:, name:, qualified:, variable:)
             super(span:)
             @name = name
             @qualified = qualified
             @variable = variable
+            @type = nil
             @sub_code_blocks = { receiver: SubCodeBlockTerminalNode.new(self, :receiver) }
           end
 
           def receiver = @sub_code_blocks[:receiver]
 
-          def deconstruct_keys(_keys) = { span:, receiver:, name:, qualified:, variable: }
+          def deconstruct_keys(_keys) = { span:, receiver:, name:, qualified:, variable:, type: }
         end
       end
     end

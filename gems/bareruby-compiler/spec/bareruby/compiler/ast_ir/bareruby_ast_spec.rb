@@ -330,6 +330,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a read of a variable by its name with a type" do
+      let(:read) { described_class::VariableReadNode.new(span:, name: :@a, qualified: false, variable: nil) }
+      let(:statements) { [read.tap { it.type = :Int32 }] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    variable_read name=@a qualified=false type=Int32 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a read of a constant qualified by another constant" do
       let(:constant) { described_class::VariableReadNode.new(span:, name: :B, qualified: true, variable: nil) }
       let(:statements) { [with_children(constant, receiver: [qualifier])] }
@@ -361,6 +373,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       let(:expected_text) { <<~TEXT }
         #{source_header}
                     variable_target name=@a qualified=false @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a variable as a target by its name with a type" do
+      let(:target) { described_class::VariableTargetNode.new(span:, name: :@a, qualified: false, variable: nil) }
+      let(:statements) { [target.tap { it.type = :Int32 }] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    variable_target name=@a qualified=false type=Int32 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
