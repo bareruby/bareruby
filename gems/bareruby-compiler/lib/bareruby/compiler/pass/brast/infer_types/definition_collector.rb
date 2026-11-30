@@ -69,7 +69,10 @@ module BareRuby
             end
 
             def register_method(owner, method_definition)
-              (@definitions[owner][:methods][method_definition.name] ||= []) << method_definition
+              same_names = (@definitions[owner][:methods][method_definition.name] ||= [])
+              rows = method_definition.kind == :native_def && same_names.all? { it.kind == :native_def }
+              same_names.clear unless rows
+              same_names << method_definition
               nil
             end
 

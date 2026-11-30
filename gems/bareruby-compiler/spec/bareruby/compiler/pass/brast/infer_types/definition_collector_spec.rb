@@ -148,5 +148,43 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
 
       it { expect(definitions[:Object][:methods].keys).to eq([:m]) }
     end
+
+    context "with a method defined twice" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def m
+        end
+        def m
+        end
+      RUBY
+
+      it { expect(definitions[:Object][:methods][:m].map { it.span.start_line }).to eq([8]) }
+    end
+
+    context "with two native method definitions of the same name" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module K
+          Primitive.native_def :p, function: :p_int, returns: nil, parameters: { value: Int }
+          Primitive.native_def :p, function: :p_bool, returns: nil, parameters: { value: Bool }
+        end
+      RUBY
+
+      it { expect(definitions[:K][:methods][:p].map(&:function)).to eq(%i[p_int p_bool]) }
+    end
+
+    context "with a native method definition, a method and a native method definition of the same name" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module K
+          Primitive.native_def :p, function: :p_int, returns: nil, parameters: { value: Int }
+          def p(value)
+          end
+          Primitive.native_def :p, function: :p_bool, returns: nil, parameters: { value: Bool }
+        end
+      RUBY
+
+      it { expect(definitions[:K][:methods][:p].map(&:function)).to eq([:p_bool]) }
+    end
   end
 end
