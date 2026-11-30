@@ -109,7 +109,7 @@ module BareRuby
               end
               argument_types = arguments.map { infer_statements(it.value) }
               rows = lookup_method(self_type, call.name) if self_type
-              callee = (rows.first if rows&.first&.kind == :def)
+              callee = rows&.first&.kind == :native_def ? select_row(rows, self_type, argument_types) : rows&.first
               call.callee = callee
               parameter = callee&.positional_parameters&.after
               arguments.each do |positional|
@@ -118,7 +118,7 @@ module BareRuby
               end
               return unless callee
 
-              infer_method(callee, self_type, argument_types)
+              infer_method(callee, self_type, argument_types) if callee.kind == :def
               callee.return_variable.type
             end
 
@@ -164,6 +164,41 @@ module BareRuby
                 end
               end
               list
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method grades every row by the rules of the row selection
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method grades every row by the rules of the row selection
+            def select_row(rows, self_type, argument_types)
+              grades = {}.compare_by_identity
+              rows.each do |row|
+                declared = []
+                parameter = row.positional_parameters.after
+                until parameter.terminal?
+                  declared << parameter.variable.type
+                  parameter = parameter.after
+                end
+                next unless declared.size == argument_types.size
+
+                self_declared = row.body.after.variables.after.type
+                pairs = (self_declared ? [[self_type, self_declared]] : []) + argument_types.zip(declared)
+                row_grades = []
+                pairs.each do |actual, expected|
+                  integers = class_of(actual) == :Integer && class_of(expected) == :Integer && actual[0] == expected[0]
+                  widening = (expected[/\d+/].to_i - actual[/\d+/].to_i if integers)
+                  distance = ancestors(class_of(actual)).index(expected)
+                  grade =
+                    if actual == expected then [0, 0]
+                    elsif widening&.positive? then [1, widening]
+                    elsif distance then [2, distance]
+                    end
+                  row_grades << grade if grade
+                end
+                grades[row] = row_grades if row_grades.size == pairs.size
+              end
+              best = grades.reject do |_, own|
+                grades.any? { |_, other| other != own && other.zip(own).all? { (it.first <=> it.last) <= 0 } }
+              end
+              best.size == 1 ? best.keys.first : grades.keys.last
             end
 
             def class_of(type_name)

@@ -583,5 +583,367 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a call of a native method whose argument matches the type of one row exactly" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :add, function: :add_int, returns: Int, parameters: { other: Int }
+          Primitive.native_def :add, function: :add_float, returns: Float, parameters: { other: Float }
+        end
+        a = 1.add(1.5)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Float
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition name=add kind=native_def function=add_int forwarding=false return_variable=#3 @2
+                              positional_parameters
+                                parameter variable=#2 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #2 name=other type=Int32
+                                    variable_definition #3 type=Int32
+                            method_definition #4 name=add kind=native_def function=add_float forwarding=false return_variable=#6 @3
+                              positional_parameters
+                                parameter variable=#5 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5 name=other type=Float
+                                    variable_definition #6 type=Float
+                    write @5
+                      target
+                        variable_target qualified=false variable=#1 @5
+                      value
+                        call name=add safe_navigation=false forwarding=false callee=#4 @5
+                          receiver
+                            integer value=1 @5
+                          arguments
+                            argument parameter=#5 @5
+                              value
+                                float value="1.5" @5
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call of a native method whose argument two rows accept by widening" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :small, function: :small, returns: Int16, parameters: {}
+          Primitive.native_def :wide, function: :wide_32, returns: Int32, parameters: { other: Int32 }
+          Primitive.native_def :wide, function: :wide_64, returns: Int64, parameters: { other: Int64 }
+        end
+        a = 1.wide(1.small)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int32
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #2 name=small kind=native_def function=small forwarding=false return_variable=#3 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #3 type=Int16
+                            method_definition #4 name=wide kind=native_def function=wide_32 forwarding=false return_variable=#6 @3
+                              positional_parameters
+                                parameter variable=#5 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5 name=other type=Int32
+                                    variable_definition #6 type=Int32
+                            method_definition name=wide kind=native_def function=wide_64 forwarding=false return_variable=#8 @4
+                              positional_parameters
+                                parameter variable=#7 @4
+                              body
+                                scope @4
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #7 name=other type=Int64
+                                    variable_definition #8 type=Int64
+                    write @6
+                      target
+                        variable_target qualified=false variable=#1 @6
+                      value
+                        call name=wide safe_navigation=false forwarding=false callee=#4 @6
+                          receiver
+                            integer value=1 @6
+                          arguments
+                            argument parameter=#5 @6
+                              value
+                                call name=small safe_navigation=false forwarding=false callee=#2 @6
+                                  receiver
+                                    integer value=1 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call of a native method whose argument of a child class two rows of its ancestors accept" do
+      let(:source) { <<~RUBY }
+        class Grand
+        end
+        class Parent < Grand
+        end
+        class Child < Parent
+        end
+        class Integer
+          Primitive.native_def :child, function: :child, returns: Child, parameters: {}
+          Primitive.native_def :take, function: :take_parent, returns: Int, parameters: { value: Parent }
+          Primitive.native_def :take, function: :take_grand, returns: Float, parameters: { value: Grand }
+        end
+        a = 1.take(1.child)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int32
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Grand qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Grand>
+                    class @3
+                      constant_path
+                        variable_read name=Parent qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Parent>
+                    class @5
+                      constant_path
+                        variable_read name=Child qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Child>
+                    class @7
+                      constant_path
+                        variable_read name=Integer qualified=false @7
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #2 name=child kind=native_def function=child forwarding=false return_variable=#3 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #3 type=Child
+                            method_definition #4 name=take kind=native_def function=take_parent forwarding=false return_variable=#6 @9
+                              positional_parameters
+                                parameter variable=#5 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5 name=value type=Parent
+                                    variable_definition #6 type=Int32
+                            method_definition name=take kind=native_def function=take_grand forwarding=false return_variable=#8 @10
+                              positional_parameters
+                                parameter variable=#7 @10
+                              body
+                                scope @10
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #7 name=value type=Grand
+                                    variable_definition #8 type=Float
+                    write @12
+                      target
+                        variable_target qualified=false variable=#1 @12
+                      value
+                        call name=take safe_navigation=false forwarding=false callee=#4 @12
+                          receiver
+                            integer value=1 @12
+                          arguments
+                            argument parameter=#5 @12
+                              value
+                                call name=child safe_navigation=false forwarding=false callee=#2 @12
+                                  receiver
+                                    integer value=1 @12
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call of a native method whose rows differ in the type of self" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :f, function: :f_32, returns: Int, parameters: { self: Int }
+          Primitive.native_def :f, function: :f_64, returns: Float, parameters: { self: Int64 }
+        end
+        a = 1.f
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int32
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #2 name=f kind=native_def function=f_32 forwarding=false return_variable=#3 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #3 type=Int32
+                            method_definition name=f kind=native_def function=f_64 forwarding=false return_variable=#4 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self type=Int64
+                                    variable_definition #4 type=Float
+                    write @5
+                      target
+                        variable_target qualified=false variable=#1 @5
+                      value
+                        call name=f safe_navigation=false forwarding=false callee=#2 @5
+                          receiver
+                            integer value=1 @5
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call of a native method that two rows accept with neither better than the other" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :g, function: :g_left, returns: Int, parameters: { left: Int64, right: Int }
+          Primitive.native_def :g, function: :g_right, returns: Float, parameters: { left: Int, right: Int64 }
+        end
+        a = 1.g(1, 1)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Float
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition name=g kind=native_def function=g_left forwarding=false return_variable=#4 @2
+                              positional_parameters
+                                parameter variable=#2 @2
+                                parameter variable=#3 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #2 name=left type=Int64
+                                    variable_definition #3 name=right type=Int32
+                                    variable_definition #4 type=Int32
+                            method_definition #5 name=g kind=native_def function=g_right forwarding=false return_variable=#8 @3
+                              positional_parameters
+                                parameter variable=#6 @3
+                                parameter variable=#7 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #6 name=left type=Int32
+                                    variable_definition #7 name=right type=Int64
+                                    variable_definition #8 type=Float
+                    write @5
+                      target
+                        variable_target qualified=false variable=#1 @5
+                      value
+                        call name=g safe_navigation=false forwarding=false callee=#5 @5
+                          receiver
+                            integer value=1 @5
+                          arguments
+                            argument parameter=#6 @5
+                              value
+                                integer value=1 @5
+                            argument parameter=#7 @5
+                              value
+                                integer value=1 @5
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call of a native method that no row accepts" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :h, function: :h_float, returns: Float, parameters: { value: Float }
+        end
+        a = 1.h(1)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition name=h kind=native_def function=h_float forwarding=false return_variable=#3 @2
+                              positional_parameters
+                                parameter variable=#2 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #2 name=value type=Float
+                                    variable_definition #3 type=Float
+                    write @4
+                      target
+                        variable_target qualified=false variable=#1 @4
+                      value
+                        call name=h safe_navigation=false forwarding=false @4
+                          receiver
+                            integer value=1 @4
+                          arguments
+                            argument @4
+                              value
+                                integer value=1 @4
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
