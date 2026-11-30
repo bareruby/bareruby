@@ -263,34 +263,45 @@ module BareRuby
                 in Prism::WhileNode[predicate:, statements: loop_statements]
                   begin_modifier = prism_node.begin_modifier?
                   while_node = Compiler::ASTIR::BareRubyAST::WhileNode.new(span:, begin_modifier:)
+                  @jump_targets << while_node
                   statements(predicate).each { while_node.predicate.insert_before(it) }
                   statements(loop_statements).each { while_node.statements.insert_before(it) }
+                  @jump_targets.pop
                   while_node
                 in Prism::UntilNode[predicate:, statements: loop_statements]
                   begin_modifier = prism_node.begin_modifier?
                   until_node = Compiler::ASTIR::BareRubyAST::UntilNode.new(span:, begin_modifier:)
+                  @jump_targets << until_node
                   statements(predicate).each { until_node.predicate.insert_before(it) }
                   statements(loop_statements).each { until_node.statements.insert_before(it) }
+                  @jump_targets.pop
                   until_node
                 in Prism::ForNode[index: Prism::LocalVariableTargetNode[name:, depth:], collection:,
                                   statements: loop_statements]
                   for_node = Compiler::ASTIR::BareRubyAST::ForNode.new(span:, variable: local_variable(name, depth))
                   statements(collection).each { for_node.collection.insert_before(it) }
+                  @jump_targets << for_node
                   statements(loop_statements).each { for_node.statements.insert_before(it) }
+                  @jump_targets.pop
                   for_node
                 in Prism::BreakNode[arguments:]
-                  break_node = Compiler::ASTIR::BareRubyAST::BreakNode.new(span:)
+                  target = jump_target(prism_node)
+                  break_node = Compiler::ASTIR::BareRubyAST::BreakNode.new(span:, target:)
                   statements(arguments).each { break_node.value.insert_before(it) }
                   break_node
                 in Prism::NextNode[arguments:]
-                  next_node = Compiler::ASTIR::BareRubyAST::NextNode.new(span:)
+                  target = jump_target(prism_node)
+                  next_node = Compiler::ASTIR::BareRubyAST::NextNode.new(span:, target:)
                   statements(arguments).each { next_node.value.insert_before(it) }
                   next_node
                 in Prism::ReturnNode[arguments:]
-                  return_node = Compiler::ASTIR::BareRubyAST::ReturnNode.new(span:)
+                  target = jump_target(prism_node)
+                  return_node = Compiler::ASTIR::BareRubyAST::ReturnNode.new(span:, target:)
                   statements(arguments).each { return_node.value.insert_before(it) }
                   return_node
-                in Prism::RetryNode then Compiler::ASTIR::BareRubyAST::RetryNode.new(span:)
+                in Prism::RetryNode
+                  target = jump_target(prism_node)
+                  Compiler::ASTIR::BareRubyAST::RetryNode.new(span:, target:)
                 in Prism::ParenthesesNode | Prism::BeginNode[rescue_clause: nil, ensure_clause: nil]
                   statements_node = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span:)
                   statements(prism_node).each { statements_node.body.insert_before(it) }
@@ -299,10 +310,12 @@ module BareRuby
                   begin_node = Compiler::ASTIR::BareRubyAST::BeginNode.new(span:)
                   statements(begin_statements).each { begin_node.statements.insert_before(it) }
                   prism_rescue = rescue_clause
+                  @jump_targets << begin_node
                   while prism_rescue
                     begin_node.rescue_clauses.insert_before(node(prism_rescue))
                     prism_rescue = prism_rescue.subsequent
                   end
+                  @jump_targets.pop
                   statements(else_clause).each { begin_node.else_clause.insert_before(it) }
                   statements(ensure_clause).each { begin_node.ensure_clause.insert_before(it) }
                   begin_node
@@ -337,7 +350,9 @@ module BareRuby
                   parameter_nodes[:keyword_parameters].each { block.keyword_parameters.insert_before(it) }
                   parameter_nodes[:block_parameter].each { block.block_parameter.insert_before(it) }
                   @scopes << scope
+                  @jump_targets << block
                   statements(body).each { scope.body.insert_before(it) }
+                  @jump_targets.pop
                   @scopes.pop
                   block.body.insert_before(scope)
                   block
@@ -350,7 +365,9 @@ module BareRuby
                   parameter_nodes[:keyword_parameters].each { lambda_node.keyword_parameters.insert_before(it) }
                   parameter_nodes[:block_parameter].each { lambda_node.block_parameter.insert_before(it) }
                   @scopes << scope
+                  @jump_targets << lambda_node
                   statements(body).each { scope.body.insert_before(it) }
+                  @jump_targets.pop
                   @scopes.pop
                   lambda_node.body.insert_before(scope)
                   lambda_node
@@ -518,6 +535,18 @@ module BareRuby
                 variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: nil)
                 scope_node.variables.insert_before(variable)
                 variable
+              end
+
+              def jump_target(prism_node)
+                ast = Compiler::ASTIR::BareRubyAST
+                target_classes =
+                  case prism_node
+                  in Prism::BreakNode | Prism::NextNode
+                    [ast::WhileNode, ast::UntilNode, ast::ForNode, ast::BlockNode, ast::LambdaNode]
+                  in Prism::ReturnNode then [ast::MethodDefinitionNode, ast::LambdaNode]
+                  in Prism::RetryNode then [ast::BeginNode]
+                  end
+                @jump_targets.rfind { target_classes.include?(it.class) }
               end
 
               def block_parameter

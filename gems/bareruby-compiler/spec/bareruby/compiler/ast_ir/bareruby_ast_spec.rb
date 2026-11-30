@@ -753,34 +753,43 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a break that passes a value" do
-      let(:statements) { [with_children(described_class::BreakNode.new(span:), value: [one])] }
+    context "with a jump in the body of a loop" do
+      let(:while_node) { described_class::WhileNode.new(span:, begin_modifier: false) }
+      let(:statements) { [with_children(while_node, statements: [jump])] }
 
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                    break @1
-                      value
-                        integer value=1 @1
-      TEXT
+      context "for a break that passes a value" do
+        let(:jump) { with_children(described_class::BreakNode.new(span:, target: while_node), value: [one]) }
 
-      it { is_expected.to eq(expected_text) }
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                      while #1 begin_modifier=false @1
+                        statements
+                          break target=#1 @1
+                            value
+                              integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "for a next that passes a value" do
+        let(:jump) { with_children(described_class::NextNode.new(span:, target: while_node), value: [one]) }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                      while #1 begin_modifier=false @1
+                        statements
+                          next target=#1 @1
+                            value
+                              integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
     end
 
-    context "with a next that passes a value" do
-      let(:statements) { [with_children(described_class::NextNode.new(span:), value: [one])] }
-
-      let(:expected_text) { <<~TEXT }
-        #{source_header}
-                    next @1
-                      value
-                        integer value=1 @1
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
-    context "with a return without a value" do
-      let(:statements) { [described_class::ReturnNode.new(span:)] }
+    context "with a return without a value at the top level" do
+      let(:statements) { [described_class::ReturnNode.new(span:, target: nil)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
@@ -790,12 +799,20 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a retry" do
-      let(:statements) { [described_class::RetryNode.new(span:)] }
+    context "with a retry in a rescue clause" do
+      let(:begin_node) { described_class::BeginNode.new(span:) }
+      let(:rescue_node) { described_class::RescueNode.new(span:, variable: nil) }
+      let(:retry_node) { described_class::RetryNode.new(span:, target: begin_node) }
+      let(:rescue_clause) { with_children(rescue_node, statements: [retry_node]) }
+      let(:statements) { [with_children(begin_node, rescue_clauses: [rescue_clause])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    retry @1
+                    begin #1 @1
+                      rescue_clauses
+                        rescue @1
+                          statements
+                            retry target=#1 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

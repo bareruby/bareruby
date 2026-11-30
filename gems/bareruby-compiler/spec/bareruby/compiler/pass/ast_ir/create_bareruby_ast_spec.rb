@@ -1632,14 +1632,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    while begin_modifier=false @1
+                    while #1 begin_modifier=false @1
                       predicate
                         variable_read name=A qualified=false @1
                       statements
-                        break @2
+                        break target=#1 @2
                           value
                             integer value=1 @2
-                        next @3
+                        next target=#1 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1654,16 +1654,78 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    method_definition name=m kind=def forwarding=false return_variable=#1 @1
+                    method_definition #1 name=m kind=def forwarding=false return_variable=#2 @1
                       body
                         scope @1
                           variables
                             variable_definition name=self
-                            variable_definition #1
+                            variable_definition #2
                           body
-                            return @2
+                            return target=#1 @2
                               value
                                 integer value=1 @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with break and return in a block in a method" do
+      let(:source) { <<~RUBY }
+        def m
+          n do
+            break
+            return
+          end
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    method_definition #1 name=m kind=def forwarding=false return_variable=#2 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                            variable_definition #2
+                          body
+                            call name=n safe_navigation=false forwarding=false @2
+                              block
+                                block #3 trailing_comma=false return_variable=#4 @2
+                                  body
+                                    scope @2
+                                      variables
+                                        variable_definition #4
+                                      body
+                                        break target=#3 @3
+                                        return target=#1 @4
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with return in a lambda" do
+      let(:source) { "-> { return }" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    lambda #1 return_variable=#2 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition #2
+                          body
+                            return target=#1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with return at the top level" do
+      let(:source) { "return" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    return @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1692,7 +1754,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                     variable_definition name=self
                     variable_definition #1 name=e
                   body
-                    begin @1
+                    begin #2 @1
                       statements
                         integer value=1 @2
                       rescue_clauses
@@ -1700,7 +1762,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                           exceptions
                             variable_read name=StandardError qualified=false @3
                           statements
-                            retry @4
+                            retry target=#2 @4
                       else_clause
                         integer value=2 @6
                       ensure_clause

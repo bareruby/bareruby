@@ -8,14 +8,17 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class NextNode < NodeBase
-          def initialize(span:)
-            super
+          attr_reader :target
+
+          def initialize(span:, target:)
+            super(span:)
+            @target = target
             @sub_code_blocks = { value: SubCodeBlockTerminalNode.new(self, :value) }
           end
 
           def value = @sub_code_blocks[:value]
 
-          def deconstruct_keys(_keys) = { span:, value: }
+          def deconstruct_keys(_keys) = { span:, target:, value: }
         end
       end
     end
