@@ -110,19 +110,33 @@ module BareRuby
               end
             end
 
+            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
             def infer_operator_write(write)
-              target = write.target.after
-              return unless target in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
-
-              type = infer_operator(write, variable.type)
-              widen(variable, type)
-              type
+              case write.target.after
+              in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
+                type = infer_operator(write, variable.type)
+                widen(variable, type)
+                type
+              in Compiler::ASTIR::BareRubyAST::AttributeTargetNode => target
+                receiver_type, index_types = infer_target(target)
+                type = infer_operator(write, read_target(target, receiver_type, index_types))
+                write_target(target, receiver_type, index_types, type)
+                type
+              else nil
+              end
             end
 
             def infer_target(target)
               receiver_type = infer_statements(target.receiver)
               index_types = target.is_a?(Compiler::ASTIR::BareRubyAST::IndexTargetNode) ? infer_arguments(target) : {}
               [receiver_type, index_types]
+            end
+
+            def read_target(target, receiver_type, index_types)
+              arguments = index_types.values.map { [nil, it] }
+              callee, = resolve_call(receiver_type, target.name, arguments)
+              target.reader_callee = callee
+              callee&.return_variable&.type
             end
 
             def write_target(target, receiver_type, index_types, value_type)
