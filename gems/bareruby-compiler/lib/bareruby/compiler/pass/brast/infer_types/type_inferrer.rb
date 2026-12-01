@@ -112,7 +112,7 @@ module BareRuby
               argument_types = infer_arguments(call)
               positional_types = argument_types.select { |argument, _| argument.name.nil? }.values
               rows = lookup_method(self_type, call.name) if self_type
-              key = instance_key(self_type, positional_types)
+              key = instance_key(self_type, argument_types)
               callee =
                 if rows&.first&.kind == :native_def then select_row(rows, self_type, positional_types)
                 elsif rows && key then instance_for(rows.first, key)
@@ -135,15 +135,19 @@ module BareRuby
               types
             end
 
+            # rubocop:disable-next Metrics/AbcSize -- one method builds the receiver, positional and keyword parts of a tuple
             def instance_key(self_type, argument_types)
-              types = [self_type, *argument_types]
+              types = [self_type, *argument_types.values]
               return if types.include?(nil)
 
-              types.map do |type_name|
+              elements = types.map do |type_name|
                 next type_name unless class_of(type_name) == :Integer
 
                 type_name[0] == "U" ? :UInt : :Int
               end
+              self_element = elements.shift
+              keyword_elements, positional_elements = argument_types.keys.zip(elements).partition { it.first.name }
+              [self_element, positional_elements.map(&:last), keyword_elements.map { [it.first.name, it.last] }.sort]
             end
 
             def instance_for(method_definition, key)
@@ -168,9 +172,10 @@ module BareRuby
               nil
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method fills the parameters with default values from the left
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method binds the positional and then the keyword arguments
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method binds the positional and then the keyword arguments
             def bind_arguments(callee, arguments)
-              positional_arguments = arguments.select { it.name.nil? }
+              positional_arguments, keyword_arguments = arguments.partition { it.name.nil? }
               parameters = []
               parameter = callee.positional_parameters.after
               until parameter.terminal?
@@ -185,6 +190,11 @@ module BareRuby
                 optional_count.negative?
               end
               positional_arguments.zip(bound_parameters) { |argument, bound| argument.parameter = bound&.variable }
+              keyword_arguments.each do |argument|
+                parameter = callee.keyword_parameters.after
+                parameter = parameter.after until parameter.terminal? || parameter.variable.name == argument.name
+                argument.parameter = (parameter.variable unless parameter.terminal?)
+              end
               nil
             end
 

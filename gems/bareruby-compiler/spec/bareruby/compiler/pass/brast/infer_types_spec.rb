@@ -855,5 +855,108 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with calls of a method with keyword parameters that pass the keywords in two orders and omit one" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def k(a:, b: a) = b
+        x = k(b: 2.0, a: 1)
+        y = k(a: 1, b: 3.0)
+        z = k(a: 1)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        root
+          programs
+            program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self type=Object
+                    variable_definition #1 name=x type=Float
+                    variable_definition #2 name=y type=Float
+                    variable_definition #3 name=z type=Int32
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        variable_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    method_definition #4 name=k kind=def forwarding=false return_variable=#7 @6
+                      keyword_parameters
+                        parameter variable=#5 @6
+                        parameter variable=#6 @6
+                          value
+                            variable_read qualified=false variable=#5 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #5 name=a type=Int32
+                            variable_definition #6 name=b type=Float
+                            variable_definition #7 type=Float
+                          body
+                            variable_read qualified=false variable=#6 @6
+                    method_definition #8 name=k kind=def forwarding=false return_variable=#11 @6
+                      keyword_parameters
+                        parameter variable=#9 @6
+                        parameter variable=#10 @6
+                          value
+                            variable_read qualified=false variable=#9 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #9 name=a type=Int32
+                            variable_definition #10 name=b type=Int32
+                            variable_definition #11 type=Int32
+                          body
+                            variable_read qualified=false variable=#10 @6
+                    write @7
+                      target
+                        variable_target qualified=false variable=#1 @7
+                      value
+                        call name=k safe_navigation=false forwarding=false callee=#4 @7
+                          arguments
+                            argument name=b parameter=#6 @7
+                              value
+                                float value="2.0" @7
+                            argument name=a parameter=#5 @7
+                              value
+                                integer value=1 @7
+                    write @8
+                      target
+                        variable_target qualified=false variable=#2 @8
+                      value
+                        call name=k safe_navigation=false forwarding=false callee=#4 @8
+                          arguments
+                            argument name=a parameter=#5 @8
+                              value
+                                integer value=1 @8
+                            argument name=b parameter=#6 @8
+                              value
+                                float value="3.0" @8
+                    write @9
+                      target
+                        variable_target qualified=false variable=#3 @9
+                      value
+                        call name=k safe_navigation=false forwarding=false callee=#8 @9
+                          arguments
+                            argument name=a parameter=#9 @9
+                              value
+                                integer value=1 @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
