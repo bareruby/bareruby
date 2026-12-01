@@ -117,9 +117,10 @@ module BareRuby
               end
               argument_types = arguments.map { infer_statements(it.value) }
               rows = lookup_method(self_type, call.name) if self_type
+              key = instance_key(self_type, argument_types)
               callee =
                 if rows&.first&.kind == :native_def then select_row(rows, self_type, argument_types)
-                elsif rows then instance_for(rows.first, instance_key(self_type, argument_types))
+                elsif rows && key then instance_for(rows.first, key)
                 end
               call.callee = callee
               parameter = callee&.positional_parameters&.after
@@ -134,7 +135,10 @@ module BareRuby
             end
 
             def instance_key(self_type, argument_types)
-              [self_type, *argument_types].map do |type_name|
+              types = [self_type, *argument_types]
+              return if types.include?(nil)
+
+              types.map do |type_name|
                 next type_name unless class_of(type_name) == :Integer
 
                 type_name[0] == "U" ? :UInt : :Int
