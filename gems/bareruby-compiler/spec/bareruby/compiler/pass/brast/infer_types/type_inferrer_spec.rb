@@ -2589,5 +2589,81 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with calls of a method with an integer and with integers of two widths that may be nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}def f(v) = v
+        t = true
+        a = (t ? 1 : nil)
+        b = (t ? 2_147_483_648 : nil)
+        f(1)
+        f(a)
+        f(b)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=a type=Int32?
+                    variable_definition #3 name=b type=Int64?
+                  body
+        #{prelude_classes}
+                    method_definition #4 name=f kind=def forwarding=false return_variable=#6 @5
+                      positional_parameters
+                        parameter variable=#5 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #5 name=v type=Int64?
+                            variable_definition #6 type=Int64?
+                          body
+                            variable_read qualified=false variable=#5 @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#1 @6
+                      value
+                        true @6
+                    write @7
+                      target
+                        variable_target qualified=false variable=#2 @7
+                      value
+                        if @7
+                          predicate
+                            variable_read qualified=false variable=#1 @7
+                          statements
+                            integer value=1 @7
+                          subsequent
+                            nil @7
+                    write @8
+                      target
+                        variable_target qualified=false variable=#3 @8
+                      value
+                        if @8
+                          predicate
+                            variable_read qualified=false variable=#1 @8
+                          statements
+                            integer value=2147483648 @8
+                          subsequent
+                            nil @8
+                    call name=f safe_navigation=false forwarding=false callee=#4 @9
+                      arguments
+                        argument parameter=#5 @9
+                          value
+                            integer value=1 @9
+                    call name=f safe_navigation=false forwarding=false callee=#4 @10
+                      arguments
+                        argument parameter=#5 @10
+                          value
+                            variable_read qualified=false variable=#2 @10
+                    call name=f safe_navigation=false forwarding=false callee=#4 @11
+                      arguments
+                        argument parameter=#5 @11
+                          value
+                            variable_read qualified=false variable=#3 @11
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

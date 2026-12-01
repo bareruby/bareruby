@@ -349,15 +349,18 @@ module BareRuby
               [callee, parameters]
             end
 
-            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity -- one method builds the receiver, positional and keyword parts of a tuple
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method builds the receiver, positional and keyword parts of a tuple
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method builds the receiver, positional and keyword parts of a tuple
             def instance_key(self_type, arguments)
               types = [self_type, *arguments.map(&:last)]
               return if types.include?(nil)
 
-              elements = types.map do |type_name|
-                next type_name unless class_of(type_name) == :Integer
+              elements = []
+              types.each do |type_name|
+                value_type = type_name.end_with?("?") ? non_nil_type(type_name) : type_name
+                next elements << value_type unless class_of(value_type) == :Integer
 
-                type_name[0] == "U" ? :UInt : :Int
+                elements << (value_type[0] == "U" ? :UInt : :Int)
               end
               self_element = elements.shift
               keyword_elements, positional_elements = arguments.map(&:first).zip(elements).partition(&:first)
