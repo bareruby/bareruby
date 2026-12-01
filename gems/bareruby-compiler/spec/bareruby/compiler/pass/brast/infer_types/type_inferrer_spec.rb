@@ -1712,5 +1712,73 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with local variables read after an assignment in one branch, in both branches and in their own value" do
+      let(:source) { <<~RUBY }
+        t = true
+        if t then x = 1 end
+        y = x
+        if t then z = 1 else z = 2 end
+        w = z
+        v = v
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=x type=Int32?
+                    variable_definition #3 name=y type=Int32?
+                    variable_definition #4 name=z type=Int32
+                    variable_definition #5 name=w type=Int32
+                    variable_definition #6 name=v type=nil
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        true @1
+                    if @2
+                      predicate
+                        variable_read qualified=false variable=#1 @2
+                      statements
+                        write @2
+                          target
+                            variable_target qualified=false variable=#2 @2
+                          value
+                            integer value=1 @2
+                    write @3
+                      target
+                        variable_target qualified=false variable=#3 @3
+                      value
+                        variable_read qualified=false variable=#2 @3
+                    if @4
+                      predicate
+                        variable_read qualified=false variable=#1 @4
+                      statements
+                        write @4
+                          target
+                            variable_target qualified=false variable=#4 @4
+                          value
+                            integer value=1 @4
+                      subsequent
+                        write @4
+                          target
+                            variable_target qualified=false variable=#4 @4
+                          value
+                            integer value=2 @4
+                    write @5
+                      target
+                        variable_target qualified=false variable=#5 @5
+                      value
+                        variable_read qualified=false variable=#4 @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#6 @6
+                      value
+                        variable_read qualified=false variable=#6 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

@@ -18,6 +18,7 @@ module BareRuby
               @inferred = {}.compare_by_identity
               @instances = {}.compare_by_identity
               @templates = {}.compare_by_identity
+              @assigned = {}.compare_by_identity
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -53,8 +54,18 @@ module BareRuby
             end
 
             def infer_program(program)
-              infer_statements(program.scope.after.body)
+              scope = program.scope.after
+              with_assigned([scope.variables.after]) { infer_statements(scope.body) }
               nil
+            end
+
+            def with_assigned(variables)
+              saved = @assigned
+              @assigned = {}.compare_by_identity
+              variables.each { @assigned[it] = true }
+              result = yield
+              @assigned = saved
+              result
             end
 
             def infer_statements(terminal)
@@ -75,10 +86,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::FloatNode then :Float
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
-              in Compiler::ASTIR::BareRubyAST::VariableReadNode[
-                variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable
-              ]
-                variable.type
+              in Compiler::ASTIR::BareRubyAST::VariableReadNode[variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode]
+                infer_read(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then infer_write(node)
               in Compiler::ASTIR::BareRubyAST::OperatorWriteNode then infer_operator_write(node)
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
@@ -92,9 +101,16 @@ module BareRuby
                 nil
               in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
                  Compiler::ASTIR::BareRubyAST::SingletonClassNode
-                infer_statements(node.body.after.body)
+                scope = node.body.after
+                with_assigned([scope.variables.after]) { infer_statements(scope.body) }
               else nil
               end
+            end
+
+            def infer_read(read)
+              variable = read.variable
+              widen(variable, :nil) unless @assigned.key?(variable)
+              variable.type
             end
 
             def infer_if(node)
@@ -103,7 +119,16 @@ module BareRuby
             end
 
             def infer_branches(terminals)
-              terminals.map { infer_statements(it) }.reduce { |type_name, other| least_upper_bound(type_name, other) }
+              before = @assigned
+              types = []
+              reached = []
+              terminals.each do |terminal|
+                @assigned = before.dup
+                types << infer_statements(terminal)
+                reached << @assigned
+              end
+              @assigned = reached.reduce { |left, right| left.select { |variable, _| right.key?(variable) } }
+              types.reduce { |type_name, other| least_upper_bound(type_name, other) }
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
@@ -112,6 +137,7 @@ module BareRuby
               in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
                 type = infer_statements(write.value)
                 widen(variable, type)
+                @assigned[variable] = true
                 type
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
@@ -126,9 +152,10 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
             def infer_operator_write(write)
               case write.target.after
-              in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
-                type = infer_operator(write, variable.type)
+              in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable } => target
+                type = infer_operator(write, infer_read(target))
                 widen(variable, type)
+                @assigned[variable] = true
                 type
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
@@ -328,8 +355,8 @@ module BareRuby
               variables
             end
 
-            # rubocop:disable-next Metrics/AbcSize -- one method widens self and each parameter before the body
-            # rubocop:disable-next Metrics/MethodLength -- one method widens self and each parameter before the body
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method widens self and each parameter before the body
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method widens self and each parameter before the body
             def infer_method(method_definition, self_type, bound_types)
               scope = method_definition.body.after
               widen(scope.variables.after, self_type)
@@ -337,16 +364,23 @@ module BareRuby
               return if @inferred.key?(method_definition)
 
               @inferred[method_definition] = true
-              [method_definition.positional_parameters, method_definition.keyword_parameters].each do |terminal_node|
+              parameters = []
+              [method_definition.positional_parameters, method_definition.keyword_parameters,
+               method_definition.block_parameter].each do |terminal_node|
                 parameter = terminal_node.after
                 until parameter.terminal?
-                  supplied = bound_types.any? { it.first.equal?(parameter.variable) }
-                  omitted = !supplied && !parameter.value.after.terminal?
-                  widen(parameter.variable, infer_statements(parameter.value)) if omitted
+                  parameters << parameter
                   parameter = parameter.after
                 end
               end
-              widen(method_definition.return_variable, infer_statements(scope.body))
+              with_assigned([scope.variables.after, *parameters.map(&:variable)]) do
+                parameters.each do |parameter|
+                  supplied = bound_types.any? { it.first.equal?(parameter.variable) }
+                  omitted = !supplied && !parameter.value.after.terminal?
+                  widen(parameter.variable, infer_statements(parameter.value)) if omitted
+                end
+                widen(method_definition.return_variable, infer_statements(scope.body))
+              end
               nil
             end
 
