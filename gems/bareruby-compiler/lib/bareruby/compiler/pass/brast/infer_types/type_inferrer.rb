@@ -36,7 +36,7 @@ module BareRuby
                 end
                 break unless @changed
               end
-              nil
+              remove_unused_instances
             end
 
             private
@@ -51,6 +51,13 @@ module BareRuby
                   variable.type = names.fetch(variable.type, variable.type)
                   variable = variable.after
                 end
+              end
+              nil
+            end
+
+            def remove_unused_instances
+              @instances.each_value do |instances|
+                instances.each_value { it.delete unless @inferred.key?(it) }
               end
               nil
             end
@@ -131,7 +138,7 @@ module BareRuby
             def infer_short_circuit(node)
               left_type = infer_statements(node.left)
               passed_type =
-                node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode) ? falsy_type(left_type) : truthy_type(left_type)
+                node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode) ? falsy_type(left_type) : non_nil_type(left_type)
               least_upper_bound(passed_type, infer_discarded(node.right))
             end
 
@@ -185,13 +192,15 @@ module BareRuby
               types.reduce { |type_name, other| least_upper_bound(type_name, other) }
             end
 
-            def infer_discarded(terminal)
+            def discarding_assignments
               saved = @assigned
               @assigned = saved.dup
-              type = infer_statements(terminal)
+              result = yield
               @assigned = saved
-              type
+              result
             end
+
+            def infer_discarded(terminal) = discarding_assignments { infer_statements(terminal) }
 
             # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
             def infer_write(write)
@@ -203,10 +212,11 @@ module BareRuby
                 type
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
-                receiver_type, index_types = infer_target(target)
-                type = infer_statements(write.value)
-                write_target(target, receiver_type, index_types, type)
-                type
+                infer_target_write(target) do |receiver_type, index_types|
+                  type = infer_statements(write.value)
+                  write_target(target, receiver_type, index_types, type)
+                  type
+                end
               else nil
               end
             end
@@ -221,10 +231,11 @@ module BareRuby
                 type
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
-                receiver_type, index_types = infer_target(target)
-                type = infer_operator(write, read_target(target, receiver_type, index_types))
-                write_target(target, receiver_type, index_types, type)
-                type
+                infer_target_write(target) do |receiver_type, index_types|
+                  type = infer_operator(write, read_target(target, receiver_type, index_types))
+                  write_target(target, receiver_type, index_types, type)
+                  type
+                end
               else nil
               end
             end
@@ -238,21 +249,29 @@ module BareRuby
                 value_type = infer_discarded(write.value)
                 widen(variable, value_type)
                 @assigned[variable] = true if or_write
+                least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
-                receiver_type, index_types = infer_target(target)
-                current_type = read_target(target, receiver_type, index_types)
-                value_type = infer_discarded(write.value)
-                write_target(target, receiver_type, index_types, value_type)
-              else return
+                infer_target_write(target) do |receiver_type, index_types|
+                  current_type = read_target(target, receiver_type, index_types)
+                  value_type = infer_discarded(write.value)
+                  write_target(target, receiver_type, index_types, value_type)
+                  least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
+                end
+              else nil
               end
-              least_upper_bound(or_write ? truthy_type(current_type) : falsy_type(current_type), value_type)
             end
 
-            def infer_target(target)
+            def infer_target_write(target)
               receiver_type = infer_statements(target.receiver)
               index_types = target.is_a?(Compiler::ASTIR::BareRubyAST::IndexTargetNode) ? infer_arguments(target) : {}
-              [receiver_type, index_types]
+              return yield(receiver_type, index_types) unless target in { safe_navigation: true }
+
+              value_type = non_nil_type(receiver_type)
+              type = discarding_assignments { yield(value_type, index_types) }
+              return type if value_type == receiver_type
+
+              value_type == :never ? :nil : least_upper_bound(type, :nil)
             end
 
             def read_target(target, receiver_type, index_types)
@@ -279,7 +298,8 @@ module BareRuby
               callee&.return_variable&.type
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method follows a call in the order it evaluates
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method follows a call in the order it evaluates
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method follows a call in the order it evaluates
             def infer_call(call)
               receiver = call.receiver.after
               if receiver.terminal?
@@ -287,18 +307,47 @@ module BareRuby
                 until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
                   scope = scope.parent
                 end
-                self_type = scope.variables.after.type
+                receiver_type = scope.variables.after.type
               else
-                self_type = infer_node(receiver)
+                receiver_type = infer_node(receiver)
               end
-              argument_types = infer_arguments(call)
+              safe_navigation = call.safe_navigation
+              nilable = receiver_type&.end_with?("?")
+              value_type = nilable || safe_navigation ? non_nil_type(receiver_type) : receiver_type
+              argument_types =
+                if safe_navigation then discarding_assignments { infer_arguments(call) }
+                else infer_arguments(call)
+                end
               arguments = argument_types.map { |argument, type| [argument.name, type] }
-              callee, parameters = resolve_call(self_type, call.name, arguments)
+              callee, parameters = resolve_call(value_type, call.name, arguments)
               call.callee = callee
-              return unless callee
+              call.nil_callee, = (resolve_call(:nil, call.name, arguments) if nilable && !safe_navigation)
+              argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
+              positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
+              nil_path_rows = place_nil_argument_paths(call, value_type, positional_types)
+              return_types = [callee, call.nil_callee, *nil_path_rows].compact.map { it.return_variable.type }
+              type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
+              safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
+            end
 
-              argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter }
-              callee.return_variable.type
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method clears the paths and then places one for each set of nil arguments
+            def place_nil_argument_paths(call, self_type, positional_types)
+              call.nil_argument_paths.after.delete until call.nil_argument_paths.after.terminal?
+              return [] unless call.callee&.kind == :native_def
+
+              rows = lookup_method(self_type, call.name)
+              nilable = positional_types.each_index.select { positional_types[it]&.end_with?("?") }
+              selected = []
+              (1..nilable.size).flat_map { nilable.combination(it).to_a }.each do |nil_arguments|
+                types = positional_types.dup
+                nil_arguments.each { types[it] = :nil }
+                row = select_row(rows, self_type, types)
+                call.nil_argument_paths.insert_before(
+                  Compiler::ASTIR::BareRubyAST::NilArgumentPathNode.new(span: call.span, nil_arguments:, callee: row)
+                )
+                selected << row
+              end
+              selected
             end
 
             def infer_arguments(node)
@@ -329,15 +378,18 @@ module BareRuby
               [callee, parameters]
             end
 
-            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity -- one method builds the receiver, positional and keyword parts of a tuple
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method builds the receiver, positional and keyword parts of a tuple
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method builds the receiver, positional and keyword parts of a tuple
             def instance_key(self_type, arguments)
               types = [self_type, *arguments.map(&:last)]
               return if types.include?(nil)
 
-              elements = types.map do |type_name|
-                next type_name unless class_of(type_name) == :Integer
+              elements = []
+              types.each do |type_name|
+                value_type = type_name.end_with?("?") ? non_nil_type(type_name) : type_name
+                next elements << value_type unless class_of(value_type) == :Integer
 
-                type_name[0] == "U" ? :UInt : :Int
+                elements << (value_type[0] == "U" ? :UInt : :Int)
               end
               self_element = elements.shift
               keyword_elements, positional_elements = arguments.map(&:first).zip(elements).partition(&:first)
@@ -497,7 +549,8 @@ module BareRuby
                 self_declared = row.body.after.variables.after.type
                 pairs = (self_declared ? [[self_type, self_declared]] : []) + argument_types.zip(declared)
                 row_grades = []
-                pairs.each do |actual, expected|
+                pairs.each do |actual_type, expected|
+                  actual = actual_type&.end_with?("?") ? non_nil_type(actual_type) : actual_type
                   integers = class_of(actual) == :Integer && class_of(expected) == :Integer && actual[0] == expected[0]
                   widening = (expected[/\d+/].to_i - actual[/\d+/].to_i if integers)
                   distance = ancestors(class_of(actual)).index(expected)
@@ -526,7 +579,7 @@ module BareRuby
 
             def integer_type(value) = value.bit_length < 32 ? :Int32 : :Int64
 
-            def truthy_type(type_name)
+            def non_nil_type(type_name)
               case type_name
               in nil then nil
               in :nil then :never

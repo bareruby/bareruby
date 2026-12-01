@@ -342,6 +342,12 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.nil_callee).to equal(copied_referenced) }
       end
 
+      context "with the callee of a NilArgumentPathNode" do
+        let(:referencing) { ast::NilArgumentPathNode.new(span:, nil_arguments: [0], callee: referenced) }
+
+        it { expect(copied_referencing.callee).to equal(copied_referenced) }
+      end
+
       context "with the callee of a SuperNode" do
         let(:referencing) { ast::SuperNode.new(span:, forwarding: false).tap { it.callee = referenced } }
 
