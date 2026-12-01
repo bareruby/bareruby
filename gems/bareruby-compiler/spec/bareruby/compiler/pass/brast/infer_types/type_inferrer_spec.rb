@@ -2246,5 +2246,102 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with calls on a receiver that may be nil of a method NilClass defines and of a method it does not" do
+      let(:source) { <<~RUBY }
+        class NilClass
+          def m = nil
+        end
+        class Integer
+          def m = 1
+          def n = 2.5
+        end
+        t = true
+        a = (t ? 1 : nil)
+        r = a.m
+        s = a.n
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=a type=Int32?
+                    variable_definition #3 name=r type=Int32?
+                    variable_definition #4 name=s type=Float
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=NilClass qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:NilClass>
+                          body
+                            method_definition #5 name=m kind=def forwarding=false return_variable=#6 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=nil
+                                    variable_definition #6 type=nil
+                                  body
+                                    nil @2
+                    class @4
+                      constant_path
+                        variable_read name=Integer qualified=false @4
+                      body
+                        scope @4
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #7 name=m kind=def forwarding=false return_variable=#8 @5
+                              body
+                                scope @5
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #8 type=Int32
+                                  body
+                                    integer value=1 @5
+                            method_definition #9 name=n kind=def forwarding=false return_variable=#10 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #10 type=Float
+                                  body
+                                    float value="2.5" @6
+                    write @8
+                      target
+                        variable_target qualified=false variable=#1 @8
+                      value
+                        true @8
+                    write @9
+                      target
+                        variable_target qualified=false variable=#2 @9
+                      value
+                        if @9
+                          predicate
+                            variable_read qualified=false variable=#1 @9
+                          statements
+                            integer value=1 @9
+                          subsequent
+                            nil @9
+                    write @10
+                      target
+                        variable_target qualified=false variable=#3 @10
+                      value
+                        call name=m safe_navigation=false forwarding=false callee=#7 nil_callee=#5 @10
+                          receiver
+                            variable_read qualified=false variable=#2 @10
+                    write @11
+                      target
+                        variable_target qualified=false variable=#4 @11
+                      value
+                        call name=n safe_navigation=false forwarding=false callee=#9 @11
+                          receiver
+                            variable_read qualified=false variable=#2 @11
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

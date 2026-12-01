@@ -131,7 +131,7 @@ module BareRuby
             def infer_short_circuit(node)
               left_type = infer_statements(node.left)
               passed_type =
-                node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode) ? falsy_type(left_type) : truthy_type(left_type)
+                node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode) ? falsy_type(left_type) : non_nil_type(left_type)
               least_upper_bound(passed_type, infer_discarded(node.right))
             end
 
@@ -246,7 +246,7 @@ module BareRuby
                 write_target(target, receiver_type, index_types, value_type)
               else return
               end
-              least_upper_bound(or_write ? truthy_type(current_type) : falsy_type(current_type), value_type)
+              least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
             end
 
             def infer_target(target)
@@ -279,7 +279,8 @@ module BareRuby
               callee&.return_variable&.type
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method follows a call in the order it evaluates
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method follows a call in the order it evaluates
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method follows a call in the order it evaluates
             def infer_call(call)
               receiver = call.receiver.after
               if receiver.terminal?
@@ -287,18 +288,20 @@ module BareRuby
                 until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
                   scope = scope.parent
                 end
-                self_type = scope.variables.after.type
+                receiver_type = scope.variables.after.type
               else
-                self_type = infer_node(receiver)
+                receiver_type = infer_node(receiver)
               end
+              nilable = receiver_type&.end_with?("?")
+              value_type = nilable ? non_nil_type(receiver_type) : receiver_type
               argument_types = infer_arguments(call)
               arguments = argument_types.map { |argument, type| [argument.name, type] }
-              callee, parameters = resolve_call(self_type, call.name, arguments)
+              callee, parameters = resolve_call(value_type, call.name, arguments)
               call.callee = callee
-              return unless callee
-
-              argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter }
-              callee.return_variable.type
+              call.nil_callee, = (resolve_call(:nil, call.name, arguments) if nilable)
+              argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
+              return_types = [callee, call.nil_callee].compact.map { it.return_variable.type }
+              return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
             end
 
             def infer_arguments(node)
@@ -526,7 +529,7 @@ module BareRuby
 
             def integer_type(value) = value.bit_length < 32 ? :Int32 : :Int64
 
-            def truthy_type(type_name)
+            def non_nil_type(type_name)
               case type_name
               in nil then nil
               in :nil then :never
