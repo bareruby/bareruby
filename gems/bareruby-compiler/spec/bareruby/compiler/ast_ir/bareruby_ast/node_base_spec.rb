@@ -186,4 +186,41 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     it { expect(second_node.before).to be_nil }
     it { expect(second_node.after).to be_nil }
   end
+
+  describe "#duplicate" do
+    subject(:copy) { parent.duplicate }
+
+    let(:child_terminal_node) { BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode.new(first_node, :value) }
+    let(:copied_nodes) { chain_by_after(copy.sub_code_blocks[:body]) }
+    let(:copied_children) { chain_by_after(copied_nodes.first.sub_code_blocks[:value]) }
+
+    before do
+      first_node.sub_code_blocks[:value] = child_terminal_node
+      child_terminal_node.insert_before(third_node)
+      [first_node, second_node].each { terminal_node.insert_before(it) }
+    end
+
+    it { expect(copy).not_to equal(parent) }
+    it { expect(copy.span).to equal(span) }
+    it { expect(copy.sub_code_blocks.keys).to eq([:body]) }
+    it { expect(copy.sub_code_blocks[:body]).not_to equal(terminal_node) }
+    it { expect(copied_nodes.size).to eq(2) }
+    it { expect(copied_nodes).not_to include(first_node, second_node) }
+    it { expect(copied_nodes.map(&:parent)).to all(equal(copy)) }
+    it { expect(copied_children.size).to eq(1) }
+    it { expect(copied_children).not_to include(third_node) }
+    it { expect(copied_children.map(&:parent)).to all(equal(copied_nodes.first)) }
+    it { expect(chain_by_after(terminal_node)).to match([first_node, second_node]) }
+    it { expect(chain_by_after(child_terminal_node)).to match([third_node]) }
+
+    context "when the duplicated node is in a sub code block" do
+      subject(:copy) { first_node.duplicate }
+
+      it { expect(copy.parent).to be_nil }
+      it { expect(copy.sub_code_block_name).to be_nil }
+      it { expect(copy.before).to be_nil }
+      it { expect(copy.after).to be_nil }
+      it { expect(first_node.parent).to equal(parent) }
+    end
+  end
 end
