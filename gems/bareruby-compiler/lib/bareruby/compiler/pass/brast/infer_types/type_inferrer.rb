@@ -100,7 +100,8 @@ module BareRuby
                 type = infer_statements(write.value)
                 widen(variable, type)
                 type
-              in Compiler::ASTIR::BareRubyAST::AttributeTargetNode => target
+              in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
+                 Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
                 receiver_type, index_types = infer_target(target)
                 type = infer_statements(write.value)
                 write_target(target, receiver_type, index_types, type)
@@ -118,11 +119,16 @@ module BareRuby
               type
             end
 
-            def infer_target(target) = [infer_statements(target.receiver), {}.compare_by_identity]
+            def infer_target(target)
+              receiver_type = infer_statements(target.receiver)
+              index_types = target.is_a?(Compiler::ASTIR::BareRubyAST::IndexTargetNode) ? infer_arguments(target) : {}
+              [receiver_type, index_types]
+            end
 
             def write_target(target, receiver_type, index_types, value_type)
               arguments = [*index_types.values, value_type].map { [nil, it] }
-              callee, parameters = resolve_call(receiver_type, :"#{target.name}=", arguments)
+              name = target.is_a?(Compiler::ASTIR::BareRubyAST::IndexTargetNode) ? :[]= : :"#{target.name}="
+              callee, parameters = resolve_call(receiver_type, name, arguments)
               target.writer_callee = callee
               index_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
               nil

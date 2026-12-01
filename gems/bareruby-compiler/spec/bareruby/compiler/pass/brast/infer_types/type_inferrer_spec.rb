@@ -1343,5 +1343,60 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with an index assignment" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def []=(i, v)
+            i
+          end
+        end
+        r = (2[1] = 2.5)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Float
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #2 name=[]= kind=def forwarding=false return_variable=#5 @2
+                              positional_parameters
+                                parameter variable=#3 @2
+                                parameter variable=#4 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #3 name=i type=Int32
+                                    variable_definition #4 name=v type=Float
+                                    variable_definition #5 type=Int32
+                                  body
+                                    variable_read qualified=false variable=#3 @3
+                    write @6
+                      target
+                        variable_target qualified=false variable=#1 @6
+                      value
+                        write @6
+                          target
+                            index_target writer_callee=#2 @6
+                              receiver
+                                integer value=2 @6
+                              arguments
+                                argument parameter=#3 @6
+                                  value
+                                    integer value=1 @6
+                          value
+                            float value="2.5" @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
