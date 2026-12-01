@@ -34,6 +34,12 @@ module BareRuby
           def deconstruct_keys(_keys)
             { span:, receiver:, name:, arguments:, block:, safe_navigation:, forwarding:, callee:, nil_callee: }
           end
+
+          def redirect_references(copies)
+            @callee = copies.fetch(@callee, @callee)
+            @nil_callee = copies.fetch(@nil_callee, @nil_callee)
+            nil
+          end
         end
       end
     end

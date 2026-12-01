@@ -222,5 +222,169 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
       it { expect(copy.after).to be_nil }
       it { expect(first_node.parent).to equal(parent) }
     end
+
+    context "when a node refers to a node outside the duplicated node" do
+      let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
+      let(:referencing) { ast::ReturnNode.new(span:, target: new_node) }
+
+      before { terminal_node.insert_before(referencing) }
+
+      it { expect(copied_nodes.last.target).to equal(new_node) }
+    end
+
+    context "when a node refers to a later node in the duplicated node" do
+      let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
+      let(:referenced) { described_class.new(span:) }
+      let(:copied_referencing) { copied_nodes[-2] }
+      let(:copied_referenced) { copied_nodes[-1] }
+
+      before { [referencing, referenced].each { terminal_node.insert_before(it) } }
+
+      context "with the variable of a VariableReadNode" do
+        let(:referencing) { ast::VariableReadNode.new(span:, name: nil, qualified: false, variable: referenced) }
+
+        it { expect(copied_referencing.variable).to equal(copied_referenced) }
+      end
+
+      context "with the variable of a VariableTargetNode" do
+        let(:referencing) { ast::VariableTargetNode.new(span:, name: nil, qualified: false, variable: referenced) }
+
+        it { expect(copied_referencing.variable).to equal(copied_referenced) }
+      end
+
+      context "with the variable of a ParameterNode" do
+        let(:referencing) { ast::ParameterNode.new(span:, variable: referenced) }
+
+        it { expect(copied_referencing.variable).to equal(copied_referenced) }
+      end
+
+      context "with the variable of a RescueNode" do
+        let(:referencing) { ast::RescueNode.new(span:, variable: referenced) }
+
+        it { expect(copied_referencing.variable).to equal(copied_referenced) }
+      end
+
+      context "with the return variable of a MethodDefinitionNode" do
+        let(:referencing) do
+          ast::MethodDefinitionNode.new(
+            span:, name: :m, kind: :def, function: nil, forwarding: false, return_variable: referenced
+          )
+        end
+
+        it { expect(copied_referencing.return_variable).to equal(copied_referenced) }
+      end
+
+      context "with the return variable of a BlockNode" do
+        let(:referencing) { ast::BlockNode.new(span:, trailing_comma: false, return_variable: referenced) }
+
+        it { expect(copied_referencing.return_variable).to equal(copied_referenced) }
+      end
+
+      context "with the return variable of a LambdaNode" do
+        let(:referencing) { ast::LambdaNode.new(span:, return_variable: referenced) }
+
+        it { expect(copied_referencing.return_variable).to equal(copied_referenced) }
+      end
+
+      context "with the target of a BreakNode" do
+        let(:referencing) { ast::BreakNode.new(span:, target: referenced) }
+
+        it { expect(copied_referencing.target).to equal(copied_referenced) }
+      end
+
+      context "with the target of a NextNode" do
+        let(:referencing) { ast::NextNode.new(span:, target: referenced) }
+
+        it { expect(copied_referencing.target).to equal(copied_referenced) }
+      end
+
+      context "with the target of a ReturnNode" do
+        let(:referencing) { ast::ReturnNode.new(span:, target: referenced) }
+
+        it { expect(copied_referencing.target).to equal(copied_referenced) }
+      end
+
+      context "with the target of a RetryNode" do
+        let(:referencing) { ast::RetryNode.new(span:, target: referenced) }
+
+        it { expect(copied_referencing.target).to equal(copied_referenced) }
+      end
+
+      context "with the block parameter of a YieldNode" do
+        let(:referencing) { ast::YieldNode.new(span:, block_parameter: referenced) }
+
+        it { expect(copied_referencing.block_parameter).to equal(copied_referenced) }
+      end
+
+      context "with the variable of a ForNode" do
+        let(:referencing) { ast::ForNode.new(span:, variable: referenced) }
+
+        it { expect(copied_referencing.variable).to equal(copied_referenced) }
+      end
+
+      context "with the each callee of a ForNode" do
+        let(:referencing) { ast::ForNode.new(span:, variable: nil).tap { it.each_callee = referenced } }
+
+        it { expect(copied_referencing.each_callee).to equal(copied_referenced) }
+      end
+
+      context "with the callee of a CallNode" do
+        let(:call) { ast::CallNode.new(span:, name: :m, safe_navigation: false, forwarding: false) }
+        let(:referencing) { call.tap { it.callee = referenced } }
+
+        it { expect(copied_referencing.callee).to equal(copied_referenced) }
+      end
+
+      context "with the nil callee of a CallNode" do
+        let(:call) { ast::CallNode.new(span:, name: :m, safe_navigation: false, forwarding: false) }
+        let(:referencing) { call.tap { it.nil_callee = referenced } }
+
+        it { expect(copied_referencing.nil_callee).to equal(copied_referenced) }
+      end
+
+      context "with the callee of a SuperNode" do
+        let(:referencing) { ast::SuperNode.new(span:, forwarding: false).tap { it.callee = referenced } }
+
+        it { expect(copied_referencing.callee).to equal(copied_referenced) }
+      end
+
+      context "with the callee of an OperatorWriteNode" do
+        let(:referencing) { ast::OperatorWriteNode.new(span:, binary_operator: :+).tap { it.callee = referenced } }
+
+        it { expect(copied_referencing.callee).to equal(copied_referenced) }
+      end
+
+      context "with the reader callee of an AttributeTargetNode" do
+        let(:target) { ast::AttributeTargetNode.new(span:, name: :x, safe_navigation: false) }
+        let(:referencing) { target.tap { it.reader_callee = referenced } }
+
+        it { expect(copied_referencing.reader_callee).to equal(copied_referenced) }
+      end
+
+      context "with the writer callee of an AttributeTargetNode" do
+        let(:target) { ast::AttributeTargetNode.new(span:, name: :x, safe_navigation: false) }
+        let(:referencing) { target.tap { it.writer_callee = referenced } }
+
+        it { expect(copied_referencing.writer_callee).to equal(copied_referenced) }
+      end
+
+      context "with the reader callee of an IndexTargetNode" do
+        let(:referencing) { ast::IndexTargetNode.new(span:).tap { it.reader_callee = referenced } }
+
+        it { expect(copied_referencing.reader_callee).to equal(copied_referenced) }
+      end
+
+      context "with the writer callee of an IndexTargetNode" do
+        let(:referencing) { ast::IndexTargetNode.new(span:).tap { it.writer_callee = referenced } }
+
+        it { expect(copied_referencing.writer_callee).to equal(copied_referenced) }
+      end
+
+      context "with the parameter of an ArgumentNode" do
+        let(:referencing) { ast::ArgumentNode.new(span:, name: nil).tap { it.parameter = referenced } }
+
+        it { expect(copied_referencing.parameter).to equal(copied_referenced) }
+      end
+    end
   end
 end

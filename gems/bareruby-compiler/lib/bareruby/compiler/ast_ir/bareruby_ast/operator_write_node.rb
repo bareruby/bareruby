@@ -25,6 +25,11 @@ module BareRuby
           def value = @sub_code_blocks[:value]
 
           def deconstruct_keys(_keys) = { span:, target:, binary_operator:, callee:, value: }
+
+          def redirect_references(copies)
+            @callee = copies.fetch(@callee, @callee)
+            nil
+          end
         end
       end
     end

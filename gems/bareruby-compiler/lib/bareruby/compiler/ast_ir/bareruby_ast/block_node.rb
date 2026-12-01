@@ -33,6 +33,11 @@ module BareRuby
               return_variable:
             }
           end
+
+          def redirect_references(copies)
+            @return_variable = copies.fetch(@return_variable, @return_variable)
+            nil
+          end
         end
       end
     end

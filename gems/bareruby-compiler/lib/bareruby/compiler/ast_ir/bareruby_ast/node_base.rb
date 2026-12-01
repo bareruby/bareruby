@@ -57,8 +57,13 @@ module BareRuby
           end
 
           def duplicate
-            duplicate_into({}.compare_by_identity)
+            copies = {}.compare_by_identity
+            copy = duplicate_into(copies)
+            copies.each_value { it.redirect_references(copies) }
+            copy
           end
+
+          def redirect_references(_copies) = nil
 
           protected
 

@@ -23,6 +23,12 @@ module BareRuby
           def receiver = @sub_code_blocks[:receiver]
 
           def deconstruct_keys(_keys) = { span:, receiver:, name:, safe_navigation:, reader_callee:, writer_callee: }
+
+          def redirect_references(copies)
+            @reader_callee = copies.fetch(@reader_callee, @reader_callee)
+            @writer_callee = copies.fetch(@writer_callee, @writer_callee)
+            nil
+          end
         end
       end
     end

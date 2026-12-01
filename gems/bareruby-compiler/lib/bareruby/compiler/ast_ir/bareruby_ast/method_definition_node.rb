@@ -43,6 +43,11 @@ module BareRuby
               positional_parameters:, keyword_parameters:, block_parameter:, body:
             }
           end
+
+          def redirect_references(copies)
+            @return_variable = copies.fetch(@return_variable, @return_variable)
+            nil
+          end
         end
       end
     end
