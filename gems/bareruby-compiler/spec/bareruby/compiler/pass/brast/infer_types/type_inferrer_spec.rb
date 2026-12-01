@@ -2088,5 +2088,47 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with logical assignments to an unassigned local variable and to a local variable that holds nil" do
+      let(:source) { <<~RUBY }
+        r = (a ||= 1)
+        b = nil
+        s = (b &&= 1.5)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Int32
+                    variable_definition #2 name=a type=Int32?
+                    variable_definition #3 name=b type=Float?
+                    variable_definition #4 name=s type=Float?
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        or_write @1
+                          target
+                            variable_target qualified=false variable=#2 @1
+                          value
+                            integer value=1 @1
+                    write @2
+                      target
+                        variable_target qualified=false variable=#3 @2
+                      value
+                        nil @2
+                    write @3
+                      target
+                        variable_target qualified=false variable=#4 @3
+                      value
+                        and_write @3
+                          target
+                            variable_target qualified=false variable=#3 @3
+                          value
+                            float value="1.5" @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
