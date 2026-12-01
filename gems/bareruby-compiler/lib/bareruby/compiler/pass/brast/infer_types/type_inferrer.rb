@@ -17,6 +17,7 @@ module BareRuby
               @changed = false
               @inferred = {}.compare_by_identity
               @instances = {}.compare_by_identity
+              @templates = {}.compare_by_identity
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -151,25 +152,58 @@ module BareRuby
             end
 
             def instance_for(method_definition, key)
-              instances = @instances[method_definition] ||= { key => method_definition }
+              instances = @instances[method_definition] ||= {}
               return instances[key] if instances.key?(key)
 
-              copy = method_definition.duplicate
-              clear_types(copy)
-              instances.values.last.insert_after(copy)
-              instances[key] = copy
+              template = @templates[method_definition] ||= method_definition.duplicate
+              instance = instances.empty? ? method_definition : template.duplicate
+              instances.values.last.insert_after(instance) unless instances.empty?
+              expand_forwarding(instance, key) if instance.forwarding
+              instances[key] = instance
             end
 
-            def clear_types(node)
-              node.type = nil if node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
-              node.sub_code_blocks.each_value do |terminal_node|
-                child = terminal_node.after
-                until child.terminal?
-                  clear_types(child)
-                  child = child.after
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method adds the parameters and then the arguments
+            def expand_forwarding(method_definition, key)
+              declared_count = 0
+              parameter = method_definition.positional_parameters.after
+              until parameter.terminal?
+                declared_count += 1
+                parameter = parameter.after
+              end
+              names = Array.new([key[1].size - declared_count, 0].max) + key[2].map(&:first)
+              variables = names.map { Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: it) }
+              names.zip(variables) do |name, variable|
+                method_definition.body.after.variables.insert_before(variable)
+                chain = name ? method_definition.keyword_parameters : method_definition.positional_parameters
+                chain.insert_before(Compiler::ASTIR::BareRubyAST::ParameterNode.new(span: nil, variable:))
+              end
+              forwarding_calls(method_definition.body.after).each do |call|
+                names.zip(variables) do |name, variable|
+                  argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span: call.span, name:)
+                  read = Compiler::ASTIR::BareRubyAST::VariableReadNode.new(
+                    span: call.span, name: nil, qualified: false, variable:
+                  )
+                  argument.value.insert_before(read)
+                  call.arguments.insert_before(argument)
                 end
               end
               nil
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one loop walks every sub code block of the subtree outside nested methods
+            def forwarding_calls(node)
+              calls = []
+              node.sub_code_blocks.each_value do |terminal_node|
+                child = terminal_node.after
+                until child.terminal?
+                  calls << child if child in Compiler::ASTIR::BareRubyAST::CallNode[forwarding: true]
+                  unless child.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+                    calls.concat(forwarding_calls(child))
+                  end
+                  child = child.after
+                end
+              end
+              calls
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method binds the positional and then the keyword arguments
