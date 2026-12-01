@@ -231,22 +231,22 @@ module BareRuby
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one case covers every kind of target of an assignment
             def infer_logical_write(write)
+              or_write = write.is_a?(Compiler::ASTIR::BareRubyAST::OrWriteNode)
               case write.target.after
               in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable } => target
-                or_write = write.is_a?(Compiler::ASTIR::BareRubyAST::OrWriteNode)
                 current_type = infer_read(target)
                 value_type = infer_discarded(write.value)
                 widen(variable, value_type)
                 @assigned[variable] = true if or_write
-                least_upper_bound(or_write ? truthy_type(current_type) : falsy_type(current_type), value_type)
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
                 receiver_type, index_types = infer_target(target)
-                read_target(target, receiver_type, index_types)
-                write_target(target, receiver_type, index_types, infer_discarded(write.value))
-                nil
-              else nil
+                current_type = read_target(target, receiver_type, index_types)
+                value_type = infer_discarded(write.value)
+                write_target(target, receiver_type, index_types, value_type)
+              else return
               end
+              least_upper_bound(or_write ? truthy_type(current_type) : falsy_type(current_type), value_type)
             end
 
             def infer_target(target)
