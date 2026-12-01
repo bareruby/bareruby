@@ -323,9 +323,31 @@ module BareRuby
               call.callee = callee
               call.nil_callee, = (resolve_call(:nil, call.name, arguments) if nilable && !safe_navigation)
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
-              return_types = [callee, call.nil_callee].compact.map { it.return_variable.type }
+              positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
+              nil_path_rows = place_nil_argument_paths(call, value_type, positional_types)
+              return_types = [callee, call.nil_callee, *nil_path_rows].compact.map { it.return_variable.type }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
               safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method clears the paths and then places one for each set of nil arguments
+            def place_nil_argument_paths(call, self_type, positional_types)
+              call.nil_argument_paths.after.delete until call.nil_argument_paths.after.terminal?
+              return [] unless call.callee&.kind == :native_def
+
+              rows = lookup_method(self_type, call.name)
+              nilable = positional_types.each_index.select { positional_types[it]&.end_with?("?") }
+              selected = []
+              (1..nilable.size).flat_map { nilable.combination(it).to_a }.each do |nil_arguments|
+                types = positional_types.dup
+                nil_arguments.each { types[it] = :nil }
+                row = select_row(rows, self_type, types)
+                call.nil_argument_paths.insert_before(
+                  Compiler::ASTIR::BareRubyAST::NilArgumentPathNode.new(span: call.span, nil_arguments:, callee: row)
+                )
+                selected << row
+              end
+              selected
             end
 
             def infer_arguments(node)
@@ -527,7 +549,8 @@ module BareRuby
                 self_declared = row.body.after.variables.after.type
                 pairs = (self_declared ? [[self_type, self_declared]] : []) + argument_types.zip(declared)
                 row_grades = []
-                pairs.each do |actual, expected|
+                pairs.each do |actual_type, expected|
+                  actual = actual_type&.end_with?("?") ? non_nil_type(actual_type) : actual_type
                   integers = class_of(actual) == :Integer && class_of(expected) == :Integer && actual[0] == expected[0]
                   widening = (expected[/\d+/].to_i - actual[/\d+/].to_i if integers)
                   distance = ancestors(class_of(actual)).index(expected)

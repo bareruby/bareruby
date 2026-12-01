@@ -2722,5 +2722,193 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with calls of native methods with an argument that may be nil, one with a row for nil and one without" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :add, function: :add_int, returns: Int, parameters: { other: Int }
+          Primitive.native_def :add, function: :add_nil, returns: nil, parameters: { other: nil }
+          Primitive.native_def :sub, function: :sub_int, returns: Int, parameters: { other: Int }
+        end
+        t = true
+        a = (t ? 1 : nil)
+        r = 2.add(a)
+        s = 2.sub(a)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=a type=Int32?
+                    variable_definition #3 name=r type=Int32?
+                    variable_definition #4 name=s type=Int32
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #5 name=add kind=native_def function=add_int forwarding=false return_variable=#7 @2
+                              positional_parameters
+                                parameter variable=#6 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #6 name=other type=Int32
+                                    variable_definition #7 type=Int32
+                            method_definition #8 name=add kind=native_def function=add_nil forwarding=false return_variable=#10 @3
+                              positional_parameters
+                                parameter variable=#9 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #9 name=other type=nil
+                                    variable_definition #10 type=nil
+                            method_definition #11 name=sub kind=native_def function=sub_int forwarding=false return_variable=#13 @4
+                              positional_parameters
+                                parameter variable=#12 @4
+                              body
+                                scope @4
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #12 name=other type=Int32
+                                    variable_definition #13 type=Int32
+                    write @6
+                      target
+                        variable_target qualified=false variable=#1 @6
+                      value
+                        true @6
+                    write @7
+                      target
+                        variable_target qualified=false variable=#2 @7
+                      value
+                        if @7
+                          predicate
+                            variable_read qualified=false variable=#1 @7
+                          statements
+                            integer value=1 @7
+                          subsequent
+                            nil @7
+                    write @8
+                      target
+                        variable_target qualified=false variable=#3 @8
+                      value
+                        call name=add safe_navigation=false forwarding=false callee=#5 @8
+                          receiver
+                            integer value=2 @8
+                          arguments
+                            argument parameter=#6 @8
+                              value
+                                variable_read qualified=false variable=#2 @8
+                          nil_argument_paths
+                            nil_argument_path nil_arguments=[0] callee=#8 @8
+                    write @9
+                      target
+                        variable_target qualified=false variable=#4 @9
+                      value
+                        call name=sub safe_navigation=false forwarding=false callee=#11 @9
+                          receiver
+                            integer value=2 @9
+                          arguments
+                            argument parameter=#12 @9
+                              value
+                                variable_read qualified=false variable=#2 @9
+                          nil_argument_paths
+                            nil_argument_path nil_arguments=[0] @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call of a native method with two arguments that may be nil and a row for nil in the first" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :pair, function: :pair_int, returns: Int, parameters: { x: Int, y: Int }
+          Primitive.native_def :pair, function: :pair_nil, returns: Int, parameters: { x: nil, y: Int }
+        end
+        t = true
+        a = (t ? 1 : nil)
+        r = 2.pair(a, a)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=a type=Int32?
+                    variable_definition #3 name=r type=Int32
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #4 name=pair kind=native_def function=pair_int forwarding=false return_variable=#7 @2
+                              positional_parameters
+                                parameter variable=#5 @2
+                                parameter variable=#6 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5 name=x type=Int32
+                                    variable_definition #6 name=y type=Int32
+                                    variable_definition #7 type=Int32
+                            method_definition #8 name=pair kind=native_def function=pair_nil forwarding=false return_variable=#11 @3
+                              positional_parameters
+                                parameter variable=#9 @3
+                                parameter variable=#10 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #9 name=x type=nil
+                                    variable_definition #10 name=y type=Int32
+                                    variable_definition #11 type=Int32
+                    write @5
+                      target
+                        variable_target qualified=false variable=#1 @5
+                      value
+                        true @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#2 @6
+                      value
+                        if @6
+                          predicate
+                            variable_read qualified=false variable=#1 @6
+                          statements
+                            integer value=1 @6
+                          subsequent
+                            nil @6
+                    write @7
+                      target
+                        variable_target qualified=false variable=#3 @7
+                      value
+                        call name=pair safe_navigation=false forwarding=false callee=#4 @7
+                          receiver
+                            integer value=2 @7
+                          arguments
+                            argument parameter=#5 @7
+                              value
+                                variable_read qualified=false variable=#2 @7
+                            argument parameter=#6 @7
+                              value
+                                variable_read qualified=false variable=#2 @7
+                          nil_argument_paths
+                            nil_argument_path nil_arguments=[0] callee=#8 @7
+                            nil_argument_path nil_arguments=[1] @7
+                            nil_argument_path nil_arguments=[0, 1] @7
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
