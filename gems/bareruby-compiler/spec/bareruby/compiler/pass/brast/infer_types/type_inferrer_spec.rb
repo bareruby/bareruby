@@ -2027,5 +2027,66 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with loops that end with break and a value, that skip with next, and that assign in their body" do
+      let(:source) { <<~RUBY }
+        t = true
+        r = while t do break 1.5 end
+        u = until t do next end
+        while t do x = 1 end
+        y = x
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=r type=Float?
+                    variable_definition #3 name=u type=nil
+                    variable_definition #4 name=x type=Int32?
+                    variable_definition #5 name=y type=Int32?
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        true @1
+                    write @2
+                      target
+                        variable_target qualified=false variable=#2 @2
+                      value
+                        while #6 begin_modifier=false @2
+                          predicate
+                            variable_read qualified=false variable=#1 @2
+                          statements
+                            break target=#6 @2
+                              value
+                                float value="1.5" @2
+                    write @3
+                      target
+                        variable_target qualified=false variable=#3 @3
+                      value
+                        until #7 begin_modifier=false @3
+                          predicate
+                            variable_read qualified=false variable=#1 @3
+                          statements
+                            next target=#7 @3
+                    while begin_modifier=false @4
+                      predicate
+                        variable_read qualified=false variable=#1 @4
+                      statements
+                        write @4
+                          target
+                            variable_target qualified=false variable=#4 @4
+                          value
+                            integer value=1 @4
+                    write @5
+                      target
+                        variable_target qualified=false variable=#5 @5
+                      value
+                        variable_read qualified=false variable=#4 @5
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

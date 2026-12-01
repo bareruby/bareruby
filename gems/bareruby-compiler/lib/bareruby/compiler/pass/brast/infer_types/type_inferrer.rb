@@ -19,6 +19,7 @@ module BareRuby
               @instances = {}.compare_by_identity
               @templates = {}.compare_by_identity
               @assigned = {}.compare_by_identity
+              @break_types = {}.compare_by_identity
               @subject_types = {}.compare_by_identity
             end
 
@@ -104,7 +105,10 @@ module BareRuby
                 case_node = case_node.parent until case_node.is_a?(Compiler::ASTIR::BareRubyAST::CaseNode)
                 @subject_types[case_node]
               in Compiler::ASTIR::BareRubyAST::StatementsNode then infer_statements(node.body)
-              in Compiler::ASTIR::BareRubyAST::ReturnNode then infer_jump(node)
+              in Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode then infer_loop(node)
+              in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode |
+                 Compiler::ASTIR::BareRubyAST::ReturnNode
+                infer_jump(node)
               in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
                  Compiler::ASTIR::BareRubyAST::SingletonClassNode
                 scope = node.body.after
@@ -143,10 +147,25 @@ module BareRuby
               infer_branches([*bodies, node.else_clause])
             end
 
+            def infer_loop(node)
+              infer_statements(node.predicate)
+              @break_types[node] = :nil
+              infer_discarded(node.statements)
+              @break_types.delete(node)
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of jump and the node it jumps to
             def infer_jump(node)
               type = infer_statements(node.value)
-              target = node.target
-              widen(target.return_variable, type) if target.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              case [node, node.target]
+              in [Compiler::ASTIR::BareRubyAST::ReturnNode,
+                  Compiler::ASTIR::BareRubyAST::MethodDefinitionNode => target]
+                widen(target.return_variable, type)
+              in [Compiler::ASTIR::BareRubyAST::BreakNode,
+                  Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode => target]
+                @break_types[target] = least_upper_bound(@break_types[target], type)
+              else nil
+              end
               :never
             end
 
