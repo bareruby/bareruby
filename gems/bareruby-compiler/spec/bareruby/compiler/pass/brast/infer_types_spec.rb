@@ -295,6 +295,72 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with calls of a method on an unsigned and then on a signed integer argument" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class Integer
+          Primitive.native_def :byte, function: :byte, returns: Byte, parameters: {}
+        end
+        def id(x) = x
+        id(1.byte)
+        id(1)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    class @6
+                      constant_path
+                        variable_read name=Integer qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #1 name=byte kind=native_def function=byte forwarding=false return_variable=#2 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #2 type=UInt8
+                    method_definition #3 name=id kind=def forwarding=false return_variable=#5 @9
+                      positional_parameters
+                        parameter variable=#4 @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #4 name=x type=UInt8
+                            variable_definition #5 type=UInt8
+                          body
+                            variable_read qualified=false variable=#4 @9
+                    method_definition #6 name=id kind=def forwarding=false return_variable=#8 @9
+                      positional_parameters
+                        parameter variable=#7 @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #7 name=x type=Int32
+                            variable_definition #8 type=Int32
+                          body
+                            variable_read qualified=false variable=#7 @9
+                    call name=id safe_navigation=false forwarding=false callee=#3 @10
+                      arguments
+                        argument parameter=#4 @10
+                          value
+                            call name=byte safe_navigation=false forwarding=false callee=#1 @10
+                              receiver
+                                integer value=1 @10
+                    call name=id safe_navigation=false forwarding=false callee=#6 @11
+                      arguments
+                        argument parameter=#7 @11
+                          value
+                            integer value=1 @11
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with calls on an integer and a float argument of a method that returns with return" do
       let(:source) { <<~RUBY }
         #{prelude}

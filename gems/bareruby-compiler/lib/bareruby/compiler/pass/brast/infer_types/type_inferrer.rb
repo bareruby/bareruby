@@ -134,7 +134,11 @@ module BareRuby
             end
 
             def instance_key(self_type, argument_types)
-              [self_type, *argument_types].map { class_of(it) == :Integer ? :Integer : it }
+              [self_type, *argument_types].map do |type_name|
+                next type_name unless class_of(type_name) == :Integer
+
+                type_name[0] == "U" ? :UInt : :Int
+              end
             end
 
             def instance_for(method_definition, key)
