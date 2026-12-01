@@ -84,6 +84,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
                 infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
+              in Compiler::ASTIR::BareRubyAST::IfNode then infer_if(node)
+              in Compiler::ASTIR::BareRubyAST::StatementsNode then infer_statements(node.body)
               in Compiler::ASTIR::BareRubyAST::ReturnNode[target:, value:]
                 type = infer_statements(value)
                 widen(target.return_variable, type) if target.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
@@ -93,6 +95,15 @@ module BareRuby
                 infer_statements(node.body.after.body)
               else nil
               end
+            end
+
+            def infer_if(node)
+              infer_statements(node.predicate)
+              infer_branches([node.statements, node.subsequent])
+            end
+
+            def infer_branches(terminals)
+              terminals.map { infer_statements(it) }.reduce { |type_name, other| least_upper_bound(type_name, other) }
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
@@ -410,13 +421,24 @@ module BareRuby
 
             def integer_type(value) = value.bit_length < 32 ? :Int32 : :Int64
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method merges nil, T? and the integer widths
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method merges nil, T? and the integer widths
             def least_upper_bound(type_name, other)
-              return other if type_name.nil?
-              return type_name if other.nil? || type_name == other
+              return other if type_name.nil? || type_name == :never
+              return type_name if other.nil? || other == :never || type_name == other
 
-              chains = [%i[Int8 Int16 Int32 Int64], %i[UInt8 UInt16 UInt32 UInt64]]
-              chain = chains.find { it.include?(type_name) && it.include?(other) }
-              chain[[chain.index(type_name), chain.index(other)].max] if chain
+              left, right = [type_name, other].map { it.to_s.delete_suffix("?").to_sym }
+              upper =
+                if left == :nil || left == right then right
+                elsif right == :nil then left
+                else
+                  chains = [%i[Int8 Int16 Int32 Int64], %i[UInt8 UInt16 UInt32 UInt64]]
+                  chain = chains.find { it.include?(left) && it.include?(right) }
+                  chain[[chain.index(left), chain.index(right)].max] if chain
+                end
+              return upper unless upper && [type_name, other].any? { it == :nil || it.end_with?("?") }
+
+              :"#{upper}?"
             end
 
             def widen(variable_definition, type_name)

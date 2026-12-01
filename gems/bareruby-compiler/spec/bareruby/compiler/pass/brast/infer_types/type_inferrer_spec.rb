@@ -216,7 +216,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       let(:expected_text) { <<~TEXT }
         #{program_header}
-                    variable_definition #1 name=b
+                    variable_definition #1 name=b type=Int32
                   body
                     if @1
                       predicate
@@ -1652,6 +1652,62 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 integer value=1 @12
                       value
                         float value="3.5" @12
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with if expressions whose branches give nil, two integer widths, and a boolean and nil" do
+      let(:source) { <<~RUBY }
+        t = true
+        a = if t then 1 end
+        b = (t ? 1 : 2_147_483_648)
+        c = (t ? true : nil)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=a type=Int32?
+                    variable_definition #3 name=b type=Int64
+                    variable_definition #4 name=c type=Bool?
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        true @1
+                    write @2
+                      target
+                        variable_target qualified=false variable=#2 @2
+                      value
+                        if @2
+                          predicate
+                            variable_read qualified=false variable=#1 @2
+                          statements
+                            integer value=1 @2
+                    write @3
+                      target
+                        variable_target qualified=false variable=#3 @3
+                      value
+                        if @3
+                          predicate
+                            variable_read qualified=false variable=#1 @3
+                          statements
+                            integer value=1 @3
+                          subsequent
+                            integer value=2147483648 @3
+                    write @4
+                      target
+                        variable_target qualified=false variable=#4 @4
+                      value
+                        if @4
+                          predicate
+                            variable_read qualified=false variable=#1 @4
+                          statements
+                            true @4
+                          subsequent
+                            nil @4
       TEXT
 
       it { is_expected.to eq(expected_text) }
