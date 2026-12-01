@@ -205,10 +205,11 @@ module BareRuby
                 type
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
-                receiver_type, index_types = infer_target(target)
-                type = infer_statements(write.value)
-                write_target(target, receiver_type, index_types, type)
-                type
+                infer_target_write(target) do |receiver_type, index_types|
+                  type = infer_statements(write.value)
+                  write_target(target, receiver_type, index_types, type)
+                  type
+                end
               else nil
               end
             end
@@ -223,10 +224,11 @@ module BareRuby
                 type
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
-                receiver_type, index_types = infer_target(target)
-                type = infer_operator(write, read_target(target, receiver_type, index_types))
-                write_target(target, receiver_type, index_types, type)
-                type
+                infer_target_write(target) do |receiver_type, index_types|
+                  type = infer_operator(write, read_target(target, receiver_type, index_types))
+                  write_target(target, receiver_type, index_types, type)
+                  type
+                end
               else nil
               end
             end
@@ -240,21 +242,29 @@ module BareRuby
                 value_type = infer_discarded(write.value)
                 widen(variable, value_type)
                 @assigned[variable] = true if or_write
+                least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
-                receiver_type, index_types = infer_target(target)
-                current_type = read_target(target, receiver_type, index_types)
-                value_type = infer_discarded(write.value)
-                write_target(target, receiver_type, index_types, value_type)
-              else return
+                infer_target_write(target) do |receiver_type, index_types|
+                  current_type = read_target(target, receiver_type, index_types)
+                  value_type = infer_discarded(write.value)
+                  write_target(target, receiver_type, index_types, value_type)
+                  least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
+                end
+              else nil
               end
-              least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
             end
 
-            def infer_target(target)
+            def infer_target_write(target)
               receiver_type = infer_statements(target.receiver)
               index_types = target.is_a?(Compiler::ASTIR::BareRubyAST::IndexTargetNode) ? infer_arguments(target) : {}
-              [receiver_type, index_types]
+              return yield(receiver_type, index_types) unless target in { safe_navigation: true }
+
+              value_type = non_nil_type(receiver_type)
+              type = discarding_assignments { yield(value_type, index_types) }
+              return type if value_type == receiver_type
+
+              value_type == :never ? :nil : least_upper_bound(type, :nil)
             end
 
             def read_target(target, receiver_type, index_types)
