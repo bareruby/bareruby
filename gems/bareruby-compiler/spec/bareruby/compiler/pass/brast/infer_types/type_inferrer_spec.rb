@@ -1476,5 +1476,92 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with an operator assignment to an index" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+          Primitive.native_def :+, function: :add_float, returns: Float, parameters: { other: Float }
+          def [](i) = i
+          def []=(i, v)
+            v
+          end
+        end
+        r = (2[1] += 2)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Int32
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #2 name=+ kind=native_def function=add_int forwarding=false return_variable=#4 @2
+                              positional_parameters
+                                parameter variable=#3 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #3 name=other type=Int32
+                                    variable_definition #4 type=Int32
+                            method_definition name=+ kind=native_def function=add_float forwarding=false return_variable=#6 @3
+                              positional_parameters
+                                parameter variable=#5 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5 name=other type=Float
+                                    variable_definition #6 type=Float
+                            method_definition #7 name=[] kind=def forwarding=false return_variable=#9 @4
+                              positional_parameters
+                                parameter variable=#8 @4
+                              body
+                                scope @4
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #8 name=i type=Int32
+                                    variable_definition #9 type=Int32
+                                  body
+                                    variable_read qualified=false variable=#8 @4
+                            method_definition #10 name=[]= kind=def forwarding=false return_variable=#13 @5
+                              positional_parameters
+                                parameter variable=#11 @5
+                                parameter variable=#12 @5
+                              body
+                                scope @5
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #11 name=i type=Int32
+                                    variable_definition #12 name=v type=Int32
+                                    variable_definition #13 type=Int32
+                                  body
+                                    variable_read qualified=false variable=#12 @6
+                    write @9
+                      target
+                        variable_target qualified=false variable=#1 @9
+                      value
+                        operator_write binary_operator=+ callee=#2 @9
+                          target
+                            index_target reader_callee=#7 writer_callee=#10 @9
+                              receiver
+                                integer value=2 @9
+                              arguments
+                                argument parameter=#11 @9
+                                  value
+                                    integer value=1 @9
+                          value
+                            integer value=2 @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

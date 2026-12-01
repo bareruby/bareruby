@@ -117,7 +117,8 @@ module BareRuby
                 type = infer_operator(write, variable.type)
                 widen(variable, type)
                 type
-              in Compiler::ASTIR::BareRubyAST::AttributeTargetNode => target
+              in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
+                 Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
                 receiver_type, index_types = infer_target(target)
                 type = infer_operator(write, read_target(target, receiver_type, index_types))
                 write_target(target, receiver_type, index_types, type)
@@ -134,7 +135,8 @@ module BareRuby
 
             def read_target(target, receiver_type, index_types)
               arguments = index_types.values.map { [nil, it] }
-              callee, = resolve_call(receiver_type, target.name, arguments)
+              name = target.is_a?(Compiler::ASTIR::BareRubyAST::IndexTargetNode) ? :[] : target.name
+              callee, = resolve_call(receiver_type, name, arguments)
               target.reader_callee = callee
               callee&.return_variable&.type
             end
