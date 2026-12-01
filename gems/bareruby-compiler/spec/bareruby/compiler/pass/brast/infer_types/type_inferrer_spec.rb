@@ -216,7 +216,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       let(:expected_text) { <<~TEXT }
         #{program_header}
-                    variable_definition #1 name=b
+                    variable_definition #1 name=b type=Int32
                   body
                     if @1
                       predicate
@@ -1165,11 +1165,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
     context "with a call of a method that returns a 32-bit integer with return and ends with a 64-bit integer" do
       let(:source) { <<~RUBY }
-        #{prelude}def f
-          return 1
+        #{prelude}def f(c)
+          return 1 if c
           3_000_000_000
         end
-        a = f
+        a = f(true)
       RUBY
 
       let(:expected_text) { <<~TEXT }
@@ -1177,22 +1177,33 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     variable_definition #1 name=a type=Int64
                   body
         #{prelude_classes}
-                    method_definition #2 name=f kind=def forwarding=false return_variable=#3 @5
+                    method_definition #2 name=f kind=def forwarding=false return_variable=#4 @5
+                      positional_parameters
+                        parameter variable=#3 @5
                       body
                         scope @5
                           variables
                             variable_definition name=self type=Object
-                            variable_definition #3 type=Int64
+                            variable_definition #3 name=c type=Bool
+                            variable_definition #4 type=Int64
                           body
-                            return target=#2 @6
-                              value
-                                integer value=1 @6
+                            if @6
+                              predicate
+                                variable_read qualified=false variable=#3 @6
+                              statements
+                                return target=#2 @6
+                                  value
+                                    integer value=1 @6
                             integer value=3000000000 @7
                     write @9
                       target
                         variable_target qualified=false variable=#1 @9
                       value
                         call name=f safe_navigation=false forwarding=false callee=#2 @9
+                          arguments
+                            argument parameter=#3 @9
+                              value
+                                true @9
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1652,6 +1663,585 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 integer value=1 @12
                       value
                         float value="3.5" @12
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with if expressions whose branches give nil, two integer widths, and a boolean and nil" do
+      let(:source) { <<~RUBY }
+        t = true
+        a = if t then 1 end
+        b = (t ? 1 : 2_147_483_648)
+        c = (t ? true : nil)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=a type=Int32?
+                    variable_definition #3 name=b type=Int64
+                    variable_definition #4 name=c type=Bool?
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        true @1
+                    write @2
+                      target
+                        variable_target qualified=false variable=#2 @2
+                      value
+                        if @2
+                          predicate
+                            variable_read qualified=false variable=#1 @2
+                          statements
+                            integer value=1 @2
+                    write @3
+                      target
+                        variable_target qualified=false variable=#3 @3
+                      value
+                        if @3
+                          predicate
+                            variable_read qualified=false variable=#1 @3
+                          statements
+                            integer value=1 @3
+                          subsequent
+                            integer value=2147483648 @3
+                    write @4
+                      target
+                        variable_target qualified=false variable=#4 @4
+                      value
+                        if @4
+                          predicate
+                            variable_read qualified=false variable=#1 @4
+                          statements
+                            true @4
+                          subsequent
+                            nil @4
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with local variables read after an assignment in one branch, in both branches and in their own value" do
+      let(:source) { <<~RUBY }
+        t = true
+        if t then x = 1 end
+        y = x
+        if t then z = 1 else z = 2 end
+        w = z
+        v = v
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=x type=Int32?
+                    variable_definition #3 name=y type=Int32?
+                    variable_definition #4 name=z type=Int32
+                    variable_definition #5 name=w type=Int32
+                    variable_definition #6 name=v type=nil
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        true @1
+                    if @2
+                      predicate
+                        variable_read qualified=false variable=#1 @2
+                      statements
+                        write @2
+                          target
+                            variable_target qualified=false variable=#2 @2
+                          value
+                            integer value=1 @2
+                    write @3
+                      target
+                        variable_target qualified=false variable=#3 @3
+                      value
+                        variable_read qualified=false variable=#2 @3
+                    if @4
+                      predicate
+                        variable_read qualified=false variable=#1 @4
+                      statements
+                        write @4
+                          target
+                            variable_target qualified=false variable=#4 @4
+                          value
+                            integer value=1 @4
+                      subsequent
+                        write @4
+                          target
+                            variable_target qualified=false variable=#4 @4
+                          value
+                            integer value=2 @4
+                    write @5
+                      target
+                        variable_target qualified=false variable=#5 @5
+                      value
+                        variable_read qualified=false variable=#4 @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#6 @6
+                      value
+                        variable_read qualified=false variable=#6 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+    context "with methods whose if has a branch that returns" do
+      let(:source) { <<~RUBY }
+        #{prelude}def f(c)
+          x = if c then return 1.5 else 2.5 end
+          x
+        end
+        def g(c)
+          if c then y = 1 else return 2 end
+          y
+        end
+        f(true)
+        g(true)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+        #{prelude_classes}
+                    method_definition #1 name=f kind=def forwarding=false return_variable=#4 @5
+                      positional_parameters
+                        parameter variable=#2 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #2 name=c type=Bool
+                            variable_definition #3 name=x type=Float
+                            variable_definition #4 type=Float
+                          body
+                            write @6
+                              target
+                                variable_target qualified=false variable=#3 @6
+                              value
+                                if @6
+                                  predicate
+                                    variable_read qualified=false variable=#2 @6
+                                  statements
+                                    return target=#1 @6
+                                      value
+                                        float value="1.5" @6
+                                  subsequent
+                                    float value="2.5" @6
+                            variable_read qualified=false variable=#3 @7
+                    method_definition #5 name=g kind=def forwarding=false return_variable=#8 @9
+                      positional_parameters
+                        parameter variable=#6 @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #6 name=c type=Bool
+                            variable_definition #7 name=y type=Int32
+                            variable_definition #8 type=Int32
+                          body
+                            if @10
+                              predicate
+                                variable_read qualified=false variable=#6 @10
+                              statements
+                                write @10
+                                  target
+                                    variable_target qualified=false variable=#7 @10
+                                  value
+                                    integer value=1 @10
+                              subsequent
+                                return target=#5 @10
+                                  value
+                                    integer value=2 @10
+                            variable_read qualified=false variable=#7 @11
+                    call name=f safe_navigation=false forwarding=false callee=#1 @13
+                      arguments
+                        argument parameter=#2 @13
+                          value
+                            true @13
+                    call name=g safe_navigation=false forwarding=false callee=#5 @14
+                      arguments
+                        argument parameter=#6 @14
+                          value
+                            true @14
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with && and || whose left sides are never falsy, always nil, a boolean, and an assignment on the right" do
+      let(:source) { <<~RUBY }
+        t = true
+        a = (1 && 2.5)
+        b = (nil || 1)
+        c = (t && nil)
+        t && (x = 1)
+        y = x
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=a type=Float
+                    variable_definition #3 name=b type=Int32
+                    variable_definition #4 name=c type=Bool?
+                    variable_definition #5 name=x type=Int32?
+                    variable_definition #6 name=y type=Int32?
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        true @1
+                    write @2
+                      target
+                        variable_target qualified=false variable=#2 @2
+                      value
+                        and @2
+                          left
+                            integer value=1 @2
+                          right
+                            float value="2.5" @2
+                    write @3
+                      target
+                        variable_target qualified=false variable=#3 @3
+                      value
+                        or @3
+                          left
+                            nil @3
+                          right
+                            integer value=1 @3
+                    write @4
+                      target
+                        variable_target qualified=false variable=#4 @4
+                      value
+                        and @4
+                          left
+                            variable_read qualified=false variable=#1 @4
+                          right
+                            nil @4
+                    and @5
+                      left
+                        variable_read qualified=false variable=#1 @5
+                      right
+                        write @5
+                          target
+                            variable_target qualified=false variable=#5 @5
+                          value
+                            integer value=1 @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#6 @6
+                      value
+                        variable_read qualified=false variable=#5 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a case that matches its value with === and a case without a value" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def ===(other) = true
+        end
+        r = case 1 when 2, 3 then 1.5 end
+        t = true
+        s = case when t then 1 else 2_147_483_648 end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Float?
+                    variable_definition #2 name=t type=Bool
+                    variable_definition #3 name=s type=Int64
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #4 name==== kind=def forwarding=false return_variable=#6 @2
+                              positional_parameters
+                                parameter variable=#5 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #5 name=other type=Int32
+                                    variable_definition #6 type=Bool
+                                  body
+                                    true @2
+                    write @4
+                      target
+                        variable_target qualified=false variable=#1 @4
+                      value
+                        case @4
+                          predicate
+                            integer value=1 @4
+                          conditions
+                            when @4
+                              conditions
+                                call name==== safe_navigation=false forwarding=false callee=#4 @4
+                                  receiver
+                                    integer value=2 @4
+                                  arguments
+                                    argument parameter=#5 @4
+                                      value
+                                        case_subject @4
+                                call name==== safe_navigation=false forwarding=false callee=#4 @4
+                                  receiver
+                                    integer value=3 @4
+                                  arguments
+                                    argument parameter=#5 @4
+                                      value
+                                        case_subject @4
+                              statements
+                                float value="1.5" @4
+                    write @5
+                      target
+                        variable_target qualified=false variable=#2 @5
+                      value
+                        true @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#3 @6
+                      value
+                        case @6
+                          conditions
+                            when @6
+                              conditions
+                                variable_read qualified=false variable=#2 @6
+                              statements
+                                integer value=1 @6
+                          else_clause
+                            integer value=2147483648 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with loops that end with break and a value, that skip with next, and that assign in their body" do
+      let(:source) { <<~RUBY }
+        t = true
+        r = while t do break 1.5 end
+        u = until t do next end
+        while t do x = 1 end
+        y = x
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=r type=Float?
+                    variable_definition #3 name=u type=nil
+                    variable_definition #4 name=x type=Int32?
+                    variable_definition #5 name=y type=Int32?
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        true @1
+                    write @2
+                      target
+                        variable_target qualified=false variable=#2 @2
+                      value
+                        while #6 begin_modifier=false @2
+                          predicate
+                            variable_read qualified=false variable=#1 @2
+                          statements
+                            break target=#6 @2
+                              value
+                                float value="1.5" @2
+                    write @3
+                      target
+                        variable_target qualified=false variable=#3 @3
+                      value
+                        until #7 begin_modifier=false @3
+                          predicate
+                            variable_read qualified=false variable=#1 @3
+                          statements
+                            next target=#7 @3
+                    while begin_modifier=false @4
+                      predicate
+                        variable_read qualified=false variable=#1 @4
+                      statements
+                        write @4
+                          target
+                            variable_target qualified=false variable=#4 @4
+                          value
+                            integer value=1 @4
+                    write @5
+                      target
+                        variable_target qualified=false variable=#5 @5
+                      value
+                        variable_read qualified=false variable=#4 @5
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with logical assignments to an unassigned local variable and to a local variable that holds nil" do
+      let(:source) { <<~RUBY }
+        r = (a ||= 1)
+        b = nil
+        s = (b &&= 1.5)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Int32
+                    variable_definition #2 name=a type=Int32?
+                    variable_definition #3 name=b type=Float?
+                    variable_definition #4 name=s type=Float?
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        or_write @1
+                          target
+                            variable_target qualified=false variable=#2 @1
+                          value
+                            integer value=1 @1
+                    write @2
+                      target
+                        variable_target qualified=false variable=#3 @2
+                      value
+                        nil @2
+                    write @3
+                      target
+                        variable_target qualified=false variable=#4 @3
+                      value
+                        and_write @3
+                          target
+                            variable_target qualified=false variable=#3 @3
+                          value
+                            float value="1.5" @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with logical assignments to an attribute and to an index whose values are used" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def x = nil
+          def x=(v)
+            v
+          end
+          def [](i) = 1
+          def []=(i, v)
+            v
+          end
+        end
+        r = (2.x ||= 1.5)
+        s = (2.x &&= 1.5)
+        t = (2[0] ||= 2_147_483_648)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Float
+                    variable_definition #2 name=s type=Float?
+                    variable_definition #3 name=t type=Int64
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #4 name=x kind=def forwarding=false return_variable=#5 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #5 type=nil
+                                  body
+                                    nil @2
+                            method_definition #6 name=x= kind=def forwarding=false return_variable=#8 @3
+                              positional_parameters
+                                parameter variable=#7 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #7 name=v type=Float
+                                    variable_definition #8 type=Float
+                                  body
+                                    variable_read qualified=false variable=#7 @4
+                            method_definition #9 name=[] kind=def forwarding=false return_variable=#11 @6
+                              positional_parameters
+                                parameter variable=#10 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #10 name=i type=Int32
+                                    variable_definition #11 type=Int32
+                                  body
+                                    integer value=1 @6
+                            method_definition #12 name=[]= kind=def forwarding=false return_variable=#15 @7
+                              positional_parameters
+                                parameter variable=#13 @7
+                                parameter variable=#14 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #13 name=i type=Int32
+                                    variable_definition #14 name=v type=Int64
+                                    variable_definition #15 type=Int64
+                                  body
+                                    variable_read qualified=false variable=#14 @8
+                    write @11
+                      target
+                        variable_target qualified=false variable=#1 @11
+                      value
+                        or_write @11
+                          target
+                            attribute_target name=x safe_navigation=false reader_callee=#4 writer_callee=#6 @11
+                              receiver
+                                integer value=2 @11
+                          value
+                            float value="1.5" @11
+                    write @12
+                      target
+                        variable_target qualified=false variable=#2 @12
+                      value
+                        and_write @12
+                          target
+                            attribute_target name=x safe_navigation=false reader_callee=#4 writer_callee=#6 @12
+                              receiver
+                                integer value=2 @12
+                          value
+                            float value="1.5" @12
+                    write @13
+                      target
+                        variable_target qualified=false variable=#3 @13
+                      value
+                        or_write @13
+                          target
+                            index_target reader_callee=#9 writer_callee=#12 @13
+                              receiver
+                                integer value=2 @13
+                              arguments
+                                argument parameter=#13 @13
+                                  value
+                                    integer value=0 @13
+                          value
+                            integer value=2147483648 @13
       TEXT
 
       it { is_expected.to eq(expected_text) }

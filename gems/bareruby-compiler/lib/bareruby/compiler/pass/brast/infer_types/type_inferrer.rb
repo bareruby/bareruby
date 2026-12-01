@@ -18,6 +18,9 @@ module BareRuby
               @inferred = {}.compare_by_identity
               @instances = {}.compare_by_identity
               @templates = {}.compare_by_identity
+              @assigned = {}.compare_by_identity
+              @break_types = {}.compare_by_identity
+              @subject_types = {}.compare_by_identity
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -53,15 +56,26 @@ module BareRuby
             end
 
             def infer_program(program)
-              infer_statements(program.scope.after.body)
+              scope = program.scope.after
+              with_assigned([scope.variables.after]) { infer_statements(scope.body) }
               nil
+            end
+
+            def with_assigned(variables)
+              saved = @assigned
+              @assigned = {}.compare_by_identity
+              variables.each { @assigned[it] = true }
+              result = yield
+              @assigned = saved
+              result
             end
 
             def infer_statements(terminal)
               type = :nil
               statement = terminal.after
               until statement.terminal?
-                type = infer_node(statement)
+                statement_type = infer_node(statement)
+                type = statement_type unless type == :never
                 statement = statement.after
               end
               type
@@ -75,24 +89,108 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::FloatNode then :Float
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
-              in Compiler::ASTIR::BareRubyAST::VariableReadNode[
-                variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable
-              ]
-                variable.type
+              in Compiler::ASTIR::BareRubyAST::VariableReadNode[variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode]
+                infer_read(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then infer_write(node)
               in Compiler::ASTIR::BareRubyAST::OperatorWriteNode then infer_operator_write(node)
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
                 infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
-              in Compiler::ASTIR::BareRubyAST::ReturnNode[target:, value:]
-                type = infer_statements(value)
-                widen(target.return_variable, type) if target.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-                nil
+              in Compiler::ASTIR::BareRubyAST::IfNode then infer_if(node)
+              in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
+                infer_short_circuit(node)
+              in Compiler::ASTIR::BareRubyAST::CaseNode then infer_case(node)
+              in Compiler::ASTIR::BareRubyAST::CaseSubjectNode
+                case_node = node.parent
+                case_node = case_node.parent until case_node.is_a?(Compiler::ASTIR::BareRubyAST::CaseNode)
+                @subject_types[case_node]
+              in Compiler::ASTIR::BareRubyAST::StatementsNode then infer_statements(node.body)
+              in Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode then infer_loop(node)
+              in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode |
+                 Compiler::ASTIR::BareRubyAST::ReturnNode
+                infer_jump(node)
               in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
                  Compiler::ASTIR::BareRubyAST::SingletonClassNode
-                infer_statements(node.body.after.body)
+                scope = node.body.after
+                with_assigned([scope.variables.after]) { infer_statements(scope.body) }
               else nil
               end
+            end
+
+            def infer_read(read)
+              variable = read.variable
+              widen(variable, :nil) unless @assigned.key?(variable)
+              variable.type
+            end
+
+            def infer_if(node)
+              infer_statements(node.predicate)
+              infer_branches([node.statements, node.subsequent])
+            end
+
+            def infer_short_circuit(node)
+              left_type = infer_statements(node.left)
+              passed_type =
+                node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode) ? falsy_type(left_type) : truthy_type(left_type)
+              least_upper_bound(passed_type, infer_discarded(node.right))
+            end
+
+            def infer_case(node)
+              @subject_types[node] = infer_statements(node.predicate)
+              bodies = []
+              when_node = node.conditions.after
+              until when_node.terminal?
+                infer_discarded(when_node.conditions)
+                bodies << when_node.statements
+                when_node = when_node.after
+              end
+              infer_branches([*bodies, node.else_clause])
+            end
+
+            def infer_loop(node)
+              infer_statements(node.predicate)
+              @break_types[node] = :nil
+              infer_discarded(node.statements)
+              @break_types.delete(node)
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of jump and the node it jumps to
+            def infer_jump(node)
+              type = infer_statements(node.value)
+              case [node, node.target]
+              in [Compiler::ASTIR::BareRubyAST::ReturnNode,
+                  Compiler::ASTIR::BareRubyAST::MethodDefinitionNode => target]
+                widen(target.return_variable, type)
+              in [Compiler::ASTIR::BareRubyAST::BreakNode,
+                  Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode => target]
+                @break_types[target] = least_upper_bound(@break_types[target], type)
+              else nil
+              end
+              :never
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method infers every branch from the same assigned set and merges the types and the sets
+            def infer_branches(terminals)
+              before = @assigned
+              types = []
+              reached = []
+              terminals.each do |terminal|
+                @assigned = before.dup
+                type = infer_statements(terminal)
+                types << type
+                reached << @assigned unless type == :never
+              end
+              common = reached.reduce { |left, right| left.select { |variable, _| right.key?(variable) } }
+              @assigned = common || before
+              types.reduce { |type_name, other| least_upper_bound(type_name, other) }
+            end
+
+            def infer_discarded(terminal)
+              saved = @assigned
+              @assigned = saved.dup
+              type = infer_statements(terminal)
+              @assigned = saved
+              type
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
@@ -101,6 +199,7 @@ module BareRuby
               in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
                 type = infer_statements(write.value)
                 widen(variable, type)
+                @assigned[variable] = true
                 type
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
@@ -115,9 +214,10 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
             def infer_operator_write(write)
               case write.target.after
-              in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
-                type = infer_operator(write, variable.type)
+              in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable } => target
+                type = infer_operator(write, infer_read(target))
                 widen(variable, type)
+                @assigned[variable] = true
                 type
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
@@ -129,15 +229,24 @@ module BareRuby
               end
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one case covers every kind of target of an assignment
             def infer_logical_write(write)
-              target = write.target.after
-              return unless target in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
-                                      Compiler::ASTIR::BareRubyAST::IndexTargetNode
-
-              receiver_type, index_types = infer_target(target)
-              read_target(target, receiver_type, index_types)
-              write_target(target, receiver_type, index_types, infer_statements(write.value))
-              nil
+              or_write = write.is_a?(Compiler::ASTIR::BareRubyAST::OrWriteNode)
+              case write.target.after
+              in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable } => target
+                current_type = infer_read(target)
+                value_type = infer_discarded(write.value)
+                widen(variable, value_type)
+                @assigned[variable] = true if or_write
+              in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
+                 Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
+                receiver_type, index_types = infer_target(target)
+                current_type = read_target(target, receiver_type, index_types)
+                value_type = infer_discarded(write.value)
+                write_target(target, receiver_type, index_types, value_type)
+              else return
+              end
+              least_upper_bound(or_write ? truthy_type(current_type) : falsy_type(current_type), value_type)
             end
 
             def infer_target(target)
@@ -317,8 +426,8 @@ module BareRuby
               variables
             end
 
-            # rubocop:disable-next Metrics/AbcSize -- one method widens self and each parameter before the body
-            # rubocop:disable-next Metrics/MethodLength -- one method widens self and each parameter before the body
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method widens self and each parameter before the body
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method widens self and each parameter before the body
             def infer_method(method_definition, self_type, bound_types)
               scope = method_definition.body.after
               widen(scope.variables.after, self_type)
@@ -326,16 +435,23 @@ module BareRuby
               return if @inferred.key?(method_definition)
 
               @inferred[method_definition] = true
-              [method_definition.positional_parameters, method_definition.keyword_parameters].each do |terminal_node|
+              parameters = []
+              [method_definition.positional_parameters, method_definition.keyword_parameters,
+               method_definition.block_parameter].each do |terminal_node|
                 parameter = terminal_node.after
                 until parameter.terminal?
-                  supplied = bound_types.any? { it.first.equal?(parameter.variable) }
-                  omitted = !supplied && !parameter.value.after.terminal?
-                  widen(parameter.variable, infer_statements(parameter.value)) if omitted
+                  parameters << parameter
                   parameter = parameter.after
                 end
               end
-              widen(method_definition.return_variable, infer_statements(scope.body))
+              with_assigned([scope.variables.after, *parameters.map(&:variable)]) do
+                parameters.each do |parameter|
+                  supplied = bound_types.any? { it.first.equal?(parameter.variable) }
+                  omitted = !supplied && !parameter.value.after.terminal?
+                  widen(parameter.variable, infer_statements(parameter.value)) if omitted
+                end
+                widen(method_definition.return_variable, infer_statements(scope.body))
+              end
               nil
             end
 
@@ -410,13 +526,39 @@ module BareRuby
 
             def integer_type(value) = value.bit_length < 32 ? :Int32 : :Int64
 
-            def least_upper_bound(type_name, other)
-              return other if type_name.nil?
-              return type_name if other.nil? || type_name == other
+            def truthy_type(type_name)
+              case type_name
+              in nil then nil
+              in :nil then :never
+              else type_name.to_s.delete_suffix("?").to_sym
+              end
+            end
 
-              chains = [%i[Int8 Int16 Int32 Int64], %i[UInt8 UInt16 UInt32 UInt64]]
-              chain = chains.find { it.include?(type_name) && it.include?(other) }
-              chain[[chain.index(type_name), chain.index(other)].max] if chain
+            def falsy_type(type_name)
+              case type_name
+              in nil | :nil | :Bool | :Bool? then type_name
+              else type_name.end_with?("?") ? :nil : :never
+              end
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method merges nil, T? and the integer widths
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method merges nil, T? and the integer widths
+            def least_upper_bound(type_name, other)
+              return other if type_name.nil? || type_name == :never
+              return type_name if other.nil? || other == :never || type_name == other
+
+              left, right = [type_name, other].map { it.to_s.delete_suffix("?").to_sym }
+              upper =
+                if left == :nil || left == right then right
+                elsif right == :nil then left
+                else
+                  chains = [%i[Int8 Int16 Int32 Int64], %i[UInt8 UInt16 UInt32 UInt64]]
+                  chain = chains.find { it.include?(left) && it.include?(right) }
+                  chain[[chain.index(left), chain.index(right)].max] if chain
+                end
+              return upper unless upper && [type_name, other].any? { it == :nil || it.end_with?("?") }
+
+              :"#{upper}?"
             end
 
             def widen(variable_definition, type_name)
