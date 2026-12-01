@@ -68,7 +68,7 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of node it infers
-            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of node it infers
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of node it infers
             def infer_node(node)
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode[value:] then integer_type(value)
@@ -81,6 +81,8 @@ module BareRuby
                 variable.type
               in Compiler::ASTIR::BareRubyAST::WriteNode then infer_write(node)
               in Compiler::ASTIR::BareRubyAST::OperatorWriteNode then infer_operator_write(node)
+              in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
+                infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
               in Compiler::ASTIR::BareRubyAST::ReturnNode[target:, value:]
                 type = infer_statements(value)
@@ -125,6 +127,17 @@ module BareRuby
                 type
               else nil
               end
+            end
+
+            def infer_logical_write(write)
+              target = write.target.after
+              return unless target in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
+                                      Compiler::ASTIR::BareRubyAST::IndexTargetNode
+
+              receiver_type, index_types = infer_target(target)
+              read_target(target, receiver_type, index_types)
+              write_target(target, receiver_type, index_types, infer_statements(write.value))
+              nil
             end
 
             def infer_target(target)

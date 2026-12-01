@@ -1563,5 +1563,98 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with logical assignments to an attribute and to an index" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def x = 1
+          def x=(v)
+            v
+          end
+          def [](i) = i
+          def []=(i, v)
+            v
+          end
+        end
+        2.x ||= 2.5
+        2[1] &&= 3.5
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #1 name=x kind=def forwarding=false return_variable=#2 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #2 type=Int32
+                                  body
+                                    integer value=1 @2
+                            method_definition #3 name=x= kind=def forwarding=false return_variable=#5 @3
+                              positional_parameters
+                                parameter variable=#4 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #4 name=v type=Float
+                                    variable_definition #5 type=Float
+                                  body
+                                    variable_read qualified=false variable=#4 @4
+                            method_definition #6 name=[] kind=def forwarding=false return_variable=#8 @6
+                              positional_parameters
+                                parameter variable=#7 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #7 name=i type=Int32
+                                    variable_definition #8 type=Int32
+                                  body
+                                    variable_read qualified=false variable=#7 @6
+                            method_definition #9 name=[]= kind=def forwarding=false return_variable=#12 @7
+                              positional_parameters
+                                parameter variable=#10 @7
+                                parameter variable=#11 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #10 name=i type=Int32
+                                    variable_definition #11 name=v type=Float
+                                    variable_definition #12 type=Float
+                                  body
+                                    variable_read qualified=false variable=#11 @8
+                    or_write @11
+                      target
+                        attribute_target name=x safe_navigation=false reader_callee=#1 writer_callee=#3 @11
+                          receiver
+                            integer value=2 @11
+                      value
+                        float value="2.5" @11
+                    and_write @12
+                      target
+                        index_target reader_callee=#6 writer_callee=#9 @12
+                          receiver
+                            integer value=2 @12
+                          arguments
+                            argument parameter=#10 @12
+                              value
+                                integer value=1 @12
+                      value
+                        float value="3.5" @12
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
