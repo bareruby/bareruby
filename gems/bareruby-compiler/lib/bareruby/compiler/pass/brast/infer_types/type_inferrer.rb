@@ -79,12 +79,10 @@ module BareRuby
                 variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable
               ]
                 variable.type
-              in Compiler::ASTIR::BareRubyAST::WriteNode[target:, value:]
-                return unless target.after in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
-
-                type = infer_statements(value)
-                widen(variable, type)
-                type
+              in Compiler::ASTIR::BareRubyAST::WriteNode then infer_write(node)
+              in Compiler::ASTIR::BareRubyAST::OperatorWriteNode then infer_operator_write(node)
+              in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
+                infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
               in Compiler::ASTIR::BareRubyAST::ReturnNode[target:, value:]
                 type = infer_statements(value)
@@ -97,8 +95,82 @@ module BareRuby
               end
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method follows a call in the order it evaluates
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method follows a call in the order it evaluates
+            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
+            def infer_write(write)
+              case write.target.after
+              in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
+                type = infer_statements(write.value)
+                widen(variable, type)
+                type
+              in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
+                 Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
+                receiver_type, index_types = infer_target(target)
+                type = infer_statements(write.value)
+                write_target(target, receiver_type, index_types, type)
+                type
+              else nil
+              end
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
+            def infer_operator_write(write)
+              case write.target.after
+              in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
+                type = infer_operator(write, variable.type)
+                widen(variable, type)
+                type
+              in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
+                 Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
+                receiver_type, index_types = infer_target(target)
+                type = infer_operator(write, read_target(target, receiver_type, index_types))
+                write_target(target, receiver_type, index_types, type)
+                type
+              else nil
+              end
+            end
+
+            def infer_logical_write(write)
+              target = write.target.after
+              return unless target in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
+                                      Compiler::ASTIR::BareRubyAST::IndexTargetNode
+
+              receiver_type, index_types = infer_target(target)
+              read_target(target, receiver_type, index_types)
+              write_target(target, receiver_type, index_types, infer_statements(write.value))
+              nil
+            end
+
+            def infer_target(target)
+              receiver_type = infer_statements(target.receiver)
+              index_types = target.is_a?(Compiler::ASTIR::BareRubyAST::IndexTargetNode) ? infer_arguments(target) : {}
+              [receiver_type, index_types]
+            end
+
+            def read_target(target, receiver_type, index_types)
+              arguments = index_types.values.map { [nil, it] }
+              name = target.is_a?(Compiler::ASTIR::BareRubyAST::IndexTargetNode) ? :[] : target.name
+              callee, = resolve_call(receiver_type, name, arguments)
+              target.reader_callee = callee
+              callee&.return_variable&.type
+            end
+
+            def write_target(target, receiver_type, index_types, value_type)
+              arguments = [*index_types.values, value_type].map { [nil, it] }
+              name = target.is_a?(Compiler::ASTIR::BareRubyAST::IndexTargetNode) ? :[]= : :"#{target.name}="
+              callee, parameters = resolve_call(receiver_type, name, arguments)
+              target.writer_callee = callee
+              index_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
+              nil
+            end
+
+            def infer_operator(write, current_type)
+              value_type = infer_statements(write.value)
+              callee, = resolve_call(current_type, write.binary_operator, [[nil, value_type]])
+              write.callee = callee
+              callee&.return_variable&.type
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method follows a call in the order it evaluates
             def infer_call(call)
               receiver = call.receiver.after
               if receiver.terminal?
@@ -111,24 +183,18 @@ module BareRuby
                 self_type = infer_node(receiver)
               end
               argument_types = infer_arguments(call)
-              positional_types = argument_types.select { |argument, _| argument.name.nil? }.values
-              rows = lookup_method(self_type, call.name) if self_type
-              key = instance_key(self_type, argument_types)
-              callee =
-                if rows&.first&.kind == :native_def then select_row(rows, self_type, positional_types)
-                elsif rows && key then instance_for(rows.first, key)
-                end
+              arguments = argument_types.map { |argument, type| [argument.name, type] }
+              callee, parameters = resolve_call(self_type, call.name, arguments)
               call.callee = callee
               return unless callee
 
-              bind_arguments(callee, argument_types.keys)
-              infer_method(callee, self_type, argument_types) if callee.kind == :def
+              argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter }
               callee.return_variable.type
             end
 
-            def infer_arguments(call)
+            def infer_arguments(node)
               types = {}.compare_by_identity
-              argument = call.arguments.after
+              argument = node.arguments.after
               until argument.terminal?
                 types[argument] = infer_statements(argument.value)
                 argument = argument.after
@@ -136,9 +202,27 @@ module BareRuby
               types
             end
 
-            # rubocop:disable-next Metrics/AbcSize -- one method builds the receiver, positional and keyword parts of a tuple
-            def instance_key(self_type, argument_types)
-              types = [self_type, *argument_types.values]
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds, binds and infers the method a call reaches
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds, binds and infers the method a call reaches
+            def resolve_call(self_type, name, arguments)
+              rows = lookup_method(self_type, name) if self_type
+              key = instance_key(self_type, arguments)
+              positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
+              callee =
+                if rows&.first&.kind == :native_def then select_row(rows, self_type, positional_types)
+                elsif rows && key then instance_for(rows.first, key)
+                end
+              return unless callee
+
+              parameters = bind_arguments(callee, arguments.map(&:first))
+              bound_types = parameters.zip(arguments.map(&:last)).select(&:first)
+              infer_method(callee, self_type, bound_types) if callee.kind == :def
+              [callee, parameters]
+            end
+
+            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity -- one method builds the receiver, positional and keyword parts of a tuple
+            def instance_key(self_type, arguments)
+              types = [self_type, *arguments.map(&:last)]
               return if types.include?(nil)
 
               elements = types.map do |type_name|
@@ -147,8 +231,8 @@ module BareRuby
                 type_name[0] == "U" ? :UInt : :Int
               end
               self_element = elements.shift
-              keyword_elements, positional_elements = argument_types.keys.zip(elements).partition { it.first.name }
-              [self_element, positional_elements.map(&:last), keyword_elements.map { [it.first.name, it.last] }.sort]
+              keyword_elements, positional_elements = arguments.map(&:first).zip(elements).partition(&:first)
+              [self_element, positional_elements.map(&:last), keyword_elements.sort]
             end
 
             def instance_for(method_definition, key)
@@ -208,44 +292,45 @@ module BareRuby
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method binds the positional and then the keyword arguments
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method binds the positional and then the keyword arguments
-            def bind_arguments(callee, arguments)
-              positional_arguments, keyword_arguments = arguments.partition { it.name.nil? }
+            def bind_arguments(callee, names)
               parameters = []
               parameter = callee.positional_parameters.after
               until parameter.terminal?
                 parameters << parameter
                 parameter = parameter.after
               end
-              optional_count = positional_arguments.size - parameters.count { it.value.after.terminal? }
+              optional_count = names.count(nil) - parameters.count { it.value.after.terminal? }
               bound_parameters = parameters.reject do |candidate|
                 next false if candidate.value.after.terminal?
 
                 optional_count -= 1
                 optional_count.negative?
               end
-              positional_arguments.zip(bound_parameters) { |argument, bound| argument.parameter = bound&.variable }
-              keyword_arguments.each do |argument|
+              variables = []
+              names.each do |name|
+                next variables << bound_parameters.shift&.variable unless name
+
                 parameter = callee.keyword_parameters.after
-                parameter = parameter.after until parameter.terminal? || parameter.variable.name == argument.name
-                argument.parameter = (parameter.variable unless parameter.terminal?)
+                parameter = parameter.after until parameter.terminal? || parameter.variable.name == name
+                variables << (parameter.variable unless parameter.terminal?)
               end
-              nil
+              variables
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method widens self and each parameter before the body
+            # rubocop:disable-next Metrics/AbcSize -- one method widens self and each parameter before the body
             # rubocop:disable-next Metrics/MethodLength -- one method widens self and each parameter before the body
-            def infer_method(method_definition, self_type, argument_types)
+            def infer_method(method_definition, self_type, bound_types)
               scope = method_definition.body.after
               widen(scope.variables.after, self_type)
-              argument_types.each { |argument, type| widen(argument.parameter, type) if argument.parameter }
+              bound_types.each { |parameter, type| widen(parameter, type) }
               return if @inferred.key?(method_definition)
 
               @inferred[method_definition] = true
-              supplied = argument_types.keys.to_h { [it.parameter, true] }.compare_by_identity
               [method_definition.positional_parameters, method_definition.keyword_parameters].each do |terminal_node|
                 parameter = terminal_node.after
                 until parameter.terminal?
-                  omitted = !supplied.key?(parameter.variable) && !parameter.value.after.terminal?
+                  supplied = bound_types.any? { it.first.equal?(parameter.variable) }
+                  omitted = !supplied && !parameter.value.after.terminal?
                   widen(parameter.variable, infer_statements(parameter.value)) if omitted
                   parameter = parameter.after
                 end

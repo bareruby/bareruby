@@ -1242,5 +1242,419 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with an operator assignment to a local variable whose operator returns a 64-bit integer" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def +(other) = other
+        end
+        a = 1
+        b = (a += 2_147_483_648)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int64
+                    variable_definition #2 name=b type=Int64
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #3 name=+ kind=def forwarding=false return_variable=#5 @2
+                              positional_parameters
+                                parameter variable=#4 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int64
+                                    variable_definition #4 name=other type=Int64
+                                    variable_definition #5 type=Int64
+                                  body
+                                    variable_read qualified=false variable=#4 @2
+                    write @4
+                      target
+                        variable_target qualified=false variable=#1 @4
+                      value
+                        integer value=1 @4
+                    write @5
+                      target
+                        variable_target qualified=false variable=#2 @5
+                      value
+                        operator_write binary_operator=+ callee=#3 @5
+                          target
+                            variable_target qualified=false variable=#1 @5
+                          value
+                            integer value=2147483648 @5
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an attribute assignment whose setter returns a value of another type" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def x=(v)
+            1
+          end
+        end
+        r = (2.x = 1.5)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Float
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #2 name=x= kind=def forwarding=false return_variable=#4 @2
+                              positional_parameters
+                                parameter variable=#3 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #3 name=v type=Float
+                                    variable_definition #4 type=Int32
+                                  body
+                                    integer value=1 @3
+                    write @6
+                      target
+                        variable_target qualified=false variable=#1 @6
+                      value
+                        write @6
+                          target
+                            attribute_target name=x safe_navigation=false writer_callee=#2 @6
+                              receiver
+                                integer value=2 @6
+                          value
+                            float value="1.5" @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an index assignment" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def []=(i, v)
+            i
+          end
+        end
+        r = (2[1] = 2.5)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Float
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #2 name=[]= kind=def forwarding=false return_variable=#5 @2
+                              positional_parameters
+                                parameter variable=#3 @2
+                                parameter variable=#4 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #3 name=i type=Int32
+                                    variable_definition #4 name=v type=Float
+                                    variable_definition #5 type=Int32
+                                  body
+                                    variable_read qualified=false variable=#3 @3
+                    write @6
+                      target
+                        variable_target qualified=false variable=#1 @6
+                      value
+                        write @6
+                          target
+                            index_target writer_callee=#2 @6
+                              receiver
+                                integer value=2 @6
+                              arguments
+                                argument parameter=#3 @6
+                                  value
+                                    integer value=1 @6
+                          value
+                            float value="2.5" @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an operator assignment to an attribute" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+          Primitive.native_def :+, function: :add_float, returns: Float, parameters: { other: Float }
+          def x = 1
+          def x=(v)
+            v
+          end
+        end
+        r = (2.x += 1.5)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Float
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition name=+ kind=native_def function=add_int forwarding=false return_variable=#3 @2
+                              positional_parameters
+                                parameter variable=#2 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #2 name=other type=Int32
+                                    variable_definition #3 type=Int32
+                            method_definition #4 name=+ kind=native_def function=add_float forwarding=false return_variable=#6 @3
+                              positional_parameters
+                                parameter variable=#5 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5 name=other type=Float
+                                    variable_definition #6 type=Float
+                            method_definition #7 name=x kind=def forwarding=false return_variable=#8 @4
+                              body
+                                scope @4
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #8 type=Int32
+                                  body
+                                    integer value=1 @4
+                            method_definition #9 name=x= kind=def forwarding=false return_variable=#11 @5
+                              positional_parameters
+                                parameter variable=#10 @5
+                              body
+                                scope @5
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #10 name=v type=Float
+                                    variable_definition #11 type=Float
+                                  body
+                                    variable_read qualified=false variable=#10 @6
+                    write @9
+                      target
+                        variable_target qualified=false variable=#1 @9
+                      value
+                        operator_write binary_operator=+ callee=#4 @9
+                          target
+                            attribute_target name=x safe_navigation=false reader_callee=#7 writer_callee=#9 @9
+                              receiver
+                                integer value=2 @9
+                          value
+                            float value="1.5" @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an operator assignment to an index" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+          Primitive.native_def :+, function: :add_float, returns: Float, parameters: { other: Float }
+          def [](i) = i
+          def []=(i, v)
+            v
+          end
+        end
+        r = (2[1] += 2)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Int32
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #2 name=+ kind=native_def function=add_int forwarding=false return_variable=#4 @2
+                              positional_parameters
+                                parameter variable=#3 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #3 name=other type=Int32
+                                    variable_definition #4 type=Int32
+                            method_definition name=+ kind=native_def function=add_float forwarding=false return_variable=#6 @3
+                              positional_parameters
+                                parameter variable=#5 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5 name=other type=Float
+                                    variable_definition #6 type=Float
+                            method_definition #7 name=[] kind=def forwarding=false return_variable=#9 @4
+                              positional_parameters
+                                parameter variable=#8 @4
+                              body
+                                scope @4
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #8 name=i type=Int32
+                                    variable_definition #9 type=Int32
+                                  body
+                                    variable_read qualified=false variable=#8 @4
+                            method_definition #10 name=[]= kind=def forwarding=false return_variable=#13 @5
+                              positional_parameters
+                                parameter variable=#11 @5
+                                parameter variable=#12 @5
+                              body
+                                scope @5
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #11 name=i type=Int32
+                                    variable_definition #12 name=v type=Int32
+                                    variable_definition #13 type=Int32
+                                  body
+                                    variable_read qualified=false variable=#12 @6
+                    write @9
+                      target
+                        variable_target qualified=false variable=#1 @9
+                      value
+                        operator_write binary_operator=+ callee=#2 @9
+                          target
+                            index_target reader_callee=#7 writer_callee=#10 @9
+                              receiver
+                                integer value=2 @9
+                              arguments
+                                argument parameter=#11 @9
+                                  value
+                                    integer value=1 @9
+                          value
+                            integer value=2 @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with logical assignments to an attribute and to an index" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def x = 1
+          def x=(v)
+            v
+          end
+          def [](i) = i
+          def []=(i, v)
+            v
+          end
+        end
+        2.x ||= 2.5
+        2[1] &&= 3.5
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #1 name=x kind=def forwarding=false return_variable=#2 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #2 type=Int32
+                                  body
+                                    integer value=1 @2
+                            method_definition #3 name=x= kind=def forwarding=false return_variable=#5 @3
+                              positional_parameters
+                                parameter variable=#4 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #4 name=v type=Float
+                                    variable_definition #5 type=Float
+                                  body
+                                    variable_read qualified=false variable=#4 @4
+                            method_definition #6 name=[] kind=def forwarding=false return_variable=#8 @6
+                              positional_parameters
+                                parameter variable=#7 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #7 name=i type=Int32
+                                    variable_definition #8 type=Int32
+                                  body
+                                    variable_read qualified=false variable=#7 @6
+                            method_definition #9 name=[]= kind=def forwarding=false return_variable=#12 @7
+                              positional_parameters
+                                parameter variable=#10 @7
+                                parameter variable=#11 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #10 name=i type=Int32
+                                    variable_definition #11 name=v type=Float
+                                    variable_definition #12 type=Float
+                                  body
+                                    variable_read qualified=false variable=#11 @8
+                    or_write @11
+                      target
+                        attribute_target name=x safe_navigation=false reader_callee=#1 writer_callee=#3 @11
+                          receiver
+                            integer value=2 @11
+                      value
+                        float value="2.5" @11
+                    and_write @12
+                      target
+                        index_target reader_callee=#6 writer_callee=#9 @12
+                          receiver
+                            integer value=2 @12
+                          arguments
+                            argument parameter=#10 @12
+                              value
+                                integer value=1 @12
+                      value
+                        float value="3.5" @12
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
