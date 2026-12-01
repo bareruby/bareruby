@@ -19,6 +19,7 @@ module BareRuby
               @instances = {}.compare_by_identity
               @templates = {}.compare_by_identity
               @assigned = {}.compare_by_identity
+              @subject_types = {}.compare_by_identity
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -97,6 +98,11 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::IfNode then infer_if(node)
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
                 infer_short_circuit(node)
+              in Compiler::ASTIR::BareRubyAST::CaseNode then infer_case(node)
+              in Compiler::ASTIR::BareRubyAST::CaseSubjectNode
+                case_node = node.parent
+                case_node = case_node.parent until case_node.is_a?(Compiler::ASTIR::BareRubyAST::CaseNode)
+                @subject_types[case_node]
               in Compiler::ASTIR::BareRubyAST::StatementsNode then infer_statements(node.body)
               in Compiler::ASTIR::BareRubyAST::ReturnNode then infer_jump(node)
               in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
@@ -123,6 +129,18 @@ module BareRuby
               passed_type =
                 node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode) ? falsy_type(left_type) : truthy_type(left_type)
               least_upper_bound(passed_type, infer_discarded(node.right))
+            end
+
+            def infer_case(node)
+              @subject_types[node] = infer_statements(node.predicate)
+              bodies = []
+              when_node = node.conditions.after
+              until when_node.terminal?
+                infer_discarded(when_node.conditions)
+                bodies << when_node.statements
+                when_node = when_node.after
+              end
+              infer_branches([*bodies, node.else_clause])
             end
 
             def infer_jump(node)

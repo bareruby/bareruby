@@ -1943,5 +1943,89 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a case that matches its value with === and a case without a value" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def ===(other) = true
+        end
+        r = case 1 when 2, 3 then 1.5 end
+        t = true
+        s = case when t then 1 else 2_147_483_648 end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Float?
+                    variable_definition #2 name=t type=Bool
+                    variable_definition #3 name=s type=Int64
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #4 name==== kind=def forwarding=false return_variable=#6 @2
+                              positional_parameters
+                                parameter variable=#5 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #5 name=other type=Int32
+                                    variable_definition #6 type=Bool
+                                  body
+                                    true @2
+                    write @4
+                      target
+                        variable_target qualified=false variable=#1 @4
+                      value
+                        case @4
+                          predicate
+                            integer value=1 @4
+                          conditions
+                            when @4
+                              conditions
+                                call name==== safe_navigation=false forwarding=false callee=#4 @4
+                                  receiver
+                                    integer value=2 @4
+                                  arguments
+                                    argument parameter=#5 @4
+                                      value
+                                        case_subject @4
+                                call name==== safe_navigation=false forwarding=false callee=#4 @4
+                                  receiver
+                                    integer value=3 @4
+                                  arguments
+                                    argument parameter=#5 @4
+                                      value
+                                        case_subject @4
+                              statements
+                                float value="1.5" @4
+                    write @5
+                      target
+                        variable_target qualified=false variable=#2 @5
+                      value
+                        true @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#3 @6
+                      value
+                        case @6
+                          conditions
+                            when @6
+                              conditions
+                                variable_read qualified=false variable=#2 @6
+                              statements
+                                integer value=1 @6
+                          else_clause
+                            integer value=2147483648 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
