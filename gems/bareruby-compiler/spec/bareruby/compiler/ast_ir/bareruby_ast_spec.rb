@@ -594,6 +594,43 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a call whose paths of nil arguments reach a native method and no method" do
+      let(:return_variable) { described_class::VariableDefinitionNode.new(span:, name: nil).tap { it.type = :Int } }
+      let(:scope) { with_children(described_class::ScopeNode.new(span:), variables: [return_variable]) }
+      let(:function) { :add }
+      let(:method_attributes) { { span:, name: :+, kind: :native_def, function:, forwarding: false, return_variable: } }
+      let(:definition) { with_children(described_class::MethodDefinitionNode.new(**method_attributes), body: [scope]) }
+      let(:argument_two) { with_children(described_class::ArgumentNode.new(span:, name: nil), value: [two]) }
+      let(:row_path) { described_class::NilArgumentPathNode.new(span:, nil_arguments: [0], callee: definition) }
+      let(:raising_path) { described_class::NilArgumentPathNode.new(span:, nil_arguments: [1], callee: nil) }
+      let(:call) { described_class::CallNode.new(span:, name: :+, safe_navigation: false, forwarding: false) }
+      let(:arguments) { [argument_one, argument_two] }
+      let(:nil_argument_paths) { [row_path, raising_path] }
+      let(:statements) { [definition, with_children(call, arguments:, nil_argument_paths:)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    method_definition #1 name=+ kind=native_def function=add forwarding=false return_variable=#2 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition #2 type=Int @1
+                    call name=+ safe_navigation=false forwarding=false @1
+                      arguments
+                        argument @1
+                          value
+                            integer value=1 @1
+                        argument @1
+                          value
+                            integer value=2 @1
+                      nil_argument_paths
+                        nil_argument_path nil_arguments=[0] callee=#1 @1
+                        nil_argument_path nil_arguments=[1] @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a primitive call" do
       let(:primitive_call) { described_class::PrimitiveCallNode.new(span:, name: :new_instance) }
       let(:statements) { [with_children(primitive_call, arguments: [one])] }

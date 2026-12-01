@@ -23,16 +23,19 @@ module BareRuby
             @sub_code_blocks = {
               receiver: SubCodeBlockTerminalNode.new(self, :receiver),
               arguments: SubCodeBlockTerminalNode.new(self, :arguments),
-              block: SubCodeBlockTerminalNode.new(self, :block)
+              block: SubCodeBlockTerminalNode.new(self, :block),
+              nil_argument_paths: SubCodeBlockTerminalNode.new(self, :nil_argument_paths)
             }
           end
 
           def receiver = @sub_code_blocks[:receiver]
           def arguments = @sub_code_blocks[:arguments]
           def block = @sub_code_blocks[:block]
+          def nil_argument_paths = @sub_code_blocks[:nil_argument_paths]
 
           def deconstruct_keys(_keys)
-            { span:, receiver:, name:, arguments:, block:, safe_navigation:, forwarding:, callee:, nil_callee: }
+            { span:, receiver:, name:, arguments:, block:, nil_argument_paths:, safe_navigation:, forwarding:, callee:,
+              nil_callee: }
           end
 
           def redirect_references(copies)
