@@ -195,6 +195,286 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with calls of a method on an integer, a float and a boolean argument" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def id(x) = x
+        a = id(1)
+        b = id(1.0)
+        c = id(true)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        root
+          programs
+            program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self type=Object
+                    variable_definition #1 name=a type=Int32
+                    variable_definition #2 name=b type=Float
+                    variable_definition #3 name=c type=Bool
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        variable_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    method_definition #4 name=id kind=def forwarding=false return_variable=#6 @6
+                      positional_parameters
+                        parameter variable=#5 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #5 name=x type=Int32
+                            variable_definition #6 type=Int32
+                          body
+                            variable_read qualified=false variable=#5 @6
+                    method_definition #7 name=id kind=def forwarding=false return_variable=#9 @6
+                      positional_parameters
+                        parameter variable=#8 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #8 name=x type=Float
+                            variable_definition #9 type=Float
+                          body
+                            variable_read qualified=false variable=#8 @6
+                    method_definition #10 name=id kind=def forwarding=false return_variable=#12 @6
+                      positional_parameters
+                        parameter variable=#11 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #11 name=x type=Bool
+                            variable_definition #12 type=Bool
+                          body
+                            variable_read qualified=false variable=#11 @6
+                    write @7
+                      target
+                        variable_target qualified=false variable=#1 @7
+                      value
+                        call name=id safe_navigation=false forwarding=false callee=#4 @7
+                          arguments
+                            argument parameter=#5 @7
+                              value
+                                integer value=1 @7
+                    write @8
+                      target
+                        variable_target qualified=false variable=#2 @8
+                      value
+                        call name=id safe_navigation=false forwarding=false callee=#7 @8
+                          arguments
+                            argument parameter=#8 @8
+                              value
+                                float value="1.0" @8
+                    write @9
+                      target
+                        variable_target qualified=false variable=#3 @9
+                      value
+                        call name=id safe_navigation=false forwarding=false callee=#10 @9
+                          arguments
+                            argument parameter=#11 @9
+                              value
+                                true @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with calls of a method on an unsigned and then on a signed integer argument" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class Integer
+          Primitive.native_def :byte, function: :byte, returns: Byte, parameters: {}
+        end
+        def id(x) = x
+        id(1.byte)
+        id(1)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    class @6
+                      constant_path
+                        variable_read name=Integer qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #1 name=byte kind=native_def function=byte forwarding=false return_variable=#2 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #2 type=UInt8
+                    method_definition #3 name=id kind=def forwarding=false return_variable=#5 @9
+                      positional_parameters
+                        parameter variable=#4 @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #4 name=x type=UInt8
+                            variable_definition #5 type=UInt8
+                          body
+                            variable_read qualified=false variable=#4 @9
+                    method_definition #6 name=id kind=def forwarding=false return_variable=#8 @9
+                      positional_parameters
+                        parameter variable=#7 @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #7 name=x type=Int32
+                            variable_definition #8 type=Int32
+                          body
+                            variable_read qualified=false variable=#7 @9
+                    call name=id safe_navigation=false forwarding=false callee=#3 @10
+                      arguments
+                        argument parameter=#4 @10
+                          value
+                            call name=byte safe_navigation=false forwarding=false callee=#1 @10
+                              receiver
+                                integer value=1 @10
+                    call name=id safe_navigation=false forwarding=false callee=#6 @11
+                      arguments
+                        argument parameter=#7 @11
+                          value
+                            integer value=1 @11
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with calls on an integer and a float argument of a method that returns with return" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def id(x)
+          return x
+        end
+        id(1)
+        id(1.0)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    method_definition #1 name=id kind=def forwarding=false return_variable=#3 @6
+                      positional_parameters
+                        parameter variable=#2 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #2 name=x type=Int32
+                            variable_definition #3 type=Int32
+                          body
+                            return target=#1 @7
+                              value
+                                variable_read qualified=false variable=#2 @7
+                    method_definition #4 name=id kind=def forwarding=false return_variable=#6 @6
+                      positional_parameters
+                        parameter variable=#5 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #5 name=x type=Float
+                            variable_definition #6 type=Float
+                          body
+                            return target=#4 @7
+                              value
+                                variable_read qualified=false variable=#5 @7
+                    call name=id safe_navigation=false forwarding=false callee=#1 @9
+                      arguments
+                        argument parameter=#2 @9
+                          value
+                            integer value=1 @9
+                    call name=id safe_navigation=false forwarding=false callee=#4 @10
+                      arguments
+                        argument parameter=#5 @10
+                          value
+                            float value="1.0" @10
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with calls of a method from the top level and from the body of a class" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class Module < Object
+        end
+        class Class < Module
+        end
+        def me = self
+        me
+        class A
+          me
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    class @6
+                      constant_path
+                        variable_read name=Module qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=#<Class:Module>
+                    class @8
+                      constant_path
+                        variable_read name=Class qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Class>
+                    method_definition #1 name=me kind=def forwarding=false return_variable=#3 @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition #2 name=self type=Object
+                            variable_definition #3 type=Object
+                          body
+                            variable_read qualified=false variable=#2 @10
+                    method_definition #4 name=me kind=def forwarding=false return_variable=#6 @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition #5 name=self type=#<Class:A>
+                            variable_definition #6 type=#<Class:A>
+                          body
+                            variable_read qualified=false variable=#5 @10
+                    call name=me safe_navigation=false forwarding=false callee=#1 @11
+                    class @12
+                      constant_path
+                        variable_read name=A qualified=false @12
+                      body
+                        scope @12
+                          variables
+                            variable_definition name=self type=#<Class:A>
+                          body
+                            call name=me safe_navigation=false forwarding=false callee=#4 @13
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a call in the first body of a class of a singleton method that a later body of the class defines" do
       let(:source) { <<~RUBY }
         #{prelude}

@@ -16,6 +16,7 @@ module BareRuby
               @definitions = definitions
               @changed = false
               @inferred = {}.compare_by_identity
+              @instances = {}.compare_by_identity
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -116,7 +117,11 @@ module BareRuby
               end
               argument_types = arguments.map { infer_statements(it.value) }
               rows = lookup_method(self_type, call.name) if self_type
-              callee = rows&.first&.kind == :native_def ? select_row(rows, self_type, argument_types) : rows&.first
+              key = instance_key(self_type, argument_types)
+              callee =
+                if rows&.first&.kind == :native_def then select_row(rows, self_type, argument_types)
+                elsif rows && key then instance_for(rows.first, key)
+                end
               call.callee = callee
               parameter = callee&.positional_parameters&.after
               arguments.each do |positional|
@@ -127,6 +132,39 @@ module BareRuby
 
               infer_method(callee, self_type, argument_types) if callee.kind == :def
               callee.return_variable.type
+            end
+
+            def instance_key(self_type, argument_types)
+              types = [self_type, *argument_types]
+              return if types.include?(nil)
+
+              types.map do |type_name|
+                next type_name unless class_of(type_name) == :Integer
+
+                type_name[0] == "U" ? :UInt : :Int
+              end
+            end
+
+            def instance_for(method_definition, key)
+              instances = @instances[method_definition] ||= { key => method_definition }
+              return instances[key] if instances.key?(key)
+
+              copy = method_definition.duplicate
+              clear_types(copy)
+              instances.values.last.insert_after(copy)
+              instances[key] = copy
+            end
+
+            def clear_types(node)
+              node.type = nil if node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              node.sub_code_blocks.each_value do |terminal_node|
+                child = terminal_node.after
+                until child.terminal?
+                  clear_types(child)
+                  child = child.after
+                end
+              end
+              nil
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method widens self and each parameter before the body

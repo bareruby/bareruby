@@ -15,6 +15,11 @@ module BareRuby
           end
 
           def deconstruct_keys(_keys) = { span:, target: }
+
+          def redirect_references(copies)
+            @target = copies.fetch(@target, @target)
+            nil
+          end
         end
       end
     end

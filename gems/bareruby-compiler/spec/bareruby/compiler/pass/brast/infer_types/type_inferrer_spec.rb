@@ -584,6 +584,46 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a call of a method on an argument whose type is not decided" do
+      let(:source) { <<~RUBY }
+        #{prelude}def stuck = stuck
+        def id(x) = x
+        id(stuck)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+        #{prelude_classes}
+                    method_definition #1 name=stuck kind=def forwarding=false return_variable=#2 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #2
+                          body
+                            call name=stuck safe_navigation=false forwarding=false callee=#1 @5
+                    method_definition name=id kind=def forwarding=false return_variable=#4 @6
+                      positional_parameters
+                        parameter variable=#3 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self
+                            variable_definition #3 name=x
+                            variable_definition #4
+                          body
+                            variable_read qualified=false variable=#3 @6
+                    call name=id safe_navigation=false forwarding=false @7
+                      arguments
+                        argument @7
+                          value
+                            call name=stuck safe_navigation=false forwarding=false callee=#1 @7
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a call of a native method whose argument matches the type of one row exactly" do
       let(:source) { <<~RUBY }
         class Integer

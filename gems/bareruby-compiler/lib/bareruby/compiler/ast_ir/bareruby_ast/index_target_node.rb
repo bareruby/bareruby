@@ -24,6 +24,12 @@ module BareRuby
           def arguments = @sub_code_blocks[:arguments]
 
           def deconstruct_keys(_keys) = { span:, receiver:, arguments:, reader_callee:, writer_callee: }
+
+          def redirect_references(copies)
+            @reader_callee = copies.fetch(@reader_callee, @reader_callee)
+            @writer_callee = copies.fetch(@writer_callee, @writer_callee)
+            nil
+          end
         end
       end
     end

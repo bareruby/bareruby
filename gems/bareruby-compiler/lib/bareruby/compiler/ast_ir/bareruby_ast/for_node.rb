@@ -25,6 +25,12 @@ module BareRuby
           def statements = @sub_code_blocks[:statements]
 
           def deconstruct_keys(_keys) = { span:, variable:, each_callee:, collection:, statements: }
+
+          def redirect_references(copies)
+            @variable = copies.fetch(@variable, @variable)
+            @each_callee = copies.fetch(@each_callee, @each_callee)
+            nil
+          end
         end
       end
     end

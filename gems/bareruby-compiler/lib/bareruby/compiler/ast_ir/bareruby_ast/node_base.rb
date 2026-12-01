@@ -56,9 +56,43 @@ module BareRuby
             nil
           end
 
+          def duplicate
+            copies = {}.compare_by_identity
+            copy = duplicate_into(copies)
+            copies.each_value { it.redirect_references(copies) }
+            copy
+          end
+
+          def redirect_references(_copies) = nil
+
           protected
 
           attr_writer :parent, :sub_code_block_name, :before, :after
+
+          def duplicate_into(copies)
+            copy = dup
+            copies[self] = copy
+            sub_code_blocks.each do |name, terminal_node|
+              child = terminal_node.after
+              until child.terminal?
+                copy.sub_code_blocks[name].insert_before(child.duplicate_into(copies))
+                child = child.after
+              end
+            end
+            copy
+          end
+
+          private
+
+          # A plain dup would share the terminal nodes, so inserting into the copy would rewrite the original chains.
+          def initialize_copy(source)
+            super
+            @parent = nil
+            @sub_code_block_name = nil
+            @before = nil
+            @after = nil
+            @sub_code_blocks = source.sub_code_blocks.keys.to_h { [it, SubCodeBlockTerminalNode.new(self, it)] }
+          end
         end
       end
     end
