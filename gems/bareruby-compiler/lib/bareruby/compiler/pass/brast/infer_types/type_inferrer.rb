@@ -72,14 +72,15 @@ module BareRuby
               type = :nil
               statement = terminal.after
               until statement.terminal?
-                type = infer_node(statement)
+                statement_type = infer_node(statement)
+                type = statement_type unless type == :never
                 statement = statement.after
               end
               type
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of node it infers
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of node it infers
+            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of node it infers
             def infer_node(node)
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode[value:] then integer_type(value)
@@ -95,10 +96,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then infer_if(node)
               in Compiler::ASTIR::BareRubyAST::StatementsNode then infer_statements(node.body)
-              in Compiler::ASTIR::BareRubyAST::ReturnNode[target:, value:]
-                type = infer_statements(value)
-                widen(target.return_variable, type) if target.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-                nil
+              in Compiler::ASTIR::BareRubyAST::ReturnNode then infer_jump(node)
               in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
                  Compiler::ASTIR::BareRubyAST::SingletonClassNode
                 scope = node.body.after
@@ -118,16 +116,26 @@ module BareRuby
               infer_branches([node.statements, node.subsequent])
             end
 
+            def infer_jump(node)
+              type = infer_statements(node.value)
+              target = node.target
+              widen(target.return_variable, type) if target.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              :never
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method infers every branch from the same assigned set and merges the types and the sets
             def infer_branches(terminals)
               before = @assigned
               types = []
               reached = []
               terminals.each do |terminal|
                 @assigned = before.dup
-                types << infer_statements(terminal)
-                reached << @assigned
+                type = infer_statements(terminal)
+                types << type
+                reached << @assigned unless type == :never
               end
-              @assigned = reached.reduce { |left, right| left.select { |variable, _| right.key?(variable) } }
+              common = reached.reduce { |left, right| left.select { |variable, _| right.key?(variable) } }
+              @assigned = common || before
               types.reduce { |type_name, other| least_upper_bound(type_name, other) }
             end
 

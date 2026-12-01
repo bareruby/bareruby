@@ -1165,11 +1165,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
     context "with a call of a method that returns a 32-bit integer with return and ends with a 64-bit integer" do
       let(:source) { <<~RUBY }
-        #{prelude}def f
-          return 1
+        #{prelude}def f(c)
+          return 1 if c
           3_000_000_000
         end
-        a = f
+        a = f(true)
       RUBY
 
       let(:expected_text) { <<~TEXT }
@@ -1177,22 +1177,33 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     variable_definition #1 name=a type=Int64
                   body
         #{prelude_classes}
-                    method_definition #2 name=f kind=def forwarding=false return_variable=#3 @5
+                    method_definition #2 name=f kind=def forwarding=false return_variable=#4 @5
+                      positional_parameters
+                        parameter variable=#3 @5
                       body
                         scope @5
                           variables
                             variable_definition name=self type=Object
-                            variable_definition #3 type=Int64
+                            variable_definition #3 name=c type=Bool
+                            variable_definition #4 type=Int64
                           body
-                            return target=#2 @6
-                              value
-                                integer value=1 @6
+                            if @6
+                              predicate
+                                variable_read qualified=false variable=#3 @6
+                              statements
+                                return target=#2 @6
+                                  value
+                                    integer value=1 @6
                             integer value=3000000000 @7
                     write @9
                       target
                         variable_target qualified=false variable=#1 @9
                       value
                         call name=f safe_navigation=false forwarding=false callee=#2 @9
+                          arguments
+                            argument parameter=#3 @9
+                              value
+                                true @9
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1776,6 +1787,88 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         variable_target qualified=false variable=#6 @6
                       value
                         variable_read qualified=false variable=#6 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+    context "with methods whose if has a branch that returns" do
+      let(:source) { <<~RUBY }
+        #{prelude}def f(c)
+          x = if c then return 1.5 else 2.5 end
+          x
+        end
+        def g(c)
+          if c then y = 1 else return 2 end
+          y
+        end
+        f(true)
+        g(true)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+        #{prelude_classes}
+                    method_definition #1 name=f kind=def forwarding=false return_variable=#4 @5
+                      positional_parameters
+                        parameter variable=#2 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #2 name=c type=Bool
+                            variable_definition #3 name=x type=Float
+                            variable_definition #4 type=Float
+                          body
+                            write @6
+                              target
+                                variable_target qualified=false variable=#3 @6
+                              value
+                                if @6
+                                  predicate
+                                    variable_read qualified=false variable=#2 @6
+                                  statements
+                                    return target=#1 @6
+                                      value
+                                        float value="1.5" @6
+                                  subsequent
+                                    float value="2.5" @6
+                            variable_read qualified=false variable=#3 @7
+                    method_definition #5 name=g kind=def forwarding=false return_variable=#8 @9
+                      positional_parameters
+                        parameter variable=#6 @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #6 name=c type=Bool
+                            variable_definition #7 name=y type=Int32
+                            variable_definition #8 type=Int32
+                          body
+                            if @10
+                              predicate
+                                variable_read qualified=false variable=#6 @10
+                              statements
+                                write @10
+                                  target
+                                    variable_target qualified=false variable=#7 @10
+                                  value
+                                    integer value=1 @10
+                              subsequent
+                                return target=#5 @10
+                                  value
+                                    integer value=2 @10
+                            variable_read qualified=false variable=#7 @11
+                    call name=f safe_navigation=false forwarding=false callee=#1 @13
+                      arguments
+                        argument parameter=#2 @13
+                          value
+                            true @13
+                    call name=g safe_navigation=false forwarding=false callee=#5 @14
+                      arguments
+                        argument parameter=#6 @14
+                          value
+                            true @14
       TEXT
 
       it { is_expected.to eq(expected_text) }
