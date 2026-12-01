@@ -1873,5 +1873,75 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with && and || whose left sides are never falsy, always nil, a boolean, and an assignment on the right" do
+      let(:source) { <<~RUBY }
+        t = true
+        a = (1 && 2.5)
+        b = (nil || 1)
+        c = (t && nil)
+        t && (x = 1)
+        y = x
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=a type=Float
+                    variable_definition #3 name=b type=Int32
+                    variable_definition #4 name=c type=Bool?
+                    variable_definition #5 name=x type=Int32?
+                    variable_definition #6 name=y type=Int32?
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        true @1
+                    write @2
+                      target
+                        variable_target qualified=false variable=#2 @2
+                      value
+                        and @2
+                          left
+                            integer value=1 @2
+                          right
+                            float value="2.5" @2
+                    write @3
+                      target
+                        variable_target qualified=false variable=#3 @3
+                      value
+                        or @3
+                          left
+                            nil @3
+                          right
+                            integer value=1 @3
+                    write @4
+                      target
+                        variable_target qualified=false variable=#4 @4
+                      value
+                        and @4
+                          left
+                            variable_read qualified=false variable=#1 @4
+                          right
+                            nil @4
+                    and @5
+                      left
+                        variable_read qualified=false variable=#1 @5
+                      right
+                        write @5
+                          target
+                            variable_target qualified=false variable=#5 @5
+                          value
+                            integer value=1 @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#6 @6
+                      value
+                        variable_read qualified=false variable=#5 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

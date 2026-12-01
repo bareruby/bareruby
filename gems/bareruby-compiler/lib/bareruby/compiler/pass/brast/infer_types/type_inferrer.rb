@@ -80,7 +80,7 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of node it infers
-            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of node it infers
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of node it infers
             def infer_node(node)
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode[value:] then integer_type(value)
@@ -95,6 +95,8 @@ module BareRuby
                 infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then infer_if(node)
+              in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
+                infer_short_circuit(node)
               in Compiler::ASTIR::BareRubyAST::StatementsNode then infer_statements(node.body)
               in Compiler::ASTIR::BareRubyAST::ReturnNode then infer_jump(node)
               in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
@@ -114,6 +116,13 @@ module BareRuby
             def infer_if(node)
               infer_statements(node.predicate)
               infer_branches([node.statements, node.subsequent])
+            end
+
+            def infer_short_circuit(node)
+              left_type = infer_statements(node.left)
+              passed_type =
+                node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode) ? falsy_type(left_type) : truthy_type(left_type)
+              least_upper_bound(passed_type, infer_discarded(node.right))
             end
 
             def infer_jump(node)
@@ -137,6 +146,14 @@ module BareRuby
               common = reached.reduce { |left, right| left.select { |variable, _| right.key?(variable) } }
               @assigned = common || before
               types.reduce { |type_name, other| least_upper_bound(type_name, other) }
+            end
+
+            def infer_discarded(terminal)
+              saved = @assigned
+              @assigned = saved.dup
+              type = infer_statements(terminal)
+              @assigned = saved
+              type
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
@@ -462,6 +479,21 @@ module BareRuby
             end
 
             def integer_type(value) = value.bit_length < 32 ? :Int32 : :Int64
+
+            def truthy_type(type_name)
+              case type_name
+              in nil then nil
+              in :nil then :never
+              else type_name.to_s.delete_suffix("?").to_sym
+              end
+            end
+
+            def falsy_type(type_name)
+              case type_name
+              in nil | :nil | :Bool | :Bool? then type_name
+              else type_name.end_with?("?") ? :nil : :never
+              end
+            end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method merges nil, T? and the integer widths
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method merges nil, T? and the integer widths
