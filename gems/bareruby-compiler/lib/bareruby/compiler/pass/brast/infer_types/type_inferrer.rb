@@ -109,17 +109,13 @@ module BareRuby
               else
                 self_type = infer_node(receiver)
               end
-              arguments = []
-              argument = call.arguments.after
-              until argument.terminal?
-                arguments << argument if argument.name.nil?
-                argument = argument.after
-              end
-              argument_types = arguments.map { infer_statements(it.value) }
+              argument_types = infer_arguments(call)
+              arguments = argument_types.keys.select { it.name.nil? }
+              positional_types = arguments.map { argument_types[it] }
               rows = lookup_method(self_type, call.name) if self_type
-              key = instance_key(self_type, argument_types)
+              key = instance_key(self_type, positional_types)
               callee =
-                if rows&.first&.kind == :native_def then select_row(rows, self_type, argument_types)
+                if rows&.first&.kind == :native_def then select_row(rows, self_type, positional_types)
                 elsif rows && key then instance_for(rows.first, key)
                 end
               call.callee = callee
@@ -132,6 +128,16 @@ module BareRuby
 
               infer_method(callee, self_type, argument_types) if callee.kind == :def
               callee.return_variable.type
+            end
+
+            def infer_arguments(call)
+              types = {}.compare_by_identity
+              argument = call.arguments.after
+              until argument.terminal?
+                types[argument] = infer_statements(argument.value)
+                argument = argument.after
+              end
+              types
             end
 
             def instance_key(self_type, argument_types)
@@ -167,20 +173,24 @@ module BareRuby
               nil
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method widens self and each parameter before the body
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method widens self and each parameter before the body
+            # rubocop:disable-next Metrics/MethodLength -- one method widens self and each parameter before the body
             def infer_method(method_definition, self_type, argument_types)
               scope = method_definition.body.after
               widen(scope.variables.after, self_type)
-              parameter = method_definition.positional_parameters.after
-              argument_types.each do |type|
-                break if parameter.terminal?
-
-                widen(parameter.variable, type)
-                parameter = parameter.after
-              end
+              argument_types.each { |argument, type| widen(argument.parameter, type) if argument.parameter }
               return if @inferred.key?(method_definition)
 
               @inferred[method_definition] = true
+              supplied = argument_types.keys.to_h { [it.parameter, true] }.compare_by_identity
+              [method_definition.positional_parameters, method_definition.keyword_parameters].each do |terminal_node|
+                parameter = terminal_node.after
+                until parameter.terminal?
+                  omitted = !supplied.key?(parameter.variable) && !parameter.value.after.terminal?
+                  widen(parameter.variable, infer_statements(parameter.value)) if omitted
+                  parameter = parameter.after
+                end
+              end
               widen(method_definition.return_variable, infer_statements(scope.body))
               nil
             end
