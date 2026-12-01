@@ -1242,5 +1242,57 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with an operator assignment to a local variable whose operator returns a 64-bit integer" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def +(other) = other
+        end
+        a = 1
+        b = (a += 2_147_483_648)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int64
+                    variable_definition #2 name=b type=Int64
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #3 name=+ kind=def forwarding=false return_variable=#5 @2
+                              positional_parameters
+                                parameter variable=#4 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int64
+                                    variable_definition #4 name=other type=Int64
+                                    variable_definition #5 type=Int64
+                                  body
+                                    variable_read qualified=false variable=#4 @2
+                    write @4
+                      target
+                        variable_target qualified=false variable=#1 @4
+                      value
+                        integer value=1 @4
+                    write @5
+                      target
+                        variable_target qualified=false variable=#2 @5
+                      value
+                        operator_write binary_operator=+ callee=#3 @5
+                          target
+                            variable_target qualified=false variable=#1 @5
+                          value
+                            integer value=2147483648 @5
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
