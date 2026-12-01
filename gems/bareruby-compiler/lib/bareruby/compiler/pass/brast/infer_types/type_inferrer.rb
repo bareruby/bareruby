@@ -68,7 +68,7 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of node it infers
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of node it infers
+            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of node it infers
             def infer_node(node)
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode[value:] then integer_type(value)
@@ -79,12 +79,7 @@ module BareRuby
                 variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable
               ]
                 variable.type
-              in Compiler::ASTIR::BareRubyAST::WriteNode[target:, value:]
-                return unless target.after in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
-
-                type = infer_statements(value)
-                widen(variable, type)
-                type
+              in Compiler::ASTIR::BareRubyAST::WriteNode then infer_write(node)
               in Compiler::ASTIR::BareRubyAST::OperatorWriteNode then infer_operator_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
               in Compiler::ASTIR::BareRubyAST::ReturnNode[target:, value:]
@@ -98,6 +93,22 @@ module BareRuby
               end
             end
 
+            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
+            def infer_write(write)
+              case write.target.after
+              in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
+                type = infer_statements(write.value)
+                widen(variable, type)
+                type
+              in Compiler::ASTIR::BareRubyAST::AttributeTargetNode => target
+                receiver_type, index_types = infer_target(target)
+                type = infer_statements(write.value)
+                write_target(target, receiver_type, index_types, type)
+                type
+              else nil
+              end
+            end
+
             def infer_operator_write(write)
               target = write.target.after
               return unless target in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
@@ -105,6 +116,16 @@ module BareRuby
               type = infer_operator(write, variable.type)
               widen(variable, type)
               type
+            end
+
+            def infer_target(target) = [infer_statements(target.receiver), {}.compare_by_identity]
+
+            def write_target(target, receiver_type, index_types, value_type)
+              arguments = [*index_types.values, value_type].map { [nil, it] }
+              callee, parameters = resolve_call(receiver_type, :"#{target.name}=", arguments)
+              target.writer_callee = callee
+              index_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
+              nil
             end
 
             def infer_operator(write, current_type)

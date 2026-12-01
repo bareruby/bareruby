@@ -1294,5 +1294,54 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with an attribute assignment whose setter returns a value of another type" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def x=(v)
+            1
+          end
+        end
+        r = (2.x = 1.5)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Float
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #2 name=x= kind=def forwarding=false return_variable=#4 @2
+                              positional_parameters
+                                parameter variable=#3 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #3 name=v type=Float
+                                    variable_definition #4 type=Int32
+                                  body
+                                    integer value=1 @3
+                    write @6
+                      target
+                        variable_target qualified=false variable=#1 @6
+                      value
+                        write @6
+                          target
+                            attribute_target name=x safe_navigation=false writer_callee=#2 @6
+                              receiver
+                                integer value=2 @6
+                          value
+                            float value="1.5" @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
