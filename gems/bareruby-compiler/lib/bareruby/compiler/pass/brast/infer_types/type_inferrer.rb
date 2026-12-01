@@ -110,8 +110,7 @@ module BareRuby
                 self_type = infer_node(receiver)
               end
               argument_types = infer_arguments(call)
-              arguments = argument_types.keys.select { it.name.nil? }
-              positional_types = arguments.map { argument_types[it] }
+              positional_types = argument_types.select { |argument, _| argument.name.nil? }.values
               rows = lookup_method(self_type, call.name) if self_type
               key = instance_key(self_type, positional_types)
               callee =
@@ -119,13 +118,9 @@ module BareRuby
                 elsif rows && key then instance_for(rows.first, key)
                 end
               call.callee = callee
-              parameter = callee&.positional_parameters&.after
-              arguments.each do |positional|
-                positional.parameter = (parameter.variable if parameter in Compiler::ASTIR::BareRubyAST::ParameterNode)
-                parameter = parameter.after if parameter in Compiler::ASTIR::BareRubyAST::ParameterNode
-              end
               return unless callee
 
+              bind_arguments(callee, argument_types.keys)
               infer_method(callee, self_type, argument_types) if callee.kind == :def
               callee.return_variable.type
             end
@@ -170,6 +165,26 @@ module BareRuby
                   child = child.after
                 end
               end
+              nil
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method fills the parameters with default values from the left
+            def bind_arguments(callee, arguments)
+              positional_arguments = arguments.select { it.name.nil? }
+              parameters = []
+              parameter = callee.positional_parameters.after
+              until parameter.terminal?
+                parameters << parameter
+                parameter = parameter.after
+              end
+              optional_count = positional_arguments.size - parameters.count { it.value.after.terminal? }
+              bound_parameters = parameters.reject do |candidate|
+                next false if candidate.value.after.terminal?
+
+                optional_count -= 1
+                optional_count.negative?
+              end
+              positional_arguments.zip(bound_parameters) { |argument, bound| argument.parameter = bound&.variable }
               nil
             end
 

@@ -1197,5 +1197,50 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a call of a method with a parameter with a default value between two required parameters" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a, b = 1.0, c) = b
+        r = m(1, 2)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Float
+                  body
+        #{prelude_classes}
+                    method_definition #2 name=m kind=def forwarding=false return_variable=#6 @5
+                      positional_parameters
+                        parameter variable=#3 @5
+                        parameter variable=#4 @5
+                          value
+                            float value="1.0" @5
+                        parameter variable=#5 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #3 name=a type=Int32
+                            variable_definition #4 name=b type=Float
+                            variable_definition #5 name=c type=Int32
+                            variable_definition #6 type=Float
+                          body
+                            variable_read qualified=false variable=#4 @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#1 @6
+                      value
+                        call name=m safe_navigation=false forwarding=false callee=#2 @6
+                          arguments
+                            argument parameter=#3 @6
+                              value
+                                integer value=1 @6
+                            argument parameter=#5 @6
+                              value
+                                integer value=2 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
