@@ -36,7 +36,7 @@ module BareRuby
                 end
                 break unless @changed
               end
-              nil
+              remove_unused_instances
             end
 
             private
@@ -51,6 +51,13 @@ module BareRuby
                   variable.type = names.fetch(variable.type, variable.type)
                   variable = variable.after
                 end
+              end
+              nil
+            end
+
+            def remove_unused_instances
+              @instances.each_value do |instances|
+                instances.each_value { it.delete unless @inferred.key?(it) }
               end
               nil
             end

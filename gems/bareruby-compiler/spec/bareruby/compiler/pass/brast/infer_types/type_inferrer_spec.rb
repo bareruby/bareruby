@@ -2665,5 +2665,62 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a call of a method in a loop with a local variable that holds nil and then an integer" do
+      let(:source) { <<~RUBY }
+        #{prelude}def f(v) = v
+        x = nil
+        t = true
+        while t
+          f(x)
+          x = 1
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=x type=Int32?
+                    variable_definition #2 name=t type=Bool
+                  body
+        #{prelude_classes}
+                    method_definition #3 name=f kind=def forwarding=false return_variable=#5 @5
+                      positional_parameters
+                        parameter variable=#4 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #4 name=v type=Int32?
+                            variable_definition #5 type=Int32?
+                          body
+                            variable_read qualified=false variable=#4 @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#1 @6
+                      value
+                        nil @6
+                    write @7
+                      target
+                        variable_target qualified=false variable=#2 @7
+                      value
+                        true @7
+                    while begin_modifier=false @8
+                      predicate
+                        variable_read qualified=false variable=#2 @8
+                      statements
+                        call name=f safe_navigation=false forwarding=false callee=#3 @9
+                          arguments
+                            argument parameter=#4 @9
+                              value
+                                variable_read qualified=false variable=#1 @9
+                        write @10
+                          target
+                            variable_target qualified=false variable=#1 @10
+                          value
+                            integer value=1 @10
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
