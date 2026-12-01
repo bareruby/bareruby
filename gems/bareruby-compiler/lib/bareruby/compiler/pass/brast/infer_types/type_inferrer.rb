@@ -17,6 +17,7 @@ module BareRuby
               @changed = false
               @inferred = {}.compare_by_identity
               @instances = {}.compare_by_identity
+              @templates = {}.compare_by_identity
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -109,78 +110,146 @@ module BareRuby
               else
                 self_type = infer_node(receiver)
               end
-              arguments = []
-              argument = call.arguments.after
-              until argument.terminal?
-                arguments << argument if argument.name.nil?
-                argument = argument.after
-              end
-              argument_types = arguments.map { infer_statements(it.value) }
+              argument_types = infer_arguments(call)
+              positional_types = argument_types.select { |argument, _| argument.name.nil? }.values
               rows = lookup_method(self_type, call.name) if self_type
               key = instance_key(self_type, argument_types)
               callee =
-                if rows&.first&.kind == :native_def then select_row(rows, self_type, argument_types)
+                if rows&.first&.kind == :native_def then select_row(rows, self_type, positional_types)
                 elsif rows && key then instance_for(rows.first, key)
                 end
               call.callee = callee
-              parameter = callee&.positional_parameters&.after
-              arguments.each do |positional|
-                positional.parameter = (parameter.variable if parameter in Compiler::ASTIR::BareRubyAST::ParameterNode)
-                parameter = parameter.after if parameter in Compiler::ASTIR::BareRubyAST::ParameterNode
-              end
               return unless callee
 
+              bind_arguments(callee, argument_types.keys)
               infer_method(callee, self_type, argument_types) if callee.kind == :def
               callee.return_variable.type
             end
 
+            def infer_arguments(call)
+              types = {}.compare_by_identity
+              argument = call.arguments.after
+              until argument.terminal?
+                types[argument] = infer_statements(argument.value)
+                argument = argument.after
+              end
+              types
+            end
+
+            # rubocop:disable-next Metrics/AbcSize -- one method builds the receiver, positional and keyword parts of a tuple
             def instance_key(self_type, argument_types)
-              types = [self_type, *argument_types]
+              types = [self_type, *argument_types.values]
               return if types.include?(nil)
 
-              types.map do |type_name|
+              elements = types.map do |type_name|
                 next type_name unless class_of(type_name) == :Integer
 
                 type_name[0] == "U" ? :UInt : :Int
               end
+              self_element = elements.shift
+              keyword_elements, positional_elements = argument_types.keys.zip(elements).partition { it.first.name }
+              [self_element, positional_elements.map(&:last), keyword_elements.map { [it.first.name, it.last] }.sort]
             end
 
             def instance_for(method_definition, key)
-              instances = @instances[method_definition] ||= { key => method_definition }
+              instances = @instances[method_definition] ||= {}
               return instances[key] if instances.key?(key)
 
-              copy = method_definition.duplicate
-              clear_types(copy)
-              instances.values.last.insert_after(copy)
-              instances[key] = copy
+              template = @templates[method_definition] ||= method_definition.duplicate
+              instance = instances.empty? ? method_definition : template.duplicate
+              instances.values.last.insert_after(instance) unless instances.empty?
+              expand_forwarding(instance, key) if instance.forwarding
+              instances[key] = instance
             end
 
-            def clear_types(node)
-              node.type = nil if node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
-              node.sub_code_blocks.each_value do |terminal_node|
-                child = terminal_node.after
-                until child.terminal?
-                  clear_types(child)
-                  child = child.after
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method adds the parameters and then the arguments
+            def expand_forwarding(method_definition, key)
+              declared_count = 0
+              parameter = method_definition.positional_parameters.after
+              until parameter.terminal?
+                declared_count += 1
+                parameter = parameter.after
+              end
+              names = Array.new([key[1].size - declared_count, 0].max) + key[2].map(&:first)
+              variables = names.map { Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: it) }
+              names.zip(variables) do |name, variable|
+                method_definition.body.after.variables.insert_before(variable)
+                chain = name ? method_definition.keyword_parameters : method_definition.positional_parameters
+                chain.insert_before(Compiler::ASTIR::BareRubyAST::ParameterNode.new(span: nil, variable:))
+              end
+              forwarding_calls(method_definition.body.after).each do |call|
+                names.zip(variables) do |name, variable|
+                  argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span: call.span, name:)
+                  read = Compiler::ASTIR::BareRubyAST::VariableReadNode.new(
+                    span: call.span, name: nil, qualified: false, variable:
+                  )
+                  argument.value.insert_before(read)
+                  call.arguments.insert_before(argument)
                 end
               end
               nil
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method widens self and each parameter before the body
+            # rubocop:disable-next Metrics/MethodLength -- one loop walks every sub code block of the subtree outside nested methods
+            def forwarding_calls(node)
+              calls = []
+              node.sub_code_blocks.each_value do |terminal_node|
+                child = terminal_node.after
+                until child.terminal?
+                  calls << child if child in Compiler::ASTIR::BareRubyAST::CallNode[forwarding: true]
+                  unless child.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+                    calls.concat(forwarding_calls(child))
+                  end
+                  child = child.after
+                end
+              end
+              calls
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method binds the positional and then the keyword arguments
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method binds the positional and then the keyword arguments
+            def bind_arguments(callee, arguments)
+              positional_arguments, keyword_arguments = arguments.partition { it.name.nil? }
+              parameters = []
+              parameter = callee.positional_parameters.after
+              until parameter.terminal?
+                parameters << parameter
+                parameter = parameter.after
+              end
+              optional_count = positional_arguments.size - parameters.count { it.value.after.terminal? }
+              bound_parameters = parameters.reject do |candidate|
+                next false if candidate.value.after.terminal?
+
+                optional_count -= 1
+                optional_count.negative?
+              end
+              positional_arguments.zip(bound_parameters) { |argument, bound| argument.parameter = bound&.variable }
+              keyword_arguments.each do |argument|
+                parameter = callee.keyword_parameters.after
+                parameter = parameter.after until parameter.terminal? || parameter.variable.name == argument.name
+                argument.parameter = (parameter.variable unless parameter.terminal?)
+              end
+              nil
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method widens self and each parameter before the body
+            # rubocop:disable-next Metrics/MethodLength -- one method widens self and each parameter before the body
             def infer_method(method_definition, self_type, argument_types)
               scope = method_definition.body.after
               widen(scope.variables.after, self_type)
-              parameter = method_definition.positional_parameters.after
-              argument_types.each do |type|
-                break if parameter.terminal?
-
-                widen(parameter.variable, type)
-                parameter = parameter.after
-              end
+              argument_types.each { |argument, type| widen(argument.parameter, type) if argument.parameter }
               return if @inferred.key?(method_definition)
 
               @inferred[method_definition] = true
+              supplied = argument_types.keys.to_h { [it.parameter, true] }.compare_by_identity
+              [method_definition.positional_parameters, method_definition.keyword_parameters].each do |terminal_node|
+                parameter = terminal_node.after
+                until parameter.terminal?
+                  omitted = !supplied.key?(parameter.variable) && !parameter.value.after.terminal?
+                  widen(parameter.variable, infer_statements(parameter.value)) if omitted
+                  parameter = parameter.after
+                end
+              end
               widen(method_definition.return_variable, infer_statements(scope.body))
               nil
             end

@@ -737,5 +737,429 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with calls of a method that omit, pass and pass nil to a parameter with a default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def h(x, y = x) = y
+        a = h(1)
+        b = h(1, 2.0)
+        c = h(1, nil)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        root
+          programs
+            program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self type=Object
+                    variable_definition #1 name=a type=Int32
+                    variable_definition #2 name=b type=Float
+                    variable_definition #3 name=c type=nil
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        variable_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    method_definition #4 name=h kind=def forwarding=false return_variable=#7 @6
+                      positional_parameters
+                        parameter variable=#5 @6
+                        parameter variable=#6 @6
+                          value
+                            variable_read qualified=false variable=#5 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #5 name=x type=Int32
+                            variable_definition #6 name=y type=Int32
+                            variable_definition #7 type=Int32
+                          body
+                            variable_read qualified=false variable=#6 @6
+                    method_definition #8 name=h kind=def forwarding=false return_variable=#11 @6
+                      positional_parameters
+                        parameter variable=#9 @6
+                        parameter variable=#10 @6
+                          value
+                            variable_read qualified=false variable=#9 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #9 name=x type=Int32
+                            variable_definition #10 name=y type=Float
+                            variable_definition #11 type=Float
+                          body
+                            variable_read qualified=false variable=#10 @6
+                    method_definition #12 name=h kind=def forwarding=false return_variable=#15 @6
+                      positional_parameters
+                        parameter variable=#13 @6
+                        parameter variable=#14 @6
+                          value
+                            variable_read qualified=false variable=#13 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #13 name=x type=Int32
+                            variable_definition #14 name=y type=nil
+                            variable_definition #15 type=nil
+                          body
+                            variable_read qualified=false variable=#14 @6
+                    write @7
+                      target
+                        variable_target qualified=false variable=#1 @7
+                      value
+                        call name=h safe_navigation=false forwarding=false callee=#4 @7
+                          arguments
+                            argument parameter=#5 @7
+                              value
+                                integer value=1 @7
+                    write @8
+                      target
+                        variable_target qualified=false variable=#2 @8
+                      value
+                        call name=h safe_navigation=false forwarding=false callee=#8 @8
+                          arguments
+                            argument parameter=#9 @8
+                              value
+                                integer value=1 @8
+                            argument parameter=#10 @8
+                              value
+                                float value="2.0" @8
+                    write @9
+                      target
+                        variable_target qualified=false variable=#3 @9
+                      value
+                        call name=h safe_navigation=false forwarding=false callee=#12 @9
+                          arguments
+                            argument parameter=#13 @9
+                              value
+                                integer value=1 @9
+                            argument parameter=#14 @9
+                              value
+                                nil @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with calls of a method with keyword parameters that pass the keywords in two orders and omit one" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def k(a:, b: a) = b
+        x = k(b: 2.0, a: 1)
+        y = k(a: 1, b: 3.0)
+        z = k(a: 1)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        root
+          programs
+            program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self type=Object
+                    variable_definition #1 name=x type=Float
+                    variable_definition #2 name=y type=Float
+                    variable_definition #3 name=z type=Int32
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        variable_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    method_definition #4 name=k kind=def forwarding=false return_variable=#7 @6
+                      keyword_parameters
+                        parameter variable=#5 @6
+                        parameter variable=#6 @6
+                          value
+                            variable_read qualified=false variable=#5 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #5 name=a type=Int32
+                            variable_definition #6 name=b type=Float
+                            variable_definition #7 type=Float
+                          body
+                            variable_read qualified=false variable=#6 @6
+                    method_definition #8 name=k kind=def forwarding=false return_variable=#11 @6
+                      keyword_parameters
+                        parameter variable=#9 @6
+                        parameter variable=#10 @6
+                          value
+                            variable_read qualified=false variable=#9 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #9 name=a type=Int32
+                            variable_definition #10 name=b type=Int32
+                            variable_definition #11 type=Int32
+                          body
+                            variable_read qualified=false variable=#10 @6
+                    write @7
+                      target
+                        variable_target qualified=false variable=#1 @7
+                      value
+                        call name=k safe_navigation=false forwarding=false callee=#4 @7
+                          arguments
+                            argument name=b parameter=#6 @7
+                              value
+                                float value="2.0" @7
+                            argument name=a parameter=#5 @7
+                              value
+                                integer value=1 @7
+                    write @8
+                      target
+                        variable_target qualified=false variable=#2 @8
+                      value
+                        call name=k safe_navigation=false forwarding=false callee=#4 @8
+                          arguments
+                            argument name=a parameter=#5 @8
+                              value
+                                integer value=1 @8
+                            argument name=b parameter=#6 @8
+                              value
+                                float value="3.0" @8
+                    write @9
+                      target
+                        variable_target qualified=false variable=#3 @9
+                      value
+                        call name=k safe_navigation=false forwarding=false callee=#8 @9
+                          arguments
+                            argument name=a parameter=#9 @9
+                              value
+                                integer value=1 @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call of a method that forwards a positional and a keyword argument with ... after a parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def g(a, b, k:) = b
+        def f(a, ...) = g(a, ...)
+        x = f(1, 2.0, k: true)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        root
+          programs
+            program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self type=Object
+                    variable_definition #1 name=x type=Float
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        variable_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    method_definition #2 name=g kind=def forwarding=false return_variable=#6 @6
+                      positional_parameters
+                        parameter variable=#3 @6
+                        parameter variable=#4 @6
+                      keyword_parameters
+                        parameter variable=#5 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #3 name=a type=Int32
+                            variable_definition #4 name=b type=Float
+                            variable_definition #5 name=k type=Bool
+                            variable_definition #6 type=Float
+                          body
+                            variable_read qualified=false variable=#4 @6
+                    method_definition #7 name=f kind=def forwarding=true return_variable=#9 @7
+                      positional_parameters
+                        parameter variable=#8 @7
+                        parameter variable=#10
+                      keyword_parameters
+                        parameter variable=#11
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #8 name=a type=Int32
+                            variable_definition #9 type=Float
+                            variable_definition #10 type=Float
+                            variable_definition #11 name=k type=Bool
+                          body
+                            call name=g safe_navigation=false forwarding=true callee=#2 @7
+                              arguments
+                                argument parameter=#3 @7
+                                  value
+                                    variable_read qualified=false variable=#8 @7
+                                argument parameter=#4 @7
+                                  value
+                                    variable_read qualified=false variable=#10 @7
+                                argument name=k parameter=#5 @7
+                                  value
+                                    variable_read qualified=false variable=#11 @7
+                    write @8
+                      target
+                        variable_target qualified=false variable=#1 @8
+                      value
+                        call name=f safe_navigation=false forwarding=false callee=#7 @8
+                          arguments
+                            argument parameter=#8 @8
+                              value
+                                integer value=1 @8
+                            argument parameter=#10 @8
+                              value
+                                float value="2.0" @8
+                            argument name=k parameter=#11 @8
+                              value
+                                true @8
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with calls on an integer and a float argument of a method that forwards its arguments with ..." do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def id(x) = x
+        def fw(...) = id(...)
+        a = fw(1)
+        b = fw(1.0)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        root
+          programs
+            program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self type=Object
+                    variable_definition #1 name=a type=Int32
+                    variable_definition #2 name=b type=Float
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        variable_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    method_definition #3 name=id kind=def forwarding=false return_variable=#5 @6
+                      positional_parameters
+                        parameter variable=#4 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #4 name=x type=Int32
+                            variable_definition #5 type=Int32
+                          body
+                            variable_read qualified=false variable=#4 @6
+                    method_definition #6 name=id kind=def forwarding=false return_variable=#8 @6
+                      positional_parameters
+                        parameter variable=#7 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #7 name=x type=Float
+                            variable_definition #8 type=Float
+                          body
+                            variable_read qualified=false variable=#7 @6
+                    method_definition #9 name=fw kind=def forwarding=true return_variable=#10 @7
+                      positional_parameters
+                        parameter variable=#11
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #10 type=Int32
+                            variable_definition #11 type=Int32
+                          body
+                            call name=id safe_navigation=false forwarding=true callee=#3 @7
+                              arguments
+                                argument parameter=#4 @7
+                                  value
+                                    variable_read qualified=false variable=#11 @7
+                    method_definition #12 name=fw kind=def forwarding=true return_variable=#13 @7
+                      positional_parameters
+                        parameter variable=#14
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #13 type=Float
+                            variable_definition #14 type=Float
+                          body
+                            call name=id safe_navigation=false forwarding=true callee=#6 @7
+                              arguments
+                                argument parameter=#7 @7
+                                  value
+                                    variable_read qualified=false variable=#14 @7
+                    write @8
+                      target
+                        variable_target qualified=false variable=#1 @8
+                      value
+                        call name=fw safe_navigation=false forwarding=false callee=#9 @8
+                          arguments
+                            argument parameter=#11 @8
+                              value
+                                integer value=1 @8
+                    write @9
+                      target
+                        variable_target qualified=false variable=#2 @9
+                      value
+                        call name=fw safe_navigation=false forwarding=false callee=#12 @9
+                          arguments
+                            argument parameter=#14 @9
+                              value
+                                float value="1.0" @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
