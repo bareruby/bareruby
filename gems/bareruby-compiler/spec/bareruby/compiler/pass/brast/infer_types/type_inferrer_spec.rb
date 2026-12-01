@@ -2343,5 +2343,110 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with safe navigation calls on a receiver that may be nil, on an integer and on nil" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def m(v) = v
+        end
+        t = true
+        a = (t ? 1 : nil)
+        r = a&.m(x = 2.5)
+        y = x
+        s = 1&.m(1.5)
+        u = nil&.m(1)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=a type=Int32?
+                    variable_definition #3 name=r type=Float?
+                    variable_definition #4 name=x type=Float?
+                    variable_definition #5 name=y type=Float?
+                    variable_definition #6 name=s type=Float
+                    variable_definition #7 name=u type=nil
+                  body
+                    class @1
+                      constant_path
+                        variable_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #8 name=m kind=def forwarding=false return_variable=#10 @2
+                              positional_parameters
+                                parameter variable=#9 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #9 name=v type=Float
+                                    variable_definition #10 type=Float
+                                  body
+                                    variable_read qualified=false variable=#9 @2
+                    write @4
+                      target
+                        variable_target qualified=false variable=#1 @4
+                      value
+                        true @4
+                    write @5
+                      target
+                        variable_target qualified=false variable=#2 @5
+                      value
+                        if @5
+                          predicate
+                            variable_read qualified=false variable=#1 @5
+                          statements
+                            integer value=1 @5
+                          subsequent
+                            nil @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#3 @6
+                      value
+                        call name=m safe_navigation=true forwarding=false callee=#8 @6
+                          receiver
+                            variable_read qualified=false variable=#2 @6
+                          arguments
+                            argument parameter=#9 @6
+                              value
+                                write @6
+                                  target
+                                    variable_target qualified=false variable=#4 @6
+                                  value
+                                    float value="2.5" @6
+                    write @7
+                      target
+                        variable_target qualified=false variable=#5 @7
+                      value
+                        variable_read qualified=false variable=#4 @7
+                    write @8
+                      target
+                        variable_target qualified=false variable=#6 @8
+                      value
+                        call name=m safe_navigation=true forwarding=false callee=#8 @8
+                          receiver
+                            integer value=1 @8
+                          arguments
+                            argument parameter=#9 @8
+                              value
+                                float value="1.5" @8
+                    write @9
+                      target
+                        variable_target qualified=false variable=#7 @9
+                      value
+                        call name=m safe_navigation=true forwarding=false @9
+                          receiver
+                            nil @9
+                          arguments
+                            argument @9
+                              value
+                                integer value=1 @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

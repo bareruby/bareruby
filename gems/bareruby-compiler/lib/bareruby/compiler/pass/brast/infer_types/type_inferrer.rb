@@ -185,13 +185,15 @@ module BareRuby
               types.reduce { |type_name, other| least_upper_bound(type_name, other) }
             end
 
-            def infer_discarded(terminal)
+            def discarding_assignments
               saved = @assigned
               @assigned = saved.dup
-              type = infer_statements(terminal)
+              result = yield
               @assigned = saved
-              type
+              result
             end
+
+            def infer_discarded(terminal) = discarding_assignments { infer_statements(terminal) }
 
             # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
             def infer_write(write)
@@ -292,16 +294,21 @@ module BareRuby
               else
                 receiver_type = infer_node(receiver)
               end
+              safe_navigation = call.safe_navigation
               nilable = receiver_type&.end_with?("?")
-              value_type = nilable ? non_nil_type(receiver_type) : receiver_type
-              argument_types = infer_arguments(call)
+              value_type = nilable || safe_navigation ? non_nil_type(receiver_type) : receiver_type
+              argument_types =
+                if safe_navigation then discarding_assignments { infer_arguments(call) }
+                else infer_arguments(call)
+                end
               arguments = argument_types.map { |argument, type| [argument.name, type] }
               callee, parameters = resolve_call(value_type, call.name, arguments)
               call.callee = callee
-              call.nil_callee, = (resolve_call(:nil, call.name, arguments) if nilable)
+              call.nil_callee, = (resolve_call(:nil, call.name, arguments) if nilable && !safe_navigation)
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
               return_types = [callee, call.nil_callee].compact.map { it.return_variable.type }
-              return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
+              type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
+              safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
             end
 
             def infer_arguments(node)
