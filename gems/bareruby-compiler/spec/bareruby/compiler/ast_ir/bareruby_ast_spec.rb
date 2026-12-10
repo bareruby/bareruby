@@ -666,6 +666,28 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
         it { is_expected.to eq(expected_text) }
       end
 
+      context "in an if whose true branch is marked reachable and whose false branch is marked not reachable" do
+        let(:statements) { [with_children(if_node, predicate: [condition], statements: [one], subsequent: [two])] }
+
+        before do
+          if_node.statements.reachable = true
+          if_node.subsequent.reachable = false
+        end
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                      if @1
+                        predicate
+                          variable_read name=R qualified=false @1
+                        statements reachable=true
+                          integer value=1 @1
+                        subsequent reachable=false
+                          integer value=2 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
       context "in an if without the true branch" do
         let(:statements) { [with_children(if_node, predicate: [condition], subsequent: [two])] }
 

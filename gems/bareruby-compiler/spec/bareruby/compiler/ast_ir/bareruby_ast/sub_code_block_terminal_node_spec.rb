@@ -14,6 +14,13 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode 
     it { expect(terminal_node.after).to equal(terminal_node) }
     it { expect(terminal_node.span).to be_nil }
     it { expect(terminal_node.sub_code_blocks).to be_empty }
+    it { expect(terminal_node.reachable).to be_nil }
+  end
+
+  describe "#reachable=" do
+    subject(:terminal_node) { described_class.new(parent, :body).tap { it.reachable = false } }
+
+    it { expect(terminal_node.reachable).to be(false) }
   end
 
   describe "#terminal?" do
