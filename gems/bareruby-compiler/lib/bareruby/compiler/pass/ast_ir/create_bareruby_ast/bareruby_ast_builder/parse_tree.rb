@@ -86,9 +86,12 @@ module BareRuby
                 in Prism::LocalVariableReadNode[name:, depth:]
                   variable = local_variable(name, depth)
                   Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:, variable:)
-                in Prism::InstanceVariableReadNode | Prism::ClassVariableReadNode | Prism::GlobalVariableReadNode
-                  name = prism_node.name
-                  Compiler::ASTIR::BareRubyAST::VariableReadNode.new(span:, name:, qualified: false, variable: nil)
+                in Prism::InstanceVariableReadNode[name:]
+                  Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode.new(span:, name:)
+                in Prism::ClassVariableReadNode[name:]
+                  Compiler::ASTIR::BareRubyAST::ClassVariableReadNode.new(span:, name:)
+                in Prism::GlobalVariableReadNode[name:]
+                  Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode.new(span:, name:)
                 in Prism::ConstantReadNode[name:]
                   Compiler::ASTIR::BareRubyAST::ConstantReadNode.new(span:, name:, qualified: false)
                 in Prism::ConstantPathNode[parent:, name:]
@@ -477,14 +480,20 @@ module BareRuby
                   variable = local_variable(prism_node.name, prism_node.depth)
                   Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode.new(span:, variable:)
                 in Prism::InstanceVariableWriteNode | Prism::InstanceVariableOperatorWriteNode |
-                   Prism::InstanceVariableOrWriteNode | Prism::InstanceVariableAndWriteNode |
-                   Prism::ClassVariableWriteNode | Prism::ClassVariableOperatorWriteNode |
-                   Prism::ClassVariableOrWriteNode | Prism::ClassVariableAndWriteNode |
-                   Prism::GlobalVariableWriteNode | Prism::GlobalVariableOperatorWriteNode |
+                   Prism::InstanceVariableOrWriteNode | Prism::InstanceVariableAndWriteNode
+                  span = span(prism_node.name_loc)
+                  name = prism_node.name
+                  Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode.new(span:, name:)
+                in Prism::ClassVariableWriteNode | Prism::ClassVariableOperatorWriteNode |
+                   Prism::ClassVariableOrWriteNode | Prism::ClassVariableAndWriteNode
+                  span = span(prism_node.name_loc)
+                  name = prism_node.name
+                  Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode.new(span:, name:)
+                in Prism::GlobalVariableWriteNode | Prism::GlobalVariableOperatorWriteNode |
                    Prism::GlobalVariableOrWriteNode | Prism::GlobalVariableAndWriteNode
                   span = span(prism_node.name_loc)
                   name = prism_node.name
-                  Compiler::ASTIR::BareRubyAST::VariableTargetNode.new(span:, name:, qualified: false, variable: nil)
+                  Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode.new(span:, name:)
                 in Prism::ConstantWriteNode | Prism::ConstantOperatorWriteNode |
                    Prism::ConstantOrWriteNode | Prism::ConstantAndWriteNode
                   span = span(prism_node.name_loc)

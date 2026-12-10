@@ -318,24 +318,24 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a read of a variable by its name" do
-      let(:statements) { [described_class::VariableReadNode.new(span:, name: :@a, qualified: false, variable: nil)] }
+    context "with a read of an instance variable" do
+      let(:statements) { [described_class::InstanceVariableReadNode.new(span:, name: :@a)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    variable_read name=@a qualified=false @1
+                    instance_variable_read name=@a @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a read of a variable by its name with a type" do
-      let(:read) { described_class::VariableReadNode.new(span:, name: :@a, qualified: false, variable: nil) }
+    context "with a read of an instance variable with a type" do
+      let(:read) { described_class::InstanceVariableReadNode.new(span:, name: :@a) }
       let(:statements) { [read.tap { it.type = :Int32 }] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    variable_read name=@a qualified=false type=Int32 @1
+                    instance_variable_read name=@a type=Int32 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -390,24 +390,24 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a variable as a target by its name" do
-      let(:statements) { [described_class::VariableTargetNode.new(span:, name: :@a, qualified: false, variable: nil)] }
+    context "with an instance variable as a target" do
+      let(:statements) { [described_class::InstanceVariableTargetNode.new(span:, name: :@a)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    variable_target name=@a qualified=false @1
+                    instance_variable_target name=@a @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a variable as a target by its name with a type" do
-      let(:target) { described_class::VariableTargetNode.new(span:, name: :@a, qualified: false, variable: nil) }
+    context "with an instance variable as a target with a type" do
+      let(:target) { described_class::InstanceVariableTargetNode.new(span:, name: :@a) }
       let(:statements) { [target.tap { it.type = :Int32 }] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    variable_target name=@a qualified=false type=Int32 @1
+                    instance_variable_target name=@a type=Int32 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -472,7 +472,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
 
     context "with an assignment of 1 to an instance variable" do
-      let(:target) { described_class::VariableTargetNode.new(span:, name: :@x, qualified: false, variable: nil) }
+      let(:target) { described_class::InstanceVariableTargetNode.new(span:, name: :@x) }
 
       context "by =" do
         let(:statements) { [with_children(described_class::WriteNode.new(span:), target: [target], value: [one])] }
@@ -481,7 +481,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       write @1
                         target
-                          variable_target name=@x qualified=false @1
+                          instance_variable_target name=@x @1
                         value
                           integer value=1 @1
         TEXT
@@ -497,7 +497,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       operator_write binary_operator=+ @1
                         target
-                          variable_target name=@x qualified=false @1
+                          instance_variable_target name=@x @1
                         value
                           integer value=1 @1
         TEXT
@@ -512,7 +512,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       or_write @1
                         target
-                          variable_target name=@x qualified=false @1
+                          instance_variable_target name=@x @1
                         value
                           integer value=1 @1
         TEXT
@@ -527,7 +527,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       and_write @1
                         target
-                          variable_target name=@x qualified=false @1
+                          instance_variable_target name=@x @1
                         value
                           integer value=1 @1
         TEXT
@@ -538,7 +538,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
     context "with a keyword argument a: 2 and a block argument &b" do
       let(:keyword_argument) { with_children(described_class::ArgumentNode.new(span:, name: :a), value: [two]) }
-      let(:block_value) { described_class::VariableReadNode.new(span:, name: :@b, qualified: false, variable: nil) }
+      let(:block_value) { described_class::InstanceVariableReadNode.new(span:, name: :@b) }
       let(:block_argument) { with_children(described_class::BlockArgumentNode.new(span:), expression: [block_value]) }
       let(:arguments) { { arguments: [argument_one, keyword_argument], block: [block_argument] } }
 
@@ -561,7 +561,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                         block
                           block_argument @1
                             expression
-                              variable_read name=@b qualified=false @1
+                              instance_variable_read name=@b @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -584,7 +584,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                         block
                           block_argument @1
                             expression
-                              variable_read name=@b qualified=false @1
+                              instance_variable_read name=@b @1
         TEXT
 
         it { is_expected.to eq(expected_text) }

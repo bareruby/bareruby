@@ -355,7 +355,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                           body
                             integer value=1 @1
                         string value="b" @1
-                        variable_read name=@x qualified=false @1
+                        instance_variable_read name=@x @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -443,9 +443,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    variable_read name=@a qualified=false @1
-                    variable_read name=@@b qualified=false @2
-                    variable_read name=$c qualified=false @3
+                    instance_variable_read name=@a @1
+                    class_variable_read name=@@b @2
+                    global_variable_read name=$c @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -481,17 +481,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         #{source_header}
                     write @1
                       target
-                        variable_target name=@a qualified=false @1
+                        instance_variable_target name=@a @1
                       value
                         integer value=1 @1
                     write @2
                       target
-                        variable_target name=@@b qualified=false @2
+                        class_variable_target name=@@b @2
                       value
                         integer value=1 @2
                     write @3
                       target
-                        variable_target name=$c qualified=false @3
+                        global_variable_target name=$c @3
                       value
                         integer value=1 @3
       TEXT
@@ -510,17 +510,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         #{source_header}
                     operator_write binary_operator=+ @1
                       target
-                        variable_target name=@a qualified=false @1
+                        instance_variable_target name=@a @1
                       value
                         integer value=1 @1
                     operator_write binary_operator=- @2
                       target
-                        variable_target name=@@b qualified=false @2
+                        class_variable_target name=@@b @2
                       value
                         integer value=1 @2
                     operator_write binary_operator=* @3
                       target
-                        variable_target name=$c qualified=false @3
+                        global_variable_target name=$c @3
                       value
                         integer value=1 @3
       TEXT
@@ -539,17 +539,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         #{source_header}
                     or_write @1
                       target
-                        variable_target name=@a qualified=false @1
+                        instance_variable_target name=@a @1
                       value
                         integer value=1 @1
                     or_write @2
                       target
-                        variable_target name=@@b qualified=false @2
+                        class_variable_target name=@@b @2
                       value
                         integer value=1 @2
                     or_write @3
                       target
-                        variable_target name=$c qualified=false @3
+                        global_variable_target name=$c @3
                       value
                         integer value=1 @3
       TEXT
@@ -568,17 +568,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         #{source_header}
                     and_write @1
                       target
-                        variable_target name=@a qualified=false @1
+                        instance_variable_target name=@a @1
                       value
                         integer value=1 @1
                     and_write @2
                       target
-                        variable_target name=@@b qualified=false @2
+                        class_variable_target name=@@b @2
                       value
                         integer value=1 @2
                     and_write @3
                       target
-                        variable_target name=$c qualified=false @3
+                        global_variable_target name=$c @3
                       value
                         integer value=1 @3
       TEXT
