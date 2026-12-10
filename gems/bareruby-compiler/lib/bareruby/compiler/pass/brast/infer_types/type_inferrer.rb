@@ -108,6 +108,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
                 infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
+              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then infer_primitive_call(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then infer_if(node)
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
                 infer_short_circuit(node)
@@ -508,6 +509,27 @@ module BareRuby
               safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every internal operation it infers
+            # rubocop:disable-next Metrics/MethodLength -- one case covers every internal operation it infers
+            def infer_primitive_call(primitive_call)
+              case primitive_call.name
+              in :new_instance
+                scope = primitive_call.parent
+                until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
+                  scope = scope.parent
+                end
+                instance_type = scope.variables.after.type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                argument_types = infer_arguments(primitive_call)
+                arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
+                callee, parameters = resolve_call(instance_type, :initialize, arguments)
+                primitive_call.callee = callee
+                argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
+                instance_type
+              in :pointer_size then :"Int#{INT_WIDTH}"
+              else nil
+              end
+            end
+
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method clears the paths and then places one for each set of nil arguments
             def place_nil_argument_paths(call, self_type, positional_types)
               call.nil_argument_paths.after.delete until call.nil_argument_paths.after.terminal?
@@ -617,7 +639,8 @@ module BareRuby
               node.sub_code_blocks.each_value do |terminal_node|
                 child = terminal_node.after
                 until child.terminal?
-                  calls << child if child in Compiler::ASTIR::BareRubyAST::CallNode[forwarding: true]
+                  calls << child if child in Compiler::ASTIR::BareRubyAST::CallNode[forwarding: true] |
+                                             Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[forwarding: true]
                   unless child.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
                     calls.concat(forwarding_calls(child))
                   end
