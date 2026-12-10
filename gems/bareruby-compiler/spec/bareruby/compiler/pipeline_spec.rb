@@ -35,7 +35,7 @@ RSpec.describe BareRuby::Compiler::Pipeline do
                       arguments
                         argument @2
                           value
-                            variable_read qualified=false variable=#1 @2
+                            variable_read qualified=false variable=#1 type=Int32 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -56,12 +56,48 @@ RSpec.describe BareRuby::Compiler::Pipeline do
                     if @1
                       predicate
                         variable_read name=A qualified=false @1
-                      subsequent
+                      subsequent reachable=true
                         call name=puts safe_navigation=false forwarding=false @1
                           arguments
                             argument @1
                               value
                                 integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a program that branches on an undefined constant" do
+      let(:source) { <<~RUBY }
+        if A then b = 1 else c = 2 end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        root
+          programs
+            program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self type=Object
+                    variable_definition #1 name=b type=Int32
+                    variable_definition #2 name=c type=Int32
+                  body
+                    if @1
+                      predicate
+                        variable_read name=A qualified=false @1
+                      statements reachable=true
+                        write @1
+                          target
+                            variable_target qualified=false variable=#1 @1
+                          value
+                            integer value=1 @1
+                      subsequent reachable=true
+                        write @1
+                          target
+                            variable_target qualified=false variable=#2 @1
+                          value
+                            integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

@@ -171,7 +171,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #4 name=x type=Int64
                             variable_definition #5 type=Int64
                           body
-                            variable_read qualified=false variable=#4 @6
+                            variable_read qualified=false variable=#4 type=Int64 @6
                     write @7
                       target
                         variable_target qualified=false variable=#1 @7
@@ -240,7 +240,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #5 name=x type=Int32
                             variable_definition #6 type=Int32
                           body
-                            variable_read qualified=false variable=#5 @6
+                            variable_read qualified=false variable=#5 type=Int32 @6
                     method_definition #7 name=id kind=def forwarding=false return_variable=#9 @6
                       positional_parameters
                         parameter variable=#8 @6
@@ -251,7 +251,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #8 name=x type=Float
                             variable_definition #9 type=Float
                           body
-                            variable_read qualified=false variable=#8 @6
+                            variable_read qualified=false variable=#8 type=Float @6
                     method_definition #10 name=id kind=def forwarding=false return_variable=#12 @6
                       positional_parameters
                         parameter variable=#11 @6
@@ -262,7 +262,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #11 name=x type=Bool
                             variable_definition #12 type=Bool
                           body
-                            variable_read qualified=false variable=#11 @6
+                            variable_read qualified=false variable=#11 type=Bool @6
                     write @7
                       target
                         variable_target qualified=false variable=#1 @7
@@ -332,7 +332,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #4 name=x type=UInt8
                             variable_definition #5 type=UInt8
                           body
-                            variable_read qualified=false variable=#4 @9
+                            variable_read qualified=false variable=#4 type=UInt8 @9
                     method_definition #6 name=id kind=def forwarding=false return_variable=#8 @9
                       positional_parameters
                         parameter variable=#7 @9
@@ -343,7 +343,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #7 name=x type=Int32
                             variable_definition #8 type=Int32
                           body
-                            variable_read qualified=false variable=#7 @9
+                            variable_read qualified=false variable=#7 type=Int32 @9
                     call name=id safe_navigation=false forwarding=false callee=#3 @10
                       arguments
                         argument parameter=#4 @10
@@ -385,7 +385,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                           body
                             return target=#1 @7
                               value
-                                variable_read qualified=false variable=#2 @7
+                                variable_read qualified=false variable=#2 type=Int32 @7
                     method_definition #4 name=id kind=def forwarding=false return_variable=#6 @6
                       positional_parameters
                         parameter variable=#5 @6
@@ -398,7 +398,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                           body
                             return target=#4 @7
                               value
-                                variable_read qualified=false variable=#5 @7
+                                variable_read qualified=false variable=#5 type=Float @7
                     call name=id safe_navigation=false forwarding=false callee=#1 @9
                       arguments
                         argument parameter=#2 @9
@@ -451,7 +451,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #2 name=self type=Object
                             variable_definition #3 type=Object
                           body
-                            variable_read qualified=false variable=#2 @10
+                            variable_read qualified=false variable=#2 type=Object @10
                     method_definition #4 name=me kind=def forwarding=false return_variable=#6 @10
                       body
                         scope @10
@@ -459,7 +459,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #5 name=self type=#<Class:A>
                             variable_definition #6 type=#<Class:A>
                           body
-                            variable_read qualified=false variable=#5 @10
+                            variable_read qualified=false variable=#5 type=#<Class:A> @10
                     call name=me safe_navigation=false forwarding=false callee=#1 @11
                     class @12
                       constant_path
@@ -572,7 +572,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                                     variable_definition #2 name=x type=Int32
                                     variable_definition #3 type=Int32
                                   body
-                                    variable_read qualified=false variable=#2 @11
+                                    variable_read qualified=false variable=#2 type=Int32 @11
                     class @13
                       constant_path
                         variable_read name=A qualified=false @13
@@ -778,7 +778,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                         parameter variable=#5 @6
                         parameter variable=#6 @6
                           value
-                            variable_read qualified=false variable=#5 @6
+                            variable_read qualified=false variable=#5 type=Int32 @6
                       body
                         scope @6
                           variables
@@ -787,7 +787,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #6 name=y type=Int32
                             variable_definition #7 type=Int32
                           body
-                            variable_read qualified=false variable=#6 @6
+                            variable_read qualified=false variable=#6 type=Int32 @6
                     method_definition #8 name=h kind=def forwarding=false return_variable=#11 @6
                       positional_parameters
                         parameter variable=#9 @6
@@ -802,7 +802,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #10 name=y type=Float
                             variable_definition #11 type=Float
                           body
-                            variable_read qualified=false variable=#10 @6
+                            variable_read qualified=false variable=#10 type=Float @6
                     method_definition #12 name=h kind=def forwarding=false return_variable=#15 @6
                       positional_parameters
                         parameter variable=#13 @6
@@ -817,7 +817,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #14 name=y type=nil
                             variable_definition #15 type=nil
                           body
-                            variable_read qualified=false variable=#14 @6
+                            variable_read qualified=false variable=#14 type=nil @6
                     write @7
                       target
                         variable_target qualified=false variable=#1 @7
@@ -905,13 +905,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #6 name=b type=Float
                             variable_definition #7 type=Float
                           body
-                            variable_read qualified=false variable=#6 @6
+                            variable_read qualified=false variable=#6 type=Float @6
                     method_definition #8 name=k kind=def forwarding=false return_variable=#11 @6
                       keyword_parameters
                         parameter variable=#9 @6
                         parameter variable=#10 @6
                           value
-                            variable_read qualified=false variable=#9 @6
+                            variable_read qualified=false variable=#9 type=Int32 @6
                       body
                         scope @6
                           variables
@@ -920,7 +920,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #10 name=b type=Int32
                             variable_definition #11 type=Int32
                           body
-                            variable_read qualified=false variable=#10 @6
+                            variable_read qualified=false variable=#10 type=Int32 @6
                     write @7
                       target
                         variable_target qualified=false variable=#1 @7
@@ -1006,7 +1006,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #5 name=k type=Bool
                             variable_definition #6 type=Float
                           body
-                            variable_read qualified=false variable=#4 @6
+                            variable_read qualified=false variable=#4 type=Float @6
                     method_definition #7 name=f kind=def forwarding=true return_variable=#9 @7
                       positional_parameters
                         parameter variable=#8 @7
@@ -1026,13 +1026,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                               arguments
                                 argument parameter=#3 @7
                                   value
-                                    variable_read qualified=false variable=#8 @7
+                                    variable_read qualified=false variable=#8 type=Int32 @7
                                 argument parameter=#4 @7
                                   value
-                                    variable_read qualified=false variable=#10 @7
+                                    variable_read qualified=false variable=#10 type=Float @7
                                 argument name=k parameter=#5 @7
                                   value
-                                    variable_read qualified=false variable=#11 @7
+                                    variable_read qualified=false variable=#11 type=Bool @7
                     write @8
                       target
                         variable_target qualified=false variable=#1 @8
@@ -1097,7 +1097,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #4 name=x type=Int32
                             variable_definition #5 type=Int32
                           body
-                            variable_read qualified=false variable=#4 @6
+                            variable_read qualified=false variable=#4 type=Int32 @6
                     method_definition #6 name=id kind=def forwarding=false return_variable=#8 @6
                       positional_parameters
                         parameter variable=#7 @6
@@ -1108,7 +1108,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #7 name=x type=Float
                             variable_definition #8 type=Float
                           body
-                            variable_read qualified=false variable=#7 @6
+                            variable_read qualified=false variable=#7 type=Float @6
                     method_definition #9 name=fw kind=def forwarding=true return_variable=#10 @7
                       positional_parameters
                         parameter variable=#11
@@ -1123,7 +1123,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                               arguments
                                 argument parameter=#4 @7
                                   value
-                                    variable_read qualified=false variable=#11 @7
+                                    variable_read qualified=false variable=#11 type=Int32 @7
                     method_definition #12 name=fw kind=def forwarding=true return_variable=#13 @7
                       positional_parameters
                         parameter variable=#14
@@ -1138,7 +1138,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                               arguments
                                 argument parameter=#7 @7
                                   value
-                                    variable_read qualified=false variable=#14 @7
+                                    variable_read qualified=false variable=#14 type=Float @7
                     write @8
                       target
                         variable_target qualified=false variable=#1 @8
@@ -1160,6 +1160,140 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
       TEXT
 
       it { is_expected.to eq(expected_text) }
+    end
+
+    context "with || whose left side is an integer and whose right side is a float" do
+      let(:source) { <<~RUBY }
+        v = 1
+        w = v || 2.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with && whose left side is false and whose right side is a float" do
+      let(:source) { <<~RUBY }
+        f = false && 2.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with || whose left side is true and whose right side is a float" do
+      let(:source) { <<~RUBY }
+        g = true || 2.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with && whose left side is true and whose right side is a float" do
+      let(:source) { <<~RUBY }
+        h = true && 2.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with && whose left side is a boolean and whose right side assigns an integer" do
+      let(:source) { <<~RUBY }
+        t = true
+        t && (x = 1)
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an if whose result is discarded and whose branches give an integer and a float" do
+      let(:source) { <<~RUBY }
+        t = true
+        if t then 1 else 2.5 end
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an if false whose body assigns a float to a local variable that holds an integer" do
+      let(:source) { <<~RUBY }
+        x = 1
+        if false then x = 1.5 end
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an if whose condition is nil and whose branches give a float and an integer" do
+      let(:source) { <<~RUBY }
+        z = nil
+        w = if z then 2.5 else 3 end
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an or-assignment of a float to a local variable that holds an integer" do
+      let(:source) { <<~RUBY }
+        x = 1
+        x ||= 2.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with a method that returns an integer and then a float" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def k
+          return 1
+          return 2.5
+        end
+        k
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with a local variable assigned a signed integer, an unsigned integer and a float" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :byte, function: :byte, returns: Byte, parameters: {}
+        end
+        b = 1
+        b = 1.byte
+        b = 1.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an or-assignment of a float to an attribute whose reader returns an integer" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def x = 1
+          def x=(v)
+            v
+          end
+        end
+        2.x ||= 2.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an if on false && an assignment whose branches give a float and the assigned value" do
+      let(:source) { <<~RUBY }
+        if false && (z = true) then y = 2.5 else y = z end
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an if on true || an assignment whose branches give the assigned value and a float" do
+      let(:source) { <<~RUBY }
+        if true || (z = true) then y = z else y = 2.5 end
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
     end
   end
 end
