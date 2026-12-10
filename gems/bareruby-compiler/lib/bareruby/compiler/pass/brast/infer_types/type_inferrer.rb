@@ -196,10 +196,10 @@ module BareRuby
               case [node, node.target]
               in [Compiler::ASTIR::BareRubyAST::ReturnNode,
                   Compiler::ASTIR::BareRubyAST::MethodDefinitionNode => target]
-                widen(target.return_variable, type)
+                widen(target.return_variable, type == :never ? :nil : type)
               in [Compiler::ASTIR::BareRubyAST::BreakNode,
                   Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode => target]
-                @break_types[target] = least_upper_bound(@break_types[target], type)
+                @break_types[target] = least_upper_bound(@break_types[target], type == :never ? :nil : type)
                 @break_tables[target] << @current_types.dup
               in [Compiler::ASTIR::BareRubyAST::NextNode,
                   Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode => target]
@@ -257,8 +257,9 @@ module BareRuby
               case write.target.after
               in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
                 type = infer_statements(write.value)
-                widen(variable, type)
-                @current_types[variable] = type
+                value_type = type == :never ? :nil : type
+                widen(variable, value_type)
+                @current_types[variable] = value_type
                 type
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
@@ -298,10 +299,10 @@ module BareRuby
                 current_type = infer_read(target)
                 value_type = skippable do
                   type = infer_statements(write.value)
-                  @current_types[variable] = type
+                  @current_types[variable] = type == :never ? :nil : type
                   type
                 end
-                widen(variable, value_type)
+                widen(variable, value_type == :never ? :nil : value_type)
                 least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
@@ -328,7 +329,7 @@ module BareRuby
             end
 
             def read_target(target, receiver_type, index_types)
-              arguments = index_types.values.map { [nil, it] }
+              arguments = index_types.values.map { [nil, it == :never ? :nil : it] }
               name = target.is_a?(Compiler::ASTIR::BareRubyAST::IndexTargetNode) ? :[] : target.name
               callee, = resolve_call(receiver_type, name, arguments)
               target.reader_callee = callee
@@ -336,7 +337,7 @@ module BareRuby
             end
 
             def write_target(target, receiver_type, index_types, value_type)
-              arguments = [*index_types.values, value_type].map { [nil, it] }
+              arguments = [*index_types.values, value_type].map { [nil, it == :never ? :nil : it] }
               name = target.is_a?(Compiler::ASTIR::BareRubyAST::IndexTargetNode) ? :[]= : :"#{target.name}="
               callee, parameters = resolve_call(receiver_type, name, arguments)
               target.writer_callee = callee
@@ -345,7 +346,8 @@ module BareRuby
             end
 
             def infer_operator(write, current_type)
-              value_type = infer_statements(write.value)
+              type = infer_statements(write.value)
+              value_type = type == :never ? :nil : type
               callee, = resolve_call(current_type, write.binary_operator, [[nil, value_type]])
               write.callee = callee
               callee&.return_variable&.type
@@ -371,7 +373,7 @@ module BareRuby
                 if safe_navigation then skippable { infer_arguments(call) }
                 else infer_arguments(call)
                 end
-              arguments = argument_types.map { |argument, type| [argument.name, type] }
+              arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
               callee, parameters = resolve_call(value_type, call.name, arguments)
               call.callee = callee
               call.nil_callee, = (resolve_call(:nil, call.name, arguments) if nilable && !safe_navigation)
@@ -555,8 +557,9 @@ module BareRuby
                   next if supplied || parameter.value.after.terminal?
 
                   type = infer_statements(parameter.value)
-                  @current_types[parameter.variable] = type
-                  widen(parameter.variable, type)
+                  value_type = type == :never ? :nil : type
+                  @current_types[parameter.variable] = value_type
+                  widen(parameter.variable, value_type)
                 end
                 widen(method_definition.return_variable, infer_statements(scope.body))
               end

@@ -3427,5 +3427,216 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+    context "with a local variable assigned a value that never ends and then read" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m
+          y = (return 1; 2)
+          z = y
+        end
+        r = m
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Int32
+                  body
+        #{prelude_classes}
+                    method_definition #2 name=m kind=def forwarding=false return_variable=#5 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #3 name=y type=nil
+                            variable_definition #4 name=z type=nil
+                            variable_definition #5 type=Int32
+                          body
+                            write @6
+                              target
+                                variable_target qualified=false variable=#3 @6
+                              value
+                                return target=#2 @6
+                                  value
+                                    integer value=1 @6
+                                integer value=2 @6
+                            write @7
+                              target
+                                variable_target qualified=false variable=#4 @7
+                              value
+                                variable_read qualified=false variable=#3 type=nil @7
+                    write @9
+                      target
+                        variable_target qualified=false variable=#1 @9
+                      value
+                        call name=m safe_navigation=false forwarding=false callee=#2 @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call that passes an argument that never ends" do
+      let(:source) { <<~RUBY }
+        #{prelude}def k(v) = v
+        t = true
+        while t
+          k((break; 2))
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                  body
+        #{prelude_classes}
+                    method_definition #2 name=k kind=def forwarding=false return_variable=#4 @5
+                      positional_parameters
+                        parameter variable=#3 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #3 name=v type=nil
+                            variable_definition #4 type=nil
+                          body
+                            variable_read qualified=false variable=#3 type=nil @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#1 @6
+                      value
+                        true @6
+                    while #5 begin_modifier=false @7
+                      predicate
+                        variable_read qualified=false variable=#1 type=Bool @7
+                      statements
+                        call name=k safe_navigation=false forwarding=false callee=#2 @8
+                          arguments
+                            argument parameter=#3 @8
+                              value
+                                statements @8
+                                  body
+                                    break target=#5 @8
+                                    integer value=2 @8
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method that returns a value that never ends" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = (return (return 1; 2))
+        r = m
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Int32?
+                  body
+        #{prelude_classes}
+                    method_definition #2 name=m kind=def forwarding=false return_variable=#3 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #3 type=Int32?
+                          body
+                            return target=#2 @5
+                              value
+                                return target=#2 @5
+                                  value
+                                    integer value=1 @5
+                                integer value=2 @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#1 @6
+                      value
+                        call name=m safe_navigation=false forwarding=false callee=#2 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a parameter whose default value never ends and that is read in the body" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(v = (return 1; 2)) = v
+        r = m
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Int32?
+                  body
+        #{prelude_classes}
+                    method_definition #2 name=m kind=def forwarding=false return_variable=#4 @5
+                      positional_parameters
+                        parameter variable=#3 @5
+                          value
+                            return target=#2 @5
+                              value
+                                integer value=1 @5
+                            integer value=2 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #3 name=v type=nil
+                            variable_definition #4 type=Int32?
+                          body
+                            variable_read qualified=false variable=#3 type=nil @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#1 @6
+                      value
+                        call name=m safe_navigation=false forwarding=false callee=#2 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method whose body ends with an if whose branches both return an integer" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(t)
+          if t then return 1 else return 2 end
+        end
+        r = m(true)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Int32
+                  body
+        #{prelude_classes}
+                    method_definition #2 name=m kind=def forwarding=false return_variable=#4 @5
+                      positional_parameters
+                        parameter variable=#3 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #3 name=t type=Bool
+                            variable_definition #4 type=Int32
+                          body
+                            if @6
+                              predicate
+                                variable_read qualified=false variable=#3 type=Bool @6
+                              statements
+                                return target=#2 @6
+                                  value
+                                    integer value=1 @6
+                              subsequent
+                                return target=#2 @6
+                                  value
+                                    integer value=2 @6
+                    write @8
+                      target
+                        variable_target qualified=false variable=#1 @8
+                      value
+                        call name=m safe_navigation=false forwarding=false callee=#2 @8
+                          arguments
+                            argument parameter=#3 @8
+                              value
+                                true @8
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
