@@ -25,6 +25,7 @@ module BareRuby
               @break_tables = {}.compare_by_identity
               @next_tables = {}.compare_by_identity
               @subject_types = {}.compare_by_identity
+              @constant_types = {}
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -102,7 +103,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
               in Compiler::ASTIR::BareRubyAST::VariableReadNode[variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode]
                 infer_read(node)
-              in Compiler::ASTIR::BareRubyAST::VariableReadNode[variable: nil, name:] unless name.start_with?("@", "$")
+              in Compiler::ASTIR::BareRubyAST::VariableReadNode[variable: nil, name: /\A[^@$]/]
                 infer_constant_read(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then infer_write(node)
               in Compiler::ASTIR::BareRubyAST::OperatorWriteNode then infer_operator_write(node)
@@ -138,21 +139,56 @@ module BareRuby
             end
 
             def infer_constant_read(read)
-              read.owners = constant_owners(read, nil)
+              receiver_type = infer_statements(read.receiver) unless read.receiver.after.terminal?
+              read.owners = constant_owners(read, receiver_type)
               read.type = constant_type(read.owners, read.name)
             end
 
-            def constant_owners(node, _receiver_type)
-              lexical = lexical_classes(node)
-              search = [*lexical, *ancestors(lexical.first || :Object)]
-              search.concat(ancestors(:Object)) if @definitions.dig(lexical.first, :kind) == :module
-              owner = search.find { @definitions.dig(it, :constants, node.name) }
-              owner ? [owner] : []
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method follows the three forms of a constant to the definitions it reaches
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method follows the three forms of a constant to the definitions it reaches
+            def constant_owners(node, receiver_type)
+              name = node.name
+              search =
+                if !node.qualified
+                  lexical = lexical_classes(node)
+                  module_body = @definitions.dig(lexical.first, :kind) == :module
+                  [*lexical, *ancestors(lexical.first || :Object), *(ancestors(:Object) if module_body)]
+                elsif node.receiver.after.terminal? then ancestors(:Object)
+                else
+                  base = receiver_type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                  base == :Object ? ancestors(base) : ancestors(base).take_while { it != :Object }
+                end
+              candidates = search.uniq.select do |owner|
+                @definitions.dig(owner, :constants, name) || @constant_types.key?([owner, name])
+              end
+              class_index = candidates.index { @definitions.dig(it, :constants, name) }
+              class_index ? candidates[..class_index] : candidates
             end
 
             def constant_type(owners, name)
-              types = owners.map { :"#<Class:#{@definitions[it][:constants][name]}>" }
+              types = owners.map do |owner|
+                class_constant = @definitions.dig(owner, :constants, name)
+                class_constant ? :"#<Class:#{class_constant}>" : @constant_types[[owner, name]]
+              end
               types.reduce { |type_name, other| least_upper_bound(type_name, other) }
+            end
+
+            def constant_write_owner(target, receiver_type)
+              return lexical_classes(target).first || :Object unless target.qualified
+              return :Object if target.receiver.after.terminal?
+              return unless receiver_type&.start_with?("#<Class:")
+
+              receiver_type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+            end
+
+            def widen_constant(owner, name, type_name)
+              key = [owner, name]
+              type = least_upper_bound(constant_type([owner], name), type_name)
+              return if @constant_types.key?(key) && type == @constant_types[key]
+
+              @constant_types[key] = type
+              @changed = true
+              nil
             end
 
             def lexical_classes(node)
@@ -302,6 +338,7 @@ module BareRuby
               result
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of target of an assignment
             # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
             def infer_write(write)
               case write.target.after
@@ -310,6 +347,15 @@ module BareRuby
                 value_type = type == :never ? :nil : type
                 widen(variable, value_type)
                 @current_types[variable] = value_type
+                type
+              in Compiler::ASTIR::BareRubyAST::VariableTargetNode[variable: nil, name: /\A[^@$]/] => target
+                receiver_type = infer_statements(target.receiver) unless target.receiver.after.terminal?
+                type = infer_statements(write.value)
+                owner = constant_write_owner(target, receiver_type)
+                if owner
+                  widen_constant(owner, target.name, type == :never ? :nil : type)
+                  target.type = constant_type([owner], target.name)
+                end
                 type
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
