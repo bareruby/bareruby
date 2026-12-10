@@ -175,15 +175,41 @@ module BareRuby
               nil
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method follows the three forms of a constant to the definition it reaches
             def lookup_constant(read, lexical_classes)
               read => { name:, qualified:, receiver: }
               owners =
-                if !qualified then lexical_classes.reverse
-                elsif receiver.after.terminal? then [:Object]
-                else [lookup_constant(receiver.after, lexical_classes)]
+                if !qualified
+                  lexical = lexical_classes.reverse - [:Object]
+                  [*lexical, *ancestors(lexical.first || :Object), *ancestors(:Object)]
+                elsif receiver.after.terminal? then ancestors(:Object)
+                else
+                  base = lookup_constant(receiver.after, lexical_classes)
+                  base == :Object ? ancestors(base) : ancestors(base).take_while { it != :Object }
                 end
               owner = owners.find { @definitions.dig(it, :constants, name) }
               @definitions.dig(owner, :constants, name)
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one loop applies the insertion rule of the search order to every include
+            def ancestors(class_name)
+              entry = @definitions[class_name]
+              return [] unless entry
+
+              list = [class_name]
+              entry[:includes].each do |included|
+                position = 1
+                ancestors(included).each do |ancestor|
+                  index = list.index(ancestor)
+                  if index.nil?
+                    list.insert(position, ancestor)
+                    position += 1
+                  elsif index >= position
+                    position = index + 1
+                  end
+                end
+              end
+              list
             end
           end
         end

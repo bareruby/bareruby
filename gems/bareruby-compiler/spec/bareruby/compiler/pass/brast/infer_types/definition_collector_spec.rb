@@ -316,6 +316,34 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
       it { expect(definitions[:A][:includes]).to eq([:P3]) }
     end
 
+    context "with definition statements whose constants a module included in the class around them defines" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+          class Q
+          end
+          module K
+          end
+          module N2
+          end
+        end
+        class Foo
+          include M
+          class Bar < Q
+          end
+          include N2
+          def Q.w = 1
+        end
+        class Foo::K::Z
+        end
+      RUBY
+
+      it { expect(definitions[:"Foo::Bar"][:includes].first).to eq(:"M::Q") }
+      it { expect(definitions[:Foo][:includes]).to eq(%i[Object M M::N2]) }
+      it { expect(definitions).to include(:"M::K::Z") }
+      it { expect(method_names(:"#<Class:M::Q>")).to eq(w: [:w]) }
+    end
+
     context "with the bodies of the singleton classes of a module and of a class with a superclass" do
       let(:source) { <<~RUBY }
         #{prelude}
