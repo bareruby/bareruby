@@ -4782,5 +4782,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         it { is_expected.to eq(expected_text) }
       end
     end
+
+    context "with the pointer size of the target" do
+      let(:source) { "a = Primitive.pointer_size\n" }
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int32
+                  body
+                    write @1
+                      target
+                        local_variable_target variable=#1 @1
+                      value
+                        primitive_call name=pointer_size forwarding=false @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

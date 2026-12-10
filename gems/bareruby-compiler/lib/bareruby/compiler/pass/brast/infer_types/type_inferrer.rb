@@ -525,6 +525,7 @@ module BareRuby
                 primitive_call.callee = callee
                 argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
                 instance_type
+              in :pointer_size then :"Int#{INT_WIDTH}"
               else nil
               end
             end
