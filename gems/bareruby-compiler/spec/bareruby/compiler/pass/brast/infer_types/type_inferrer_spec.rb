@@ -4339,5 +4339,78 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with an or-assignment, an and-assignment and an operator assignment to constants of a class" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          Primitive.native_def :+, function: :add, returns: Int, parameters: { self: Int, other: Int }
+        end
+        class Q2
+          W ||= 5
+          V = 1
+          V &&= 2
+          U = 1
+          U += 3
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        variable_read name=Integer qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #1 name=+ kind=native_def function=add forwarding=false return_variable=#3 @6
+                              positional_parameters
+                                parameter variable=#2 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #2 name=other type=Int32
+                                    variable_definition #3 type=Int32
+                    class @8
+                      constant_path
+                        variable_read name=Q2 qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Q2>
+                          body
+                            or_write @9
+                              target
+                                variable_target name=W qualified=false type=Int32 owners=[:Q2] @9
+                              value reachable=true
+                                integer value=5 @9
+                            write @10
+                              target
+                                variable_target name=V qualified=false type=Int32 @10
+                              value
+                                integer value=1 @10
+                            and_write @11
+                              target
+                                variable_target name=V qualified=false type=Int32 owners=[:Q2] @11
+                              value reachable=true
+                                integer value=2 @11
+                            write @12
+                              target
+                                variable_target name=U qualified=false type=Int32 @12
+                              value
+                                integer value=1 @12
+                            operator_write binary_operator=+ callee=#1 @13
+                              target
+                                variable_target name=U qualified=false type=Int32 owners=[:Q2] @13
+                              value
+                                integer value=3 @13
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

@@ -368,13 +368,23 @@ module BareRuby
               end
             end
 
-            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one case covers every kind of target of an assignment
             def infer_operator_write(write)
               case write.target.after
               in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable } => target
                 type = infer_operator(write, infer_read(target))
                 widen(variable, type)
                 @current_types[variable] = type
+                type
+              in Compiler::ASTIR::BareRubyAST::VariableTargetNode[variable: nil, name: /\A[^@$]/] => target
+                receiver_type = infer_statements(target.receiver) unless target.receiver.after.terminal?
+                target.owners = constant_owners(target, receiver_type)
+                type = infer_operator(write, constant_type(target.owners, target.name))
+                owner = constant_write_owner(target, receiver_type)
+                if owner
+                  widen_constant(owner, target.name, type)
+                  target.type = constant_type([owner], target.name)
+                end
                 type
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
@@ -401,6 +411,18 @@ module BareRuby
                   type
                 end
                 widen(variable, value_type == :never ? :nil : value_type)
+                least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
+              in Compiler::ASTIR::BareRubyAST::VariableTargetNode[variable: nil, name: /\A[^@$]/] => target
+                receiver_type = infer_statements(target.receiver) unless target.receiver.after.terminal?
+                target.owners = constant_owners(target, receiver_type)
+                current_type = constant_type(target.owners, target.name)
+                reachable = or_write || reachable_sides(current_type, write.target).first
+                value_type = skippable { infer_reachable(write.value, reachable) }
+                owner = constant_write_owner(target, receiver_type)
+                if owner
+                  widen_constant(owner, target.name, value_type == :never ? :nil : value_type)
+                  target.type = constant_type([owner], target.name)
+                end
                 least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
