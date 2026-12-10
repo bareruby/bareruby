@@ -300,6 +300,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
       it { expect(definitions[:A][:includes]).to eq([:B]) }
     end
 
+    context "with a class reopened with a superclass whose name a class in its body also defines" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class P3
+        end
+        class A < P3
+          class P3
+          end
+        end
+        class A < P3
+        end
+      RUBY
+
+      it { expect(definitions[:A][:includes]).to eq([:P3]) }
+    end
+
     context "with the bodies of the singleton classes of a module and of a class with a superclass" do
       let(:source) { <<~RUBY }
         #{prelude}
