@@ -11,6 +11,7 @@ module BareRuby
           class TypeInferrer # rubocop:disable Metrics/ClassLength
             INT_WIDTH = 32
 
+            # rubocop:disable-next Metrics/MethodLength -- one method starts every table the inference keeps across the rounds and the loops
             def initialize(root, definitions)
               @root = root
               @definitions = definitions
@@ -18,8 +19,11 @@ module BareRuby
               @inferred = {}.compare_by_identity
               @instances = {}.compare_by_identity
               @templates = {}.compare_by_identity
-              @assigned = {}.compare_by_identity
+              @current_types = {}.compare_by_identity
+              @loop_tables = {}.compare_by_identity
               @break_types = {}.compare_by_identity
+              @break_tables = {}.compare_by_identity
+              @next_tables = {}.compare_by_identity
               @subject_types = {}.compare_by_identity
             end
 
@@ -64,16 +68,16 @@ module BareRuby
 
             def infer_program(program)
               scope = program.scope.after
-              with_assigned([scope.variables.after]) { infer_statements(scope.body) }
+              with_current_types([scope.variables.after]) { infer_statements(scope.body) }
               nil
             end
 
-            def with_assigned(variables)
-              saved = @assigned
-              @assigned = {}.compare_by_identity
-              variables.each { @assigned[it] = true }
+            def with_current_types(variables)
+              saved = @current_types
+              @current_types = {}.compare_by_identity
+              variables.each { @current_types[it] = it.type }
               result = yield
-              @assigned = saved
+              @current_types = saved
               result
             end
 
@@ -119,45 +123,64 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
                  Compiler::ASTIR::BareRubyAST::SingletonClassNode
                 scope = node.body.after
-                with_assigned([scope.variables.after]) { infer_statements(scope.body) }
+                with_current_types([scope.variables.after]) { infer_statements(scope.body) }
               else nil
               end
             end
 
             def infer_read(read)
-              variable = read.variable
-              widen(variable, :nil) unless @assigned.key?(variable)
-              variable.type
+              type = @current_types.fetch(read.variable, :nil)
+              read.type = type
+              widen(read.variable, type)
+              type
             end
 
             def infer_if(node)
               infer_statements(node.predicate)
-              infer_branches([node.statements, node.subsequent])
+              infer_branches([[node.statements, @current_types], [node.subsequent, @current_types]])
             end
 
             def infer_short_circuit(node)
               left_type = infer_statements(node.left)
               passed_type =
                 node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode) ? falsy_type(left_type) : non_nil_type(left_type)
-              least_upper_bound(passed_type, infer_discarded(node.right))
+              least_upper_bound(passed_type, skippable { infer_statements(node.right) })
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method follows the conditions of every when in the order they are evaluated
             def infer_case(node)
               @subject_types[node] = infer_statements(node.predicate)
-              bodies = []
+              branches = []
               when_node = node.conditions.after
               until when_node.terminal?
-                infer_discarded(when_node.conditions)
-                bodies << when_node.statements
+                tables = []
+                condition = when_node.conditions.after
+                until condition.terminal?
+                  infer_node(condition)
+                  tables << @current_types.dup
+                  condition = condition.after
+                end
+                branches << [when_node.statements, merge_tables(tables)]
                 when_node = when_node.after
               end
-              infer_branches([*bodies, node.else_clause])
+              infer_branches([*branches, [node.else_clause, @current_types]])
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method follows the condition, the body and the jumps of a loop in the order they are evaluated
             def infer_loop(node)
-              infer_statements(node.predicate)
+              entry = @current_types
               @break_types[node] = :nil
-              infer_discarded(node.statements)
+              @break_tables[node] = []
+              @next_tables[node] = []
+              @current_types = merge_tables([entry, @loop_tables[node]].compact)
+              infer_statements(node.predicate)
+              exit_table = @current_types
+              @current_types = exit_table.dup
+              body_type = infer_statements(node.statements)
+              join_loop_table(node, body_type == :never ? @next_tables[node] : [@current_types, *@next_tables[node]])
+              @current_types = merge_tables([exit_table, *@break_tables[node]])
+              @next_tables.delete(node)
+              @break_tables.delete(node)
               @break_types.delete(node)
             end
 
@@ -171,36 +194,54 @@ module BareRuby
               in [Compiler::ASTIR::BareRubyAST::BreakNode,
                   Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode => target]
                 @break_types[target] = least_upper_bound(@break_types[target], type)
+                @break_tables[target] << @current_types.dup
+              in [Compiler::ASTIR::BareRubyAST::NextNode,
+                  Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode => target]
+                @next_tables[target] << @current_types.dup
               else nil
               end
               :never
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method infers every branch from the same assigned set and merges the types and the sets
-            def infer_branches(terminals)
-              before = @assigned
+            def infer_branches(branches)
               types = []
-              reached = []
-              terminals.each do |terminal|
-                @assigned = before.dup
+              tables = []
+              branches.each do |terminal, table|
+                @current_types = table.dup
                 type = infer_statements(terminal)
                 types << type
-                reached << @assigned unless type == :never
+                tables << @current_types unless type == :never
               end
-              common = reached.reduce { |left, right| left.select { |variable, _| right.key?(variable) } }
-              @assigned = common || before
+              @current_types = tables.empty? ? branches.first.last.dup : merge_tables(tables)
               types.reduce { |type_name, other| least_upper_bound(type_name, other) }
             end
 
-            def discarding_assignments
-              saved = @assigned
-              @assigned = saved.dup
-              result = yield
-              @assigned = saved
-              result
+            def merge_tables(tables)
+              merged = {}.compare_by_identity
+              tables.flat_map(&:keys).uniq.each do |variable|
+                types = tables.map { it.fetch(variable, :nil) }
+                merged[variable] = types.reduce { |type_name, other| least_upper_bound(type_name, other) }
+              end
+              merged
             end
 
-            def infer_discarded(terminal) = discarding_assignments { infer_statements(terminal) }
+            def join_loop_table(node, tables)
+              return if tables.empty?
+
+              joined = merge_tables([@loop_tables[node], *tables].compact)
+              return if joined == @loop_tables[node]
+
+              @loop_tables[node] = joined
+              @changed = true
+              nil
+            end
+
+            def skippable
+              skip_table = @current_types.dup
+              result = yield
+              @current_types = merge_tables([skip_table, @current_types])
+              result
+            end
 
             # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
             def infer_write(write)
@@ -208,7 +249,7 @@ module BareRuby
               in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
                 type = infer_statements(write.value)
                 widen(variable, type)
-                @assigned[variable] = true
+                @current_types[variable] = type
                 type
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
@@ -227,7 +268,7 @@ module BareRuby
               in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable } => target
                 type = infer_operator(write, infer_read(target))
                 widen(variable, type)
-                @assigned[variable] = true
+                @current_types[variable] = type
                 type
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
@@ -246,15 +287,18 @@ module BareRuby
               case write.target.after
               in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable } => target
                 current_type = infer_read(target)
-                value_type = infer_discarded(write.value)
+                value_type = skippable do
+                  type = infer_statements(write.value)
+                  @current_types[variable] = type
+                  type
+                end
                 widen(variable, value_type)
-                @assigned[variable] = true if or_write
                 least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
               in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
                  Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
                 infer_target_write(target) do |receiver_type, index_types|
                   current_type = read_target(target, receiver_type, index_types)
-                  value_type = infer_discarded(write.value)
+                  value_type = skippable { infer_statements(write.value) }
                   write_target(target, receiver_type, index_types, value_type)
                   least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
                 end
@@ -268,7 +312,7 @@ module BareRuby
               return yield(receiver_type, index_types) unless target in { safe_navigation: true }
 
               value_type = non_nil_type(receiver_type)
-              type = discarding_assignments { yield(value_type, index_types) }
+              type = skippable { yield(value_type, index_types) }
               return type if value_type == receiver_type
 
               value_type == :never ? :nil : least_upper_bound(type, :nil)
@@ -315,7 +359,7 @@ module BareRuby
               nilable = receiver_type&.end_with?("?")
               value_type = nilable || safe_navigation ? non_nil_type(receiver_type) : receiver_type
               argument_types =
-                if safe_navigation then discarding_assignments { infer_arguments(call) }
+                if safe_navigation then skippable { infer_arguments(call) }
                 else infer_arguments(call)
                 end
               arguments = argument_types.map { |argument, type| [argument.name, type] }
@@ -496,11 +540,14 @@ module BareRuby
                   parameter = parameter.after
                 end
               end
-              with_assigned([scope.variables.after, *parameters.map(&:variable)]) do
+              with_current_types([scope.variables.after, *parameters.map(&:variable)]) do
                 parameters.each do |parameter|
                   supplied = bound_types.any? { it.first.equal?(parameter.variable) }
-                  omitted = !supplied && !parameter.value.after.terminal?
-                  widen(parameter.variable, infer_statements(parameter.value)) if omitted
+                  next if supplied || parameter.value.after.terminal?
+
+                  type = infer_statements(parameter.value)
+                  @current_types[parameter.variable] = type
+                  widen(parameter.variable, type)
                 end
                 widen(method_definition.return_variable, infer_statements(scope.body))
               end

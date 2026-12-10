@@ -35,7 +35,7 @@ RSpec.describe BareRuby::Compiler::Pipeline do
                       arguments
                         argument @2
                           value
-                            variable_read qualified=false variable=#1 @2
+                            variable_read qualified=false variable=#1 type=Int32 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
