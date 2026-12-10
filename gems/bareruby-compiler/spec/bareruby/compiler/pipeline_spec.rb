@@ -55,7 +55,7 @@ RSpec.describe BareRuby::Compiler::Pipeline do
                   body
                     if @1
                       predicate
-                        variable_read name=A qualified=false owners=[] @1
+                        constant_read name=A qualified=false owners=[] @1
                       subsequent reachable=true
                         call name=puts safe_navigation=false forwarding=false @1
                           arguments
@@ -85,7 +85,7 @@ RSpec.describe BareRuby::Compiler::Pipeline do
                   body
                     if @1
                       predicate
-                        variable_read name=A qualified=false owners=[] @1
+                        constant_read name=A qualified=false owners=[] @1
                       statements reachable=true
                         write @1
                           target

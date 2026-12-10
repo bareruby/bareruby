@@ -25,14 +25,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                 body
                   class @1
                     constant_path
-                      variable_read name=BasicObject qualified=false @1
+                      constant_read name=BasicObject qualified=false @1
                     body
                       scope @1
                         variables
                           variable_definition name=self type=#<Class:BasicObject>
                   class @3
                     constant_path
-                      variable_read name=Object qualified=false @3
+                      constant_read name=Object qualified=false @3
                     body
                       scope @3
                         variables
@@ -63,20 +63,20 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
         #{source_header}
                     module @6
                       constant_path
-                        variable_read name=M qualified=false @6
+                        constant_read name=M qualified=false @6
                       body
                         scope @6
                           variables
                             variable_definition name=self type=#<Class:M>
                     class @8
                       constant_path
-                        variable_read name=A qualified=false @8
+                        constant_read name=A qualified=false @8
                       body
                         scope @8
                           variables
                             variable_definition name=self type=#<Class:A>
                           body
-                            variable_read name=C qualified=false owners=[] @11
+                            constant_read name=C qualified=false owners=[] @11
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -95,7 +95,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
         #{source_header}
                     module @6
                       constant_path
-                        variable_read name=M qualified=false @6
+                        constant_read name=M qualified=false @6
                       body
                         scope @6
                           variables
@@ -103,7 +103,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                           body
                             class @7
                               constant_path
-                                variable_read name=C qualified=false @7
+                                constant_read name=C qualified=false @7
                               body
                                 scope @7
                                   variables
@@ -149,14 +149,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                   body
                     class @1
                       constant_path
-                        variable_read name=BasicObject qualified=false @1
+                        constant_read name=BasicObject qualified=false @1
                       body
                         scope @1
                           variables
                             variable_definition name=self type=#<Class:BasicObject>
                     class @3
                       constant_path
-                        variable_read name=Object qualified=false @3
+                        constant_read name=Object qualified=false @3
                       body
                         scope @3
                           variables
@@ -218,14 +218,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                   body
                     class @1
                       constant_path
-                        variable_read name=BasicObject qualified=false @1
+                        constant_read name=BasicObject qualified=false @1
                       body
                         scope @1
                           variables
                             variable_definition name=self type=#<Class:BasicObject>
                     class @3
                       constant_path
-                        variable_read name=Object qualified=false @3
+                        constant_read name=Object qualified=false @3
                       body
                         scope @3
                           variables
@@ -310,7 +310,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
         #{source_header}
                     class @6
                       constant_path
-                        variable_read name=Integer qualified=false @6
+                        constant_read name=Integer qualified=false @6
                       body
                         scope @6
                           variables
@@ -432,14 +432,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
         #{source_header}
                     class @6
                       constant_path
-                        variable_read name=Module qualified=false @6
+                        constant_read name=Module qualified=false @6
                       body
                         scope @6
                           variables
                             variable_definition name=self type=#<Class:Module>
                     class @8
                       constant_path
-                        variable_read name=Class qualified=false @8
+                        constant_read name=Class qualified=false @8
                       body
                         scope @8
                           variables
@@ -463,7 +463,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                     call name=me safe_navigation=false forwarding=false callee=#1 @11
                     class @12
                       constant_path
-                        variable_read name=A qualified=false @12
+                        constant_read name=A qualified=false @12
                       body
                         scope @12
                           variables
@@ -490,7 +490,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
         #{source_header}
                     class @6
                       constant_path
-                        variable_read name=A qualified=false @6
+                        constant_read name=A qualified=false @6
                       body
                         scope @6
                           variables
@@ -499,7 +499,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             call name=tag safe_navigation=false forwarding=false callee=#2 @7
                     class @9
                       constant_path
-                        variable_read name=A qualified=true @9
+                        constant_read name=A qualified=true @9
                       body
                         scope @9
                           variables
@@ -542,21 +542,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
         #{source_header}
                     class @6
                       constant_path
-                        variable_read name=Module qualified=false @6
+                        constant_read name=Module qualified=false @6
                       body
                         scope @6
                           variables
                             variable_definition name=self type=#<Class:Module>
                     class @8
                       constant_path
-                        variable_read name=Class qualified=false @8
+                        constant_read name=Class qualified=false @8
                       body
                         scope @8
                           variables
                             variable_definition name=self type=#<Class:Class>
                     class @10
                       constant_path
-                        variable_read name=Class qualified=false @10
+                        constant_read name=Class qualified=false @10
                       body
                         scope @10
                           variables
@@ -575,7 +575,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                                     local_variable_read variable=#2 type=Int32 @11
                     class @13
                       constant_path
-                        variable_read name=A qualified=false @13
+                        constant_read name=A qualified=false @13
                       body
                         scope @13
                           variables
@@ -646,21 +646,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
         #{source_header}
                     class @6
                       constant_path
-                        variable_read name=Module qualified=false @6
+                        constant_read name=Module qualified=false @6
                       body
                         scope @6
                           variables
                             variable_definition name=self type=#<Class:Module>
                     class @8
                       constant_path
-                        variable_read name=Class qualified=false @8
+                        constant_read name=Class qualified=false @8
                       body
                         scope @8
                           variables
                             variable_definition name=self type=#<Class:Class>
                     class @10
                       constant_path
-                        variable_read name=Module qualified=false @10
+                        constant_read name=Module qualified=false @10
                       body
                         scope @10
                           variables
@@ -678,7 +678,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                                     integer value=1 @11
                     class @13
                       constant_path
-                        variable_read name=Class qualified=false @13
+                        constant_read name=Class qualified=false @13
                       body
                         scope @13
                           variables
@@ -696,28 +696,28 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                                     float value="1.5" @14
                     module @16
                       constant_path
-                        variable_read name=M qualified=false @16
+                        constant_read name=M qualified=false @16
                       body
                         scope @16
                           variables
                             variable_definition name=self type=#<Class:M>
                     class @18
                       constant_path
-                        variable_read name=Parent qualified=false @18
+                        constant_read name=Parent qualified=false @18
                       body
                         scope @18
                           variables
                             variable_definition name=self type=#<Class:Parent>
                     class @20
                       constant_path
-                        variable_read name=Child qualified=false @20
+                        constant_read name=Child qualified=false @20
                       body
                         scope @20
                           variables
                             variable_definition name=self type=#<Class:Child>
                     singleton_class @22
                       expression
-                        variable_read name=M qualified=false @22
+                        constant_read name=M qualified=false @22
                       body
                         scope @22
                           variables
@@ -726,7 +726,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             call name=tag safe_navigation=false forwarding=false callee=#2 @23
                     singleton_class @25
                       expression
-                        variable_read name=Child qualified=false @25
+                        constant_read name=Child qualified=false @25
                       body
                         scope @25
                           variables
@@ -761,14 +761,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                   body
                     class @1
                       constant_path
-                        variable_read name=BasicObject qualified=false @1
+                        constant_read name=BasicObject qualified=false @1
                       body
                         scope @1
                           variables
                             variable_definition name=self type=#<Class:BasicObject>
                     class @3
                       constant_path
-                        variable_read name=Object qualified=false @3
+                        constant_read name=Object qualified=false @3
                       body
                         scope @3
                           variables
@@ -879,14 +879,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                   body
                     class @1
                       constant_path
-                        variable_read name=BasicObject qualified=false @1
+                        constant_read name=BasicObject qualified=false @1
                       body
                         scope @1
                           variables
                             variable_definition name=self type=#<Class:BasicObject>
                     class @3
                       constant_path
-                        variable_read name=Object qualified=false @3
+                        constant_read name=Object qualified=false @3
                       body
                         scope @3
                           variables
@@ -979,14 +979,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                   body
                     class @1
                       constant_path
-                        variable_read name=BasicObject qualified=false @1
+                        constant_read name=BasicObject qualified=false @1
                       body
                         scope @1
                           variables
                             variable_definition name=self type=#<Class:BasicObject>
                     class @3
                       constant_path
-                        variable_read name=Object qualified=false @3
+                        constant_read name=Object qualified=false @3
                       body
                         scope @3
                           variables
@@ -1075,14 +1075,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                   body
                     class @1
                       constant_path
-                        variable_read name=BasicObject qualified=false @1
+                        constant_read name=BasicObject qualified=false @1
                       body
                         scope @1
                           variables
                             variable_definition name=self type=#<Class:BasicObject>
                     class @3
                       constant_path
-                        variable_read name=Object qualified=false @3
+                        constant_read name=Object qualified=false @3
                       body
                         scope @3
                           variables

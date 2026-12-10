@@ -36,7 +36,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
         #{source_header}
                     if @1
                       predicate
-                        variable_read name=A qualified=false @1
+                        constant_read name=A qualified=false @1
                       statements
                         integer value=1 @2
                       subsequent
@@ -59,7 +59,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
         #{source_header}
                     if @1
                       predicate
-                        variable_read name=A qualified=false @1
+                        constant_read name=A qualified=false @1
                       statements
                         integer value=2 @4
                       subsequent
@@ -80,7 +80,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
         #{source_header}
                     if @1
                       predicate
-                        variable_read name=A qualified=false @1
+                        constant_read name=A qualified=false @1
                       subsequent
                         integer value=1 @2
       TEXT
@@ -101,11 +101,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
         #{source_header}
                     if @1
                       predicate
-                        variable_read name=A qualified=false @1
+                        constant_read name=A qualified=false @1
                       subsequent
                         if @2
                           predicate
-                            variable_read name=B qualified=false @2
+                            constant_read name=B qualified=false @2
                           subsequent
                             integer value=1 @3
       TEXT
@@ -131,7 +131,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
                           body
                             if @2
                               predicate
-                                variable_read name=A qualified=false @2
+                                constant_read name=A qualified=false @2
                               subsequent
                                 integer value=1 @2
       TEXT
@@ -167,7 +167,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
         #{source_header}
                     class @1
                       constant_path
-                        variable_read name=A qualified=false @1
+                        constant_read name=A qualified=false @1
                       body
                         scope @1
                           variables
@@ -177,8 +177,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
                               arguments
                                 argument @1
                                   value
-                                    variable_read name=B qualified=false @1
-                            variable_read name=C qualified=false @2
+                                    constant_read name=B qualified=false @1
+                            constant_read name=C qualified=false @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -195,13 +195,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
         #{source_header}
                     class @1
                       constant_path
-                        variable_read name=A qualified=false @1
+                        constant_read name=A qualified=false @1
                       body
                         scope @1
                           variables
                             variable_definition name=self
                           body
-                            variable_read name=C qualified=false @2
+                            constant_read name=C qualified=false @2
       TEXT
 
       it { is_expected.to eq(expected_text) }

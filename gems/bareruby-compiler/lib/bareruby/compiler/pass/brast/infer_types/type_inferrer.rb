@@ -102,8 +102,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then infer_read(node)
-              in Compiler::ASTIR::BareRubyAST::VariableReadNode[variable: nil, name: /\A[^@$]/]
-                infer_constant_read(node)
+              in Compiler::ASTIR::BareRubyAST::ConstantReadNode then infer_constant_read(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then infer_write(node)
               in Compiler::ASTIR::BareRubyAST::OperatorWriteNode then infer_operator_write(node)
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
@@ -347,7 +346,7 @@ module BareRuby
                 widen(variable, value_type)
                 @current_types[variable] = value_type
                 type
-              in Compiler::ASTIR::BareRubyAST::VariableTargetNode[variable: nil, name: /\A[^@$]/] => target
+              in Compiler::ASTIR::BareRubyAST::ConstantTargetNode => target
                 receiver_type = infer_statements(target.receiver) unless target.receiver.after.terminal?
                 type = infer_statements(write.value)
                 owner = constant_write_owner(target, receiver_type)
@@ -375,7 +374,7 @@ module BareRuby
                 widen(variable, type)
                 @current_types[variable] = type
                 type
-              in Compiler::ASTIR::BareRubyAST::VariableTargetNode[variable: nil, name: /\A[^@$]/] => target
+              in Compiler::ASTIR::BareRubyAST::ConstantTargetNode => target
                 receiver_type = infer_statements(target.receiver) unless target.receiver.after.terminal?
                 target.owners = constant_owners(target, receiver_type)
                 type = infer_operator(write, constant_type(target.owners, target.name))
@@ -411,7 +410,7 @@ module BareRuby
                 end
                 widen(variable, value_type == :never ? :nil : value_type)
                 least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
-              in Compiler::ASTIR::BareRubyAST::VariableTargetNode[variable: nil, name: /\A[^@$]/] => target
+              in Compiler::ASTIR::BareRubyAST::ConstantTargetNode => target
                 receiver_type = infer_statements(target.receiver) unless target.receiver.after.terminal?
                 target.owners = constant_owners(target, receiver_type)
                 current_type = constant_type(target.owners, target.name)

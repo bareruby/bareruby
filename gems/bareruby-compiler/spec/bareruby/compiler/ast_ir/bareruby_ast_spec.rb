@@ -38,8 +38,8 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     let(:one) { described_class::IntegerNode.new(span:, value: 1) }
     let(:two) { described_class::IntegerNode.new(span:, value: 2) }
     let(:argument_one) { with_children(described_class::ArgumentNode.new(span:, name: nil), value: [one]) }
-    let(:receiver) { described_class::VariableReadNode.new(span:, name: :R, qualified: false, variable: nil) }
-    let(:qualifier) { described_class::VariableReadNode.new(span:, name: :A, qualified: false, variable: nil) }
+    let(:receiver) { described_class::ConstantReadNode.new(span:, name: :R, qualified: false) }
+    let(:qualifier) { described_class::ConstantReadNode.new(span:, name: :A, qualified: false) }
     let(:program_node) { described_class::ProgramNode.new(span:, path:) }
     let(:program_variables) { [] }
     let(:program_scope_node) { described_class::ScopeNode.new(span:) }
@@ -342,49 +342,49 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
 
     context "with a read of a constant with the owners it looked up" do
-      let(:read) { described_class::VariableReadNode.new(span:, name: :X, qualified: false, variable: nil) }
+      let(:read) { described_class::ConstantReadNode.new(span:, name: :X, qualified: false) }
       let(:statements) { [read.tap { it.owners = %i[Foo Object] }] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    variable_read name=X qualified=false owners=[:Foo, :Object] @1
+                    constant_read name=X qualified=false owners=[:Foo, :Object] @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a read of a constant without owners" do
-      let(:read) { described_class::VariableReadNode.new(span:, name: :X, qualified: false, variable: nil) }
+      let(:read) { described_class::ConstantReadNode.new(span:, name: :X, qualified: false) }
       let(:statements) { [read.tap { it.owners = [] }] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    variable_read name=X qualified=false owners=[] @1
+                    constant_read name=X qualified=false owners=[] @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a read of a constant qualified by another constant" do
-      let(:constant) { described_class::VariableReadNode.new(span:, name: :B, qualified: true, variable: nil) }
+      let(:constant) { described_class::ConstantReadNode.new(span:, name: :B, qualified: true) }
       let(:statements) { [with_children(constant, receiver: [qualifier])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    variable_read name=B qualified=true @1
+                    constant_read name=B qualified=true @1
                       receiver
-                        variable_read name=A qualified=false @1
+                        constant_read name=A qualified=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a read of a constant from the top level with ::" do
-      let(:statements) { [described_class::VariableReadNode.new(span:, name: :A, qualified: true, variable: nil)] }
+      let(:statements) { [described_class::ConstantReadNode.new(span:, name: :A, qualified: true)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    variable_read name=A qualified=true @1
+                    constant_read name=A qualified=true @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -414,26 +414,26 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
 
     context "with a constant as a target with the owners it looked up" do
-      let(:target) { described_class::VariableTargetNode.new(span:, name: :X, qualified: false, variable: nil) }
+      let(:target) { described_class::ConstantTargetNode.new(span:, name: :X, qualified: false) }
       let(:statements) { [target.tap { it.owners = %i[Foo Object] }] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    variable_target name=X qualified=false owners=[:Foo, :Object] @1
+                    constant_target name=X qualified=false owners=[:Foo, :Object] @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
     end
 
     context "with a constant qualified by another constant as a target" do
-      let(:target) { described_class::VariableTargetNode.new(span:, name: :B, qualified: true, variable: nil) }
+      let(:target) { described_class::ConstantTargetNode.new(span:, name: :B, qualified: true) }
       let(:statements) { [with_children(target, receiver: [qualifier])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    variable_target name=B qualified=true @1
+                    constant_target name=B qualified=true @1
                       receiver
-                        variable_read name=A qualified=false @1
+                        constant_read name=A qualified=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -447,7 +447,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
         #{source_header}
                     attribute_target name=x safe_navigation=false @1
                       receiver
-                        variable_read name=R qualified=false @1
+                        constant_read name=R qualified=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -461,7 +461,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
         #{source_header}
                     index_target @1
                       receiver
-                        variable_read name=R qualified=false @1
+                        constant_read name=R qualified=false @1
                       arguments
                         argument @1
                           value
@@ -550,7 +550,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       call name=m safe_navigation=true forwarding=false @1
                         receiver
-                          variable_read name=R qualified=false @1
+                          constant_read name=R qualified=false @1
                         arguments
                           argument @1
                             value
@@ -692,7 +692,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       if @1
                         predicate
-                          variable_read name=R qualified=false @1
+                          constant_read name=R qualified=false @1
                         statements
                           integer value=1 @1
                         subsequent
@@ -714,7 +714,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       if @1
                         predicate
-                          variable_read name=R qualified=false @1
+                          constant_read name=R qualified=false @1
                         statements reachable=true
                           integer value=1 @1
                         subsequent reachable=false
@@ -731,7 +731,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       if @1
                         predicate
-                          variable_read name=R qualified=false @1
+                          constant_read name=R qualified=false @1
                         subsequent
                           integer value=2 @1
         TEXT
@@ -747,7 +747,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       unless @1
                         predicate
-                          variable_read name=R qualified=false @1
+                          constant_read name=R qualified=false @1
                         statements
                           integer value=1 @1
                         else_clause
@@ -767,7 +767,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       case @1
                         predicate
-                          variable_read name=R qualified=false @1
+                          constant_read name=R qualified=false @1
                         conditions
                           when @1
                             conditions
@@ -789,7 +789,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       while begin_modifier=false @1
                         predicate
-                          variable_read name=R qualified=false @1
+                          constant_read name=R qualified=false @1
                         statements
                           integer value=1 @1
         TEXT
@@ -805,7 +805,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       until begin_modifier=true @1
                         predicate
-                          variable_read name=R qualified=false @1
+                          constant_read name=R qualified=false @1
                         statements
                           integer value=1 @1
         TEXT
@@ -952,7 +952,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       let(:begin_node) { described_class::BeginNode.new(span:) }
       let(:body) { receiver }
       let(:name) { :StandardError }
-      let(:exception) { described_class::VariableReadNode.new(span:, name:, qualified: false, variable: nil) }
+      let(:exception) { described_class::ConstantReadNode.new(span:, name:, qualified: false) }
       let(:rescue_clause) { with_children(rescue_node, exceptions: [exception], statements: [one]) }
 
       context "with a variable, else and ensure" do
@@ -974,11 +974,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                     body
                       begin @1
                         statements
-                          variable_read name=R qualified=false @1
+                          constant_read name=R qualified=false @1
                         rescue_clauses
                           rescue variable=#1 @1
                             exceptions
-                              variable_read name=StandardError qualified=false @1
+                              constant_read name=StandardError qualified=false @1
                             statements
                               integer value=1 @1
                         else_clause
@@ -998,11 +998,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       begin @1
                         statements
-                          variable_read name=R qualified=false @1
+                          constant_read name=R qualified=false @1
                         rescue_clauses
                           rescue @1
                             exceptions
-                              variable_read name=StandardError qualified=false @1
+                              constant_read name=StandardError qualified=false @1
                             statements
                               integer value=1 @1
         TEXT
@@ -1028,8 +1028,8 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
 
     context "with a definition whose body is a scope" do
-      let(:constant) { described_class::VariableReadNode.new(span:, name: :C, qualified: false, variable: nil) }
-      let(:outer_constant) { described_class::VariableReadNode.new(span:, name: :A, qualified: false, variable: nil) }
+      let(:constant) { described_class::ConstantReadNode.new(span:, name: :C, qualified: false) }
+      let(:outer_constant) { described_class::ConstantReadNode.new(span:, name: :A, qualified: false) }
       let(:x) { described_class::VariableDefinitionNode.new(span:, name: :x) }
       let(:parameter) { described_class::ParameterNode.new(span:, variable: x) }
       let(:return_variable) { described_class::VariableDefinitionNode.new(span:, name: nil) }
@@ -1039,7 +1039,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
 
       context "for a class with a superclass" do
         let(:definition) { described_class::ClassNode.new(span:) }
-        let(:superclass) { described_class::VariableReadNode.new(span:, name: :B, qualified: false, variable: nil) }
+        let(:superclass) { described_class::ConstantReadNode.new(span:, name: :B, qualified: false) }
         let(:sub_code_blocks) { { constant_path: [outer_constant], superclass: [superclass], body: [scope] } }
         let(:statements) { [with_children(definition, **sub_code_blocks)] }
 
@@ -1047,13 +1047,13 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       class @1
                         constant_path
-                          variable_read name=A qualified=false @1
+                          constant_read name=A qualified=false @1
                         superclass
-                          variable_read name=B qualified=false @1
+                          constant_read name=B qualified=false @1
                         body
                           scope @1
                             body
-                              variable_read name=C qualified=false @1
+                              constant_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -1067,11 +1067,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       module @1
                         constant_path
-                          variable_read name=A qualified=false @1
+                          constant_read name=A qualified=false @1
                         body
                           scope @1
                             body
-                              variable_read name=C qualified=false @1
+                              constant_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -1086,11 +1086,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       singleton_class @1
                         expression
-                          variable_read name=R qualified=false @1
+                          constant_read name=R qualified=false @1
                         body
                           scope @1
                             body
-                              variable_read name=C qualified=false @1
+                              constant_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -1115,7 +1115,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
           #{source_header}
                       method_definition name=m kind=def forwarding=false return_variable=#5 @1
                         receiver
-                          variable_read name=R qualified=false @1
+                          constant_read name=R qualified=false @1
                         positional_parameters
                           parameter variable=#1 @1
                           parameter variable=#2 @1
@@ -1136,7 +1136,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                               variable_definition #4 name=d @1
                               variable_definition #5 @1
                             body
-                              variable_read name=C qualified=false @1
+                              constant_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -1155,7 +1155,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                             variables
                               variable_definition #1 @1
                             body
-                              variable_read name=C qualified=false @1
+                              constant_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -1179,7 +1179,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                               variable_definition name=y @1
                               variable_definition #2 @1
                             body
-                              variable_read name=C qualified=false @1
+                              constant_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
@@ -1201,7 +1201,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                               variable_definition #1 name=x @1
                               variable_definition #2 @1
                             body
-                              variable_read name=C qualified=false @1
+                              constant_read name=C qualified=false @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
