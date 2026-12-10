@@ -45,7 +45,7 @@ module BareRuby
                 in Prism::FalseNode then Compiler::ASTIR::BareRubyAST::FalseNode.new(span:)
                 in Prism::SelfNode
                   variable = self_variable
-                  Compiler::ASTIR::BareRubyAST::VariableReadNode.new(span:, name: nil, qualified: false, variable:)
+                  Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:, variable:)
                 in Prism::IntegerNode[value:] then Compiler::ASTIR::BareRubyAST::IntegerNode.new(span:, value:)
                 in Prism::FloatNode
                   Compiler::ASTIR::BareRubyAST::FloatNode.new(span:, value: prism_node.slice.delete("_").freeze)
@@ -85,15 +85,17 @@ module BareRuby
                   range
                 in Prism::LocalVariableReadNode[name:, depth:]
                   variable = local_variable(name, depth)
-                  Compiler::ASTIR::BareRubyAST::VariableReadNode.new(span:, name: nil, qualified: false, variable:)
-                in Prism::InstanceVariableReadNode | Prism::ClassVariableReadNode | Prism::GlobalVariableReadNode |
-                   Prism::ConstantReadNode
-                  name = prism_node.name
-                  Compiler::ASTIR::BareRubyAST::VariableReadNode.new(span:, name:, qualified: false, variable: nil)
+                  Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:, variable:)
+                in Prism::InstanceVariableReadNode[name:]
+                  Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode.new(span:, name:)
+                in Prism::ClassVariableReadNode[name:]
+                  Compiler::ASTIR::BareRubyAST::ClassVariableReadNode.new(span:, name:)
+                in Prism::GlobalVariableReadNode[name:]
+                  Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode.new(span:, name:)
+                in Prism::ConstantReadNode[name:]
+                  Compiler::ASTIR::BareRubyAST::ConstantReadNode.new(span:, name:, qualified: false)
                 in Prism::ConstantPathNode[parent:, name:]
-                  constant = Compiler::ASTIR::BareRubyAST::VariableReadNode.new(
-                    span:, name:, qualified: true, variable: nil
-                  )
+                  constant = Compiler::ASTIR::BareRubyAST::ConstantReadNode.new(span:, name:, qualified: true)
                   statements(parent).each { constant.receiver.insert_before(it) }
                   constant
                 in Prism::LocalVariableWriteNode | Prism::InstanceVariableWriteNode | Prism::ClassVariableWriteNode |
@@ -408,9 +410,7 @@ module BareRuby
                       variable = parameter.variable
                       argument_name = (variable.name if keyword)
                       argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span:, name: argument_name)
-                      read = Compiler::ASTIR::BareRubyAST::VariableReadNode.new(
-                        span:, name: nil, qualified: false, variable:
-                      )
+                      read = Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:, variable:)
                       argument.value.insert_before(read)
                       super_node.arguments.insert_before(argument)
                       parameter = parameter.after
@@ -478,25 +478,33 @@ module BareRuby
                    Prism::LocalVariableOrWriteNode | Prism::LocalVariableAndWriteNode
                   span = span(prism_node.name_loc)
                   variable = local_variable(prism_node.name, prism_node.depth)
-                  Compiler::ASTIR::BareRubyAST::VariableTargetNode.new(span:, name: nil, qualified: false, variable:)
+                  Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode.new(span:, variable:)
                 in Prism::InstanceVariableWriteNode | Prism::InstanceVariableOperatorWriteNode |
-                   Prism::InstanceVariableOrWriteNode | Prism::InstanceVariableAndWriteNode |
-                   Prism::ClassVariableWriteNode | Prism::ClassVariableOperatorWriteNode |
-                   Prism::ClassVariableOrWriteNode | Prism::ClassVariableAndWriteNode |
-                   Prism::GlobalVariableWriteNode | Prism::GlobalVariableOperatorWriteNode |
-                   Prism::GlobalVariableOrWriteNode | Prism::GlobalVariableAndWriteNode |
-                   Prism::ConstantWriteNode | Prism::ConstantOperatorWriteNode |
+                   Prism::InstanceVariableOrWriteNode | Prism::InstanceVariableAndWriteNode
+                  span = span(prism_node.name_loc)
+                  name = prism_node.name
+                  Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode.new(span:, name:)
+                in Prism::ClassVariableWriteNode | Prism::ClassVariableOperatorWriteNode |
+                   Prism::ClassVariableOrWriteNode | Prism::ClassVariableAndWriteNode
+                  span = span(prism_node.name_loc)
+                  name = prism_node.name
+                  Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode.new(span:, name:)
+                in Prism::GlobalVariableWriteNode | Prism::GlobalVariableOperatorWriteNode |
+                   Prism::GlobalVariableOrWriteNode | Prism::GlobalVariableAndWriteNode
+                  span = span(prism_node.name_loc)
+                  name = prism_node.name
+                  Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode.new(span:, name:)
+                in Prism::ConstantWriteNode | Prism::ConstantOperatorWriteNode |
                    Prism::ConstantOrWriteNode | Prism::ConstantAndWriteNode
                   span = span(prism_node.name_loc)
                   name = prism_node.name
-                  Compiler::ASTIR::BareRubyAST::VariableTargetNode.new(span:, name:, qualified: false, variable: nil)
+                  Compiler::ASTIR::BareRubyAST::ConstantTargetNode.new(span:, name:, qualified: false)
                 in Prism::ConstantPathWriteNode | Prism::ConstantPathOperatorWriteNode |
                    Prism::ConstantPathOrWriteNode | Prism::ConstantPathAndWriteNode
                   path = prism_node.target
                   span = span(path.location)
-                  constant = Compiler::ASTIR::BareRubyAST::VariableTargetNode.new(
-                    span:, name: path.name, qualified: true, variable: nil
-                  )
+                  name = path.name
+                  constant = Compiler::ASTIR::BareRubyAST::ConstantTargetNode.new(span:, name:, qualified: true)
                   statements(path.parent).each { constant.receiver.insert_before(it) }
                   constant
                 in Prism::CallNode[name: :[]=, receiver:, arguments: Prism::ArgumentsNode[arguments: [*indexes, _]]]

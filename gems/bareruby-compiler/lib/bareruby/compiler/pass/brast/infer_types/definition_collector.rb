@@ -86,14 +86,24 @@ module BareRuby
 
             def singleton_class_name(definition_node)
               expression = definition_node.expression.after
-              :"#<Class:#{expression.name ? lookup_constant(expression, @lexical_classes) : @lexical_classes.last}>"
+              owner =
+                case expression
+                in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then @lexical_classes.last
+                else lookup_constant(expression, @lexical_classes)
+                end
+              :"#<Class:#{owner}>"
             end
 
             def method_definition_target(method_definition)
               receiver = method_definition.receiver.after
               return @lexical_classes.last if receiver.terminal?
 
-              :"#<Class:#{receiver.name ? lookup_constant(receiver, @lexical_classes) : @lexical_classes.last}>"
+              owner =
+                case receiver
+                in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then @lexical_classes.last
+                else lookup_constant(receiver, @lexical_classes)
+                end
+              :"#<Class:#{owner}>"
             end
 
             def register_method(owner, method_definition)

@@ -7,15 +7,14 @@ module BareRuby
   module Compiler
     module ASTIR
       class BareRubyAST
-        class VariableTargetNode < NodeBase
+        class ConstantReadNode < NodeBase
           attr_reader :name, :qualified
-          attr_accessor :variable, :type, :owners
+          attr_accessor :type, :owners
 
-          def initialize(span:, name:, qualified:, variable:)
+          def initialize(span:, name:, qualified:)
             super(span:)
             @name = name
             @qualified = qualified
-            @variable = variable
             @type = nil
             @owners = nil
             @sub_code_blocks = { receiver: SubCodeBlockTerminalNode.new(self, :receiver) }
@@ -23,12 +22,7 @@ module BareRuby
 
           def receiver = @sub_code_blocks[:receiver]
 
-          def deconstruct_keys(_keys) = { span:, receiver:, name:, qualified:, variable:, type:, owners: }
-
-          def redirect_references(copies)
-            @variable = copies.fetch(@variable, @variable)
-            nil
-          end
+          def deconstruct_keys(_keys) = { span:, receiver:, name:, qualified:, type:, owners: }
         end
       end
     end
