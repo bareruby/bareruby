@@ -609,7 +609,8 @@ module BareRuby
                   chain = chains.find { it.include?(left) && it.include?(right) }
                   chain[[chain.index(left), chain.index(right)].max] if chain
                 end
-              return upper unless upper && [type_name, other].any? { it == :nil || it.end_with?("?") }
+              raise Compiler::Error, "no least upper bound of #{type_name} and #{other}" unless upper
+              return upper unless [type_name, other].any? { it == :nil || it.end_with?("?") }
 
               :"#{upper}?"
             end

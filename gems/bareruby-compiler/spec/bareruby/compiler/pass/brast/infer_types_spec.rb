@@ -1161,5 +1161,123 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with || whose left side is an integer and whose right side is a float" do
+      let(:source) { <<~RUBY }
+        v = 1
+        w = v || 2.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with && whose left side is false and whose right side is a float" do
+      let(:source) { <<~RUBY }
+        f = false && 2.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with || whose left side is true and whose right side is a float" do
+      let(:source) { <<~RUBY }
+        g = true || 2.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with && whose left side is true and whose right side is a float" do
+      let(:source) { <<~RUBY }
+        h = true && 2.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with && whose left side is a boolean and whose right side assigns an integer" do
+      let(:source) { <<~RUBY }
+        t = true
+        t && (x = 1)
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an if whose result is discarded and whose branches give an integer and a float" do
+      let(:source) { <<~RUBY }
+        t = true
+        if t then 1 else 2.5 end
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an if false whose body assigns a float to a local variable that holds an integer" do
+      let(:source) { <<~RUBY }
+        x = 1
+        if false then x = 1.5 end
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an if whose condition is nil and whose branches give a float and an integer" do
+      let(:source) { <<~RUBY }
+        z = nil
+        w = if z then 2.5 else 3 end
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an or-assignment of a float to a local variable that holds an integer" do
+      let(:source) { <<~RUBY }
+        x = 1
+        x ||= 2.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with a method that returns an integer and then a float" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        def k
+          return 1
+          return 2.5
+        end
+        k
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with a local variable assigned a signed integer, an unsigned integer and a float" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :byte, function: :byte, returns: Byte, parameters: {}
+        end
+        b = 1
+        b = 1.byte
+        b = 1.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an or-assignment of a float to an attribute whose reader returns an integer" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def x = 1
+          def x=(v)
+            v
+          end
+        end
+        2.x ||= 2.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
   end
 end

@@ -1064,56 +1064,6 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a local variable assigned a signed integer, an unsigned integer and a float" do
-      let(:source) { <<~RUBY }
-        class Integer
-          Primitive.native_def :byte, function: :byte, returns: Byte, parameters: {}
-        end
-        b = 1
-        b = 1.byte
-        b = 1.5
-      RUBY
-
-      let(:expected_text) { <<~TEXT }
-        #{program_header}
-                    variable_definition #1 name=b type=Int32
-                  body
-                    class @1
-                      constant_path
-                        variable_read name=Integer qualified=false @1
-                      body
-                        scope @1
-                          variables
-                            variable_definition name=self type=#<Class:Integer>
-                          body
-                            method_definition #2 name=byte kind=native_def function=byte forwarding=false return_variable=#3 @2
-                              body
-                                scope @2
-                                  variables
-                                    variable_definition name=self
-                                    variable_definition #3 type=UInt8
-                    write @4
-                      target
-                        variable_target qualified=false variable=#1 @4
-                      value
-                        integer value=1 @4
-                    write @5
-                      target
-                        variable_target qualified=false variable=#1 @5
-                      value
-                        call name=byte safe_navigation=false forwarding=false callee=#2 @5
-                          receiver
-                            integer value=1 @5
-                    write @6
-                      target
-                        variable_target qualified=false variable=#1 @6
-                      value
-                        float value="1.5" @6
-      TEXT
-
-      it { is_expected.to eq(expected_text) }
-    end
-
     context "with calls of a method on a 32-bit and then on a 64-bit integer" do
       let(:source) { <<~RUBY }
         class Integer
@@ -1578,7 +1528,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
     context "with logical assignments to an attribute and to an index" do
       let(:source) { <<~RUBY }
         class Integer
-          def x = 1
+          def x = nil
           def x=(v)
             v
           end
@@ -1607,9 +1557,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 scope @2
                                   variables
                                     variable_definition name=self type=Int32
-                                    variable_definition #2 type=Int32
+                                    variable_definition #2 type=nil
                                   body
-                                    integer value=1 @2
+                                    nil @2
                             method_definition #3 name=x= kind=def forwarding=false return_variable=#5 @3
                               positional_parameters
                                 parameter variable=#4 @3
@@ -1880,7 +1830,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         a = (1 && 2.5)
         b = (nil || 1)
         c = (t && nil)
-        t && (x = 1)
+        1 && (x = 1)
         y = x
       RUBY
 
@@ -1927,7 +1877,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             nil @4
                     and @5
                       left
-                        variable_read qualified=false variable=#1 @5
+                        integer value=1 @5
                       right
                         write @5
                           target
