@@ -221,7 +221,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     if @1
                       predicate
                         true @1
-                      statements
+                      statements reachable=true
                         write @2
                           target
                             variable_target qualified=false variable=#1 @2
@@ -1140,7 +1140,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             if @6
                               predicate
                                 variable_read qualified=false variable=#3 type=Bool @6
-                              statements
+                              statements reachable=true
                                 return target=#2 @6
                                   value
                                     integer value=1 @6
@@ -1600,7 +1600,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         attribute_target name=x safe_navigation=false reader_callee=#1 writer_callee=#3 @11
                           receiver
                             integer value=2 @11
-                      value
+                      value reachable=true
                         float value="2.5" @11
                     and_write @12
                       target
@@ -1611,7 +1611,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             argument parameter=#10 @12
                               value
                                 integer value=1 @12
-                      value
+                      value reachable=true
                         float value="3.5" @12
       TEXT
 
@@ -1645,7 +1645,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         if @2
                           predicate
                             variable_read qualified=false variable=#1 type=Bool @2
-                          statements
+                          statements reachable=true
                             integer value=1 @2
                     write @3
                       target
@@ -1654,9 +1654,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         if @3
                           predicate
                             variable_read qualified=false variable=#1 type=Bool @3
-                          statements
+                          statements reachable=true
                             integer value=1 @3
-                          subsequent
+                          subsequent reachable=true
                             integer value=2147483648 @3
                     write @4
                       target
@@ -1665,9 +1665,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         if @4
                           predicate
                             variable_read qualified=false variable=#1 type=Bool @4
-                          statements
+                          statements reachable=true
                             true @4
-                          subsequent
+                          subsequent reachable=true
                             nil @4
       TEXT
 
@@ -1701,7 +1701,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     if @2
                       predicate
                         variable_read qualified=false variable=#1 type=Bool @2
-                      statements
+                      statements reachable=true
                         write @2
                           target
                             variable_target qualified=false variable=#2 @2
@@ -1715,13 +1715,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     if @4
                       predicate
                         variable_read qualified=false variable=#1 type=Bool @4
-                      statements
+                      statements reachable=true
                         write @4
                           target
                             variable_target qualified=false variable=#4 @4
                           value
                             integer value=1 @4
-                      subsequent
+                      subsequent reachable=true
                         write @4
                           target
                             variable_target qualified=false variable=#4 @4
@@ -1777,11 +1777,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 if @6
                                   predicate
                                     variable_read qualified=false variable=#2 type=Bool @6
-                                  statements
+                                  statements reachable=true
                                     return target=#1 @6
                                       value
                                         float value="1.5" @6
-                                  subsequent
+                                  subsequent reachable=true
                                     float value="2.5" @6
                             variable_read qualified=false variable=#3 type=Float @7
                     method_definition #5 name=g kind=def forwarding=false return_variable=#8 @9
@@ -1798,13 +1798,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             if @10
                               predicate
                                 variable_read qualified=false variable=#6 type=Bool @10
-                              statements
+                              statements reachable=true
                                 write @10
                                   target
                                     variable_target qualified=false variable=#7 @10
                                   value
                                     integer value=1 @10
-                              subsequent
+                              subsequent reachable=true
                                 return target=#5 @10
                                   value
                                     integer value=2 @10
@@ -1855,7 +1855,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         and @2
                           left
                             integer value=1 @2
-                          right
+                          right reachable=true
                             float value="2.5" @2
                     write @3
                       target
@@ -1864,7 +1864,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         or @3
                           left
                             nil @3
-                          right
+                          right reachable=true
                             integer value=1 @3
                     write @4
                       target
@@ -1873,12 +1873,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         and @4
                           left
                             variable_read qualified=false variable=#1 type=Bool @4
-                          right
+                          right reachable=true
                             nil @4
                     and @5
                       left
                         integer value=1 @5
-                      right
+                      right reachable=true
                         write @5
                           target
                             variable_target qualified=false variable=#5 @5
@@ -2007,7 +2007,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         while #6 begin_modifier=false @2
                           predicate
                             variable_read qualified=false variable=#1 type=Bool @2
-                          statements
+                          statements reachable=true
                             break target=#6 @2
                               value
                                 float value="1.5" @2
@@ -2018,12 +2018,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         until #7 begin_modifier=false @3
                           predicate
                             variable_read qualified=false variable=#1 type=Bool @3
-                          statements
+                          statements reachable=true
                             next target=#7 @3
                     while begin_modifier=false @4
                       predicate
                         variable_read qualified=false variable=#1 type=Bool @4
-                      statements
+                      statements reachable=true
                         write @4
                           target
                             variable_target qualified=false variable=#4 @4
@@ -2060,7 +2060,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         or_write @1
                           target
                             variable_target qualified=false variable=#2 type=nil @1
-                          value
+                          value reachable=true
                             integer value=1 @1
                     write @2
                       target
@@ -2074,7 +2074,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         and_write @3
                           target
                             variable_target qualified=false variable=#3 type=nil @3
-                          value
+                          value reachable=false
                             float value="1.5" @3
       TEXT
 
@@ -2107,7 +2107,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     or_write @2
                       target
                         variable_target qualified=false variable=#2 type=nil @2
-                      value
+                      value reachable=true
                         integer value=1 @2
                     write @3
                       target
@@ -2121,14 +2121,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         if @4
                           predicate
                             variable_read qualified=false variable=#1 type=Bool @4
-                          statements
+                          statements reachable=true
                             integer value=2 @4
-                          subsequent
+                          subsequent reachable=true
                             nil @4
                     or_write @5
                       target
                         variable_target qualified=false variable=#4 type=Int32? @5
-                      value
+                      value reachable=true
                         integer value=3 @5
                     write @6
                       target
@@ -2264,7 +2264,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             attribute_target name=x safe_navigation=false reader_callee=#4 writer_callee=#6 @11
                               receiver
                                 integer value=2 @11
-                          value
+                          value reachable=true
                             float value="1.5" @11
                     write @12
                       target
@@ -2275,7 +2275,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             attribute_target name=x safe_navigation=false reader_callee=#4 writer_callee=#6 @12
                               receiver
                                 integer value=2 @12
-                          value
+                          value reachable=false
                             float value="1.5" @12
                     write @13
                       target
@@ -2290,7 +2290,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 argument parameter=#13 @13
                                   value
                                     integer value=0 @13
-                          value
+                          value reachable=false
                             integer value=2147483648 @13
       TEXT
 
@@ -2371,9 +2371,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         if @9
                           predicate
                             variable_read qualified=false variable=#1 type=Bool @9
-                          statements
+                          statements reachable=true
                             integer value=1 @9
-                          subsequent
+                          subsequent reachable=true
                             nil @9
                     write @10
                       target
@@ -2448,9 +2448,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         if @5
                           predicate
                             variable_read qualified=false variable=#1 type=Bool @5
-                          statements
+                          statements reachable=true
                             integer value=1 @5
-                          subsequent
+                          subsequent reachable=true
                             nil @5
                     write @6
                       target
@@ -2459,7 +2459,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         call name=m safe_navigation=true forwarding=false callee=#8 @6
                           receiver
                             variable_read qualified=false variable=#2 type=Int32? @6
-                          arguments
+                          arguments reachable=true
                             argument parameter=#9 @6
                               value
                                 write @6
@@ -2479,7 +2479,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         call name=m safe_navigation=true forwarding=false callee=#8 @8
                           receiver
                             integer value=1 @8
-                          arguments
+                          arguments reachable=true
                             argument parameter=#9 @8
                               value
                                 float value="1.5" @8
@@ -2490,7 +2490,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         call name=m safe_navigation=true forwarding=false @9
                           receiver
                             nil @9
-                          arguments
+                          arguments reachable=false
                             argument @9
                               value
                                 integer value=1 @9
@@ -2578,9 +2578,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         if @9
                           predicate
                             variable_read qualified=false variable=#1 type=Bool @9
-                          statements
+                          statements reachable=true
                             integer value=1 @9
-                          subsequent
+                          subsequent reachable=true
                             nil @9
                     write @10
                       target
@@ -2591,7 +2591,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             attribute_target name=x safe_navigation=true writer_callee=#11 @10
                               receiver
                                 variable_read qualified=false variable=#2 type=Int32? @10
-                          value
+                          value reachable=true
                             integer value=2 @10
                     write @11
                       target
@@ -2602,7 +2602,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             attribute_target name=x safe_navigation=true reader_callee=#9 writer_callee=#11 @11
                               receiver
                                 variable_read qualified=false variable=#2 type=Int32? @11
-                          value
+                          value reachable=true
                             integer value=1 @11
                     write @12
                       target
@@ -2613,7 +2613,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             attribute_target name=x safe_navigation=true reader_callee=#9 writer_callee=#11 @12
                               receiver
                                 variable_read qualified=false variable=#2 type=Int32? @12
-                          value
+                          value reachable=false
                             integer value=3 @12
                     write @13
                       target
@@ -2624,7 +2624,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             attribute_target name=x safe_navigation=true @13
                               receiver
                                 nil @13
-                          value
+                          value reachable=false
                             write @13
                               target
                                 variable_target qualified=false variable=#7 @13
@@ -2681,9 +2681,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         if @7
                           predicate
                             variable_read qualified=false variable=#1 type=Bool @7
-                          statements
+                          statements reachable=true
                             integer value=1 @7
-                          subsequent
+                          subsequent reachable=true
                             nil @7
                     write @8
                       target
@@ -2692,9 +2692,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         if @8
                           predicate
                             variable_read qualified=false variable=#1 type=Bool @8
-                          statements
+                          statements reachable=true
                             integer value=2147483648 @8
-                          subsequent
+                          subsequent reachable=true
                             nil @8
                     call name=f safe_navigation=false forwarding=false callee=#4 @9
                       arguments
@@ -2757,7 +2757,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     while begin_modifier=false @8
                       predicate
                         variable_read qualified=false variable=#2 type=Bool @8
-                      statements
+                      statements reachable=true
                         call name=f safe_navigation=false forwarding=false callee=#3 @9
                           arguments
                             argument parameter=#4 @9
@@ -2840,9 +2840,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         if @7
                           predicate
                             variable_read qualified=false variable=#1 type=Bool @7
-                          statements
+                          statements reachable=true
                             integer value=1 @7
-                          subsequent
+                          subsequent reachable=true
                             nil @7
                     write @8
                       target
@@ -2934,9 +2934,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         if @6
                           predicate
                             variable_read qualified=false variable=#1 type=Bool @6
-                          statements
+                          statements reachable=true
                             integer value=1 @6
-                          subsequent
+                          subsequent reachable=true
                             nil @6
                     write @7
                       target
@@ -3009,7 +3009,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     if @6
                       predicate
                         variable_read qualified=false variable=#1 type=Bool @6
-                      statements
+                      statements reachable=true
                         write @6
                           target
                             variable_target qualified=false variable=#5 @6
@@ -3128,7 +3128,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     while begin_modifier=false @3
                       predicate
                         variable_read qualified=false variable=#1 type=Bool @3
-                      statements
+                      statements reachable=true
                         write @4
                           target
                             variable_target qualified=false variable=#3 @4
@@ -3152,7 +3152,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     while #9 begin_modifier=false @9
                       predicate
                         variable_read qualified=false variable=#1 type=Bool @9
-                      statements
+                      statements reachable=true
                         write @10
                           target
                             variable_target qualified=false variable=#5 @10
@@ -3172,7 +3172,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     while #10 begin_modifier=false @15
                       predicate
                         variable_read qualified=false variable=#1 type=Bool @15
-                      statements
+                      statements reachable=true
                         write @16
                           target
                             variable_target qualified=false variable=#7 @16
@@ -3220,11 +3220,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     while #5 begin_modifier=false @3
                       predicate
                         variable_read qualified=false variable=#1 type=Bool @3
-                      statements
+                      statements reachable=true
                         and @4
                           left
                             variable_read qualified=false variable=#1 type=Bool @4
-                          right
+                          right reachable=true
                             write @4
                               target
                                 variable_target qualified=false variable=#2 @4
@@ -3239,7 +3239,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         or @6
                           left
                             variable_read qualified=false variable=#1 type=Bool @6
-                          right
+                          right reachable=true
                             write @6
                               target
                                 variable_target qualified=false variable=#2 @6
@@ -3290,7 +3290,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             and @7
                               left
                                 variable_read qualified=false variable=#2 type=Bool @7
-                              right
+                              right reachable=true
                                 return target=#1 @7
                                   value
                                     integer value=0 @7
@@ -3353,11 +3353,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                   value
                                     nil @7
                                 variable_read qualified=false variable=#2 type=Bool @7
-                              statements
+                              statements reachable=true
                                 return target=#1 @7
                                   value
                                     integer value=0 @7
-                              subsequent
+                              subsequent reachable=true
                                 return target=#1 @7
                                   value
                                     integer value=1 @7
@@ -3403,11 +3403,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             if @6
                               predicate
                                 variable_read qualified=false variable=#3 type=Int32 @6
-                              statements
+                              statements reachable=true
                                 return target=#2 @6
                                   value
                                     integer value=1 @6
-                              subsequent
+                              subsequent reachable=false
                                 return target=#2 @6
                                   value
                                     integer value=2 @6
@@ -3506,7 +3506,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     while #5 begin_modifier=false @7
                       predicate
                         variable_read qualified=false variable=#1 type=Bool @7
-                      statements
+                      statements reachable=true
                         call name=k safe_navigation=false forwarding=false callee=#2 @8
                           arguments
                             argument parameter=#3 @8
@@ -3617,11 +3617,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             if @6
                               predicate
                                 variable_read qualified=false variable=#3 type=Bool @6
-                              statements
+                              statements reachable=true
                                 return target=#2 @6
                                   value
                                     integer value=1 @6
-                              subsequent
+                              subsequent reachable=true
                                 return target=#2 @6
                                   value
                                     integer value=2 @6
@@ -3634,6 +3634,335 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             argument parameter=#3 @8
                               value
                                 true @8
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with ifs and a while whose conditions are an integer and nil" do
+      let(:source) { <<~RUBY }
+        x = 1
+        y = if x then 1 end
+        if x then u = 1 end
+        v = u
+        z = nil
+        w = if z then nil else 3 end
+        p = nil
+        while x
+          p = 1
+          break
+        end
+        q = p
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=x type=Int32
+                    variable_definition #2 name=y type=Int32?
+                    variable_definition #3 name=u type=Int32?
+                    variable_definition #4 name=v type=Int32?
+                    variable_definition #5 name=z type=nil
+                    variable_definition #6 name=w type=Int32?
+                    variable_definition #7 name=p type=Int32?
+                    variable_definition #8 name=q type=Int32?
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        integer value=1 @1
+                    write @2
+                      target
+                        variable_target qualified=false variable=#2 @2
+                      value
+                        if @2
+                          predicate
+                            variable_read qualified=false variable=#1 type=Int32 @2
+                          statements reachable=true
+                            integer value=1 @2
+                    if @3
+                      predicate
+                        variable_read qualified=false variable=#1 type=Int32 @3
+                      statements reachable=true
+                        write @3
+                          target
+                            variable_target qualified=false variable=#3 @3
+                          value
+                            integer value=1 @3
+                    write @4
+                      target
+                        variable_target qualified=false variable=#4 @4
+                      value
+                        variable_read qualified=false variable=#3 type=Int32? @4
+                    write @5
+                      target
+                        variable_target qualified=false variable=#5 @5
+                      value
+                        nil @5
+                    write @6
+                      target
+                        variable_target qualified=false variable=#6 @6
+                      value
+                        if @6
+                          predicate
+                            variable_read qualified=false variable=#5 type=nil @6
+                          statements reachable=false
+                            nil @6
+                          subsequent reachable=true
+                            integer value=3 @6
+                    write @7
+                      target
+                        variable_target qualified=false variable=#7 @7
+                      value
+                        nil @7
+                    while #9 begin_modifier=false @8
+                      predicate
+                        variable_read qualified=false variable=#1 type=Int32 @8
+                      statements reachable=true
+                        write @9
+                          target
+                            variable_target qualified=false variable=#7 @9
+                          value
+                            integer value=1 @9
+                        break target=#9 @10
+                    write @12
+                      target
+                        variable_target qualified=false variable=#8 @12
+                      value
+                        variable_read qualified=false variable=#7 type=Int32? @12
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with && whose left sides are nil and true" do
+      let(:source) { <<~RUBY }
+        x = nil
+        y = x && 2.5
+        h = true && false
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=x type=nil
+                    variable_definition #2 name=y type=Float?
+                    variable_definition #3 name=h type=Bool
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        nil @1
+                    write @2
+                      target
+                        variable_target qualified=false variable=#2 @2
+                      value
+                        and @2
+                          left
+                            variable_read qualified=false variable=#1 type=nil @2
+                          right reachable=false
+                            float value="2.5" @2
+                    write @3
+                      target
+                        variable_target qualified=false variable=#3 @3
+                      value
+                        and @3
+                          left
+                            true @3
+                          right reachable=true
+                            false @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a while whose body breaks in the else of an if whose condition is an integer" do
+      let(:source) { <<~RUBY }
+        t = true
+        x = 1
+        r = while t
+          if x then t = false else break 2.5 end
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=x type=Int32
+                    variable_definition #3 name=r type=Float?
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        true @1
+                    write @2
+                      target
+                        variable_target qualified=false variable=#2 @2
+                      value
+                        integer value=1 @2
+                    write @3
+                      target
+                        variable_target qualified=false variable=#3 @3
+                      value
+                        while #4 begin_modifier=false @3
+                          predicate
+                            variable_read qualified=false variable=#1 type=Bool @3
+                          statements reachable=true
+                            if @4
+                              predicate
+                                variable_read qualified=false variable=#2 type=Int32 @4
+                              statements reachable=true
+                                write @4
+                                  target
+                                    variable_target qualified=false variable=#1 @4
+                                  value
+                                    false @4
+                              subsequent reachable=false
+                                break target=#4 @4
+                                  value
+                                    float value="2.5" @4
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a while whose condition is true and an if whose condition is false" do
+      let(:source) { <<~RUBY }
+        x = nil
+        while true do x = 1; break end
+        y = x
+        if false then u = nil else u = 2 end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=x type=Int32?
+                    variable_definition #2 name=y type=Int32?
+                    variable_definition #3 name=u type=Int32?
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        nil @1
+                    while #4 begin_modifier=false @2
+                      predicate
+                        true @2
+                      statements reachable=true
+                        write @2
+                          target
+                            variable_target qualified=false variable=#1 @2
+                          value
+                            integer value=1 @2
+                        break target=#4 @2
+                    write @3
+                      target
+                        variable_target qualified=false variable=#2 @3
+                      value
+                        variable_read qualified=false variable=#1 type=Int32? @3
+                    if @4
+                      predicate
+                        false @4
+                      statements reachable=false
+                        write @4
+                          target
+                            variable_target qualified=false variable=#3 @4
+                          value
+                            nil @4
+                      subsequent reachable=true
+                        write @4
+                          target
+                            variable_target qualified=false variable=#3 @4
+                          value
+                            integer value=2 @4
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a safe navigation call on nil whose argument assigns a local variable read after it" do
+      let(:source) { <<~RUBY }
+        n = nil
+        n&.m(u = 1)
+        v = u
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=n type=nil
+                    variable_definition #2 name=u type=Int32?
+                    variable_definition #3 name=v type=Int32?
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        nil @1
+                    call name=m safe_navigation=true forwarding=false @2
+                      receiver
+                        variable_read qualified=false variable=#1 type=nil @2
+                      arguments reachable=false
+                        argument @2
+                          value
+                            write @2
+                              target
+                                variable_target qualified=false variable=#2 @2
+                              value
+                                integer value=1 @2
+                    write @3
+                      target
+                        variable_target qualified=false variable=#3 @3
+                      value
+                        variable_read qualified=false variable=#2 type=Int32? @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an if, a while and an && whose conditions are empty parentheses" do
+      let(:source) { <<~RUBY }
+        if () then b = 1 else c = 2 end
+        while ()
+          d = 1
+        end
+        x = (() && 2.5)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=b type=Int32
+                    variable_definition #2 name=c type=Int32
+                    variable_definition #3 name=d type=Int32
+                    variable_definition #4 name=x type=Float?
+                  body
+                    if @1
+                      statements reachable=false
+                        write @1
+                          target
+                            variable_target qualified=false variable=#1 @1
+                          value
+                            integer value=1 @1
+                      subsequent reachable=true
+                        write @1
+                          target
+                            variable_target qualified=false variable=#2 @1
+                          value
+                            integer value=2 @1
+                    while begin_modifier=false @2
+                      statements reachable=false
+                        write @3
+                          target
+                            variable_target qualified=false variable=#3 @3
+                          value
+                            integer value=1 @3
+                    write @5
+                      target
+                        variable_target qualified=false variable=#4 @5
+                      value
+                        and @5
+                          right reachable=false
+                            float value="2.5" @5
       TEXT
 
       it { is_expected.to eq(expected_text) }

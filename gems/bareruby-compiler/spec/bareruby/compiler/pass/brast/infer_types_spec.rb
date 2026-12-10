@@ -1279,5 +1279,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
       it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
     end
+
+    context "with an if on false && an assignment whose branches give a float and the assigned value" do
+      let(:source) { <<~RUBY }
+        if false && (z = true) then y = 2.5 else y = z end
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an if on true || an assignment whose branches give the assigned value and a float" do
+      let(:source) { <<~RUBY }
+        if true || (z = true) then y = z else y = 2.5 end
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
   end
 end
