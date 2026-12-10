@@ -102,6 +102,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
               in Compiler::ASTIR::BareRubyAST::VariableReadNode[variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode]
                 infer_read(node)
+              in Compiler::ASTIR::BareRubyAST::VariableReadNode[variable: nil, name:] unless name.start_with?("@", "$")
+                infer_constant_read(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then infer_write(node)
               in Compiler::ASTIR::BareRubyAST::OperatorWriteNode then infer_operator_write(node)
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
@@ -133,6 +135,35 @@ module BareRuby
               read.type = type
               widen(read.variable, type)
               type
+            end
+
+            def infer_constant_read(read)
+              read.owners = constant_owners(read, nil)
+              read.type = constant_type(read.owners, read.name)
+            end
+
+            def constant_owners(node, _receiver_type)
+              lexical = lexical_classes(node)
+              search = [*lexical, *ancestors(lexical.first || :Object)]
+              search.concat(ancestors(:Object)) if @definitions.dig(lexical.first, :kind) == :module
+              owner = search.find { @definitions.dig(it, :constants, node.name) }
+              owner ? [owner] : []
+            end
+
+            def constant_type(owners, name)
+              types = owners.map { :"#<Class:#{@definitions[it][:constants][name]}>" }
+              types.reduce { |type_name, other| least_upper_bound(type_name, other) }
+            end
+
+            def lexical_classes(node)
+              parent = node.parent
+              return [] if parent.nil?
+              return lexical_classes(parent) unless parent in Compiler::ASTIR::BareRubyAST::ClassNode |
+                                                              Compiler::ASTIR::BareRubyAST::ModuleNode |
+                                                              Compiler::ASTIR::BareRubyAST::SingletonClassNode
+
+              body_self = parent.body.after.variables.after.type.to_s
+              [body_self.delete_prefix("#<Class:").delete_suffix(">").to_sym, *lexical_classes(parent)]
             end
 
             def reachable_sides(type, terminal)

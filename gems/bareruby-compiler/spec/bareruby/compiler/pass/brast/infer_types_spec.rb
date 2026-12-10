@@ -76,7 +76,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                           variables
                             variable_definition name=self type=#<Class:A>
                           body
-                            variable_read name=C qualified=false @11
+                            variable_read name=C qualified=false owners=[] @11
       TEXT
 
       it { is_expected.to eq(expected_text) }
