@@ -136,8 +136,11 @@ module BareRuby
             end
 
             def infer_if(node)
+              entry = @current_types.dup
               infer_statements(node.predicate)
-              infer_branches([[node.statements, @current_types], [node.subsequent, @current_types]])
+              branches = [[node.statements, @current_types], [node.subsequent, @current_types]]
+              @current_types = entry
+              infer_branches(branches)
             end
 
             def infer_short_circuit(node)
@@ -149,6 +152,7 @@ module BareRuby
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method follows the conditions of every when in the order they are evaluated
             def infer_case(node)
+              entry = @current_types.dup
               @subject_types[node] = infer_statements(node.predicate)
               branches = []
               when_node = node.conditions.after
@@ -163,7 +167,9 @@ module BareRuby
                 branches << [when_node.statements, merge_tables(tables)]
                 when_node = when_node.after
               end
-              infer_branches([*branches, [node.else_clause, @current_types]])
+              branches << [node.else_clause, @current_types]
+              @current_types = entry
+              infer_branches(branches)
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method follows the condition, the body and the jumps of a loop in the order they are evaluated
@@ -203,7 +209,9 @@ module BareRuby
               :never
             end
 
+            # rubocop:disable-next Metrics/MethodLength -- one method infers every branch from its own table and merges the types and the tables of the branches that end
             def infer_branches(branches)
+              entry = @current_types
               types = []
               tables = []
               branches.each do |terminal, table|
@@ -212,7 +220,7 @@ module BareRuby
                 types << type
                 tables << @current_types unless type == :never
               end
-              @current_types = tables.empty? ? branches.first.last.dup : merge_tables(tables)
+              @current_types = tables.empty? ? entry : merge_tables(tables)
               types.reduce { |type_name, other| least_upper_bound(type_name, other) }
             end
 
@@ -239,7 +247,8 @@ module BareRuby
             def skippable
               skip_table = @current_types.dup
               result = yield
-              @current_types = merge_tables([skip_table, @current_types])
+              types = result.is_a?(Hash) ? result.values : [result]
+              @current_types = merge_tables([skip_table, *([@current_types] unless types.include?(:never))])
               result
             end
 

@@ -3188,5 +3188,244 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+    context "with local variables read after && and || whose right sides assign nil and then break" do
+      let(:source) { <<~RUBY }
+        t = true
+        x = 1
+        while t
+          t && (x = nil; break)
+          y = x
+          t || (x = nil; break)
+          z = x
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=x type=Int32?
+                    variable_definition #3 name=y type=Int32
+                    variable_definition #4 name=z type=Int32
+                  body
+                    write @1
+                      target
+                        variable_target qualified=false variable=#1 @1
+                      value
+                        true @1
+                    write @2
+                      target
+                        variable_target qualified=false variable=#2 @2
+                      value
+                        integer value=1 @2
+                    while #5 begin_modifier=false @3
+                      predicate
+                        variable_read qualified=false variable=#1 type=Bool @3
+                      statements
+                        and @4
+                          left
+                            variable_read qualified=false variable=#1 type=Bool @4
+                          right
+                            write @4
+                              target
+                                variable_target qualified=false variable=#2 @4
+                              value
+                                nil @4
+                            break target=#5 @4
+                        write @5
+                          target
+                            variable_target qualified=false variable=#3 @5
+                          value
+                            variable_read qualified=false variable=#2 type=Int32 @5
+                        or @6
+                          left
+                            variable_read qualified=false variable=#1 type=Bool @6
+                          right
+                            write @6
+                              target
+                                variable_target qualified=false variable=#2 @6
+                              value
+                                nil @6
+                            break target=#5 @6
+                        write @7
+                          target
+                            variable_target qualified=false variable=#4 @7
+                          value
+                            variable_read qualified=false variable=#2 type=Int32 @7
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a local variable read after an && whose right side returns and then assigns nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(t)
+          x = 1
+          t && (return 0; x = nil)
+          y = x
+        end
+        m(true)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+        #{prelude_classes}
+                    method_definition #1 name=m kind=def forwarding=false return_variable=#5 @5
+                      positional_parameters
+                        parameter variable=#2 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #2 name=t type=Bool
+                            variable_definition #3 name=x type=Int32?
+                            variable_definition #4 name=y type=Int32
+                            variable_definition #5 type=Int32
+                          body
+                            write @6
+                              target
+                                variable_target qualified=false variable=#3 @6
+                              value
+                                integer value=1 @6
+                            and @7
+                              left
+                                variable_read qualified=false variable=#2 type=Bool @7
+                              right
+                                return target=#1 @7
+                                  value
+                                    integer value=0 @7
+                                write @7
+                                  target
+                                    variable_target qualified=false variable=#3 @7
+                                  value
+                                    nil @7
+                            write @8
+                              target
+                                variable_target qualified=false variable=#4 @8
+                              value
+                                variable_read qualified=false variable=#3 type=Int32 @8
+                    call name=m safe_navigation=false forwarding=false callee=#1 @10
+                      arguments
+                        argument parameter=#2 @10
+                          value
+                            true @10
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a local variable read after an if whose condition assigns nil and whose branches both return" do
+      let(:source) { <<~RUBY }
+        #{prelude}def n(t)
+          x = 1
+          if (x = nil; t) then return 0 else return 1 end
+          y = x
+        end
+        n(true)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+        #{prelude_classes}
+                    method_definition #1 name=n kind=def forwarding=false return_variable=#5 @5
+                      positional_parameters
+                        parameter variable=#2 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #2 name=t type=Bool
+                            variable_definition #3 name=x type=Int32?
+                            variable_definition #4 name=y type=Int32
+                            variable_definition #5 type=Int32
+                          body
+                            write @6
+                              target
+                                variable_target qualified=false variable=#3 @6
+                              value
+                                integer value=1 @6
+                            if @7
+                              predicate
+                                write @7
+                                  target
+                                    variable_target qualified=false variable=#3 @7
+                                  value
+                                    nil @7
+                                variable_read qualified=false variable=#2 type=Bool @7
+                              statements
+                                return target=#1 @7
+                                  value
+                                    integer value=0 @7
+                              subsequent
+                                return target=#1 @7
+                                  value
+                                    integer value=1 @7
+                            write @8
+                              target
+                                variable_target qualified=false variable=#4 @8
+                              value
+                                variable_read qualified=false variable=#3 type=Int32 @8
+                    call name=n safe_navigation=false forwarding=false callee=#1 @10
+                      arguments
+                        argument parameter=#2 @10
+                          value
+                            true @10
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method that returns nil after an if whose branches both return an integer" do
+      let(:source) { <<~RUBY }
+        #{prelude}def k(v)
+          if v then return 1 else return 2 end
+          return nil
+        end
+        s = k(3)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=s type=Int32?
+                  body
+        #{prelude_classes}
+                    method_definition #2 name=k kind=def forwarding=false return_variable=#4 @5
+                      positional_parameters
+                        parameter variable=#3 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #3 name=v type=Int32
+                            variable_definition #4 type=Int32?
+                          body
+                            if @6
+                              predicate
+                                variable_read qualified=false variable=#3 type=Int32 @6
+                              statements
+                                return target=#2 @6
+                                  value
+                                    integer value=1 @6
+                              subsequent
+                                return target=#2 @6
+                                  value
+                                    integer value=2 @6
+                            return target=#2 @7
+                              value
+                                nil @7
+                    write @9
+                      target
+                        variable_target qualified=false variable=#1 @9
+                      value
+                        call name=k safe_navigation=false forwarding=false callee=#2 @9
+                          arguments
+                            argument parameter=#3 @9
+                              value
+                                integer value=3 @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
