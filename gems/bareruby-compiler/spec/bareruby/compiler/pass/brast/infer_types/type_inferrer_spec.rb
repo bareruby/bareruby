@@ -3967,5 +3967,450 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a call on a constant that the parent of the class around the read defines" do
+      let(:source) { <<~RUBY }
+        #{prelude}class P
+          class K
+            def self.v = 1
+          end
+        end
+        class Foo < P
+          def self.m = K.v
+        end
+        r = Foo.m
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Int32
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        variable_read name=P qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:P>
+                          body
+                            class @6
+                              constant_path
+                                variable_read name=K qualified=false @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition #2 name=self type=#<Class:P::K>
+                                  body
+                                    method_definition #3 name=v kind=def forwarding=false return_variable=#4 @7
+                                      receiver
+                                        variable_read qualified=false variable=#2 @7
+                                      body
+                                        scope @7
+                                          variables
+                                            variable_definition name=self type=#<Class:P::K>
+                                            variable_definition #4 type=Int32
+                                          body
+                                            integer value=1 @7
+                    class @10
+                      constant_path
+                        variable_read name=Foo qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition #5 name=self type=#<Class:Foo>
+                          body
+                            method_definition #6 name=m kind=def forwarding=false return_variable=#7 @11
+                              receiver
+                                variable_read qualified=false variable=#5 @11
+                              body
+                                scope @11
+                                  variables
+                                    variable_definition name=self type=#<Class:Foo>
+                                    variable_definition #7 type=Int32
+                                  body
+                                    call name=v safe_navigation=false forwarding=false callee=#3 @11
+                                      receiver
+                                        variable_read name=K qualified=false type=#<Class:P::K> owners=[:P] @11
+                    write @13
+                      target
+                        variable_target qualified=false variable=#1 @13
+                      value
+                        call name=m safe_navigation=false forwarding=false callee=#6 @13
+                          receiver
+                            variable_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @13
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call on a constant that a module included in the module around the read defines" do
+      let(:source) { <<~RUBY }
+        #{prelude}module M
+          class Q
+            def self.w = 2
+          end
+        end
+        module N
+          include M
+          def self.n = Q.w
+        end
+        s = N.n
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=s type=Int32
+                  body
+        #{prelude_classes}
+                    module @5
+                      constant_path
+                        variable_read name=M qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:M>
+                          body
+                            class @6
+                              constant_path
+                                variable_read name=Q qualified=false @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition #2 name=self type=#<Class:M::Q>
+                                  body
+                                    method_definition #3 name=w kind=def forwarding=false return_variable=#4 @7
+                                      receiver
+                                        variable_read qualified=false variable=#2 @7
+                                      body
+                                        scope @7
+                                          variables
+                                            variable_definition name=self type=#<Class:M::Q>
+                                            variable_definition #4 type=Int32
+                                          body
+                                            integer value=2 @7
+                    module @10
+                      constant_path
+                        variable_read name=N qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition #5 name=self type=#<Class:N>
+                          body
+                            method_definition #6 name=n kind=def forwarding=false return_variable=#7 @12
+                              receiver
+                                variable_read qualified=false variable=#5 @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=#<Class:N>
+                                    variable_definition #7 type=Int32
+                                  body
+                                    call name=w safe_navigation=false forwarding=false callee=#3 @12
+                                      receiver
+                                        variable_read name=Q qualified=false type=#<Class:M::Q> owners=[:M] @12
+                    write @14
+                      target
+                        variable_target qualified=false variable=#1 @14
+                      value
+                        call name=n safe_navigation=false forwarding=false callee=#6 @14
+                          receiver
+                            variable_read name=N qualified=false type=#<Class:N> owners=[:Object] @14
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with reads of a top-level constant from a module, through a class and with ::" do
+      let(:source) { <<~RUBY }
+        #{prelude}X2 = 3
+        module R
+          def self.r = X2
+        end
+        class Foo
+        end
+        t = R.r
+        u = Foo::X2
+        v = ::X2
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Int32
+                    variable_definition #2 name=u
+                    variable_definition #3 name=v type=Int32
+                  body
+        #{prelude_classes}
+                    write @5
+                      target
+                        variable_target name=X2 qualified=false type=Int32 @5
+                      value
+                        integer value=3 @5
+                    module @6
+                      constant_path
+                        variable_read name=R qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition #4 name=self type=#<Class:R>
+                          body
+                            method_definition #5 name=r kind=def forwarding=false return_variable=#6 @7
+                              receiver
+                                variable_read qualified=false variable=#4 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=#<Class:R>
+                                    variable_definition #6 type=Int32
+                                  body
+                                    variable_read name=X2 qualified=false type=Int32 owners=[:Object] @7
+                    class @9
+                      constant_path
+                        variable_read name=Foo qualified=false @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=#<Class:Foo>
+                    write @11
+                      target
+                        variable_target qualified=false variable=#1 @11
+                      value
+                        call name=r safe_navigation=false forwarding=false callee=#5 @11
+                          receiver
+                            variable_read name=R qualified=false type=#<Class:R> owners=[:Object] @11
+                    write @12
+                      target
+                        variable_target qualified=false variable=#2 @12
+                      value
+                        variable_read name=X2 qualified=true owners=[] @12
+                          receiver
+                            variable_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @12
+                    write @13
+                      target
+                        variable_target qualified=false variable=#3 @13
+                      value
+                        variable_read name=X2 qualified=true type=Int32 owners=[:Object] @13
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with reads of a constant before and after the class around them assigns it" do
+      let(:source) { <<~RUBY }
+        #{prelude}X = 1
+        class Foo2
+          a = X
+          X = 2
+          b = X
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+        #{prelude_classes}
+                    write @5
+                      target
+                        variable_target name=X qualified=false type=Int32 @5
+                      value
+                        integer value=1 @5
+                    class @6
+                      constant_path
+                        variable_read name=Foo2 qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=#<Class:Foo2>
+                            variable_definition #1 name=a type=Int32
+                            variable_definition #2 name=b type=Int32
+                          body
+                            write @7
+                              target
+                                variable_target qualified=false variable=#1 @7
+                              value
+                                variable_read name=X qualified=false type=Int32 owners=[:Foo2, :Object] @7
+                            write @8
+                              target
+                                variable_target name=X qualified=false type=Int32 @8
+                              value
+                                integer value=2 @8
+                            write @9
+                              target
+                                variable_target qualified=false variable=#2 @9
+                              value
+                                variable_read name=X qualified=false type=Int32 owners=[:Foo2, :Object] @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with assignments to constants through a class, with :: and in a singleton class body" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Foo
+        end
+        Foo::Y = 1.5
+        z = Foo::Y
+        ::Z = 1
+        w = Z
+        class Foo
+          class << self
+            C = 1
+            def c = C
+          end
+        end
+        k = Foo.c
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=z type=Float
+                    variable_definition #2 name=w type=Int32
+                    variable_definition #3 name=k type=Int32
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        variable_read name=Foo qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Foo>
+                    write @7
+                      target
+                        variable_target name=Y qualified=true type=Float @7
+                          receiver
+                            variable_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @7
+                      value
+                        float value="1.5" @7
+                    write @8
+                      target
+                        variable_target qualified=false variable=#1 @8
+                      value
+                        variable_read name=Y qualified=true type=Float owners=[:Foo] @8
+                          receiver
+                            variable_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @8
+                    write @9
+                      target
+                        variable_target name=Z qualified=true type=Int32 @9
+                      value
+                        integer value=1 @9
+                    write @10
+                      target
+                        variable_target qualified=false variable=#2 @10
+                      value
+                        variable_read name=Z qualified=false type=Int32 owners=[:Object] @10
+                    class @11
+                      constant_path
+                        variable_read name=Foo qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition #4 name=self type=#<Class:Foo>
+                          body
+                            singleton_class @12
+                              expression
+                                variable_read qualified=false variable=#4 @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=#<Class:#<Class:Foo>>
+                                  body
+                                    write @13
+                                      target
+                                        variable_target name=C qualified=false type=Int32 @13
+                                      value
+                                        integer value=1 @13
+                                    method_definition #5 name=c kind=def forwarding=false return_variable=#6 @14
+                                      body
+                                        scope @14
+                                          variables
+                                            variable_definition name=self type=#<Class:Foo>
+                                            variable_definition #6 type=Int32
+                                          body
+                                            variable_read name=C qualified=false type=Int32 owners=[:"#<Class:Foo>"] @14
+                    write @17
+                      target
+                        variable_target qualified=false variable=#3 @17
+                      value
+                        call name=c safe_navigation=false forwarding=false callee=#5 @17
+                          receiver
+                            variable_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @17
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an or-assignment, an and-assignment and an operator assignment to constants of a class" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          Primitive.native_def :+, function: :add, returns: Int, parameters: { self: Int, other: Int }
+        end
+        class Q2
+          W ||= 5
+          V = 1
+          V &&= 2
+          U = 1
+          U += 3
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        variable_read name=Integer qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #1 name=+ kind=native_def function=add forwarding=false return_variable=#3 @6
+                              positional_parameters
+                                parameter variable=#2 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #2 name=other type=Int32
+                                    variable_definition #3 type=Int32
+                    class @8
+                      constant_path
+                        variable_read name=Q2 qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Q2>
+                          body
+                            or_write @9
+                              target
+                                variable_target name=W qualified=false type=Int32 owners=[:Q2] @9
+                              value reachable=true
+                                integer value=5 @9
+                            write @10
+                              target
+                                variable_target name=V qualified=false type=Int32 @10
+                              value
+                                integer value=1 @10
+                            and_write @11
+                              target
+                                variable_target name=V qualified=false type=Int32 owners=[:Q2] @11
+                              value reachable=true
+                                integer value=2 @11
+                            write @12
+                              target
+                                variable_target name=U qualified=false type=Int32 @12
+                              value
+                                integer value=1 @12
+                            operator_write binary_operator=+ callee=#1 @13
+                              target
+                                variable_target name=U qualified=false type=Int32 owners=[:Q2] @13
+                              value
+                                integer value=3 @13
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

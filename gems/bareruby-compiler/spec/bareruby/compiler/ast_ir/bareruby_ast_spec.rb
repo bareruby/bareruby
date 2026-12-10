@@ -341,6 +341,30 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a read of a constant with the owners it looked up" do
+      let(:read) { described_class::VariableReadNode.new(span:, name: :X, qualified: false, variable: nil) }
+      let(:statements) { [read.tap { it.owners = %i[Foo Object] }] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    variable_read name=X qualified=false owners=[:Foo, :Object] @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a read of a constant without owners" do
+      let(:read) { described_class::VariableReadNode.new(span:, name: :X, qualified: false, variable: nil) }
+      let(:statements) { [read.tap { it.owners = [] }] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    variable_read name=X qualified=false owners=[] @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a read of a constant qualified by another constant" do
       let(:constant) { described_class::VariableReadNode.new(span:, name: :B, qualified: true, variable: nil) }
       let(:statements) { [with_children(constant, receiver: [qualifier])] }
@@ -384,6 +408,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       let(:expected_text) { <<~TEXT }
         #{source_header}
                     variable_target name=@a qualified=false type=Int32 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a constant as a target with the owners it looked up" do
+      let(:target) { described_class::VariableTargetNode.new(span:, name: :X, qualified: false, variable: nil) }
+      let(:statements) { [target.tap { it.owners = %i[Foo Object] }] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    variable_target name=X qualified=false owners=[:Foo, :Object] @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

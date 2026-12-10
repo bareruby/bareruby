@@ -54,7 +54,7 @@ module BareRuby
                   in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode
                     register_method(method_definition_target(statement), statement)
                   in Compiler::ASTIR::BareRubyAST::CallNode[name: :include, span: ^class_span]
-                    parent = lookup_constant(statement.arguments.after.value.after)
+                    parent = lookup_constant(statement.arguments.after.value.after, @lexical_classes[...-1])
                     includes = @definitions[@lexical_classes.last][:includes]
                     includes.unshift(parent) unless includes.first == parent
                     statement.delete
@@ -77,21 +77,23 @@ module BareRuby
             def class_name(definition_node)
               definition_node.constant_path.after => { name:, qualified:, receiver: }
               owner = @lexical_classes.last
-              owner = receiver.after.terminal? ? :Object : lookup_constant(receiver.after) if qualified
+              if qualified
+                owner = receiver.after.terminal? ? :Object : lookup_constant(receiver.after, @lexical_classes)
+              end
               kind = definition_node.is_a?(Compiler::ASTIR::BareRubyAST::ClassNode) ? :class : :module
               @definitions.dig(owner, :constants, name) || add_class(name, kind, owner)
             end
 
             def singleton_class_name(definition_node)
               expression = definition_node.expression.after
-              :"#<Class:#{expression.name ? lookup_constant(expression) : @lexical_classes.last}>"
+              :"#<Class:#{expression.name ? lookup_constant(expression, @lexical_classes) : @lexical_classes.last}>"
             end
 
             def method_definition_target(method_definition)
               receiver = method_definition.receiver.after
               return @lexical_classes.last if receiver.terminal?
 
-              :"#<Class:#{receiver.name ? lookup_constant(receiver) : @lexical_classes.last}>"
+              :"#<Class:#{receiver.name ? lookup_constant(receiver, @lexical_classes) : @lexical_classes.last}>"
             end
 
             def register_method(owner, method_definition)
@@ -106,7 +108,7 @@ module BareRuby
               includes = @definitions[call.name == :extend ? :"#<Class:#{owner}>" : owner][:includes]
               argument = call.arguments.before
               until argument.terminal?
-                name = lookup_constant(argument.value.after)
+                name = lookup_constant(argument.value.after, @lexical_classes)
                 includes << name unless includes.include?(name)
                 argument = argument.before
               end
@@ -173,15 +175,41 @@ module BareRuby
               nil
             end
 
-            def lookup_constant(read)
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method follows the three forms of a constant to the definition it reaches
+            def lookup_constant(read, lexical_classes)
               read => { name:, qualified:, receiver: }
               owners =
-                if !qualified then @lexical_classes.reverse
-                elsif receiver.after.terminal? then [:Object]
-                else [lookup_constant(receiver.after)]
+                if !qualified
+                  lexical = lexical_classes.reverse - [:Object]
+                  [*lexical, *ancestors(lexical.first || :Object), *ancestors(:Object)]
+                elsif receiver.after.terminal? then ancestors(:Object)
+                else
+                  base = lookup_constant(receiver.after, lexical_classes)
+                  base == :Object ? ancestors(base) : ancestors(base).take_while { it != :Object }
                 end
               owner = owners.find { @definitions.dig(it, :constants, name) }
               @definitions.dig(owner, :constants, name)
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one loop applies the insertion rule of the search order to every include
+            def ancestors(class_name)
+              entry = @definitions[class_name]
+              return [] unless entry
+
+              list = [class_name]
+              entry[:includes].each do |included|
+                position = 1
+                ancestors(included).each do |ancestor|
+                  index = list.index(ancestor)
+                  if index.nil?
+                    list.insert(position, ancestor)
+                    position += 1
+                  elsif index >= position
+                    position = index + 1
+                  end
+                end
+              end
+              list
             end
           end
         end

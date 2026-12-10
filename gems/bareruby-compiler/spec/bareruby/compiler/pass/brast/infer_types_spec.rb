@@ -76,7 +76,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                           variables
                             variable_definition name=self type=#<Class:A>
                           body
-                            variable_read name=C qualified=false @11
+                            variable_read name=C qualified=false owners=[] @11
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1291,6 +1291,31 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
     context "with an if on true || an assignment whose branches give the assigned value and a float" do
       let(:source) { <<~RUBY }
         if true || (z = true) then y = z else y = 2.5 end
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with a read of a constant whose candidates hold an integer and a float" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        X = 1
+        class Foo
+          X = 1.5
+          def self.m = X
+        end
+        Foo.m
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an assignment of an integer to the constant of a class" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class Foo
+        end
+        Foo = 1
       RUBY
 
       it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }

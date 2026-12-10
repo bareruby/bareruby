@@ -9,7 +9,7 @@ module BareRuby
       class BareRubyAST
         class VariableReadNode < NodeBase
           attr_reader :name, :qualified
-          attr_accessor :variable, :type
+          attr_accessor :variable, :type, :owners
 
           def initialize(span:, name:, qualified:, variable:)
             super(span:)
@@ -17,12 +17,13 @@ module BareRuby
             @qualified = qualified
             @variable = variable
             @type = nil
+            @owners = nil
             @sub_code_blocks = { receiver: SubCodeBlockTerminalNode.new(self, :receiver) }
           end
 
           def receiver = @sub_code_blocks[:receiver]
 
-          def deconstruct_keys(_keys) = { span:, receiver:, name:, qualified:, variable:, type: }
+          def deconstruct_keys(_keys) = { span:, receiver:, name:, qualified:, variable:, type:, owners: }
 
           def redirect_references(copies)
             @variable = copies.fetch(@variable, @variable)
