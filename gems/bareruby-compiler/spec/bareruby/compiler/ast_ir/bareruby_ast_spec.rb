@@ -255,7 +255,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       let(:scope) { described_class::ScopeNode.new(span:) }
 
       context "when the body reads one of them" do
-        let(:read) { described_class::VariableReadNode.new(span:, name: nil, qualified: false, variable: x) }
+        let(:read) { described_class::LocalVariableReadNode.new(span:, variable: x) }
         let(:statements) { [with_children(scope, variables: [self_definition, x], body: [read])] }
 
         let(:expected_text) { <<~TEXT }
@@ -265,15 +265,15 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                           variable_definition name=self @1
                           variable_definition #1 name=x @1
                         body
-                          variable_read qualified=false variable=#1 @1
+                          local_variable_read variable=#1 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
 
       context "when the body reads them in the reverse order of their definitions" do
-        let(:read_y) { described_class::VariableReadNode.new(span:, name: nil, qualified: false, variable: y) }
-        let(:read_x) { described_class::VariableReadNode.new(span:, name: nil, qualified: false, variable: x) }
+        let(:read_y) { described_class::LocalVariableReadNode.new(span:, variable: y) }
+        let(:read_x) { described_class::LocalVariableReadNode.new(span:, variable: x) }
         let(:statements) { [with_children(scope, variables: [x, y], body: [read_y, read_x])] }
 
         let(:expected_text) { <<~TEXT }
@@ -283,20 +283,20 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                           variable_definition #1 name=x @1
                           variable_definition #2 name=y @1
                         body
-                          variable_read qualified=false variable=#2 @1
-                          variable_read qualified=false variable=#1 @1
+                          local_variable_read variable=#2 @1
+                          local_variable_read variable=#1 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
 
       context "when a statement before the scope reads one of them" do
-        let(:read) { described_class::VariableReadNode.new(span:, name: nil, qualified: false, variable: x) }
+        let(:read) { described_class::LocalVariableReadNode.new(span:, variable: x) }
         let(:statements) { [read, with_children(scope, variables: [x])] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                      variable_read qualified=false variable=#1 @1
+                      local_variable_read variable=#1 @1
                       scope @1
                         variables
                           variable_definition #1 name=x @1

@@ -171,10 +171,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #4 name=x type=Int64
                             variable_definition #5 type=Int64
                           body
-                            variable_read qualified=false variable=#4 type=Int64 @6
+                            local_variable_read variable=#4 type=Int64 @6
                     write @7
                       target
-                        variable_target qualified=false variable=#1 @7
+                        local_variable_target variable=#1 @7
                       value
                         call name=id safe_navigation=false forwarding=false callee=#3 @7
                           arguments
@@ -183,7 +183,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                                 integer value=1 @7
                     write @8
                       target
-                        variable_target qualified=false variable=#2 @8
+                        local_variable_target variable=#2 @8
                       value
                         call name=id safe_navigation=false forwarding=false callee=#3 @8
                           arguments
@@ -240,7 +240,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #5 name=x type=Int32
                             variable_definition #6 type=Int32
                           body
-                            variable_read qualified=false variable=#5 type=Int32 @6
+                            local_variable_read variable=#5 type=Int32 @6
                     method_definition #7 name=id kind=def forwarding=false return_variable=#9 @6
                       positional_parameters
                         parameter variable=#8 @6
@@ -251,7 +251,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #8 name=x type=Float
                             variable_definition #9 type=Float
                           body
-                            variable_read qualified=false variable=#8 type=Float @6
+                            local_variable_read variable=#8 type=Float @6
                     method_definition #10 name=id kind=def forwarding=false return_variable=#12 @6
                       positional_parameters
                         parameter variable=#11 @6
@@ -262,10 +262,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #11 name=x type=Bool
                             variable_definition #12 type=Bool
                           body
-                            variable_read qualified=false variable=#11 type=Bool @6
+                            local_variable_read variable=#11 type=Bool @6
                     write @7
                       target
-                        variable_target qualified=false variable=#1 @7
+                        local_variable_target variable=#1 @7
                       value
                         call name=id safe_navigation=false forwarding=false callee=#4 @7
                           arguments
@@ -274,7 +274,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                                 integer value=1 @7
                     write @8
                       target
-                        variable_target qualified=false variable=#2 @8
+                        local_variable_target variable=#2 @8
                       value
                         call name=id safe_navigation=false forwarding=false callee=#7 @8
                           arguments
@@ -283,7 +283,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                                 float value="1.0" @8
                     write @9
                       target
-                        variable_target qualified=false variable=#3 @9
+                        local_variable_target variable=#3 @9
                       value
                         call name=id safe_navigation=false forwarding=false callee=#10 @9
                           arguments
@@ -332,7 +332,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #4 name=x type=UInt8
                             variable_definition #5 type=UInt8
                           body
-                            variable_read qualified=false variable=#4 type=UInt8 @9
+                            local_variable_read variable=#4 type=UInt8 @9
                     method_definition #6 name=id kind=def forwarding=false return_variable=#8 @9
                       positional_parameters
                         parameter variable=#7 @9
@@ -343,7 +343,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #7 name=x type=Int32
                             variable_definition #8 type=Int32
                           body
-                            variable_read qualified=false variable=#7 type=Int32 @9
+                            local_variable_read variable=#7 type=Int32 @9
                     call name=id safe_navigation=false forwarding=false callee=#3 @10
                       arguments
                         argument parameter=#4 @10
@@ -385,7 +385,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                           body
                             return target=#1 @7
                               value
-                                variable_read qualified=false variable=#2 type=Int32 @7
+                                local_variable_read variable=#2 type=Int32 @7
                     method_definition #4 name=id kind=def forwarding=false return_variable=#6 @6
                       positional_parameters
                         parameter variable=#5 @6
@@ -398,7 +398,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                           body
                             return target=#4 @7
                               value
-                                variable_read qualified=false variable=#5 type=Float @7
+                                local_variable_read variable=#5 type=Float @7
                     call name=id safe_navigation=false forwarding=false callee=#1 @9
                       arguments
                         argument parameter=#2 @9
@@ -451,7 +451,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #2 name=self type=Object
                             variable_definition #3 type=Object
                           body
-                            variable_read qualified=false variable=#2 type=Object @10
+                            local_variable_read variable=#2 type=Object @10
                     method_definition #4 name=me kind=def forwarding=false return_variable=#6 @10
                       body
                         scope @10
@@ -459,7 +459,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #5 name=self type=#<Class:A>
                             variable_definition #6 type=#<Class:A>
                           body
-                            variable_read qualified=false variable=#5 type=#<Class:A> @10
+                            local_variable_read variable=#5 type=#<Class:A> @10
                     call name=me safe_navigation=false forwarding=false callee=#1 @11
                     class @12
                       constant_path
@@ -507,7 +507,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                           body
                             method_definition #2 name=tag kind=def forwarding=false return_variable=#3 @10
                               receiver
-                                variable_read qualified=false variable=#1 @10
+                                local_variable_read variable=#1 @10
                               body
                                 scope @10
                                   variables
@@ -572,7 +572,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                                     variable_definition #2 name=x type=Int32
                                     variable_definition #3 type=Int32
                                   body
-                                    variable_read qualified=false variable=#2 type=Int32 @11
+                                    local_variable_read variable=#2 type=Int32 @11
                     class @13
                       constant_path
                         variable_read name=A qualified=false @13
@@ -583,7 +583,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                           body
                             singleton_class @14
                               expression
-                                variable_read qualified=false variable=#4 @14
+                                local_variable_read variable=#4 @14
                               body
                                 scope @14
                                   variables
@@ -603,7 +603,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                                             false @15
                                     write @16
                                       target
-                                        variable_target qualified=false variable=#5 @16
+                                        local_variable_target variable=#5 @16
                                       value
                                         call name=mark safe_navigation=false forwarding=false callee=#1 @16
                                           arguments
@@ -668,7 +668,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                           body
                             method_definition #2 name=tag kind=def forwarding=false return_variable=#3 @11
                               receiver
-                                variable_read qualified=false variable=#1 @11
+                                local_variable_read variable=#1 @11
                               body
                                 scope @11
                                   variables
@@ -686,7 +686,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                           body
                             method_definition #5 name=tag kind=def forwarding=false return_variable=#6 @14
                               receiver
-                                variable_read qualified=false variable=#4 @14
+                                local_variable_read variable=#4 @14
                               body
                                 scope @14
                                   variables
@@ -778,7 +778,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                         parameter variable=#5 @6
                         parameter variable=#6 @6
                           value
-                            variable_read qualified=false variable=#5 type=Int32 @6
+                            local_variable_read variable=#5 type=Int32 @6
                       body
                         scope @6
                           variables
@@ -787,13 +787,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #6 name=y type=Int32
                             variable_definition #7 type=Int32
                           body
-                            variable_read qualified=false variable=#6 type=Int32 @6
+                            local_variable_read variable=#6 type=Int32 @6
                     method_definition #8 name=h kind=def forwarding=false return_variable=#11 @6
                       positional_parameters
                         parameter variable=#9 @6
                         parameter variable=#10 @6
                           value
-                            variable_read qualified=false variable=#9 @6
+                            local_variable_read variable=#9 @6
                       body
                         scope @6
                           variables
@@ -802,13 +802,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #10 name=y type=Float
                             variable_definition #11 type=Float
                           body
-                            variable_read qualified=false variable=#10 type=Float @6
+                            local_variable_read variable=#10 type=Float @6
                     method_definition #12 name=h kind=def forwarding=false return_variable=#15 @6
                       positional_parameters
                         parameter variable=#13 @6
                         parameter variable=#14 @6
                           value
-                            variable_read qualified=false variable=#13 @6
+                            local_variable_read variable=#13 @6
                       body
                         scope @6
                           variables
@@ -817,10 +817,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #14 name=y type=nil
                             variable_definition #15 type=nil
                           body
-                            variable_read qualified=false variable=#14 type=nil @6
+                            local_variable_read variable=#14 type=nil @6
                     write @7
                       target
-                        variable_target qualified=false variable=#1 @7
+                        local_variable_target variable=#1 @7
                       value
                         call name=h safe_navigation=false forwarding=false callee=#4 @7
                           arguments
@@ -829,7 +829,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                                 integer value=1 @7
                     write @8
                       target
-                        variable_target qualified=false variable=#2 @8
+                        local_variable_target variable=#2 @8
                       value
                         call name=h safe_navigation=false forwarding=false callee=#8 @8
                           arguments
@@ -841,7 +841,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                                 float value="2.0" @8
                     write @9
                       target
-                        variable_target qualified=false variable=#3 @9
+                        local_variable_target variable=#3 @9
                       value
                         call name=h safe_navigation=false forwarding=false callee=#12 @9
                           arguments
@@ -896,7 +896,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                         parameter variable=#5 @6
                         parameter variable=#6 @6
                           value
-                            variable_read qualified=false variable=#5 @6
+                            local_variable_read variable=#5 @6
                       body
                         scope @6
                           variables
@@ -905,13 +905,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #6 name=b type=Float
                             variable_definition #7 type=Float
                           body
-                            variable_read qualified=false variable=#6 type=Float @6
+                            local_variable_read variable=#6 type=Float @6
                     method_definition #8 name=k kind=def forwarding=false return_variable=#11 @6
                       keyword_parameters
                         parameter variable=#9 @6
                         parameter variable=#10 @6
                           value
-                            variable_read qualified=false variable=#9 type=Int32 @6
+                            local_variable_read variable=#9 type=Int32 @6
                       body
                         scope @6
                           variables
@@ -920,10 +920,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #10 name=b type=Int32
                             variable_definition #11 type=Int32
                           body
-                            variable_read qualified=false variable=#10 type=Int32 @6
+                            local_variable_read variable=#10 type=Int32 @6
                     write @7
                       target
-                        variable_target qualified=false variable=#1 @7
+                        local_variable_target variable=#1 @7
                       value
                         call name=k safe_navigation=false forwarding=false callee=#4 @7
                           arguments
@@ -935,7 +935,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                                 integer value=1 @7
                     write @8
                       target
-                        variable_target qualified=false variable=#2 @8
+                        local_variable_target variable=#2 @8
                       value
                         call name=k safe_navigation=false forwarding=false callee=#4 @8
                           arguments
@@ -947,7 +947,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                                 float value="3.0" @8
                     write @9
                       target
-                        variable_target qualified=false variable=#3 @9
+                        local_variable_target variable=#3 @9
                       value
                         call name=k safe_navigation=false forwarding=false callee=#8 @9
                           arguments
@@ -1006,7 +1006,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #5 name=k type=Bool
                             variable_definition #6 type=Float
                           body
-                            variable_read qualified=false variable=#4 type=Float @6
+                            local_variable_read variable=#4 type=Float @6
                     method_definition #7 name=f kind=def forwarding=true return_variable=#9 @7
                       positional_parameters
                         parameter variable=#8 @7
@@ -1026,16 +1026,16 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                               arguments
                                 argument parameter=#3 @7
                                   value
-                                    variable_read qualified=false variable=#8 type=Int32 @7
+                                    local_variable_read variable=#8 type=Int32 @7
                                 argument parameter=#4 @7
                                   value
-                                    variable_read qualified=false variable=#10 type=Float @7
+                                    local_variable_read variable=#10 type=Float @7
                                 argument name=k parameter=#5 @7
                                   value
-                                    variable_read qualified=false variable=#11 type=Bool @7
+                                    local_variable_read variable=#11 type=Bool @7
                     write @8
                       target
-                        variable_target qualified=false variable=#1 @8
+                        local_variable_target variable=#1 @8
                       value
                         call name=f safe_navigation=false forwarding=false callee=#7 @8
                           arguments
@@ -1097,7 +1097,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #4 name=x type=Int32
                             variable_definition #5 type=Int32
                           body
-                            variable_read qualified=false variable=#4 type=Int32 @6
+                            local_variable_read variable=#4 type=Int32 @6
                     method_definition #6 name=id kind=def forwarding=false return_variable=#8 @6
                       positional_parameters
                         parameter variable=#7 @6
@@ -1108,7 +1108,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                             variable_definition #7 name=x type=Float
                             variable_definition #8 type=Float
                           body
-                            variable_read qualified=false variable=#7 type=Float @6
+                            local_variable_read variable=#7 type=Float @6
                     method_definition #9 name=fw kind=def forwarding=true return_variable=#10 @7
                       positional_parameters
                         parameter variable=#11
@@ -1123,7 +1123,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                               arguments
                                 argument parameter=#4 @7
                                   value
-                                    variable_read qualified=false variable=#11 type=Int32 @7
+                                    local_variable_read variable=#11 type=Int32 @7
                     method_definition #12 name=fw kind=def forwarding=true return_variable=#13 @7
                       positional_parameters
                         parameter variable=#14
@@ -1138,10 +1138,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                               arguments
                                 argument parameter=#7 @7
                                   value
-                                    variable_read qualified=false variable=#14 type=Float @7
+                                    local_variable_read variable=#14 type=Float @7
                     write @8
                       target
-                        variable_target qualified=false variable=#1 @8
+                        local_variable_target variable=#1 @8
                       value
                         call name=fw safe_navigation=false forwarding=false callee=#9 @8
                           arguments
@@ -1150,7 +1150,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
                                 integer value=1 @8
                     write @9
                       target
-                        variable_target qualified=false variable=#2 @9
+                        local_variable_target variable=#2 @9
                       value
                         call name=fw safe_navigation=false forwarding=false callee=#12 @9
                           arguments

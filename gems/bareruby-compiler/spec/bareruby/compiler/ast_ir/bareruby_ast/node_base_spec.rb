@@ -240,14 +240,14 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
 
       before { [referencing, referenced].each { terminal_node.insert_before(it) } }
 
-      context "with the variable of a VariableReadNode" do
-        let(:referencing) { ast::VariableReadNode.new(span:, name: nil, qualified: false, variable: referenced) }
+      context "with the variable of a LocalVariableReadNode" do
+        let(:referencing) { ast::LocalVariableReadNode.new(span:, variable: referenced) }
 
         it { expect(copied_referencing.variable).to equal(copied_referenced) }
       end
 
-      context "with the variable of a VariableTargetNode" do
-        let(:referencing) { ast::VariableTargetNode.new(span:, name: nil, qualified: false, variable: referenced) }
+      context "with the variable of a LocalVariableTargetNode" do
+        let(:referencing) { ast::LocalVariableTargetNode.new(span:, variable: referenced) }
 
         it { expect(copied_referencing.variable).to equal(copied_referenced) }
       end

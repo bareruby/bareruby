@@ -28,14 +28,14 @@ RSpec.describe BareRuby::Compiler::Pipeline do
                   body
                     write @1
                       target
-                        variable_target qualified=false variable=#1 @1
+                        local_variable_target variable=#1 @1
                       value
                         integer value=1 @1
                     call name=puts safe_navigation=false forwarding=false @2
                       arguments
                         argument @2
                           value
-                            variable_read qualified=false variable=#1 type=Int32 @2
+                            local_variable_read variable=#1 type=Int32 @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -89,13 +89,13 @@ RSpec.describe BareRuby::Compiler::Pipeline do
                       statements reachable=true
                         write @1
                           target
-                            variable_target qualified=false variable=#1 @1
+                            local_variable_target variable=#1 @1
                           value
                             integer value=1 @1
                       subsequent reachable=true
                         write @1
                           target
-                            variable_target qualified=false variable=#2 @1
+                            local_variable_target variable=#2 @1
                           value
                             integer value=2 @1
       TEXT

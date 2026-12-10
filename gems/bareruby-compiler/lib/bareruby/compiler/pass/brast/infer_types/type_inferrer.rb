@@ -101,8 +101,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::FloatNode then :Float
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
-              in Compiler::ASTIR::BareRubyAST::VariableReadNode[variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode]
-                infer_read(node)
+              in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then infer_read(node)
               in Compiler::ASTIR::BareRubyAST::VariableReadNode[variable: nil, name: /\A[^@$]/]
                 infer_constant_read(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then infer_write(node)
@@ -342,7 +341,7 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
             def infer_write(write)
               case write.target.after
-              in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable }
+              in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable:]
                 type = infer_statements(write.value)
                 value_type = type == :never ? :nil : type
                 widen(variable, value_type)
@@ -371,7 +370,7 @@ module BareRuby
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one case covers every kind of target of an assignment
             def infer_operator_write(write)
               case write.target.after
-              in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable } => target
+              in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable:] => target
                 type = infer_operator(write, infer_read(target))
                 widen(variable, type)
                 @current_types[variable] = type
@@ -403,7 +402,7 @@ module BareRuby
               or_write = write.is_a?(Compiler::ASTIR::BareRubyAST::OrWriteNode)
               value_side = or_write ? 1 : 0
               case write.target.after
-              in { variable: Compiler::ASTIR::BareRubyAST::VariableDefinitionNode => variable } => target
+              in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable:] => target
                 current_type = infer_read(target)
                 value_type = skippable do
                   type = infer_reachable(write.value, reachable_sides(current_type, write.target)[value_side])
@@ -605,9 +604,7 @@ module BareRuby
               forwarding_calls(method_definition.body.after).each do |call|
                 names.zip(variables) do |name, variable|
                   argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span: call.span, name:)
-                  read = Compiler::ASTIR::BareRubyAST::VariableReadNode.new(
-                    span: call.span, name: nil, qualified: false, variable:
-                  )
+                  read = Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span: call.span, variable:)
                   argument.value.insert_before(read)
                   call.arguments.insert_before(argument)
                 end
