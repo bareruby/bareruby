@@ -171,8 +171,9 @@ module BareRuby
                   definition.body.insert_before(scope)
                   definition
                 in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name:, arguments:]
-                  primitive_call = Compiler::ASTIR::BareRubyAST::PrimitiveCallNode.new(span:, name:)
-                  arguments&.arguments&.each { primitive_call.arguments.insert_before(node(it)) }
+                  forwarding = (arguments in Prism::ArgumentsNode[arguments: [*, Prism::ForwardingArgumentsNode]])
+                  primitive_call = Compiler::ASTIR::BareRubyAST::PrimitiveCallNode.new(span:, name:, forwarding:)
+                  arguments(arguments).each { primitive_call.arguments.insert_before(it) }
                   primitive_call
                 in Prism::ClassNode[constant_path:, superclass:, body:, locals:]
                   definition = Compiler::ASTIR::BareRubyAST::ClassNode.new(span:)

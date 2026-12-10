@@ -668,14 +668,27 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
 
     context "with a primitive call" do
-      let(:primitive_call) { described_class::PrimitiveCallNode.new(span:, name: :new_instance) }
-      let(:statements) { [with_children(primitive_call, arguments: [one])] }
+      let(:primitive_call) { described_class::PrimitiveCallNode.new(span:, name: :array_store, forwarding: false) }
+      let(:statements) { [with_children(primitive_call, arguments: [argument_one])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    primitive_call name=new_instance @1
+                    primitive_call name=array_store forwarding=false @1
                       arguments
-                        integer value=1 @1
+                        argument @1
+                          value
+                            integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a primitive call that forwards its arguments with ..." do
+      let(:statements) { [described_class::PrimitiveCallNode.new(span:, name: :new_instance, forwarding: true)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    primitive_call name=new_instance forwarding=true @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
