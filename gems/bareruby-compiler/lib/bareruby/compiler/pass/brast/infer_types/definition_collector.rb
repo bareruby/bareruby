@@ -62,6 +62,11 @@ module BareRuby
                     register_include(@lexical_classes.last, statement) if receiver.after.terminal?
                   in Compiler::ASTIR::BareRubyAST::CallNode[name: :undef_method, receiver:]
                     replace_undef_method(@lexical_classes.last, statement) if receiver.after.terminal?
+                  in Compiler::ASTIR::BareRubyAST::CallNode[name: :attr_reader | :attr_writer | :attr_accessor,
+                                                            receiver:]
+                    if receiver.after.terminal? && @lexical_classes.size > 1
+                      replace_attribute(@lexical_classes.last, statement)
+                    end
                   else nil
                   end
                 if owner
@@ -135,6 +140,61 @@ module BareRuby
                 argument = argument.after
               end
               call.delete
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop places the reader and the writer of every name
+            def replace_attribute(owner, call)
+              argument = call.arguments.after
+              until argument.terminal?
+                name = argument.value.after.value
+                definitions = []
+                definitions << attribute_reader(argument.span, name) unless call.name == :attr_writer
+                definitions << attribute_writer(argument.span, name) unless call.name == :attr_reader
+                definitions.each do |definition|
+                  call.insert_before(definition)
+                  register_method(owner, definition)
+                end
+                argument = argument.after
+              end
+              call.delete
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one method builds the scope and the read of a reader
+            def attribute_reader(span, name)
+              scope = Compiler::ASTIR::BareRubyAST::ScopeNode.new(span:)
+              self_variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: :self)
+              scope.variables.insert_before(self_variable)
+              return_variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: nil)
+              scope.variables.insert_before(return_variable)
+              read = Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode.new(span:, name: :"@#{name}")
+              scope.body.insert_before(read)
+              attributes = { span:, name:, kind: :attr_reader, function: nil, forwarding: false, return_variable: }
+              definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(**attributes)
+              definition.body.insert_before(scope)
+              definition
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method builds the scope, the parameter and the assignment of a writer
+            def attribute_writer(span, name)
+              scope = Compiler::ASTIR::BareRubyAST::ScopeNode.new(span:)
+              self_variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: :self)
+              scope.variables.insert_before(self_variable)
+              variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: nil)
+              scope.variables.insert_before(variable)
+              return_variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: nil)
+              scope.variables.insert_before(return_variable)
+              write = Compiler::ASTIR::BareRubyAST::WriteNode.new(span:)
+              target = Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode.new(span:, name: :"@#{name}")
+              write.target.insert_before(target)
+              write.value.insert_before(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:, variable:))
+              scope.body.insert_before(write)
+              attributes = { span:, name: :"#{name}=", kind: :attr_writer, function: nil, forwarding: false,
+                             return_variable: }
+              definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(**attributes)
+              parameter = Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, variable:)
+              definition.positional_parameters.insert_before(parameter)
+              definition.body.insert_before(scope)
+              definition
             end
 
             def add_class(name, kind, owner)

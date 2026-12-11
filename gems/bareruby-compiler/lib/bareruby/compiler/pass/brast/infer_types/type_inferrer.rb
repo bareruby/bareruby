@@ -26,6 +26,7 @@ module BareRuby
               @next_tables = {}.compare_by_identity
               @subject_types = {}.compare_by_identity
               @constant_types = {}
+              @storage_types = {}
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -103,6 +104,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then infer_read(node)
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then infer_constant_read(node)
+              in Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode | Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode
+                infer_storage_read(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then infer_write(node)
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
                 infer_logical_write(node)
@@ -185,6 +188,33 @@ module BareRuby
               return if @constant_types.key?(key) && type == @constant_types[key]
 
               @constant_types[key] = type
+              @changed = true
+              nil
+            end
+
+            def infer_storage_read(read)
+              key = storage_key(read)
+              widen_storage(key, :nil)
+              read.type = @storage_types[key]
+            end
+
+            def storage_key(node)
+              return node.name if node in Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode |
+                                          Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode
+
+              scope = node.parent
+              until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
+                scope = scope.parent
+                scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              end
+              [scope.variables.after.type, node.name]
+            end
+
+            def widen_storage(key, type_name)
+              type = least_upper_bound(@storage_types.fetch(key, :nil), type_name)
+              return if @storage_types.key?(key) && type == @storage_types[key]
+
+              @storage_types[key] = type
               @changed = true
               nil
             end
@@ -336,7 +366,8 @@ module BareRuby
               result
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one case covers every kind of target of an assignment
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of target of an assignment
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of target of an assignment
             def infer_write(write)
               case write.target.after
               in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable:]
@@ -344,6 +375,13 @@ module BareRuby
                 value_type = type == :never ? :nil : type
                 widen(variable, value_type)
                 @current_types[variable] = value_type
+                type
+              in Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode |
+                 Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode => target
+                type = infer_statements(write.value)
+                key = storage_key(target)
+                widen_storage(key, type == :never ? :nil : type)
+                target.type = @storage_types[key]
                 type
               in Compiler::ASTIR::BareRubyAST::ConstantTargetNode => target
                 receiver_type = infer_statements(target.receiver) unless target.receiver.after.terminal?
@@ -482,7 +520,7 @@ module BareRuby
 
               parameters = bind_arguments(callee, arguments.map(&:first))
               bound_types = parameters.zip(arguments.map(&:last)).select(&:first)
-              infer_method(callee, self_type, bound_types) if callee.kind == :def
+              infer_method(callee, self_type, bound_types) if %i[def attr_reader attr_writer].include?(callee.kind)
               [callee, parameters]
             end
 

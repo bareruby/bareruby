@@ -5124,6 +5124,300 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with instance variables of classes, of a singleton class body and of the top level" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Foo
+          @count = 0
+          def self.set(v) = (@a = v)
+          def self.get = @a
+          def self.count = @count
+          def self.b = @b
+          class << self
+            @x = 1.5
+          end
+        end
+        class Bar < Foo
+        end
+        @top = 1
+        Foo.set(1)
+        Bar.set(2.5)
+        x = Foo.get
+        y = Bar.get
+        n = Foo.count
+        m = Bar.count
+        z = Foo.b
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=x type=Int32?
+                    variable_definition #2 name=y type=Float?
+                    variable_definition #3 name=n type=Int32?
+                    variable_definition #4 name=m type=nil
+                    variable_definition #5 name=z type=nil
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Foo qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition #6 name=self type=#<Class:Foo>
+                          body
+                            write @6
+                              target
+                                instance_variable_target name=@count type=Int32? @6
+                              value
+                                integer value=0 @6
+                            method_definition #7 name=set kind=def forwarding=false return_variable=#9 @7
+                              receiver
+                                local_variable_read variable=#6 @7
+                              positional_parameters
+                                parameter variable=#8 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=#<Class:Foo>
+                                    variable_definition #8 name=v type=Int32
+                                    variable_definition #9 type=Int32
+                                  body
+                                    write @7
+                                      target
+                                        instance_variable_target name=@a type=Int32? @7
+                                      value
+                                        local_variable_read variable=#8 type=Int32 @7
+                            method_definition #10 name=set kind=def forwarding=false return_variable=#12 @7
+                              receiver
+                                local_variable_read variable=#6 @7
+                              positional_parameters
+                                parameter variable=#11 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=#<Class:Bar>
+                                    variable_definition #11 name=v type=Float
+                                    variable_definition #12 type=Float
+                                  body
+                                    write @7
+                                      target
+                                        instance_variable_target name=@a type=Float? @7
+                                      value
+                                        local_variable_read variable=#11 type=Float @7
+                            method_definition #13 name=get kind=def forwarding=false return_variable=#14 @8
+                              receiver
+                                local_variable_read variable=#6 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self type=#<Class:Foo>
+                                    variable_definition #14 type=Int32?
+                                  body
+                                    instance_variable_read name=@a type=Int32? @8
+                            method_definition #15 name=get kind=def forwarding=false return_variable=#16 @8
+                              receiver
+                                local_variable_read variable=#6 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self type=#<Class:Bar>
+                                    variable_definition #16 type=Float?
+                                  body
+                                    instance_variable_read name=@a type=Float? @8
+                            method_definition #17 name=count kind=def forwarding=false return_variable=#18 @9
+                              receiver
+                                local_variable_read variable=#6 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=#<Class:Foo>
+                                    variable_definition #18 type=Int32?
+                                  body
+                                    instance_variable_read name=@count type=Int32? @9
+                            method_definition #19 name=count kind=def forwarding=false return_variable=#20 @9
+                              receiver
+                                local_variable_read variable=#6 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=#<Class:Bar>
+                                    variable_definition #20 type=nil
+                                  body
+                                    instance_variable_read name=@count type=nil @9
+                            method_definition #21 name=b kind=def forwarding=false return_variable=#22 @10
+                              receiver
+                                local_variable_read variable=#6 @10
+                              body
+                                scope @10
+                                  variables
+                                    variable_definition name=self type=#<Class:Foo>
+                                    variable_definition #22 type=nil
+                                  body
+                                    instance_variable_read name=@b type=nil @10
+                            singleton_class @11
+                              expression
+                                local_variable_read variable=#6 @11
+                              body
+                                scope @11
+                                  variables
+                                    variable_definition name=self type=#<Class:#<Class:Foo>>
+                                  body
+                                    write @12
+                                      target
+                                        instance_variable_target name=@x type=Float? @12
+                                      value
+                                        float value="1.5" @12
+                    class @15
+                      constant_path
+                        constant_read name=Bar qualified=false @15
+                      body
+                        scope @15
+                          variables
+                            variable_definition name=self type=#<Class:Bar>
+                    write @17
+                      target
+                        instance_variable_target name=@top type=Int32? @17
+                      value
+                        integer value=1 @17
+                    call name=set safe_navigation=false forwarding=false attribute_write=false callee=#7 @18
+                      receiver
+                        constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @18
+                      arguments
+                        argument parameter=#8 @18
+                          value
+                            integer value=1 @18
+                    call name=set safe_navigation=false forwarding=false attribute_write=false callee=#10 @19
+                      receiver
+                        constant_read name=Bar qualified=false type=#<Class:Bar> owners=[:Object] @19
+                      arguments
+                        argument parameter=#11 @19
+                          value
+                            float value="2.5" @19
+                    write @20
+                      target
+                        local_variable_target variable=#1 @20
+                      value
+                        call name=get safe_navigation=false forwarding=false attribute_write=false callee=#13 @20
+                          receiver
+                            constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @20
+                    write @21
+                      target
+                        local_variable_target variable=#2 @21
+                      value
+                        call name=get safe_navigation=false forwarding=false attribute_write=false callee=#15 @21
+                          receiver
+                            constant_read name=Bar qualified=false type=#<Class:Bar> owners=[:Object] @21
+                    write @22
+                      target
+                        local_variable_target variable=#3 @22
+                      value
+                        call name=count safe_navigation=false forwarding=false attribute_write=false callee=#17 @22
+                          receiver
+                            constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @22
+                    write @23
+                      target
+                        local_variable_target variable=#4 @23
+                      value
+                        call name=count safe_navigation=false forwarding=false attribute_write=false callee=#19 @23
+                          receiver
+                            constant_read name=Bar qualified=false type=#<Class:Bar> owners=[:Object] @23
+                    write @24
+                      target
+                        local_variable_target variable=#5 @24
+                      value
+                        call name=b safe_navigation=false forwarding=false attribute_write=false callee=#21 @24
+                          receiver
+                            constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @24
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with global variables that the top level and a method assign and read" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          def +(o) = o
+        end
+        def read_g = $g
+        $g = 1
+        w = read_g
+        $h = 2
+        $h += 1
+        $k ||= 1.5
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=w type=Int32?
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Integer qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #2 name=+ kind=def forwarding=false return_variable=#4 @6
+                              positional_parameters
+                                parameter variable=#3 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #3 name=o type=Int32
+                                    variable_definition #4 type=Int32
+                                  body
+                                    local_variable_read variable=#3 type=Int32 @6
+                    method_definition #5 name=read_g kind=def forwarding=false return_variable=#6 @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #6 type=Int32?
+                          body
+                            global_variable_read name=$g type=Int32? @8
+                    write @9
+                      target
+                        global_variable_target name=$g type=Int32? @9
+                      value
+                        integer value=1 @9
+                    write @10
+                      target
+                        local_variable_target variable=#1 @10
+                      value
+                        call name=read_g safe_navigation=false forwarding=false attribute_write=false callee=#5 @10
+                    write @11
+                      target
+                        global_variable_target name=$h type=Int32? @11
+                      value
+                        integer value=2 @11
+                    write @12
+                      target
+                        global_variable_target name=$h type=Int32? @12
+                      value
+                        call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#2 @12
+                          receiver
+                            global_variable_read name=$h type=Int32? @12
+                          arguments
+                            argument parameter=#3 @12
+                              value
+                                integer value=1 @12
+                    or @13
+                      left
+                        global_variable_read name=$k type=Float? @13
+                      right reachable=true
+                        write @13
+                          target
+                            global_variable_target name=$k type=Float? @13
+                          value
+                            float value="1.5" @13
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject
@@ -5137,6 +5431,384 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           end
         end
       RUBY
+
+      context "with instance variables of an object that its methods and an included module assign and read" do
+        let(:source) { <<~RUBY }
+          #{class_new_prelude}module M
+            def setv = (@v = 1.5)
+            def getv = @v
+          end
+          class Foo
+            include M
+            def initialize
+              @c = 0
+            end
+            def inc = (@c += 1)
+            def fill = (@d ||= 2)
+          end
+          class Integer
+            def +(o) = o
+          end
+          f = Foo.new
+          r = f.inc
+          s = f.fill
+          f.setv
+          u = f.getv
+        RUBY
+
+        let(:expected_text) { <<~TEXT }
+          #{program_header}
+                      variable_definition #1 name=f type=Foo
+                      variable_definition #2 name=r type=Int32
+                      variable_definition #3 name=s type=Int32
+                      variable_definition #4 name=u type=Float?
+                    body
+                      class @1
+                        constant_path
+                          constant_read name=BasicObject qualified=false @1
+                        body
+                          scope @1
+                            variables
+                              variable_definition name=self type=#<Class:BasicObject>
+                            body
+                              method_definition name=initialize kind=def forwarding=false return_variable=#5 @2
+                                body
+                                  scope @2
+                                    variables
+                                      variable_definition name=self
+                                      variable_definition #5
+                      class @4
+                        constant_path
+                          constant_read name=Object qualified=false @4
+                        body
+                          scope @4
+                            variables
+                              variable_definition name=self type=#<Class:Object>
+                      class @6
+                        constant_path
+                          constant_read name=Class qualified=false @6
+                        body
+                          scope @6
+                            variables
+                              variable_definition name=self type=#<Class:Class>
+                            body
+                              method_definition #6 name=new kind=def forwarding=true return_variable=#7 @7
+                                body
+                                  scope @7
+                                    variables
+                                      variable_definition name=self type=#<Class:Foo>
+                                      variable_definition #7 type=Foo
+                                    body
+                                      primitive_call name=new_instance forwarding=true callee=#12 @8
+                      module @11
+                        constant_path
+                          constant_read name=M qualified=false @11
+                        body
+                          scope @11
+                            variables
+                              variable_definition name=self type=#<Class:M>
+                            body
+                              method_definition #8 name=setv kind=def forwarding=false return_variable=#9 @12
+                                body
+                                  scope @12
+                                    variables
+                                      variable_definition name=self type=Foo
+                                      variable_definition #9 type=Float
+                                    body
+                                      write @12
+                                        target
+                                          instance_variable_target name=@v type=Float? @12
+                                        value
+                                          float value="1.5" @12
+                              method_definition #10 name=getv kind=def forwarding=false return_variable=#11 @13
+                                body
+                                  scope @13
+                                    variables
+                                      variable_definition name=self type=Foo
+                                      variable_definition #11 type=Float?
+                                    body
+                                      instance_variable_read name=@v type=Float? @13
+                      class @15
+                        constant_path
+                          constant_read name=Foo qualified=false @15
+                        body
+                          scope @15
+                            variables
+                              variable_definition name=self type=#<Class:Foo>
+                            body
+                              method_definition #12 name=initialize kind=def forwarding=false return_variable=#13 @17
+                                body
+                                  scope @17
+                                    variables
+                                      variable_definition name=self type=Foo
+                                      variable_definition #13 type=Int32
+                                    body
+                                      write @18
+                                        target
+                                          instance_variable_target name=@c type=Int32? @18
+                                        value
+                                          integer value=0 @18
+                              method_definition #14 name=inc kind=def forwarding=false return_variable=#15 @20
+                                body
+                                  scope @20
+                                    variables
+                                      variable_definition name=self type=Foo
+                                      variable_definition #15 type=Int32
+                                    body
+                                      write @20
+                                        target
+                                          instance_variable_target name=@c type=Int32? @20
+                                        value
+                                          call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#18 @20
+                                            receiver
+                                              instance_variable_read name=@c type=Int32? @20
+                                            arguments
+                                              argument parameter=#19 @20
+                                                value
+                                                  integer value=1 @20
+                              method_definition #16 name=fill kind=def forwarding=false return_variable=#17 @21
+                                body
+                                  scope @21
+                                    variables
+                                      variable_definition name=self type=Foo
+                                      variable_definition #17 type=Int32
+                                    body
+                                      or @21
+                                        left
+                                          instance_variable_read name=@d type=Int32? @21
+                                        right reachable=true
+                                          write @21
+                                            target
+                                              instance_variable_target name=@d type=Int32? @21
+                                            value
+                                              integer value=2 @21
+                      class @23
+                        constant_path
+                          constant_read name=Integer qualified=false @23
+                        body
+                          scope @23
+                            variables
+                              variable_definition name=self type=#<Class:Integer>
+                            body
+                              method_definition #18 name=+ kind=def forwarding=false return_variable=#20 @24
+                                positional_parameters
+                                  parameter variable=#19 @24
+                                body
+                                  scope @24
+                                    variables
+                                      variable_definition name=self type=Int32
+                                      variable_definition #19 name=o type=Int32
+                                      variable_definition #20 type=Int32
+                                    body
+                                      local_variable_read variable=#19 type=Int32 @24
+                      write @26
+                        target
+                          local_variable_target variable=#1 @26
+                        value
+                          call name=new safe_navigation=false forwarding=false attribute_write=false callee=#6 @26
+                            receiver
+                              constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @26
+                      write @27
+                        target
+                          local_variable_target variable=#2 @27
+                        value
+                          call name=inc safe_navigation=false forwarding=false attribute_write=false callee=#14 @27
+                            receiver
+                              local_variable_read variable=#1 type=Foo @27
+                      write @28
+                        target
+                          local_variable_target variable=#3 @28
+                        value
+                          call name=fill safe_navigation=false forwarding=false attribute_write=false callee=#16 @28
+                            receiver
+                              local_variable_read variable=#1 type=Foo @28
+                      call name=setv safe_navigation=false forwarding=false attribute_write=false callee=#8 @29
+                        receiver
+                          local_variable_read variable=#1 type=Foo @29
+                      write @30
+                        target
+                          local_variable_target variable=#4 @30
+                        value
+                          call name=getv safe_navigation=false forwarding=false attribute_write=false callee=#10 @30
+                            receiver
+                              local_variable_read variable=#1 type=Foo @30
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "with attribute declarations of a class and of a module it includes" do
+        let(:source) { <<~RUBY }
+          #{class_new_prelude}module M
+            attr_reader :v
+            def setv = (@v = 1)
+          end
+          class Foo
+            include M
+            attr_accessor :x
+            attr_reader :y
+          end
+          f = Foo.new
+          f.x = 1
+          r = f.x
+          s = f.y
+          f.setv
+          u = f.v
+        RUBY
+
+        let(:expected_text) { <<~TEXT }
+          #{program_header}
+                      variable_definition #1 name=f type=Foo
+                      variable_definition #2 name=r type=Int32?
+                      variable_definition #3 name=s type=nil
+                      variable_definition #4 name=u type=Int32?
+                    body
+                      class @1
+                        constant_path
+                          constant_read name=BasicObject qualified=false @1
+                        body
+                          scope @1
+                            variables
+                              variable_definition name=self type=#<Class:BasicObject>
+                            body
+                              method_definition #5 name=initialize kind=def forwarding=false return_variable=#6 @2
+                                body
+                                  scope @2
+                                    variables
+                                      variable_definition name=self type=Foo
+                                      variable_definition #6 type=nil
+                      class @4
+                        constant_path
+                          constant_read name=Object qualified=false @4
+                        body
+                          scope @4
+                            variables
+                              variable_definition name=self type=#<Class:Object>
+                      class @6
+                        constant_path
+                          constant_read name=Class qualified=false @6
+                        body
+                          scope @6
+                            variables
+                              variable_definition name=self type=#<Class:Class>
+                            body
+                              method_definition #7 name=new kind=def forwarding=true return_variable=#8 @7
+                                body
+                                  scope @7
+                                    variables
+                                      variable_definition name=self type=#<Class:Foo>
+                                      variable_definition #8 type=Foo
+                                    body
+                                      primitive_call name=new_instance forwarding=true callee=#5 @8
+                      module @11
+                        constant_path
+                          constant_read name=M qualified=false @11
+                        body
+                          scope @11
+                            variables
+                              variable_definition name=self type=#<Class:M>
+                            body
+                              method_definition #9 name=v kind=attr_reader forwarding=false return_variable=#10 @12
+                                body
+                                  scope @12
+                                    variables
+                                      variable_definition name=self type=Foo
+                                      variable_definition #10 type=Int32?
+                                    body
+                                      instance_variable_read name=@v type=Int32? @12
+                              method_definition #11 name=setv kind=def forwarding=false return_variable=#12 @13
+                                body
+                                  scope @13
+                                    variables
+                                      variable_definition name=self type=Foo
+                                      variable_definition #12 type=Int32
+                                    body
+                                      write @13
+                                        target
+                                          instance_variable_target name=@v type=Int32? @13
+                                        value
+                                          integer value=1 @13
+                      class @15
+                        constant_path
+                          constant_read name=Foo qualified=false @15
+                        body
+                          scope @15
+                            variables
+                              variable_definition name=self type=#<Class:Foo>
+                            body
+                              method_definition #13 name=x kind=attr_reader forwarding=false return_variable=#14 @17
+                                body
+                                  scope @17
+                                    variables
+                                      variable_definition name=self type=Foo
+                                      variable_definition #14 type=Int32?
+                                    body
+                                      instance_variable_read name=@x type=Int32? @17
+                              method_definition #15 name=x= kind=attr_writer forwarding=false return_variable=#17 @17
+                                positional_parameters
+                                  parameter variable=#16 @17
+                                body
+                                  scope @17
+                                    variables
+                                      variable_definition name=self type=Foo
+                                      variable_definition #16 type=Int32
+                                      variable_definition #17 type=Int32
+                                    body
+                                      write @17
+                                        target
+                                          instance_variable_target name=@x type=Int32? @17
+                                        value
+                                          local_variable_read variable=#16 type=Int32 @17
+                              method_definition #18 name=y kind=attr_reader forwarding=false return_variable=#19 @18
+                                body
+                                  scope @18
+                                    variables
+                                      variable_definition name=self type=Foo
+                                      variable_definition #19 type=nil
+                                    body
+                                      instance_variable_read name=@y type=nil @18
+                      write @20
+                        target
+                          local_variable_target variable=#1 @20
+                        value
+                          call name=new safe_navigation=false forwarding=false attribute_write=false callee=#7 @20
+                            receiver
+                              constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @20
+                      call name=x= safe_navigation=false forwarding=false attribute_write=true callee=#15 @21
+                        receiver
+                          local_variable_read variable=#1 type=Foo @21
+                        arguments
+                          argument parameter=#16 @21
+                            value
+                              integer value=1 @21
+                      write @22
+                        target
+                          local_variable_target variable=#2 @22
+                        value
+                          call name=x safe_navigation=false forwarding=false attribute_write=false callee=#13 @22
+                            receiver
+                              local_variable_read variable=#1 type=Foo @22
+                      write @23
+                        target
+                          local_variable_target variable=#3 @23
+                        value
+                          call name=y safe_navigation=false forwarding=false attribute_write=false callee=#18 @23
+                            receiver
+                              local_variable_read variable=#1 type=Foo @23
+                      call name=setv safe_navigation=false forwarding=false attribute_write=false callee=#11 @24
+                        receiver
+                          local_variable_read variable=#1 type=Foo @24
+                      write @25
+                        target
+                          local_variable_target variable=#4 @25
+                        value
+                          call name=v safe_navigation=false forwarding=false attribute_write=false callee=#9 @25
+                            receiver
+                              local_variable_read variable=#1 type=Foo @25
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
 
       context "with a class whose initialize receives a positional and a keyword argument" do
         let(:source) { <<~RUBY }
