@@ -8,15 +8,16 @@ module BareRuby
       class BareRubyAST
         class ClassVariableTargetNode < NodeBase
           attr_reader :name
-          attr_accessor :type
+          attr_accessor :type, :owners
 
           def initialize(span:, name:)
             super(span:)
             @name = name
             @type = nil
+            @owners = nil
           end
 
-          def deconstruct_keys(_keys) = { span:, name:, type: }
+          def deconstruct_keys(_keys) = { span:, name:, type:, owners: }
         end
       end
     end
