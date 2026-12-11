@@ -485,6 +485,7 @@ module BareRuby
                 scope = call.parent
                 until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
                   scope = scope.parent
+                  scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
                 end
                 receiver_type = scope.variables.after.type
               else
@@ -510,13 +511,14 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every internal operation it infers
-            # rubocop:disable-next Metrics/MethodLength -- one case covers every internal operation it infers
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every internal operation it infers
             def infer_primitive_call(primitive_call)
               case primitive_call.name
               in :new_instance
                 scope = primitive_call.parent
                 until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
                   scope = scope.parent
+                  scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
                 end
                 instance_type = scope.variables.after.type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
                 argument_types = infer_arguments(primitive_call)

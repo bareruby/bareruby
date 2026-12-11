@@ -1204,6 +1204,61 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a default value that calls a method on the receiver without naming it" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          def bar = 1
+          def m(a = bar) = a
+        end
+        r = 5.m
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Int32
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Integer qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #2 name=bar kind=def forwarding=false return_variable=#3 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #3 type=Int32
+                                  body
+                                    integer value=1 @6
+                            method_definition #4 name=m kind=def forwarding=false return_variable=#6 @7
+                              positional_parameters
+                                parameter variable=#5 @7
+                                  value
+                                    call name=bar safe_navigation=false forwarding=false callee=#2 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #5 name=a type=Int32
+                                    variable_definition #6 type=Int32
+                                  body
+                                    local_variable_read variable=#5 type=Int32 @7
+                    write @9
+                      target
+                        local_variable_target variable=#1 @9
+                      value
+                        call name=m safe_navigation=false forwarding=false callee=#4 @9
+                          receiver
+                            integer value=5 @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with an operator assignment to a local variable whose operator returns a 64-bit integer" do
       let(:source) { <<~RUBY }
         class Integer
