@@ -520,7 +520,7 @@ module BareRuby
 
               parameters = bind_arguments(callee, arguments.map(&:first))
               bound_types = parameters.zip(arguments.map(&:last)).select(&:first)
-              infer_method(callee, self_type, bound_types) if callee.kind == :def
+              infer_method(callee, self_type, bound_types) if %i[def attr_reader attr_writer].include?(callee.kind)
               [callee, parameters]
             end
 
