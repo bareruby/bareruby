@@ -16,6 +16,7 @@ module BareRuby
               rewrite_children(@root) { conditionals(it) }
               rewrite_children(@root) { rescue_modifier(it) }
               rewrite_children(@root) { inheritance(it) }
+              rewrite_children(@root) { attribute_write(it) }
               nil
             end
 
@@ -66,12 +67,33 @@ module BareRuby
               return node if superclass.after.terminal?
 
               call = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name: :include, safe_navigation: false,
-                                                                forwarding: false)
+                                                                forwarding: false, attribute_write: false)
               argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span:, name: nil)
               move_chain(superclass, argument.value)
               call.arguments.insert_before(argument)
               body.after.body.insert_after(call)
               node
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one case builds the call for each kind of target of an assignment
+            def attribute_write(node)
+              return node unless node in Compiler::ASTIR::BareRubyAST::WriteNode[span:, target:, value:]
+
+              case target.after
+              in Compiler::ASTIR::BareRubyAST::AttributeTargetNode[name:, safe_navigation:, receiver:]
+                call = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name: :"#{name}=", safe_navigation:,
+                                                                  forwarding: false, attribute_write: true)
+              in Compiler::ASTIR::BareRubyAST::IndexTargetNode[receiver:, arguments:]
+                call = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name: :[]=, safe_navigation: false,
+                                                                  forwarding: false, attribute_write: true)
+                move_chain(arguments, call.arguments)
+              else return node
+              end
+              move_chain(receiver, call.receiver)
+              argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span:, name: nil)
+              move_chain(value, argument.value)
+              call.arguments.insert_before(argument)
+              call
             end
 
             def move_chain(from_terminal, to_terminal)

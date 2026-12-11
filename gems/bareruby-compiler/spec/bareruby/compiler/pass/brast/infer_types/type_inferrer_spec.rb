@@ -329,7 +329,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @6
                       value
-                        call name=id safe_navigation=false forwarding=false callee=#2 @6
+                        call name=id safe_navigation=false forwarding=false attribute_write=false callee=#2 @6
                           arguments
                             argument parameter=#3 @6
                               value
@@ -371,7 +371,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @4
                       value
-                        call name=double safe_navigation=false forwarding=false callee=#2 @4
+                        call name=double safe_navigation=false forwarding=false attribute_write=false callee=#2 @4
                           receiver
                             integer value=1 @4
       TEXT
@@ -441,7 +441,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @11
                       value
-                        call name=m safe_navigation=false forwarding=false callee=#3 @11
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#3 @11
                           receiver
                             integer value=1 @11
       TEXT
@@ -494,7 +494,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @8
                       value
-                        call name=m safe_navigation=false forwarding=false @8
+                        call name=m safe_navigation=false forwarding=false attribute_write=false @8
                           receiver
                             integer value=1 @8
       TEXT
@@ -509,7 +509,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         #{program_header}
                     variable_definition #1 name=b type=Int32
                   body
-                    call name=missing safe_navigation=false forwarding=false @1
+                    call name=missing safe_navigation=false forwarding=false attribute_write=false @1
                       arguments
                         argument @1
                           value
@@ -550,7 +550,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @8
                       value
-                        call name=f safe_navigation=false forwarding=false callee=#2 @8
+                        call name=f safe_navigation=false forwarding=false attribute_write=false callee=#2 @8
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -578,7 +578,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @7
                       value
-                        call name=g safe_navigation=false forwarding=false callee=#2 @7
+                        call name=g safe_navigation=false forwarding=false attribute_write=false callee=#2 @7
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -602,7 +602,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition name=self type=Object
                             variable_definition #2
                           body
-                            call name=stuck safe_navigation=false forwarding=false callee=#1 @5
+                            call name=stuck safe_navigation=false forwarding=false attribute_write=false callee=#1 @5
                     method_definition name=id kind=def forwarding=false return_variable=#4 @6
                       positional_parameters
                         parameter variable=#3 @6
@@ -614,11 +614,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #4
                           body
                             local_variable_read variable=#3 @6
-                    call name=id safe_navigation=false forwarding=false @7
+                    call name=id safe_navigation=false forwarding=false attribute_write=false @7
                       arguments
                         argument @7
                           value
-                            call name=stuck safe_navigation=false forwarding=false callee=#1 @7
+                            call name=stuck safe_navigation=false forwarding=false attribute_write=false callee=#1 @7
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -667,7 +667,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @5
                       value
-                        call name=add safe_navigation=false forwarding=false callee=#4 @5
+                        call name=add safe_navigation=false forwarding=false attribute_write=false callee=#4 @5
                           receiver
                             integer value=1 @5
                           arguments
@@ -729,13 +729,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @6
                       value
-                        call name=wide safe_navigation=false forwarding=false callee=#4 @6
+                        call name=wide safe_navigation=false forwarding=false attribute_write=false callee=#4 @6
                           receiver
                             integer value=1 @6
                           arguments
                             argument parameter=#5 @6
                               value
-                                call name=small safe_navigation=false forwarding=false callee=#2 @6
+                                call name=small safe_navigation=false forwarding=false attribute_write=false callee=#2 @6
                                   receiver
                                     integer value=1 @6
       TEXT
@@ -820,13 +820,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @12
                       value
-                        call name=take safe_navigation=false forwarding=false callee=#4 @12
+                        call name=take safe_navigation=false forwarding=false attribute_write=false callee=#4 @12
                           receiver
                             integer value=1 @12
                           arguments
                             argument parameter=#5 @12
                               value
-                                call name=child safe_navigation=false forwarding=false callee=#2 @12
+                                call name=child safe_navigation=false forwarding=false attribute_write=false callee=#2 @12
                                   receiver
                                     integer value=1 @12
       TEXT
@@ -871,7 +871,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @5
                       value
-                        call name=f safe_navigation=false forwarding=false callee=#2 @5
+                        call name=f safe_navigation=false forwarding=false attribute_write=false callee=#2 @5
                           receiver
                             integer value=1 @5
       TEXT
@@ -926,7 +926,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @5
                       value
-                        call name=g safe_navigation=false forwarding=false callee=#5 @5
+                        call name=g safe_navigation=false forwarding=false attribute_write=false callee=#5 @5
                           receiver
                             integer value=1 @5
                           arguments
@@ -974,7 +974,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @4
                       value
-                        call name=h safe_navigation=false forwarding=false @4
+                        call name=h safe_navigation=false forwarding=false attribute_write=false @4
                           receiver
                             integer value=1 @4
                           arguments
@@ -1049,14 +1049,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @5
                       value
-                        call name=byte safe_navigation=false forwarding=false callee=#2 @5
+                        call name=byte safe_navigation=false forwarding=false attribute_write=false callee=#2 @5
                           receiver
                             integer value=1 @5
                     write @6
                       target
                         local_variable_target variable=#1 @6
                       value
-                        call name=half safe_navigation=false forwarding=false callee=#4 @6
+                        call name=half safe_navigation=false forwarding=false attribute_write=false callee=#4 @6
                           receiver
                             integer value=1 @6
       TEXT
@@ -1098,14 +1098,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @4
                       value
-                        call name=me safe_navigation=false forwarding=false callee=#3 @4
+                        call name=me safe_navigation=false forwarding=false attribute_write=false callee=#3 @4
                           receiver
                             integer value=1 @4
                     write @5
                       target
                         local_variable_target variable=#2 @5
                       value
-                        call name=me safe_navigation=false forwarding=false callee=#3 @5
+                        call name=me safe_navigation=false forwarding=false attribute_write=false callee=#3 @5
                           receiver
                             integer value=3000000000 @5
       TEXT
@@ -1149,7 +1149,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @9
                       value
-                        call name=f safe_navigation=false forwarding=false callee=#2 @9
+                        call name=f safe_navigation=false forwarding=false attribute_write=false callee=#2 @9
                           arguments
                             argument parameter=#3 @9
                               value
@@ -1191,7 +1191,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @6
                       value
-                        call name=m safe_navigation=false forwarding=false callee=#2 @6
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#2 @6
                           arguments
                             argument parameter=#3 @6
                               value
@@ -1238,7 +1238,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                               positional_parameters
                                 parameter variable=#5 @7
                                   value
-                                    call name=bar safe_navigation=false forwarding=false callee=#2 @7
+                                    call name=bar safe_navigation=false forwarding=false attribute_write=false callee=#2 @7
                               body
                                 scope @7
                                   variables
@@ -1251,7 +1251,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @9
                       value
-                        call name=m safe_navigation=false forwarding=false callee=#4 @9
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#4 @9
                           receiver
                             integer value=5 @9
       TEXT
@@ -1348,13 +1348,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @6
                       value
-                        write @6
-                          target
-                            attribute_target name=x safe_navigation=false writer_callee=#2 @6
-                              receiver
-                                integer value=2 @6
-                          value
-                            float value="1.5" @6
+                        call name=x= safe_navigation=false forwarding=false attribute_write=true callee=#2 @6
+                          receiver
+                            integer value=2 @6
+                          arguments
+                            argument parameter=#3 @6
+                              value
+                                float value="1.5" @6
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1399,17 +1399,227 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @6
                       value
-                        write @6
-                          target
-                            index_target writer_callee=#2 @6
-                              receiver
-                                integer value=2 @6
-                              arguments
-                                argument parameter=#3 @6
-                                  value
-                                    integer value=1 @6
+                        call name=[]= safe_navigation=false forwarding=false attribute_write=true callee=#2 @6
+                          receiver
+                            integer value=2 @6
+                          arguments
+                            argument parameter=#3 @6
+                              value
+                                integer value=1 @6
+                            argument parameter=#4 @6
+                              value
+                                float value="2.5" @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with assignments to an attribute and to an index of a receiver that may be nil" do
+      let(:source) { <<~RUBY }
+        class NilClass
+          def x=(v)
+            v
+          end
+        end
+        class Integer
+          def x=(v)
+            v
+          end
+          def []=(i, v)
+            v
+          end
+        end
+        t = true
+        a = (t ? 1 : nil)
+        a.x = 2
+        a[0] = 3
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=a type=Int32?
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=NilClass qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:NilClass>
+                          body
+                            method_definition #3 name=x= kind=def forwarding=false return_variable=#5 @2
+                              positional_parameters
+                                parameter variable=#4 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=nil
+                                    variable_definition #4 name=v type=Int32
+                                    variable_definition #5 type=Int32
+                                  body
+                                    local_variable_read variable=#4 type=Int32 @3
+                    class @6
+                      constant_path
+                        constant_read name=Integer qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #6 name=x= kind=def forwarding=false return_variable=#8 @7
+                              positional_parameters
+                                parameter variable=#7 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #7 name=v type=Int32
+                                    variable_definition #8 type=Int32
+                                  body
+                                    local_variable_read variable=#7 type=Int32 @8
+                            method_definition #9 name=[]= kind=def forwarding=false return_variable=#12 @10
+                              positional_parameters
+                                parameter variable=#10 @10
+                                parameter variable=#11 @10
+                              body
+                                scope @10
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #10 name=i type=Int32
+                                    variable_definition #11 name=v type=Int32
+                                    variable_definition #12 type=Int32
+                                  body
+                                    local_variable_read variable=#11 type=Int32 @11
+                    write @14
+                      target
+                        local_variable_target variable=#1 @14
+                      value
+                        true @14
+                    write @15
+                      target
+                        local_variable_target variable=#2 @15
+                      value
+                        if @15
+                          predicate
+                            local_variable_read variable=#1 type=Bool @15
+                          statements reachable=true
+                            integer value=1 @15
+                          subsequent reachable=true
+                            nil @15
+                    call name=x= safe_navigation=false forwarding=false attribute_write=true callee=#6 nil_callee=#3 @16
+                      receiver
+                        local_variable_read variable=#2 type=Int32? @16
+                      arguments
+                        argument parameter=#7 @16
                           value
-                            float value="2.5" @6
+                            integer value=2 @16
+                    call name=[]= safe_navigation=false forwarding=false attribute_write=true callee=#9 @17
+                      receiver
+                        local_variable_read variable=#2 type=Int32? @17
+                      arguments
+                        argument parameter=#10 @17
+                          value
+                            integer value=0 @17
+                        argument parameter=#11 @17
+                          value
+                            integer value=3 @17
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with assignments to an attribute and to an index of native methods with arguments that may be nil" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :x=, function: :set_x, returns: Int, parameters: { v: Int }
+          Primitive.native_def :[]=, function: :store, returns: Int, parameters: { i: Int, v: Int }
+        end
+        t = true
+        a = (t ? 1 : nil)
+        c = 1
+        c.x = a
+        c[a] = a
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=a type=Int32?
+                    variable_definition #3 name=c type=Int32
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #4 name=x= kind=native_def function=set_x forwarding=false return_variable=#6 @2
+                              positional_parameters
+                                parameter variable=#5 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5 name=v type=Int32
+                                    variable_definition #6 type=Int32
+                            method_definition #7 name=[]= kind=native_def function=store forwarding=false return_variable=#10 @3
+                              positional_parameters
+                                parameter variable=#8 @3
+                                parameter variable=#9 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #8 name=i type=Int32
+                                    variable_definition #9 name=v type=Int32
+                                    variable_definition #10 type=Int32
+                    write @5
+                      target
+                        local_variable_target variable=#1 @5
+                      value
+                        true @5
+                    write @6
+                      target
+                        local_variable_target variable=#2 @6
+                      value
+                        if @6
+                          predicate
+                            local_variable_read variable=#1 type=Bool @6
+                          statements reachable=true
+                            integer value=1 @6
+                          subsequent reachable=true
+                            nil @6
+                    write @7
+                      target
+                        local_variable_target variable=#3 @7
+                      value
+                        integer value=1 @7
+                    call name=x= safe_navigation=false forwarding=false attribute_write=true callee=#4 @8
+                      receiver
+                        local_variable_read variable=#3 type=Int32 @8
+                      arguments
+                        argument parameter=#5 @8
+                          value
+                            local_variable_read variable=#2 type=Int32? @8
+                      nil_argument_paths
+                        nil_argument_path nil_arguments=[0] @8
+                    call name=[]= safe_navigation=false forwarding=false attribute_write=true callee=#7 @9
+                      receiver
+                        local_variable_read variable=#3 type=Int32 @9
+                      arguments
+                        argument parameter=#8 @9
+                          value
+                            local_variable_read variable=#2 type=Int32? @9
+                        argument parameter=#9 @9
+                          value
+                            local_variable_read variable=#2 type=Int32? @9
+                      nil_argument_paths
+                        nil_argument_path nil_arguments=[0] @9
+                        nil_argument_path nil_arguments=[1] @9
+                        nil_argument_path nil_arguments=[0, 1] @9
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1864,12 +2074,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                   value
                                     integer value=2 @10
                             local_variable_read variable=#7 type=Int32 @11
-                    call name=f safe_navigation=false forwarding=false callee=#1 @13
+                    call name=f safe_navigation=false forwarding=false attribute_write=false callee=#1 @13
                       arguments
                         argument parameter=#2 @13
                           value
                             true @13
-                    call name=g safe_navigation=false forwarding=false callee=#5 @14
+                    call name=g safe_navigation=false forwarding=false attribute_write=false callee=#5 @14
                       arguments
                         argument parameter=#6 @14
                           value
@@ -1994,14 +2204,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           conditions
                             when @4
                               conditions
-                                call name==== safe_navigation=false forwarding=false callee=#4 @4
+                                call name==== safe_navigation=false forwarding=false attribute_write=false callee=#4 @4
                                   receiver
                                     integer value=2 @4
                                   arguments
                                     argument parameter=#5 @4
                                       value
                                         case_subject @4
-                                call name==== safe_navigation=false forwarding=false callee=#4 @4
+                                call name==== safe_navigation=false forwarding=false attribute_write=false callee=#4 @4
                                   receiver
                                     integer value=3 @4
                                   arguments
@@ -2230,7 +2440,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 local_variable_target variable=#3 @6
                               value
                                 local_variable_read variable=#2 type=Int32 @6
-                    call name=m safe_navigation=false forwarding=false callee=#1 @8
+                    call name=m safe_navigation=false forwarding=false attribute_write=false callee=#1 @8
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -2434,14 +2644,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#3 @10
                       value
-                        call name=m safe_navigation=false forwarding=false callee=#7 nil_callee=#5 @10
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#7 nil_callee=#5 @10
                           receiver
                             local_variable_read variable=#2 type=Int32? @10
                     write @11
                       target
                         local_variable_target variable=#4 @11
                       value
-                        call name=n safe_navigation=false forwarding=false callee=#9 @11
+                        call name=n safe_navigation=false forwarding=false attribute_write=false callee=#9 @11
                           receiver
                             local_variable_read variable=#2 type=Int32? @11
       TEXT
@@ -2511,7 +2721,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#3 @6
                       value
-                        call name=m safe_navigation=true forwarding=false callee=#8 @6
+                        call name=m safe_navigation=true forwarding=false attribute_write=false callee=#8 @6
                           receiver
                             local_variable_read variable=#2 type=Int32? @6
                           arguments reachable=true
@@ -2531,7 +2741,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#6 @8
                       value
-                        call name=m safe_navigation=true forwarding=false callee=#8 @8
+                        call name=m safe_navigation=true forwarding=false attribute_write=false callee=#8 @8
                           receiver
                             integer value=1 @8
                           arguments reachable=true
@@ -2542,7 +2752,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#7 @9
                       value
-                        call name=m safe_navigation=true forwarding=false @9
+                        call name=m safe_navigation=true forwarding=false attribute_write=false @9
                           receiver
                             nil @9
                           arguments reachable=false
@@ -2641,13 +2851,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#3 @10
                       value
-                        write @10
-                          target
-                            attribute_target name=x safe_navigation=true writer_callee=#11 @10
-                              receiver
-                                local_variable_read variable=#2 type=Int32? @10
-                          value reachable=true
-                            integer value=2 @10
+                        call name=x= safe_navigation=true forwarding=false attribute_write=true callee=#11 @10
+                          receiver
+                            local_variable_read variable=#2 type=Int32? @10
+                          arguments reachable=true
+                            argument parameter=#12 @10
+                              value
+                                integer value=2 @10
                     write @11
                       target
                         local_variable_target variable=#4 @11
@@ -2674,17 +2884,17 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#6 @13
                       value
-                        write @13
-                          target
-                            attribute_target name=x safe_navigation=true @13
-                              receiver
-                                nil @13
-                          value reachable=false
-                            write @13
-                              target
-                                local_variable_target variable=#7 @13
+                        call name=x= safe_navigation=true forwarding=false attribute_write=true @13
+                          receiver
+                            nil @13
+                          arguments reachable=false
+                            argument @13
                               value
-                                integer value=4 @13
+                                write @13
+                                  target
+                                    local_variable_target variable=#7 @13
+                                  value
+                                    integer value=4 @13
                     write @14
                       target
                         local_variable_target variable=#8 @14
@@ -2751,17 +2961,17 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             integer value=2147483648 @8
                           subsequent reachable=true
                             nil @8
-                    call name=f safe_navigation=false forwarding=false callee=#4 @9
+                    call name=f safe_navigation=false forwarding=false attribute_write=false callee=#4 @9
                       arguments
                         argument parameter=#5 @9
                           value
                             integer value=1 @9
-                    call name=f safe_navigation=false forwarding=false callee=#4 @10
+                    call name=f safe_navigation=false forwarding=false attribute_write=false callee=#4 @10
                       arguments
                         argument parameter=#5 @10
                           value
                             local_variable_read variable=#2 type=Int32? @10
-                    call name=f safe_navigation=false forwarding=false callee=#4 @11
+                    call name=f safe_navigation=false forwarding=false attribute_write=false callee=#4 @11
                       arguments
                         argument parameter=#5 @11
                           value
@@ -2813,7 +3023,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       predicate
                         local_variable_read variable=#2 type=Bool @8
                       statements reachable=true
-                        call name=f safe_navigation=false forwarding=false callee=#3 @9
+                        call name=f safe_navigation=false forwarding=false attribute_write=false callee=#3 @9
                           arguments
                             argument parameter=#4 @9
                               value
@@ -2903,7 +3113,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#3 @8
                       value
-                        call name=add safe_navigation=false forwarding=false callee=#5 @8
+                        call name=add safe_navigation=false forwarding=false attribute_write=false callee=#5 @8
                           receiver
                             integer value=2 @8
                           arguments
@@ -2916,7 +3126,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#4 @9
                       value
-                        call name=sub safe_navigation=false forwarding=false callee=#11 @9
+                        call name=sub safe_navigation=false forwarding=false attribute_write=false callee=#11 @9
                           receiver
                             integer value=2 @9
                           arguments
@@ -2997,7 +3207,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#3 @7
                       value
-                        call name=pair safe_navigation=false forwarding=false callee=#4 @7
+                        call name=pair safe_navigation=false forwarding=false attribute_write=false callee=#4 @7
                           receiver
                             integer value=2 @7
                           arguments
@@ -3107,7 +3317,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       conditions
                         when @3
                           conditions
-                            call name==== safe_navigation=false forwarding=false @3
+                            call name==== safe_navigation=false forwarding=false attribute_write=false @3
                               receiver
                                 statements @3
                                   body
@@ -3359,7 +3569,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 local_variable_target variable=#4 @8
                               value
                                 local_variable_read variable=#3 type=Int32 @8
-                    call name=m safe_navigation=false forwarding=false callee=#1 @10
+                    call name=m safe_navigation=false forwarding=false attribute_write=false callee=#1 @10
                       arguments
                         argument parameter=#2 @10
                           value
@@ -3421,7 +3631,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 local_variable_target variable=#4 @8
                               value
                                 local_variable_read variable=#3 type=Int32 @8
-                    call name=n safe_navigation=false forwarding=false callee=#1 @10
+                    call name=n safe_navigation=false forwarding=false attribute_write=false callee=#1 @10
                       arguments
                         argument parameter=#2 @10
                           value
@@ -3473,7 +3683,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @9
                       value
-                        call name=k safe_navigation=false forwarding=false callee=#2 @9
+                        call name=k safe_navigation=false forwarding=false attribute_write=false callee=#2 @9
                           arguments
                             argument parameter=#3 @9
                               value
@@ -3522,7 +3732,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @9
                       value
-                        call name=m safe_navigation=false forwarding=false callee=#2 @9
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#2 @9
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -3562,7 +3772,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       predicate
                         local_variable_read variable=#1 type=Bool @7
                       statements reachable=true
-                        call name=k safe_navigation=false forwarding=false callee=#2 @8
+                        call name=k safe_navigation=false forwarding=false attribute_write=false callee=#2 @8
                           arguments
                             argument parameter=#3 @8
                               value
@@ -3603,7 +3813,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @6
                       value
-                        call name=m safe_navigation=false forwarding=false callee=#2 @6
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#2 @6
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -3640,7 +3850,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @6
                       value
-                        call name=m safe_navigation=false forwarding=false callee=#2 @6
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#2 @6
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -3684,7 +3894,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @8
                       value
-                        call name=m safe_navigation=false forwarding=false callee=#2 @8
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#2 @8
                           arguments
                             argument parameter=#3 @8
                               value
@@ -3954,7 +4164,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         local_variable_target variable=#1 @1
                       value
                         nil @1
-                    call name=m safe_navigation=true forwarding=false @2
+                    call name=m safe_navigation=true forwarding=false attribute_write=false @2
                       receiver
                         local_variable_read variable=#1 type=nil @2
                       arguments reachable=false
@@ -4084,14 +4294,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition name=self type=#<Class:Foo>
                                     variable_definition #7 type=Int32
                                   body
-                                    call name=v safe_navigation=false forwarding=false callee=#3 @11
+                                    call name=v safe_navigation=false forwarding=false attribute_write=false callee=#3 @11
                                       receiver
                                         constant_read name=K qualified=false type=#<Class:P::K> owners=[:P] @11
                     write @13
                       target
                         local_variable_target variable=#1 @13
                       value
-                        call name=m safe_navigation=false forwarding=false callee=#6 @13
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#6 @13
                           receiver
                             constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @13
       TEXT
@@ -4161,14 +4371,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition name=self type=#<Class:N>
                                     variable_definition #7 type=Int32
                                   body
-                                    call name=w safe_navigation=false forwarding=false callee=#3 @12
+                                    call name=w safe_navigation=false forwarding=false attribute_write=false callee=#3 @12
                                       receiver
                                         constant_read name=Q qualified=false type=#<Class:M::Q> owners=[:M] @12
                     write @14
                       target
                         local_variable_target variable=#1 @14
                       value
-                        call name=n safe_navigation=false forwarding=false callee=#6 @14
+                        call name=n safe_navigation=false forwarding=false attribute_write=false callee=#6 @14
                           receiver
                             constant_read name=N qualified=false type=#<Class:N> owners=[:Object] @14
       TEXT
@@ -4230,7 +4440,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @11
                       value
-                        call name=r safe_navigation=false forwarding=false callee=#5 @11
+                        call name=r safe_navigation=false forwarding=false attribute_write=false callee=#5 @11
                           receiver
                             constant_read name=R qualified=false type=#<Class:R> owners=[:Object] @11
                     write @12
@@ -4387,7 +4597,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#3 @17
                       value
-                        call name=c safe_navigation=false forwarding=false callee=#5 @17
+                        call name=c safe_navigation=false forwarding=false attribute_write=false callee=#5 @17
                           receiver
                             constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @17
       TEXT
@@ -4569,7 +4779,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         target
                           local_variable_target variable=#1 @15
                         value
-                          call name=new safe_navigation=false forwarding=false callee=#3 @15
+                          call name=new safe_navigation=false forwarding=false attribute_write=false callee=#3 @15
                             receiver
                               constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @15
                             arguments
@@ -4643,7 +4853,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         target
                           local_variable_target variable=#1 @13
                         value
-                          call name=new safe_navigation=false forwarding=false callee=#4 @13
+                          call name=new safe_navigation=false forwarding=false attribute_write=false callee=#4 @13
                             receiver
                               constant_read name=Bar qualified=false type=#<Class:Bar> owners=[:Object] @13
         TEXT
@@ -4757,7 +4967,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         target
                           local_variable_target variable=#1 @17
                         value
-                          call name=new safe_navigation=false forwarding=false callee=#5 @17
+                          call name=new safe_navigation=false forwarding=false attribute_write=false callee=#5 @17
                             receiver
                               constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @17
                             arguments
@@ -4771,7 +4981,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         target
                           local_variable_target variable=#2 @18
                         value
-                          call name=new safe_navigation=false forwarding=false callee=#9 @18
+                          call name=new safe_navigation=false forwarding=false attribute_write=false callee=#9 @18
                             receiver
                               constant_read name=Bar qualified=false type=#<Class:Bar> owners=[:Object] @18
         TEXT
@@ -4829,7 +5039,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         target
                           local_variable_target variable=#1 @11
                         value
-                          call name=new safe_navigation=false forwarding=false callee=#4 @11
+                          call name=new safe_navigation=false forwarding=false attribute_write=false callee=#4 @11
                             receiver
                               constant_read name=Object qualified=false type=#<Class:Object> owners=[:Object] @11
         TEXT

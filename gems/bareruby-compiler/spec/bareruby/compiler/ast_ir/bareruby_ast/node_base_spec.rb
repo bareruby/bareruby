@@ -329,14 +329,16 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
       end
 
       context "with the callee of a CallNode" do
-        let(:call) { ast::CallNode.new(span:, name: :m, safe_navigation: false, forwarding: false) }
+        let(:call_attributes) { { span:, name: :m, safe_navigation: false, forwarding: false, attribute_write: false } }
+        let(:call) { ast::CallNode.new(**call_attributes) }
         let(:referencing) { call.tap { it.callee = referenced } }
 
         it { expect(copied_referencing.callee).to equal(copied_referenced) }
       end
 
       context "with the nil callee of a CallNode" do
-        let(:call) { ast::CallNode.new(span:, name: :m, safe_navigation: false, forwarding: false) }
+        let(:call_attributes) { { span:, name: :m, safe_navigation: false, forwarding: false, attribute_write: false } }
+        let(:call) { ast::CallNode.new(**call_attributes) }
         let(:referencing) { call.tap { it.nil_callee = referenced } }
 
         it { expect(copied_referencing.nil_callee).to equal(copied_referenced) }

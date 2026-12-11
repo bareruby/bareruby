@@ -173,12 +173,50 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
                           variables
                             variable_definition name=self
                           body
-                            call name=include safe_navigation=false forwarding=false @1
+                            call name=include safe_navigation=false forwarding=false attribute_write=false @1
                               arguments
                                 argument @1
                                   value
                                     constant_read name=B qualified=false @1
                             constant_read name=C qualified=false @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with assignments to an attribute, to an index and to an attribute with safe navigation" do
+      let(:source) { <<~RUBY }
+        A.x = 1
+        A[2] = 3
+        A&.x = 4
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    call name=x= safe_navigation=false forwarding=false attribute_write=true @1
+                      receiver
+                        constant_read name=A qualified=false @1
+                      arguments
+                        argument @1
+                          value
+                            integer value=1 @1
+                    call name=[]= safe_navigation=false forwarding=false attribute_write=true @2
+                      receiver
+                        constant_read name=A qualified=false @2
+                      arguments
+                        argument @2
+                          value
+                            integer value=2 @2
+                        argument @2
+                          value
+                            integer value=3 @2
+                    call name=x= safe_navigation=true forwarding=false attribute_write=true @3
+                      receiver
+                        constant_read name=A qualified=false @3
+                      arguments
+                        argument @3
+                          value
+                            integer value=4 @3
       TEXT
 
       it { is_expected.to eq(expected_text) }

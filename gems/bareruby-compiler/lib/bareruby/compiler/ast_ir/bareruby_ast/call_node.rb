@@ -8,16 +8,17 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class CallNode < NodeBase
-          attr_reader :name, :safe_navigation, :forwarding
+          attr_reader :name, :safe_navigation, :forwarding, :attribute_write
           attr_accessor :callee, :nil_callee
 
           # The sub code blocks stay one literal per line as in the other node classes.
           # rubocop:disable-next Metrics/MethodLength
-          def initialize(span:, name:, safe_navigation:, forwarding:)
+          def initialize(span:, name:, safe_navigation:, forwarding:, attribute_write:)
             super(span:)
             @name = name
             @safe_navigation = safe_navigation
             @forwarding = forwarding
+            @attribute_write = attribute_write
             @callee = nil
             @nil_callee = nil
             @sub_code_blocks = {
@@ -34,8 +35,8 @@ module BareRuby
           def nil_argument_paths = @sub_code_blocks[:nil_argument_paths]
 
           def deconstruct_keys(_keys)
-            { span:, receiver:, name:, arguments:, block:, nil_argument_paths:, safe_navigation:, forwarding:, callee:,
-              nil_callee: }
+            { span:, receiver:, name:, arguments:, block:, nil_argument_paths:, safe_navigation:, forwarding:,
+              attribute_write:, callee:, nil_callee: }
           end
 
           def redirect_references(copies)

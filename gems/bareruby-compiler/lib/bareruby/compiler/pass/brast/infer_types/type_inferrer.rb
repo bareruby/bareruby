@@ -337,8 +337,7 @@ module BareRuby
               result
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of target of an assignment
-            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of target of an assignment
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one case covers every kind of target of an assignment
             def infer_write(write)
               case write.target.after
               in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable:]
@@ -356,13 +355,6 @@ module BareRuby
                   target.type = constant_type([owner], target.name)
                 end
                 type
-              in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
-                 Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
-                infer_target_write(target) do |receiver_type, index_types|
-                  type = infer_statements(write.value)
-                  write_target(target, receiver_type, index_types, type)
-                  type
-                end
               else nil
               end
             end
@@ -507,6 +499,7 @@ module BareRuby
               nil_path_rows = place_nil_argument_paths(call, value_type, positional_types)
               return_types = [callee, call.nil_callee, *nil_path_rows].compact.map { it.return_variable.type }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
+              type = (argument_types.values.last unless value_type == :never) if call.attribute_write
               safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
             end
 

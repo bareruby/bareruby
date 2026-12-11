@@ -252,7 +252,8 @@ module BareRuby
                       if predicate
                         condition_span = condition.span
                         call = Compiler::ASTIR::BareRubyAST::CallNode.new(
-                          span: condition_span, name: :===, safe_navigation: false, forwarding: false
+                          span: condition_span, name: :===, safe_navigation: false, forwarding: false,
+                          attribute_write: false
                         )
                         call.receiver.insert_before(condition)
                         argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span: condition_span, name: nil)
@@ -353,7 +354,8 @@ module BareRuby
                   forwarding = (arguments in Prism::ArgumentsNode[arguments: [*, Prism::ForwardingArgumentsNode]])
                   in_method = @jump_targets.any?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
                   block_parameter if name == :block_given? && receiver.nil? && in_method
-                  call = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name:, safe_navigation:, forwarding:)
+                  call = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name:, safe_navigation:, forwarding:,
+                                                                    attribute_write: false)
                   statements(receiver).each { call.receiver.insert_before(it) }
                   arguments(arguments).each { call.arguments.insert_before(it) }
                   statements(block).each { call.block.insert_before(it) }

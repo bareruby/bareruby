@@ -31,7 +31,7 @@ RSpec.describe BareRuby::Compiler::Pipeline do
                         local_variable_target variable=#1 @1
                       value
                         integer value=1 @1
-                    call name=puts safe_navigation=false forwarding=false @2
+                    call name=puts safe_navigation=false forwarding=false attribute_write=false @2
                       arguments
                         argument @2
                           value
@@ -57,7 +57,7 @@ RSpec.describe BareRuby::Compiler::Pipeline do
                       predicate
                         constant_read name=A qualified=false owners=[] @1
                       subsequent reachable=true
-                        call name=puts safe_navigation=false forwarding=false @1
+                        call name=puts safe_navigation=false forwarding=false attribute_write=false @1
                           arguments
                             argument @1
                               value

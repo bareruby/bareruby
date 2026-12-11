@@ -253,7 +253,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call name=m safe_navigation=false forwarding=false @1
+                    call name=m safe_navigation=false forwarding=false attribute_write=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -264,7 +264,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call name=m safe_navigation=false forwarding=false @1
+                    call name=m safe_navigation=false forwarding=false attribute_write=false @1
                       arguments
                         argument @1
                           value
@@ -282,7 +282,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call name=m safe_navigation=false forwarding=false @1
+                    call name=m safe_navigation=false forwarding=false attribute_write=false @1
                       receiver
                         integer value=1 @1
                       arguments
@@ -299,7 +299,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call name=+ safe_navigation=false forwarding=false @1
+                    call name=+ safe_navigation=false forwarding=false attribute_write=false @1
                       receiver
                         integer value=1 @1
                       arguments
@@ -316,7 +316,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call name=m safe_navigation=true forwarding=false @1
+                    call name=m safe_navigation=true forwarding=false attribute_write=false @1
                       receiver
                         integer value=1 @1
       TEXT
@@ -329,7 +329,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call name=m safe_navigation=false forwarding=false @1
+                    call name=m safe_navigation=false forwarding=false attribute_write=false @1
                       arguments
                         argument @1
                           value
@@ -1190,14 +1190,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                       conditions
                         when @2
                           conditions
-                            call name==== safe_navigation=false forwarding=false @2
+                            call name==== safe_navigation=false forwarding=false attribute_write=false @2
                               receiver
                                 integer value=1 @2
                               arguments
                                 argument @2
                                   value
                                     case_subject @2
-                            call name==== safe_navigation=false forwarding=false @2
+                            call name==== safe_navigation=false forwarding=false attribute_write=false @2
                               receiver
                                 integer value=2 @2
                               arguments
@@ -1321,7 +1321,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call name=m safe_navigation=false forwarding=false @1
+                    call name=m safe_navigation=false forwarding=false attribute_write=false @1
                       block
                         block trailing_comma=false return_variable=#3 @1
                           positional_parameters
@@ -1346,7 +1346,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call name=m safe_navigation=false forwarding=false @1
+                    call name=m safe_navigation=false forwarding=false attribute_write=false @1
                       block
                         block trailing_comma=true return_variable=#2 @1
                           positional_parameters
@@ -1384,7 +1384,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                         local_variable_target variable=#1 @1
                       value
                         integer value=1 @1
-                    call name=m safe_navigation=false forwarding=false @2
+                    call name=m safe_navigation=false forwarding=false attribute_write=false @2
                       block
                         block trailing_comma=false return_variable=#2 @2
                           body
@@ -1392,7 +1392,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                               variables
                                 variable_definition #2
                               body
-                                call name=+ safe_navigation=false forwarding=false @2
+                                call name=+ safe_navigation=false forwarding=false attribute_write=false @2
                                   receiver
                                     local_variable_read variable=#1 @2
                                   arguments
@@ -1409,7 +1409,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call name=m safe_navigation=false forwarding=false @1
+                    call name=m safe_navigation=false forwarding=false attribute_write=false @1
                       block
                         block_argument @1
                           expression
@@ -1587,7 +1587,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                             variable_definition #1 name=b
                             variable_definition #2
                           body
-                            call name=n safe_navigation=false forwarding=false @2
+                            call name=n safe_navigation=false forwarding=false attribute_write=false @2
                               block
                                 block trailing_comma=false return_variable=#3 @2
                                   body
@@ -1620,7 +1620,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                             variable_definition #1
                             variable_definition #2
                           body
-                            call name=block_given? safe_navigation=false forwarding=false @2
+                            call name=block_given? safe_navigation=false forwarding=false attribute_write=false @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1631,7 +1631,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call name=block_given? safe_navigation=false forwarding=false @1
+                    call name=block_given? safe_navigation=false forwarding=false attribute_write=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1654,7 +1654,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                             variable_definition name=self
                             variable_definition #1
                           body
-                            call name=n safe_navigation=false forwarding=true @2
+                            call name=n safe_navigation=false forwarding=true attribute_write=false @2
                             super forwarding=true @3
       TEXT
 
@@ -1727,7 +1727,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                             variable_definition name=self
                             variable_definition #2
                           body
-                            call name=n safe_navigation=false forwarding=false @2
+                            call name=n safe_navigation=false forwarding=false attribute_write=false @2
                               block
                                 block #3 trailing_comma=false return_variable=#4 @2
                                   body
@@ -1948,7 +1948,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call name=m safe_navigation=false forwarding=false @1
+                    call name=m safe_navigation=false forwarding=false attribute_write=false @1
                       arguments
                         argument @1
                           value
