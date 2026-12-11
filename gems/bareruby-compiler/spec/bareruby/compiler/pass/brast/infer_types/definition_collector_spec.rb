@@ -286,6 +286,60 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
       it { expect(method_kinds(:Object)).to eq(m: [:undef_method]) }
     end
 
+    context "with attribute declarations of one and two names in a class" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+          attr_accessor :x
+          attr_reader :y, :w
+          attr_writer :z
+        end
+      RUBY
+
+      let(:readers) { { x: [:attr_reader], y: [:attr_reader], w: [:attr_reader] } }
+      let(:writers) { { "x=": [:attr_writer], "z=": [:attr_writer] } }
+
+      it { expect(method_kinds(:A)).to eq(readers.merge(writers)) }
+    end
+
+    context "with attribute declarations in a module and in the singleton class of a class" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        module M
+          attr_reader :v
+        end
+        class B
+          class << self
+            attr_writer :u
+          end
+        end
+      RUBY
+
+      it { expect(method_kinds(:M)).to eq(v: [:attr_reader]) }
+      it { expect(method_kinds(:"#<Class:B>")).to eq("u=": [:attr_writer]) }
+    end
+
+    context "with an attribute declaration after a method of the same name" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+          def x = 1
+          attr_reader :x
+        end
+      RUBY
+
+      it { expect(method_kinds(:A)).to eq(x: [:attr_reader]) }
+    end
+
+    context "with an attribute declaration at the top level" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        attr_reader :x
+      RUBY
+
+      it { expect(method_kinds(:Object)).to be_empty }
+    end
+
     context "with a class whose superclass is written only when it is reopened" do
       let(:source) { <<~RUBY }
         #{prelude}
