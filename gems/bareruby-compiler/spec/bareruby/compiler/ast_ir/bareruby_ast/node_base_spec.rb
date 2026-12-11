@@ -329,14 +329,16 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
       end
 
       context "with the callee of a CallNode" do
-        let(:call) { ast::CallNode.new(span:, name: :m, safe_navigation: false, forwarding: false) }
+        let(:call_attributes) { { span:, name: :m, safe_navigation: false, forwarding: false, attribute_write: false } }
+        let(:call) { ast::CallNode.new(**call_attributes) }
         let(:referencing) { call.tap { it.callee = referenced } }
 
         it { expect(copied_referencing.callee).to equal(copied_referenced) }
       end
 
       context "with the nil callee of a CallNode" do
-        let(:call) { ast::CallNode.new(span:, name: :m, safe_navigation: false, forwarding: false) }
+        let(:call_attributes) { { span:, name: :m, safe_navigation: false, forwarding: false, attribute_write: false } }
+        let(:call) { ast::CallNode.new(**call_attributes) }
         let(:referencing) { call.tap { it.nil_callee = referenced } }
 
         it { expect(copied_referencing.nil_callee).to equal(copied_referenced) }
@@ -359,38 +361,6 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         let(:referencing) { primitive_call.tap { it.callee = referenced } }
 
         it { expect(copied_referencing.callee).to equal(copied_referenced) }
-      end
-
-      context "with the callee of an OperatorWriteNode" do
-        let(:referencing) { ast::OperatorWriteNode.new(span:, binary_operator: :+).tap { it.callee = referenced } }
-
-        it { expect(copied_referencing.callee).to equal(copied_referenced) }
-      end
-
-      context "with the reader callee of an AttributeTargetNode" do
-        let(:target) { ast::AttributeTargetNode.new(span:, name: :x, safe_navigation: false) }
-        let(:referencing) { target.tap { it.reader_callee = referenced } }
-
-        it { expect(copied_referencing.reader_callee).to equal(copied_referenced) }
-      end
-
-      context "with the writer callee of an AttributeTargetNode" do
-        let(:target) { ast::AttributeTargetNode.new(span:, name: :x, safe_navigation: false) }
-        let(:referencing) { target.tap { it.writer_callee = referenced } }
-
-        it { expect(copied_referencing.writer_callee).to equal(copied_referenced) }
-      end
-
-      context "with the reader callee of an IndexTargetNode" do
-        let(:referencing) { ast::IndexTargetNode.new(span:).tap { it.reader_callee = referenced } }
-
-        it { expect(copied_referencing.reader_callee).to equal(copied_referenced) }
-      end
-
-      context "with the writer callee of an IndexTargetNode" do
-        let(:referencing) { ast::IndexTargetNode.new(span:).tap { it.writer_callee = referenced } }
-
-        it { expect(copied_referencing.writer_callee).to equal(copied_referenced) }
       end
 
       context "with the parameter of an ArgumentNode" do

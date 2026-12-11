@@ -543,12 +543,13 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       let(:arguments) { { arguments: [argument_one, keyword_argument], block: [block_argument] } }
 
       context "on a safe navigation call with a receiver and a positional argument 1" do
-        let(:call) { described_class::CallNode.new(span:, name: :m, safe_navigation: true, forwarding: false) }
+        let(:call_attributes) { { span:, name: :m, safe_navigation: true, forwarding: false, attribute_write: false } }
+        let(:call) { described_class::CallNode.new(**call_attributes) }
         let(:statements) { [with_children(call, receiver: [receiver], **arguments)] }
 
         let(:expected_text) { <<~TEXT }
           #{source_header}
-                      call name=m safe_navigation=true forwarding=false @1
+                      call name=m safe_navigation=true forwarding=false attribute_write=false @1
                         receiver
                           constant_read name=R qualified=false @1
                         arguments
@@ -620,11 +621,12 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
 
     context "with a call that forwards its arguments with ..." do
-      let(:statements) { [described_class::CallNode.new(span:, name: :m, safe_navigation: false, forwarding: true)] }
+      let(:call_attributes) { { span:, name: :m, safe_navigation: false, forwarding: true, attribute_write: false } }
+      let(:statements) { [described_class::CallNode.new(**call_attributes)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    call name=m safe_navigation=false forwarding=true @1
+                    call name=m safe_navigation=false forwarding=true attribute_write=false @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -639,7 +641,8 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       let(:argument_two) { with_children(described_class::ArgumentNode.new(span:, name: nil), value: [two]) }
       let(:row_path) { described_class::NilArgumentPathNode.new(span:, nil_arguments: [0], callee: definition) }
       let(:raising_path) { described_class::NilArgumentPathNode.new(span:, nil_arguments: [1], callee: nil) }
-      let(:call) { described_class::CallNode.new(span:, name: :+, safe_navigation: false, forwarding: false) }
+      let(:call_attributes) { { span:, name: :+, safe_navigation: false, forwarding: false, attribute_write: false } }
+      let(:call) { described_class::CallNode.new(**call_attributes) }
       let(:arguments) { [argument_one, argument_two] }
       let(:nil_argument_paths) { [row_path, raising_path] }
       let(:statements) { [definition, with_children(call, arguments:, nil_argument_paths:)] }
@@ -651,7 +654,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                         scope @1
                           variables
                             variable_definition #2 type=Int @1
-                    call name=+ safe_navigation=false forwarding=false @1
+                    call name=+ safe_navigation=false forwarding=false attribute_write=false @1
                       arguments
                         argument @1
                           value
