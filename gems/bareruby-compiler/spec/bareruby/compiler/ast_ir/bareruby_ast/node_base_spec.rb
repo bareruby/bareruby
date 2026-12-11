@@ -363,12 +363,6 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.callee).to equal(copied_referenced) }
       end
 
-      context "with the callee of an OperatorWriteNode" do
-        let(:referencing) { ast::OperatorWriteNode.new(span:, binary_operator: :+).tap { it.callee = referenced } }
-
-        it { expect(copied_referencing.callee).to equal(copied_referenced) }
-      end
-
       context "with the reader callee of an AttributeTargetNode" do
         let(:target) { ast::AttributeTargetNode.new(span:, name: :x, safe_navigation: false) }
         let(:referencing) { target.tap { it.reader_callee = referenced } }

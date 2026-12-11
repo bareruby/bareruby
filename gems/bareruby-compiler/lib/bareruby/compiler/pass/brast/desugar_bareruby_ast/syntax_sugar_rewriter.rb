@@ -7,7 +7,8 @@ module BareRuby
     module Pass
       module BRAST
         class DesugarBareRubyAST
-          class SyntaxSugarRewriter
+          # SyntaxSugarRewriter stays one class instead of one per rule, so it grows with each rule of the syntax sugar.
+          class SyntaxSugarRewriter # rubocop:disable Metrics/ClassLength
             def initialize(root)
               @root = root
             end
@@ -17,6 +18,7 @@ module BareRuby
               rewrite_children(@root) { rescue_modifier(it) }
               rewrite_children(@root) { inheritance(it) }
               rewrite_children(@root) { attribute_write(it) }
+              rewrite_children(@root) { operator_write(it) }
               nil
             end
 
@@ -94,6 +96,109 @@ module BareRuby
               move_chain(value, argument.value)
               call.arguments.insert_before(argument)
               call
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method rewrites every kind of target of an operator assignment
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method rewrites every kind of target of an operator assignment
+            def operator_write(node)
+              return node unless node.is_a?(Compiler::ASTIR::BareRubyAST::OperatorWriteNode)
+
+              node => { span:, target:, binary_operator:, value: }
+
+              target_node = target.after
+              operation = Compiler::ASTIR::BareRubyAST::CallNode.new(
+                span:, name: binary_operator, safe_navigation: false, forwarding: false, attribute_write: false
+              )
+              argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span:, name: nil)
+              move_chain(value, argument.value)
+              operation.arguments.insert_before(argument)
+              unless target_node in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
+                                    Compiler::ASTIR::BareRubyAST::IndexTargetNode
+                operation.receiver.insert_before(variable_read(target_node))
+                write = Compiler::ASTIR::BareRubyAST::WriteNode.new(span:)
+                write.target.insert_before(target_node.detach)
+                write.value.insert_before(operation)
+                return write
+              end
+
+              statements = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span:)
+              receiver_write, receiver_variable = temporary(node, target_node.receiver)
+              statements.body.insert_before(receiver_write)
+              index = target_node.is_a?(Compiler::ASTIR::BareRubyAST::IndexTargetNode)
+              index_variables = []
+              if index
+                index_argument = target_node.arguments.after
+                until index_argument.terminal?
+                  index_write, index_variable = temporary(node, index_argument.value)
+                  statements.body.insert_before(index_write)
+                  index_variables << [index_argument.name, index_variable]
+                  index_argument = index_argument.after
+                end
+              end
+              reader_name = index ? :[] : target_node.name
+              safe_navigation = !index && target_node.safe_navigation
+              reader = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name: reader_name, safe_navigation: false,
+                                                                  forwarding: false, attribute_write: false)
+              writer = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name: :"#{reader_name}=", safe_navigation:,
+                                                                  forwarding: false, attribute_write: true)
+              [reader, writer].each do |call|
+                receiver_read = Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:,
+                                                                                        variable: receiver_variable)
+                call.receiver.insert_before(receiver_read)
+                index_variables.each do |name, variable|
+                  index_read = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span:, name:)
+                  variable_read = Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:, variable:)
+                  index_read.value.insert_before(variable_read)
+                  call.arguments.insert_before(index_read)
+                end
+              end
+              operation.receiver.insert_before(reader)
+              written = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span:, name: nil)
+              written.value.insert_before(operation)
+              writer.arguments.insert_before(written)
+              statements.body.insert_before(writer)
+              statements
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one case builds the read for each kind of variable
+            def variable_read(target)
+              span = target.span
+              case target
+              in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable:]
+                Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:, variable:)
+              in Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode[name:]
+                Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode.new(span:, name:)
+              in Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode[name:]
+                Compiler::ASTIR::BareRubyAST::ClassVariableReadNode.new(span:, name:)
+              in Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode[name:]
+                Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode.new(span:, name:)
+              in Compiler::ASTIR::BareRubyAST::ConstantTargetNode[name:, qualified:, receiver:]
+                read = Compiler::ASTIR::BareRubyAST::ConstantReadNode.new(span:, name:, qualified:)
+                receiver_node = receiver.after
+                until receiver_node.terminal?
+                  read.receiver.insert_before(receiver_node.duplicate)
+                  receiver_node = receiver_node.after
+                end
+                read
+              end
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method finds the scope, declares the variable and builds its assignment
+            def temporary(node, value)
+              scope = node.parent
+              until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
+                scope = scope.parent
+                scope = scope.body.after if scope in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode |
+                                                     Compiler::ASTIR::BareRubyAST::BlockNode |
+                                                     Compiler::ASTIR::BareRubyAST::LambdaNode
+              end
+              variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: nil)
+              scope.variables.insert_before(variable)
+              write = Compiler::ASTIR::BareRubyAST::WriteNode.new(span: node.span)
+              target = Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode.new(span: node.span, variable:)
+              write.target.insert_before(target)
+              move_chain(value, write.value)
+              [write, variable]
             end
 
             def move_chain(from_terminal, to_terminal)

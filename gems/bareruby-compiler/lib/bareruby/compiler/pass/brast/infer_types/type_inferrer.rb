@@ -104,7 +104,6 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then infer_read(node)
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then infer_constant_read(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then infer_write(node)
-              in Compiler::ASTIR::BareRubyAST::OperatorWriteNode then infer_operator_write(node)
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
                 infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
@@ -359,35 +358,6 @@ module BareRuby
               end
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one case covers every kind of target of an assignment
-            def infer_operator_write(write)
-              case write.target.after
-              in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable:] => target
-                type = infer_operator(write, infer_read(target))
-                widen(variable, type)
-                @current_types[variable] = type
-                type
-              in Compiler::ASTIR::BareRubyAST::ConstantTargetNode => target
-                receiver_type = infer_statements(target.receiver) unless target.receiver.after.terminal?
-                target.owners = constant_owners(target, receiver_type)
-                type = infer_operator(write, constant_type(target.owners, target.name))
-                owner = constant_write_owner(target, receiver_type)
-                if owner
-                  widen_constant(owner, target.name, type)
-                  target.type = constant_type([owner], target.name)
-                end
-                type
-              in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
-                 Compiler::ASTIR::BareRubyAST::IndexTargetNode => target
-                infer_target_write(target) do |receiver_type, index_types|
-                  type = infer_operator(write, read_target(target, receiver_type, index_types))
-                  write_target(target, receiver_type, index_types, type)
-                  type
-                end
-              else nil
-              end
-            end
-
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of target of an assignment
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of target of an assignment
             def infer_logical_write(write)
@@ -459,14 +429,6 @@ module BareRuby
               target.writer_callee = callee
               index_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
               nil
-            end
-
-            def infer_operator(write, current_type)
-              type = infer_statements(write.value)
-              value_type = type == :never ? :nil : type
-              callee, = resolve_call(current_type, write.binary_operator, [[nil, value_type]])
-              write.callee = callee
-              callee&.return_variable&.type
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method follows a call in the order it evaluates
