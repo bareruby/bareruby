@@ -363,32 +363,6 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.callee).to equal(copied_referenced) }
       end
 
-      context "with the reader callee of an AttributeTargetNode" do
-        let(:target) { ast::AttributeTargetNode.new(span:, name: :x, safe_navigation: false) }
-        let(:referencing) { target.tap { it.reader_callee = referenced } }
-
-        it { expect(copied_referencing.reader_callee).to equal(copied_referenced) }
-      end
-
-      context "with the writer callee of an AttributeTargetNode" do
-        let(:target) { ast::AttributeTargetNode.new(span:, name: :x, safe_navigation: false) }
-        let(:referencing) { target.tap { it.writer_callee = referenced } }
-
-        it { expect(copied_referencing.writer_callee).to equal(copied_referenced) }
-      end
-
-      context "with the reader callee of an IndexTargetNode" do
-        let(:referencing) { ast::IndexTargetNode.new(span:).tap { it.reader_callee = referenced } }
-
-        it { expect(copied_referencing.reader_callee).to equal(copied_referenced) }
-      end
-
-      context "with the writer callee of an IndexTargetNode" do
-        let(:referencing) { ast::IndexTargetNode.new(span:).tap { it.writer_callee = referenced } }
-
-        it { expect(copied_referencing.writer_callee).to equal(copied_referenced) }
-      end
-
       context "with the parameter of an ArgumentNode" do
         let(:referencing) { ast::ArgumentNode.new(span:, name: nil).tap { it.parameter = referenced } }
 

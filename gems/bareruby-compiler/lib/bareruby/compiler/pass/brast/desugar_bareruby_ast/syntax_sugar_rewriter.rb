@@ -19,6 +19,7 @@ module BareRuby
               rewrite_children(@root) { inheritance(it) }
               rewrite_children(@root) { attribute_write(it) }
               rewrite_children(@root) { operator_write(it) }
+              rewrite_children(@root) { logical_write(it) }
               nil
             end
 
@@ -157,6 +158,68 @@ module BareRuby
               written.value.insert_before(operation)
               writer.arguments.insert_before(written)
               statements.body.insert_before(writer)
+              statements
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method rewrites every kind of target of a logical assignment
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method rewrites every kind of target of a logical assignment
+            def logical_write(node)
+              return node unless node in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
+
+              node => { span:, target:, value: }
+              target_node = target.after
+              return node if target_node in Compiler::ASTIR::BareRubyAST::ConstantTargetNode |
+                                            Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode
+
+              or_write = node.is_a?(Compiler::ASTIR::BareRubyAST::OrWriteNode)
+              junction = or_write ? Compiler::ASTIR::BareRubyAST::OrNode.new(span:) : Compiler::ASTIR::BareRubyAST::AndNode.new(span:)
+              unless target_node in Compiler::ASTIR::BareRubyAST::AttributeTargetNode |
+                                    Compiler::ASTIR::BareRubyAST::IndexTargetNode
+                junction.left.insert_before(variable_read(target_node))
+                write = Compiler::ASTIR::BareRubyAST::WriteNode.new(span:)
+                write.target.insert_before(target_node.detach)
+                move_chain(value, write.value)
+                junction.right.insert_before(write)
+                return junction
+              end
+
+              statements = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span:)
+              receiver_write, receiver_variable = temporary(node, target_node.receiver)
+              statements.body.insert_before(receiver_write)
+              index = target_node.is_a?(Compiler::ASTIR::BareRubyAST::IndexTargetNode)
+              index_variables = []
+              if index
+                index_argument = target_node.arguments.after
+                until index_argument.terminal?
+                  index_write, index_variable = temporary(node, index_argument.value)
+                  statements.body.insert_before(index_write)
+                  index_variables << [index_argument.name, index_variable]
+                  index_argument = index_argument.after
+                end
+              end
+              reader_name = index ? :[] : target_node.name
+              safe_navigation = !index && target_node.safe_navigation
+              reader = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name: reader_name, safe_navigation:,
+                                                                  forwarding: false, attribute_write: false)
+              writer = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name: :"#{reader_name}=", safe_navigation:,
+                                                                  forwarding: false, attribute_write: true)
+              [reader, writer].each do |call|
+                receiver_read = Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:,
+                                                                                        variable: receiver_variable)
+                call.receiver.insert_before(receiver_read)
+                index_variables.each do |name, variable|
+                  index_read = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span:, name:)
+                  variable_read = Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:, variable:)
+                  index_read.value.insert_before(variable_read)
+                  call.arguments.insert_before(index_read)
+                end
+              end
+              written = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span:, name: nil)
+              move_chain(value, written.value)
+              writer.arguments.insert_before(written)
+              junction.left.insert_before(reader)
+              junction.right.insert_before(writer)
+              statements.body.insert_before(junction)
               statements
             end
 

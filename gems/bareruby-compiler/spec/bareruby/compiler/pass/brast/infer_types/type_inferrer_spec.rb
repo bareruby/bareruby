@@ -2004,6 +2004,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       let(:expected_text) { <<~TEXT }
         #{program_header}
+                    variable_definition #1 type=Int32
+                    variable_definition #2 type=Int32
+                    variable_definition #3 type=Int32
                   body
                     class @1
                       constant_path
@@ -2013,67 +2016,101 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           variables
                             variable_definition name=self type=#<Class:Integer>
                           body
-                            method_definition #1 name=x kind=def forwarding=false return_variable=#2 @2
+                            method_definition #4 name=x kind=def forwarding=false return_variable=#5 @2
                               body
                                 scope @2
                                   variables
                                     variable_definition name=self type=Int32
-                                    variable_definition #2 type=nil
+                                    variable_definition #5 type=nil
                                   body
                                     nil @2
-                            method_definition #3 name=x= kind=def forwarding=false return_variable=#5 @3
+                            method_definition #6 name=x= kind=def forwarding=false return_variable=#8 @3
                               positional_parameters
-                                parameter variable=#4 @3
+                                parameter variable=#7 @3
                               body
                                 scope @3
                                   variables
                                     variable_definition name=self type=Int32
-                                    variable_definition #4 name=v type=Float
-                                    variable_definition #5 type=Float
+                                    variable_definition #7 name=v type=Float
+                                    variable_definition #8 type=Float
                                   body
-                                    local_variable_read variable=#4 type=Float @4
-                            method_definition #6 name=[] kind=def forwarding=false return_variable=#8 @6
+                                    local_variable_read variable=#7 type=Float @4
+                            method_definition #9 name=[] kind=def forwarding=false return_variable=#11 @6
                               positional_parameters
-                                parameter variable=#7 @6
+                                parameter variable=#10 @6
                               body
                                 scope @6
                                   variables
                                     variable_definition name=self type=Int32
-                                    variable_definition #7 name=i type=Int32
-                                    variable_definition #8 type=Int32
+                                    variable_definition #10 name=i type=Int32
+                                    variable_definition #11 type=Int32
                                   body
-                                    local_variable_read variable=#7 type=Int32 @6
-                            method_definition #9 name=[]= kind=def forwarding=false return_variable=#12 @7
+                                    local_variable_read variable=#10 type=Int32 @6
+                            method_definition #12 name=[]= kind=def forwarding=false return_variable=#15 @7
                               positional_parameters
-                                parameter variable=#10 @7
-                                parameter variable=#11 @7
+                                parameter variable=#13 @7
+                                parameter variable=#14 @7
                               body
                                 scope @7
                                   variables
                                     variable_definition name=self type=Int32
-                                    variable_definition #10 name=i type=Int32
-                                    variable_definition #11 name=v type=Float
-                                    variable_definition #12 type=Float
+                                    variable_definition #13 name=i type=Int32
+                                    variable_definition #14 name=v type=Float
+                                    variable_definition #15 type=Float
                                   body
-                                    local_variable_read variable=#11 type=Float @8
-                    or_write @11
-                      target
-                        attribute_target name=x safe_navigation=false reader_callee=#1 writer_callee=#3 @11
-                          receiver
+                                    local_variable_read variable=#14 type=Float @8
+                    statements @11
+                      body
+                        write @11
+                          target
+                            local_variable_target variable=#1 @11
+                          value
                             integer value=2 @11
-                      value reachable=true
-                        float value="2.5" @11
-                    and_write @12
-                      target
-                        index_target reader_callee=#6 writer_callee=#9 @12
-                          receiver
+                        or @11
+                          left
+                            call name=x safe_navigation=false forwarding=false attribute_write=false callee=#4 @11
+                              receiver
+                                local_variable_read variable=#1 type=Int32 @11
+                          right reachable=true
+                            call name=x= safe_navigation=false forwarding=false attribute_write=true callee=#6 @11
+                              receiver
+                                local_variable_read variable=#1 type=Int32 @11
+                              arguments
+                                argument parameter=#7 @11
+                                  value
+                                    float value="2.5" @11
+                    statements @12
+                      body
+                        write @12
+                          target
+                            local_variable_target variable=#2 @12
+                          value
                             integer value=2 @12
-                          arguments
-                            argument parameter=#10 @12
-                              value
-                                integer value=1 @12
-                      value reachable=true
-                        float value="3.5" @12
+                        write @12
+                          target
+                            local_variable_target variable=#3 @12
+                          value
+                            integer value=1 @12
+                        and @12
+                          left
+                            call name=[] safe_navigation=false forwarding=false attribute_write=false callee=#9 @12
+                              receiver
+                                local_variable_read variable=#2 type=Int32 @12
+                              arguments
+                                argument parameter=#10 @12
+                                  value
+                                    local_variable_read variable=#3 type=Int32 @12
+                          right reachable=true
+                            call name=[]= safe_navigation=false forwarding=false attribute_write=true callee=#12 @12
+                              receiver
+                                local_variable_read variable=#2 type=Int32 @12
+                              arguments
+                                argument parameter=#13 @12
+                                  value
+                                    local_variable_read variable=#3 type=Int32 @12
+                                argument parameter=#14 @12
+                                  value
+                                    float value="3.5" @12
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -2518,11 +2555,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @1
                       value
-                        or_write @1
-                          target
-                            local_variable_target variable=#2 type=nil @1
-                          value reachable=true
-                            integer value=1 @1
+                        or @1
+                          left
+                            local_variable_read variable=#2 type=nil @1
+                          right reachable=true
+                            write @1
+                              target
+                                local_variable_target variable=#2 @1
+                              value
+                                integer value=1 @1
                     write @2
                       target
                         local_variable_target variable=#3 @2
@@ -2532,11 +2573,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#4 @3
                       value
-                        and_write @3
-                          target
-                            local_variable_target variable=#3 type=nil @3
-                          value reachable=false
-                            float value="1.5" @3
+                        and @3
+                          left
+                            local_variable_read variable=#3 type=nil @3
+                          right reachable=false
+                            write @3
+                              target
+                                local_variable_target variable=#3 @3
+                              value
+                                float value="1.5" @3
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -2565,11 +2610,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         local_variable_target variable=#1 @1
                       value
                         true @1
-                    or_write @2
-                      target
-                        local_variable_target variable=#2 type=nil @2
-                      value reachable=true
-                        integer value=1 @2
+                    or @2
+                      left
+                        local_variable_read variable=#2 type=nil @2
+                      right reachable=true
+                        write @2
+                          target
+                            local_variable_target variable=#2 @2
+                          value
+                            integer value=1 @2
                     write @3
                       target
                         local_variable_target variable=#3 @3
@@ -2586,11 +2635,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             integer value=2 @4
                           subsequent reachable=true
                             nil @4
-                    or_write @5
-                      target
-                        local_variable_target variable=#4 type=Int32? @5
-                      value reachable=true
-                        integer value=3 @5
+                    or @5
+                      left
+                        local_variable_read variable=#4 type=Int32? @5
+                      right reachable=true
+                        write @5
+                          target
+                            local_variable_target variable=#4 @5
+                          value
+                            integer value=3 @5
                     write @6
                       target
                         local_variable_target variable=#5 @6
@@ -2642,6 +2695,116 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a logical assignment to an index of a receiver that may be nil" do
+      let(:source) { <<~RUBY }
+        class Integer
+          def [](i) = i
+          def []=(i, v)
+            v
+          end
+        end
+        t = true
+        a = (t ? 1 : nil)
+        s = (a[0] ||= 4)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=a type=Int32?
+                    variable_definition #3 name=s type=Int32
+                    variable_definition #4 type=Int32?
+                    variable_definition #5 type=Int32
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #6 name=[] kind=def forwarding=false return_variable=#8 @2
+                              positional_parameters
+                                parameter variable=#7 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #7 name=i type=Int32
+                                    variable_definition #8 type=Int32
+                                  body
+                                    local_variable_read variable=#7 type=Int32 @2
+                            method_definition #9 name=[]= kind=def forwarding=false return_variable=#12 @3
+                              positional_parameters
+                                parameter variable=#10 @3
+                                parameter variable=#11 @3
+                              body
+                                scope @3
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #10 name=i type=Int32
+                                    variable_definition #11 name=v type=Int32
+                                    variable_definition #12 type=Int32
+                                  body
+                                    local_variable_read variable=#11 type=Int32 @4
+                    write @7
+                      target
+                        local_variable_target variable=#1 @7
+                      value
+                        true @7
+                    write @8
+                      target
+                        local_variable_target variable=#2 @8
+                      value
+                        if @8
+                          predicate
+                            local_variable_read variable=#1 type=Bool @8
+                          statements reachable=true
+                            integer value=1 @8
+                          subsequent reachable=true
+                            nil @8
+                    write @9
+                      target
+                        local_variable_target variable=#3 @9
+                      value
+                        statements @9
+                          body
+                            write @9
+                              target
+                                local_variable_target variable=#4 @9
+                              value
+                                local_variable_read variable=#2 type=Int32? @9
+                            write @9
+                              target
+                                local_variable_target variable=#5 @9
+                              value
+                                integer value=0 @9
+                            or @9
+                              left
+                                call name=[] safe_navigation=false forwarding=false attribute_write=false callee=#6 @9
+                                  receiver
+                                    local_variable_read variable=#4 type=Int32? @9
+                                  arguments
+                                    argument parameter=#7 @9
+                                      value
+                                        local_variable_read variable=#5 type=Int32 @9
+                              right reachable=false
+                                call name=[]= safe_navigation=false forwarding=false attribute_write=true callee=#9 @9
+                                  receiver
+                                    local_variable_read variable=#4 type=Int32? @9
+                                  arguments
+                                    argument parameter=#10 @9
+                                      value
+                                        local_variable_read variable=#5 type=Int32 @9
+                                    argument parameter=#11 @9
+                                      value
+                                        integer value=4 @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with logical assignments to an attribute and to an index whose values are used" do
       let(:source) { <<~RUBY }
         class Integer
@@ -2664,6 +2827,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     variable_definition #1 name=r type=Float
                     variable_definition #2 name=s type=Float?
                     variable_definition #3 name=t type=Int64
+                    variable_definition #4 type=Int32
+                    variable_definition #5 type=Int32
+                    variable_definition #6 type=Int32
+                    variable_definition #7 type=Int32
                   body
                     class @1
                       constant_path
@@ -2673,86 +2840,133 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           variables
                             variable_definition name=self type=#<Class:Integer>
                           body
-                            method_definition #4 name=x kind=def forwarding=false return_variable=#5 @2
+                            method_definition #8 name=x kind=def forwarding=false return_variable=#9 @2
                               body
                                 scope @2
                                   variables
                                     variable_definition name=self type=Int32
-                                    variable_definition #5 type=nil
+                                    variable_definition #9 type=nil
                                   body
                                     nil @2
-                            method_definition #6 name=x= kind=def forwarding=false return_variable=#8 @3
+                            method_definition #10 name=x= kind=def forwarding=false return_variable=#12 @3
                               positional_parameters
-                                parameter variable=#7 @3
+                                parameter variable=#11 @3
                               body
                                 scope @3
                                   variables
                                     variable_definition name=self type=Int32
-                                    variable_definition #7 name=v type=Float
-                                    variable_definition #8 type=Float
+                                    variable_definition #11 name=v type=Float
+                                    variable_definition #12 type=Float
                                   body
-                                    local_variable_read variable=#7 type=Float @4
-                            method_definition #9 name=[] kind=def forwarding=false return_variable=#11 @6
+                                    local_variable_read variable=#11 type=Float @4
+                            method_definition #13 name=[] kind=def forwarding=false return_variable=#15 @6
                               positional_parameters
-                                parameter variable=#10 @6
+                                parameter variable=#14 @6
                               body
                                 scope @6
                                   variables
                                     variable_definition name=self type=Int32
-                                    variable_definition #10 name=i type=Int32
-                                    variable_definition #11 type=Int32
+                                    variable_definition #14 name=i type=Int32
+                                    variable_definition #15 type=Int32
                                   body
                                     integer value=1 @6
-                            method_definition #12 name=[]= kind=def forwarding=false return_variable=#15 @7
+                            method_definition #16 name=[]= kind=def forwarding=false return_variable=#19 @7
                               positional_parameters
-                                parameter variable=#13 @7
-                                parameter variable=#14 @7
+                                parameter variable=#17 @7
+                                parameter variable=#18 @7
                               body
                                 scope @7
                                   variables
                                     variable_definition name=self type=Int32
-                                    variable_definition #13 name=i type=Int32
-                                    variable_definition #14 name=v type=Int64
-                                    variable_definition #15 type=Int64
+                                    variable_definition #17 name=i type=Int32
+                                    variable_definition #18 name=v type=Int64
+                                    variable_definition #19 type=Int64
                                   body
-                                    local_variable_read variable=#14 type=Int64 @8
+                                    local_variable_read variable=#18 type=Int64 @8
                     write @11
                       target
                         local_variable_target variable=#1 @11
                       value
-                        or_write @11
-                          target
-                            attribute_target name=x safe_navigation=false reader_callee=#4 writer_callee=#6 @11
-                              receiver
+                        statements @11
+                          body
+                            write @11
+                              target
+                                local_variable_target variable=#4 @11
+                              value
                                 integer value=2 @11
-                          value reachable=true
-                            float value="1.5" @11
+                            or @11
+                              left
+                                call name=x safe_navigation=false forwarding=false attribute_write=false callee=#8 @11
+                                  receiver
+                                    local_variable_read variable=#4 type=Int32 @11
+                              right reachable=true
+                                call name=x= safe_navigation=false forwarding=false attribute_write=true callee=#10 @11
+                                  receiver
+                                    local_variable_read variable=#4 type=Int32 @11
+                                  arguments
+                                    argument parameter=#11 @11
+                                      value
+                                        float value="1.5" @11
                     write @12
                       target
                         local_variable_target variable=#2 @12
                       value
-                        and_write @12
-                          target
-                            attribute_target name=x safe_navigation=false reader_callee=#4 writer_callee=#6 @12
-                              receiver
+                        statements @12
+                          body
+                            write @12
+                              target
+                                local_variable_target variable=#5 @12
+                              value
                                 integer value=2 @12
-                          value reachable=false
-                            float value="1.5" @12
+                            and @12
+                              left
+                                call name=x safe_navigation=false forwarding=false attribute_write=false callee=#8 @12
+                                  receiver
+                                    local_variable_read variable=#5 type=Int32 @12
+                              right reachable=false
+                                call name=x= safe_navigation=false forwarding=false attribute_write=true callee=#10 @12
+                                  receiver
+                                    local_variable_read variable=#5 type=Int32 @12
+                                  arguments
+                                    argument parameter=#11 @12
+                                      value
+                                        float value="1.5" @12
                     write @13
                       target
                         local_variable_target variable=#3 @13
                       value
-                        or_write @13
-                          target
-                            index_target reader_callee=#9 writer_callee=#12 @13
-                              receiver
+                        statements @13
+                          body
+                            write @13
+                              target
+                                local_variable_target variable=#6 @13
+                              value
                                 integer value=2 @13
-                              arguments
-                                argument parameter=#13 @13
-                                  value
-                                    integer value=0 @13
-                          value reachable=false
-                            integer value=2147483648 @13
+                            write @13
+                              target
+                                local_variable_target variable=#7 @13
+                              value
+                                integer value=0 @13
+                            or @13
+                              left
+                                call name=[] safe_navigation=false forwarding=false attribute_write=false callee=#13 @13
+                                  receiver
+                                    local_variable_read variable=#6 type=Int32 @13
+                                  arguments
+                                    argument parameter=#14 @13
+                                      value
+                                        local_variable_read variable=#7 type=Int32 @13
+                              right reachable=false
+                                call name=[]= safe_navigation=false forwarding=false attribute_write=true callee=#16 @13
+                                  receiver
+                                    local_variable_read variable=#6 type=Int32 @13
+                                  arguments
+                                    argument parameter=#17 @13
+                                      value
+                                        local_variable_read variable=#7 type=Int32 @13
+                                    argument parameter=#18 @13
+                                      value
+                                        integer value=2147483648 @13
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -2989,6 +3203,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                     variable_definition #7 name=y type=Int32?
                     variable_definition #8 name=z type=Int32?
                     variable_definition #9 type=Int32?
+                    variable_definition #10 type=Int32?
                   body
                     class @1
                       constant_path
@@ -2998,36 +3213,36 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           variables
                             variable_definition name=self type=#<Class:Integer>
                           body
-                            method_definition #10 name=x kind=def forwarding=false return_variable=#11 @2
+                            method_definition #11 name=x kind=def forwarding=false return_variable=#12 @2
                               body
                                 scope @2
                                   variables
                                     variable_definition name=self type=Int32
-                                    variable_definition #11 type=Int32
+                                    variable_definition #12 type=Int32
                                   body
                                     integer value=1 @2
-                            method_definition #12 name=x= kind=def forwarding=false return_variable=#14 @3
+                            method_definition #13 name=x= kind=def forwarding=false return_variable=#15 @3
                               positional_parameters
-                                parameter variable=#13 @3
+                                parameter variable=#14 @3
                               body
                                 scope @3
                                   variables
                                     variable_definition name=self type=Int32
-                                    variable_definition #13 name=v type=Int32
-                                    variable_definition #14 type=Int32
+                                    variable_definition #14 name=v type=Int32
+                                    variable_definition #15 type=Int32
                                   body
-                                    local_variable_read variable=#13 type=Int32 @4
-                            method_definition #15 name=+ kind=def forwarding=false return_variable=#17 @6
+                                    local_variable_read variable=#14 type=Int32 @4
+                            method_definition #16 name=+ kind=def forwarding=false return_variable=#18 @6
                               positional_parameters
-                                parameter variable=#16 @6
+                                parameter variable=#17 @6
                               body
                                 scope @6
                                   variables
                                     variable_definition name=self type=Int32
-                                    variable_definition #16 name=o type=Int32
-                                    variable_definition #17 type=Int32
+                                    variable_definition #17 name=o type=Int32
+                                    variable_definition #18 type=Int32
                                   body
-                                    local_variable_read variable=#16 type=Int32 @6
+                                    local_variable_read variable=#17 type=Int32 @6
                     write @8
                       target
                         local_variable_target variable=#1 @8
@@ -3048,11 +3263,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#3 @10
                       value
-                        call name=x= safe_navigation=true forwarding=false attribute_write=true callee=#12 @10
+                        call name=x= safe_navigation=true forwarding=false attribute_write=true callee=#13 @10
                           receiver
                             local_variable_read variable=#2 type=Int32? @10
                           arguments reachable=true
-                            argument parameter=#13 @10
+                            argument parameter=#14 @10
                               value
                                 integer value=2 @10
                     write @11
@@ -3066,32 +3281,45 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 local_variable_target variable=#9 @11
                               value
                                 local_variable_read variable=#2 type=Int32? @11
-                            call name=x= safe_navigation=true forwarding=false attribute_write=true callee=#12 @11
+                            call name=x= safe_navigation=true forwarding=false attribute_write=true callee=#13 @11
                               receiver
                                 local_variable_read variable=#9 type=Int32? @11
                               arguments reachable=true
-                                argument parameter=#13 @11
+                                argument parameter=#14 @11
                                   value
-                                    call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#15 @11
+                                    call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#16 @11
                                       receiver
-                                        call name=x safe_navigation=false forwarding=false attribute_write=false callee=#10 @11
+                                        call name=x safe_navigation=false forwarding=false attribute_write=false callee=#11 @11
                                           receiver
                                             local_variable_read variable=#9 type=Int32? @11
                                       arguments
-                                        argument parameter=#16 @11
+                                        argument parameter=#17 @11
                                           value
                                             integer value=1 @11
                     write @12
                       target
                         local_variable_target variable=#5 @12
                       value
-                        or_write @12
-                          target
-                            attribute_target name=x safe_navigation=true reader_callee=#10 writer_callee=#12 @12
-                              receiver
+                        statements @12
+                          body
+                            write @12
+                              target
+                                local_variable_target variable=#10 @12
+                              value
                                 local_variable_read variable=#2 type=Int32? @12
-                          value reachable=false
-                            integer value=3 @12
+                            or @12
+                              left
+                                call name=x safe_navigation=true forwarding=false attribute_write=false callee=#11 @12
+                                  receiver
+                                    local_variable_read variable=#10 type=Int32? @12
+                              right reachable=true
+                                call name=x= safe_navigation=true forwarding=false attribute_write=true callee=#13 @12
+                                  receiver
+                                    local_variable_read variable=#10 type=Int32? @12
+                                  arguments reachable=true
+                                    argument parameter=#14 @12
+                                      value
+                                        integer value=3 @12
                     write @13
                       target
                         local_variable_target variable=#6 @13

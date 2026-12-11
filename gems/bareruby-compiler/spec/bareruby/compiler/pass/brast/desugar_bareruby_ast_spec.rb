@@ -471,6 +471,164 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with logical assignments to a local, an instance, a global, a class variable and a constant" do
+      let(:source) { <<~RUBY }
+        a ||= 1
+        @b &&= 2
+        $c ||= 3
+        D ||= 4
+        @@e &&= 5
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        root
+          programs
+            program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self
+                    variable_definition #1 name=a
+                  body
+                    or @1
+                      left
+                        local_variable_read variable=#1 @1
+                      right
+                        write @1
+                          target
+                            local_variable_target variable=#1 @1
+                          value
+                            integer value=1 @1
+                    and @2
+                      left
+                        instance_variable_read name=@b @2
+                      right
+                        write @2
+                          target
+                            instance_variable_target name=@b @2
+                          value
+                            integer value=2 @2
+                    or @3
+                      left
+                        global_variable_read name=$c @3
+                      right
+                        write @3
+                          target
+                            global_variable_target name=$c @3
+                          value
+                            integer value=3 @3
+                    or_write @4
+                      target
+                        constant_target name=D qualified=false @4
+                      value
+                        integer value=4 @4
+                    and_write @5
+                      target
+                        class_variable_target name=@@e @5
+                      value
+                        integer value=5 @5
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with logical assignments to an attribute, to an attribute with safe navigation and to an index" do
+      let(:source) { <<~RUBY }
+        A.x ||= 1
+        A&.y &&= 2
+        A[3] ||= 4
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        root
+          programs
+            program path="main.rb" @1
+              scope
+                scope @1
+                  variables
+                    variable_definition name=self
+                    variable_definition #1
+                    variable_definition #2
+                    variable_definition #3
+                    variable_definition #4
+                  body
+                    statements @1
+                      body
+                        write @1
+                          target
+                            local_variable_target variable=#1 @1
+                          value
+                            constant_read name=A qualified=false @1
+                        or @1
+                          left
+                            call name=x safe_navigation=false forwarding=false attribute_write=false @1
+                              receiver
+                                local_variable_read variable=#1 @1
+                          right
+                            call name=x= safe_navigation=false forwarding=false attribute_write=true @1
+                              receiver
+                                local_variable_read variable=#1 @1
+                              arguments
+                                argument @1
+                                  value
+                                    integer value=1 @1
+                    statements @2
+                      body
+                        write @2
+                          target
+                            local_variable_target variable=#2 @2
+                          value
+                            constant_read name=A qualified=false @2
+                        and @2
+                          left
+                            call name=y safe_navigation=true forwarding=false attribute_write=false @2
+                              receiver
+                                local_variable_read variable=#2 @2
+                          right
+                            call name=y= safe_navigation=true forwarding=false attribute_write=true @2
+                              receiver
+                                local_variable_read variable=#2 @2
+                              arguments
+                                argument @2
+                                  value
+                                    integer value=2 @2
+                    statements @3
+                      body
+                        write @3
+                          target
+                            local_variable_target variable=#3 @3
+                          value
+                            constant_read name=A qualified=false @3
+                        write @3
+                          target
+                            local_variable_target variable=#4 @3
+                          value
+                            integer value=3 @3
+                        or @3
+                          left
+                            call name=[] safe_navigation=false forwarding=false attribute_write=false @3
+                              receiver
+                                local_variable_read variable=#3 @3
+                              arguments
+                                argument @3
+                                  value
+                                    local_variable_read variable=#4 @3
+                          right
+                            call name=[]= safe_navigation=false forwarding=false attribute_write=true @3
+                              receiver
+                                local_variable_read variable=#3 @3
+                              arguments
+                                argument @3
+                                  value
+                                    local_variable_read variable=#4 @3
+                                argument @3
+                                  value
+                                    integer value=4 @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a class without a superclass" do
       let(:source) { <<~RUBY }
         class A
