@@ -11,7 +11,7 @@ module BareRuby
           class TypeInferrer # rubocop:disable Metrics/ClassLength
             INT_WIDTH = 32
 
-            # rubocop:disable-next Metrics/MethodLength -- one method starts every table the inference keeps across the rounds and the loops
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method starts every table the inference keeps across the rounds and the loops
             def initialize(root, definitions)
               @root = root
               @definitions = definitions
@@ -27,6 +27,7 @@ module BareRuby
               @subject_types = {}.compare_by_identity
               @constant_types = {}
               @storage_types = {}
+              @class_variable_types = {}
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -106,6 +107,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then infer_constant_read(node)
               in Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode | Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode
                 infer_storage_read(node)
+              in Compiler::ASTIR::BareRubyAST::ClassVariableReadNode then infer_class_variable_read(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then infer_write(node)
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
                 infer_logical_write(node)
@@ -215,6 +217,31 @@ module BareRuby
               return if @storage_types.key?(key) && type == @storage_types[key]
 
               @storage_types[key] = type
+              @changed = true
+              nil
+            end
+
+            def infer_class_variable_read(read)
+              read.owners = class_variable_owners(read)
+              read.type = class_variable_type(read.owners, read.name)
+            end
+
+            def class_variable_owners(node)
+              base = lexical_classes(node).find { !it.start_with?("#<Class:") }
+              ancestors(base).select { @class_variable_types.key?([it, node.name]) }
+            end
+
+            def class_variable_type(owners, name)
+              types = owners.map { @class_variable_types[[it, name]] }
+              types.reduce { |type_name, other| least_upper_bound(type_name, other) }
+            end
+
+            def widen_class_variable(owner, name, type_name)
+              key = [owner, name]
+              type = least_upper_bound(@class_variable_types[key], type_name)
+              return if @class_variable_types.key?(key) && type == @class_variable_types[key]
+
+              @class_variable_types[key] = type
               @changed = true
               nil
             end
@@ -382,6 +409,14 @@ module BareRuby
                 key = storage_key(target)
                 widen_storage(key, type == :never ? :nil : type)
                 target.type = @storage_types[key]
+                type
+              in Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode => target
+                type = infer_statements(write.value)
+                base = lexical_classes(target).find { !it.start_with?("#<Class:") }
+                widen_class_variable(base, target.name, nil) if base
+                target.owners = class_variable_owners(target)
+                target.owners.each { widen_class_variable(it, target.name, type == :never ? :nil : type) }
+                target.type = class_variable_type(target.owners, target.name)
                 type
               in Compiler::ASTIR::BareRubyAST::ConstantTargetNode => target
                 receiver_type = infer_statements(target.receiver) unless target.receiver.after.terminal?
