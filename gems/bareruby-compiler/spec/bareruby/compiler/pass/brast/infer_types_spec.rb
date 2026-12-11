@@ -1253,6 +1253,20 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
       it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
     end
 
+    context "with a child class that assigns a float to a class variable of its parent that holds an integer" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Foo
+          @@a = 1
+        end
+        class Bar < Foo
+          def self.set(v) = (@@a = v)
+        end
+        Bar.set(2.5)
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
     context "with a local variable assigned a signed integer, an unsigned integer and a float" do
       let(:source) { <<~RUBY }
         class Integer

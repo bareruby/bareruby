@@ -341,6 +341,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a read of a class variable with the owners it looked up" do
+      let(:read) { described_class::ClassVariableReadNode.new(span:, name: :@@a) }
+      let(:statements) { [read.tap { it.owners = %i[Bar Foo] }] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    class_variable_read name=@@a owners=[:Bar, :Foo] @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a read of a constant with the owners it looked up" do
       let(:read) { described_class::ConstantReadNode.new(span:, name: :X, qualified: false) }
       let(:statements) { [read.tap { it.owners = %i[Foo Object] }] }
@@ -408,6 +420,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       let(:expected_text) { <<~TEXT }
         #{source_header}
                     instance_variable_target name=@a type=Int32 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a class variable as a target with the owners it looked up" do
+      let(:target) { described_class::ClassVariableTargetNode.new(span:, name: :@@a) }
+      let(:statements) { [target.tap { it.owners = %i[Bar Foo] }] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    class_variable_target name=@@a owners=[:Bar, :Foo] @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
