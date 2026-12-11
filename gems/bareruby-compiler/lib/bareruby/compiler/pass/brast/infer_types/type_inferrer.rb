@@ -431,7 +431,8 @@ module BareRuby
               end
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one case covers every kind of target of an assignment
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of target of an assignment
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of target of an assignment
             def infer_logical_write(write)
               or_write = write.is_a?(Compiler::ASTIR::BareRubyAST::OrWriteNode)
               case write.target.after
@@ -446,6 +447,16 @@ module BareRuby
                   widen_constant(owner, target.name, value_type == :never ? :nil : value_type)
                   target.type = constant_type([owner], target.name)
                 end
+                least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
+              in Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode => target
+                base = lexical_classes(target).find { !it.start_with?("#<Class:") }
+                widen_class_variable(base, target.name, nil) if or_write && base
+                target.owners = class_variable_owners(target)
+                current_type = class_variable_type(target.owners, target.name)
+                reachable = or_write || reachable_sides(current_type, write.target).first
+                value_type = skippable { infer_reachable(write.value, reachable) }
+                target.owners.each { widen_class_variable(it, target.name, value_type == :never ? :nil : value_type) }
+                target.type = class_variable_type(target.owners, target.name)
                 least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
               else nil
               end

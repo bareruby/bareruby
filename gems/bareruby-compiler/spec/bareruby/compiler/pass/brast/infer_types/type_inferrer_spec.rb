@@ -5646,6 +5646,114 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with or-assignments and and-assignments to class variables of a class and of its child class" do
+      let(:source) { <<~RUBY }
+        #{prelude}class F
+          @@x ||= 1
+          def self.inc = (@@x &&= 2)
+          def self.y = (@@y &&= 3)
+        end
+        class G < F
+          @@x ||= 4
+          @@g ||= 5
+          def self.fill = (@@x ||= 6)
+        end
+        F.inc
+        F.y
+        G.fill
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=F qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition #1 name=self type=#<Class:F>
+                          body
+                            or_write @6
+                              target
+                                class_variable_target name=@@x type=Int32 owners=[:F] @6
+                              value reachable=true
+                                integer value=1 @6
+                            method_definition #2 name=inc kind=def forwarding=false return_variable=#3 @7
+                              receiver
+                                local_variable_read variable=#1 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=#<Class:F>
+                                    variable_definition #3 type=Int32
+                                  body
+                                    and_write @7
+                                      target
+                                        class_variable_target name=@@x type=Int32 owners=[:F] @7
+                                      value reachable=true
+                                        integer value=2 @7
+                            method_definition #4 name=y kind=def forwarding=false return_variable=#5 @8
+                              receiver
+                                local_variable_read variable=#1 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self type=#<Class:F>
+                                    variable_definition #5 type=Int32
+                                  body
+                                    and_write @8
+                                      target
+                                        class_variable_target name=@@y owners=[] @8
+                                      value reachable=true
+                                        integer value=3 @8
+                    class @10
+                      constant_path
+                        constant_read name=G qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition #6 name=self type=#<Class:G>
+                          body
+                            or_write @11
+                              target
+                                class_variable_target name=@@x type=Int32 owners=[:G, :F] @11
+                              value reachable=true
+                                integer value=4 @11
+                            or_write @12
+                              target
+                                class_variable_target name=@@g type=Int32 owners=[:G] @12
+                              value reachable=true
+                                integer value=5 @12
+                            method_definition #7 name=fill kind=def forwarding=false return_variable=#8 @13
+                              receiver
+                                local_variable_read variable=#6 @13
+                              body
+                                scope @13
+                                  variables
+                                    variable_definition name=self type=#<Class:G>
+                                    variable_definition #8 type=Int32
+                                  body
+                                    or_write @13
+                                      target
+                                        class_variable_target name=@@x type=Int32 owners=[:G, :F] @13
+                                      value reachable=true
+                                        integer value=6 @13
+                    call name=inc safe_navigation=false forwarding=false attribute_write=false callee=#2 @15
+                      receiver
+                        constant_read name=F qualified=false type=#<Class:F> owners=[:Object] @15
+                    call name=y safe_navigation=false forwarding=false attribute_write=false callee=#4 @16
+                      receiver
+                        constant_read name=F qualified=false type=#<Class:F> owners=[:Object] @16
+                    call name=fill safe_navigation=false forwarding=false attribute_write=false callee=#7 @17
+                      receiver
+                        constant_read name=G qualified=false type=#<Class:G> owners=[:Object] @17
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject
