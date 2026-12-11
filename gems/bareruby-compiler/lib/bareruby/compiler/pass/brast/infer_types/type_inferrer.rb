@@ -104,7 +104,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then infer_read(node)
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then infer_constant_read(node)
-              in Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then infer_storage_read(node)
+              in Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode | Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode
+                infer_storage_read(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then infer_write(node)
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
                 infer_logical_write(node)
@@ -198,6 +199,9 @@ module BareRuby
             end
 
             def storage_key(node)
+              return node.name if node in Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode |
+                                          Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode
+
               scope = node.parent
               until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
                 scope = scope.parent
@@ -372,7 +376,8 @@ module BareRuby
                 widen(variable, value_type)
                 @current_types[variable] = value_type
                 type
-              in Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode => target
+              in Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode |
+                 Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode => target
                 type = infer_statements(write.value)
                 key = storage_key(target)
                 widen_storage(key, type == :never ? :nil : type)

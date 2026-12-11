@@ -5333,6 +5333,91 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with global variables that the top level and a method assign and read" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          def +(o) = o
+        end
+        def read_g = $g
+        $g = 1
+        w = read_g
+        $h = 2
+        $h += 1
+        $k ||= 1.5
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=w type=Int32?
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Integer qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #2 name=+ kind=def forwarding=false return_variable=#4 @6
+                              positional_parameters
+                                parameter variable=#3 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #3 name=o type=Int32
+                                    variable_definition #4 type=Int32
+                                  body
+                                    local_variable_read variable=#3 type=Int32 @6
+                    method_definition #5 name=read_g kind=def forwarding=false return_variable=#6 @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #6 type=Int32?
+                          body
+                            global_variable_read name=$g type=Int32? @8
+                    write @9
+                      target
+                        global_variable_target name=$g type=Int32? @9
+                      value
+                        integer value=1 @9
+                    write @10
+                      target
+                        local_variable_target variable=#1 @10
+                      value
+                        call name=read_g safe_navigation=false forwarding=false attribute_write=false callee=#5 @10
+                    write @11
+                      target
+                        global_variable_target name=$h type=Int32? @11
+                      value
+                        integer value=2 @11
+                    write @12
+                      target
+                        global_variable_target name=$h type=Int32? @12
+                      value
+                        call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#2 @12
+                          receiver
+                            global_variable_read name=$h type=Int32? @12
+                          arguments
+                            argument parameter=#3 @12
+                              value
+                                integer value=1 @12
+                    or @13
+                      left
+                        global_variable_read name=$k type=Float? @13
+                      right reachable=true
+                        write @13
+                          target
+                            global_variable_target name=$k type=Float? @13
+                          value
+                            float value="1.5" @13
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject
