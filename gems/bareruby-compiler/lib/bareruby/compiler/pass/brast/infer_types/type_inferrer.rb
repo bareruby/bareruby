@@ -595,12 +595,16 @@ module BareRuby
                 end
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
               block = call.block.after
-              block = nil unless block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
-              block_type = (proc_type(block) if block)
+              block_type =
+                case block
+                in Compiler::ASTIR::BareRubyAST::BlockNode then proc_type(block)
+                in Compiler::ASTIR::BareRubyAST::BlockArgumentNode then infer_statements(block.expression)
+                else nil
+                end
               callee, parameters = resolve_call(value_type, call.name, arguments, block_type)
               call.callee = callee
               call.nil_callee, = (resolve_call(:nil, call.name, arguments, block_type) if nilable && !safe_navigation)
-              break_type = (infer_block(block) if block)
+              break_type = (infer_block(block) if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               nil_path_rows = place_nil_argument_paths(call, value_type, positional_types)
@@ -764,7 +768,8 @@ module BareRuby
             end
 
             def block_key(method_definition, block_type)
-              return [] unless proc_type?(block_type)
+              return [] if block_type == :nil
+              return [nil, nil] unless proc_type?(block_type)
               return [proc_origins(block_type)] if method_definition.block_parameter.after.variable.name
 
               parameter_types, return_type = proc_parts(non_nil_type(block_type))
@@ -774,7 +779,7 @@ module BareRuby
             def callee_type(callee, block_type)
               return callee.return_variable.type unless callee.kind == :builtin_def && callee.name == :proc
 
-              block_type || :never
+              proc_type?(block_type) ? non_nil_type(block_type) : :never
             end
 
             def widen_block_type(method_definition, type_name)
