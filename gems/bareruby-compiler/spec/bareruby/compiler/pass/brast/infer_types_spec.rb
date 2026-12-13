@@ -1334,5 +1334,26 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
       it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
     end
+    context "with a break of a float from a block of a method that returns an integer" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class Integer
+          Primitive.native_def :<, function: :lt_int, returns: Bool, parameters: { other: Int }
+          Primitive.native_def :==, function: :eq_int, returns: Bool, parameters: { other: Int }
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+          def times
+            i = 0
+            while i < self
+              yield i
+              i += 1
+            end
+            self
+          end
+        end
+        v = 5.times { |i| break 1.5 if i == 2 }
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
   end
 end

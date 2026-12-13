@@ -334,7 +334,8 @@ module BareRuby
               @break_types.delete(node)
             end
 
-            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of jump and the node it jumps to
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of jump and the node it jumps to
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of jump and the node it jumps to
             def infer_jump(node)
               type = infer_statements(node.value)
               case [node, node.target]
@@ -348,6 +349,12 @@ module BareRuby
               in [Compiler::ASTIR::BareRubyAST::NextNode,
                   Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode => target]
                 @next_tables[target] << @current_types.dup
+              in [Compiler::ASTIR::BareRubyAST::BreakNode, Compiler::ASTIR::BareRubyAST::BlockNode => target]
+                @break_types[target] = least_upper_bound(@break_types[target], type == :never ? :nil : type)
+                @break_tables[target] << without_block_variables(@current_types, target)
+              in [Compiler::ASTIR::BareRubyAST::NextNode, Compiler::ASTIR::BareRubyAST::BlockNode => target]
+                widen(target.return_variable, type == :never ? :nil : type)
+                @next_tables[target] << without_block_variables(@current_types, target)
               else nil
               end
               :never
@@ -496,12 +503,13 @@ module BareRuby
               callee, parameters = resolve_call(value_type, call.name, arguments, block)
               call.callee = callee
               call.nil_callee, = (resolve_call(:nil, call.name, arguments, block) if nilable && !safe_navigation)
-              infer_block(block, [callee, call.nil_callee].compact) if block
+              break_type = (infer_block(block, [callee, call.nil_callee].compact) if block)
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               nil_path_rows = place_nil_argument_paths(call, value_type, positional_types)
               return_types = [callee, call.nil_callee, *nil_path_rows].compact.map { it.return_variable.type }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
+              type = least_upper_bound(type, break_type) if break_type
               type = (argument_types.values.last unless value_type == :never) if call.attribute_write
               safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
             end
@@ -574,15 +582,18 @@ module BareRuby
                 end
               end
               entry = @current_types
+              @break_tables[block] = []
+              @next_tables[block] = []
               @current_types = merge_tables([entry, @loop_tables[block]].compact)
               variables.each { @current_types[it] = it.type }
               bind_block_parameters(block, callees.flat_map { @yield_types.fetch(it, []) })
               variables.each { @current_types[it] = it.type }
               body_type = infer_statements(block.body.after.body)
               widen(block.return_variable, body_type)
-              join_loop_table(block, body_type == :never ? [] : [without_block_variables(@current_types, block)])
-              @current_types = merge_tables([entry, @loop_tables[block]].compact)
-              nil
+              end_tables = body_type == :never ? [] : [without_block_variables(@current_types, block)]
+              join_loop_table(block, [*end_tables, *@next_tables.delete(block)])
+              @current_types = merge_tables([entry, @loop_tables[block], *@break_tables.delete(block)].compact)
+              @break_types.delete(block)
             end
 
             def without_block_variables(table, block)
