@@ -147,6 +147,21 @@ module BareRuby
               [parameter_types, return_types.reduce { |left, right| least_upper_bound(left, right) }]
             end
 
+            def proc_signature(type_name, visiting = [])
+              return type_name unless proc_type?(type_name)
+
+              base = non_nil_type(type_name)
+              raise Compiler::Error, "a Proc type includes itself: #{base}" if visiting.include?(base)
+
+              parameter_types, return_type = proc_parts(base)
+              [:Proc, parameter_types.map { proc_signature(it, [*visiting, base]) },
+               proc_signature(return_type, [*visiting, base])]
+            end
+
+            def proc_origins(type_name)
+              [:Proc, proc_members(non_nil_type(type_name)).map(&:span).uniq.sort_by { [it.path, it.start_offset] }]
+            end
+
             def record_invocation(type_name, argument_types)
               proc_members(non_nil_type(type_name)).each do |literal|
                 lists = @invocations[literal] ||= []
@@ -613,6 +628,18 @@ module BareRuby
                 primitive_call.callee = callee
                 argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
                 instance_type
+              in :proc_call
+                scope = primitive_call.parent
+                until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
+                  scope = scope.parent
+                  scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+                end
+                proc_type = scope.variables.after.type
+                positional_types = infer_arguments(primitive_call).reject { |argument, _| argument.name }
+                return unless proc_type?(proc_type)
+
+                record_invocation(proc_type, positional_types.map { |_, type| type == :never ? :nil : type })
+                proc_parts(non_nil_type(proc_type)).last
               in :pointer_size then :"Int#{INT_WIDTH}"
               else nil
               end
@@ -716,12 +743,7 @@ module BareRuby
               key = instance_key(self_type, arguments)
               receives_block = rows && !rows.first.block_parameter.after.terminal?
               passed_type = block_type || :nil
-              block_key = []
-              if proc_type?(passed_type)
-                parameter_types, return_type = proc_parts(non_nil_type(passed_type))
-                block_key = [parameter_types.size, return_type]
-              end
-              key = [*key, block_key] if key && receives_block
+              key = [*key, block_key(rows.first, passed_type)] if key && receives_block
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               callee =
                 if rows&.first&.kind == :native_def then select_row(rows, self_type, positional_types)
@@ -737,6 +759,14 @@ module BareRuby
               end
               infer_method(callee, self_type, bound_types) if %i[def attr_reader attr_writer].include?(callee.kind)
               [callee, parameters]
+            end
+
+            def block_key(method_definition, block_type)
+              return [] unless proc_type?(block_type)
+              return [proc_origins(block_type)] if method_definition.block_parameter.after.variable.name
+
+              parameter_types, return_type = proc_parts(non_nil_type(block_type))
+              [parameter_types.size, proc_signature(return_type)]
             end
 
             def widen_block_type(method_definition, type_name)
@@ -757,6 +787,7 @@ module BareRuby
               elements = []
               types.each do |type_name|
                 value_type = type_name.end_with?("?") ? non_nil_type(type_name) : type_name
+                next elements << proc_origins(value_type) if proc_type?(value_type)
                 next elements << value_type unless class_of(value_type) == :Integer
 
                 elements << (value_type[0] == "U" ? :UInt : :Int)

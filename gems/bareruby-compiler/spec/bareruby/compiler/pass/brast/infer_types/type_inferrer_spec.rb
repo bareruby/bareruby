@@ -6809,10 +6809,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 scope @10
                                   variables
                                     variable_definition name=self type=Object
-                                    variable_definition #12 name=block type=nil
-                                    variable_definition #13 type=nil
+                                    variable_definition #12 name=block type=Proc[() -> Float]
+                                    variable_definition #13 type=Proc[() -> Float]
                                   body
-                                    local_variable_read variable=#12 type=nil @10
+                                    local_variable_read variable=#12 type=Proc[() -> Float] @10
                             method_definition #14 name=keep kind=def forwarding=false return_variable=#16 @10
                               block_parameter
                                 parameter variable=#15 @10
@@ -6820,10 +6820,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 scope @10
                                   variables
                                     variable_definition name=self type=Object
-                                    variable_definition #15 name=block type=Proc[() -> Float]
-                                    variable_definition #16 type=Proc[() -> Float]
+                                    variable_definition #15 name=block type=nil
+                                    variable_definition #16 type=nil
                                   body
-                                    local_variable_read variable=#15 type=Proc[() -> Float] @10
+                                    local_variable_read variable=#15 type=nil @10
                     write @12
                       target
                         local_variable_target variable=#1 @12
@@ -6852,7 +6852,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#2 @13
                       value
-                        call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#14 @13
+                        call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#11 @13
                           block
                             block trailing_comma=false return_variable=#19 @13
                               body
@@ -6865,7 +6865,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#3 @14
                       value
-                        call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#11 @14
+                        call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#14 @14
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -6948,6 +6948,609 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #13 type=Int32
                                   body
                                     integer value=2 @7
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with blocks passed to a method without a block parameter and to a method that is not defined" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = 1
+        r = m { |x| x }
+        s = n { |y| y }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Int32
+                    variable_definition #2 name=s
+                  body
+        #{prelude_classes}
+                    method_definition #3 name=m kind=def forwarding=false return_variable=#4 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #4 type=Int32
+                          body
+                            integer value=1 @5
+                    write @6
+                      target
+                        local_variable_target variable=#1 @6
+                      value
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#3 @6
+                          block
+                            block trailing_comma=false return_variable=#6 @6
+                              positional_parameters
+                                parameter variable=#5 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition #5 name=x
+                                    variable_definition #6
+                                  body
+                                    local_variable_read variable=#5 @6
+                    write @7
+                      target
+                        local_variable_target variable=#2 @7
+                      value
+                        call name=n safe_navigation=false forwarding=false attribute_write=false @7
+                          block
+                            block trailing_comma=false return_variable=#8 @7
+                              positional_parameters
+                                parameter variable=#7 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition #7 name=y
+                                    variable_definition #8
+                                  body
+                                    local_variable_read variable=#7 @7
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with Procs that their calls pass arguments of different types" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          Primitive.native_def :*, function: :mul_float, returns: Float, parameters: { other: Float }
+        end
+        class Object
+          def keep(&block) = block
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        f = keep { |x| x * 1.5 }
+        t = f.call(2)
+        g = keep { |x| x }
+        g.call(1)
+        h = g.call(nil)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=f type=Proc[(Int32) -> Float]
+                    variable_definition #2 name=t type=Float
+                    variable_definition #3 name=g type=Proc[(Int32?) -> Int32?]
+                    variable_definition #4 name=h type=Int32?
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Integer qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #5 name=* kind=native_def function=mul_float forwarding=false return_variable=#7 @6
+                              positional_parameters
+                                parameter variable=#6 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #6 name=other type=Float
+                                    variable_definition #7 type=Float
+                    class @8
+                      constant_path
+                        constant_read name=Object qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #8 name=keep kind=def forwarding=false return_variable=#10 @9
+                              block_parameter
+                                parameter variable=#9 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Object
+                                    variable_definition #9 name=block type=Proc[(Int32) -> Float]
+                                    variable_definition #10 type=Proc[(Int32) -> Float]
+                                  body
+                                    local_variable_read variable=#9 type=Proc[(Int32) -> Float] @9
+                            method_definition #11 name=keep kind=def forwarding=false return_variable=#13 @9
+                              block_parameter
+                                parameter variable=#12 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Object
+                                    variable_definition #12 name=block type=Proc[(Int32?) -> Int32?]
+                                    variable_definition #13 type=Proc[(Int32?) -> Int32?]
+                                  body
+                                    local_variable_read variable=#12 type=Proc[(Int32?) -> Int32?] @9
+                    class @11
+                      constant_path
+                        constant_read name=Proc qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=#<Class:Proc>
+                          body
+                            method_definition #14 name=call kind=def forwarding=true return_variable=#15 @12
+                              positional_parameters
+                                parameter variable=#16
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=Proc[(Int32) -> Float]
+                                    variable_definition #15 type=Float
+                                    variable_definition #16 type=Int32
+                                  body
+                                    primitive_call name=proc_call forwarding=true @12
+                                      arguments
+                                        argument @12
+                                          value
+                                            local_variable_read variable=#16 type=Int32 @12
+                            method_definition #17 name=call kind=def forwarding=true return_variable=#18 @12
+                              positional_parameters
+                                parameter variable=#19
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=Proc[(Int32?) -> Int32?]
+                                    variable_definition #18 type=Int32?
+                                    variable_definition #19 type=Int32
+                                  body
+                                    primitive_call name=proc_call forwarding=true @12
+                                      arguments
+                                        argument @12
+                                          value
+                                            local_variable_read variable=#19 type=Int32 @12
+                            method_definition #20 name=call kind=def forwarding=true return_variable=#21 @12
+                              positional_parameters
+                                parameter variable=#22
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=Proc[(Int32?) -> Int32?]
+                                    variable_definition #21 type=Int32?
+                                    variable_definition #22 type=nil
+                                  body
+                                    primitive_call name=proc_call forwarding=true @12
+                                      arguments
+                                        argument @12
+                                          value
+                                            local_variable_read variable=#22 type=nil @12
+                    write @14
+                      target
+                        local_variable_target variable=#1 @14
+                      value
+                        call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#8 @14
+                          block
+                            block trailing_comma=false return_variable=#24 @14
+                              positional_parameters
+                                parameter variable=#23 @14
+                              body
+                                scope @14
+                                  variables
+                                    variable_definition #23 name=x type=Int32
+                                    variable_definition #24 type=Float
+                                  body
+                                    call name=* safe_navigation=false forwarding=false attribute_write=false callee=#5 @14
+                                      receiver
+                                        local_variable_read variable=#23 type=Int32 @14
+                                      arguments
+                                        argument parameter=#6 @14
+                                          value
+                                            float value="1.5" @14
+                    write @15
+                      target
+                        local_variable_target variable=#2 @15
+                      value
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#14 @15
+                          receiver
+                            local_variable_read variable=#1 type=Proc[(Int32) -> Float] @15
+                          arguments
+                            argument parameter=#16 @15
+                              value
+                                integer value=2 @15
+                    write @16
+                      target
+                        local_variable_target variable=#3 @16
+                      value
+                        call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#11 @16
+                          block
+                            block trailing_comma=false return_variable=#26 @16
+                              positional_parameters
+                                parameter variable=#25 @16
+                              body
+                                scope @16
+                                  variables
+                                    variable_definition #25 name=x type=Int32?
+                                    variable_definition #26 type=Int32?
+                                  body
+                                    local_variable_read variable=#25 type=Int32? @16
+                    call name=call safe_navigation=false forwarding=false attribute_write=false callee=#17 @17
+                      receiver
+                        local_variable_read variable=#3 type=Proc[(Int32?) -> Int32?] @17
+                      arguments
+                        argument parameter=#19 @17
+                          value
+                            integer value=1 @17
+                    write @18
+                      target
+                        local_variable_target variable=#4 @18
+                      value
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#20 @18
+                          receiver
+                            local_variable_read variable=#3 type=Proc[(Int32?) -> Int32?] @18
+                          arguments
+                            argument parameter=#22 @18
+                              value
+                                nil @18
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method that calls the Procs it receives" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+          Primitive.native_def :*, function: :mul_float, returns: Float, parameters: { other: Float }
+        end
+        class Object
+          def keep(&block) = block
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        def run(f) = f.call(3)
+        r1 = run(keep { |x| x + 1 })
+        r2 = run(keep { |x| x * 1.5 })
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r1 type=Int32
+                    variable_definition #2 name=r2 type=Float
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Integer qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #3 name=+ kind=native_def function=add_int forwarding=false return_variable=#5 @6
+                              positional_parameters
+                                parameter variable=#4 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #4 name=other type=Int32
+                                    variable_definition #5 type=Int32
+                            method_definition #6 name=* kind=native_def function=mul_float forwarding=false return_variable=#8 @7
+                              positional_parameters
+                                parameter variable=#7 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #7 name=other type=Float
+                                    variable_definition #8 type=Float
+                    class @9
+                      constant_path
+                        constant_read name=Object qualified=false @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #9 name=keep kind=def forwarding=false return_variable=#11 @10
+                              block_parameter
+                                parameter variable=#10 @10
+                              body
+                                scope @10
+                                  variables
+                                    variable_definition name=self type=Object
+                                    variable_definition #10 name=block type=Proc[(Int32) -> Int32]
+                                    variable_definition #11 type=Proc[(Int32) -> Int32]
+                                  body
+                                    local_variable_read variable=#10 type=Proc[(Int32) -> Int32] @10
+                            method_definition #12 name=keep kind=def forwarding=false return_variable=#14 @10
+                              block_parameter
+                                parameter variable=#13 @10
+                              body
+                                scope @10
+                                  variables
+                                    variable_definition name=self type=Object
+                                    variable_definition #13 name=block type=Proc[(Int32) -> Float]
+                                    variable_definition #14 type=Proc[(Int32) -> Float]
+                                  body
+                                    local_variable_read variable=#13 type=Proc[(Int32) -> Float] @10
+                    class @12
+                      constant_path
+                        constant_read name=Proc qualified=false @12
+                      body
+                        scope @12
+                          variables
+                            variable_definition name=self type=#<Class:Proc>
+                          body
+                            method_definition #15 name=call kind=def forwarding=true return_variable=#16 @13
+                              positional_parameters
+                                parameter variable=#17
+                              body
+                                scope @13
+                                  variables
+                                    variable_definition name=self type=Proc[(Int32) -> Int32]
+                                    variable_definition #16 type=Int32
+                                    variable_definition #17 type=Int32
+                                  body
+                                    primitive_call name=proc_call forwarding=true @13
+                                      arguments
+                                        argument @13
+                                          value
+                                            local_variable_read variable=#17 type=Int32 @13
+                            method_definition #18 name=call kind=def forwarding=true return_variable=#19 @13
+                              positional_parameters
+                                parameter variable=#20
+                              body
+                                scope @13
+                                  variables
+                                    variable_definition name=self type=Proc[(Int32) -> Float]
+                                    variable_definition #19 type=Float
+                                    variable_definition #20 type=Int32
+                                  body
+                                    primitive_call name=proc_call forwarding=true @13
+                                      arguments
+                                        argument @13
+                                          value
+                                            local_variable_read variable=#20 type=Int32 @13
+                    method_definition #21 name=run kind=def forwarding=false return_variable=#23 @15
+                      positional_parameters
+                        parameter variable=#22 @15
+                      body
+                        scope @15
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #22 name=f type=Proc[(Int32) -> Int32]
+                            variable_definition #23 type=Int32
+                          body
+                            call name=call safe_navigation=false forwarding=false attribute_write=false callee=#15 @15
+                              receiver
+                                local_variable_read variable=#22 type=Proc[(Int32) -> Int32] @15
+                              arguments
+                                argument parameter=#17 @15
+                                  value
+                                    integer value=3 @15
+                    method_definition #24 name=run kind=def forwarding=false return_variable=#26 @15
+                      positional_parameters
+                        parameter variable=#25 @15
+                      body
+                        scope @15
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #25 name=f type=Proc[(Int32) -> Float]
+                            variable_definition #26 type=Float
+                          body
+                            call name=call safe_navigation=false forwarding=false attribute_write=false callee=#18 @15
+                              receiver
+                                local_variable_read variable=#25 type=Proc[(Int32) -> Float] @15
+                              arguments
+                                argument parameter=#20 @15
+                                  value
+                                    integer value=3 @15
+                    write @16
+                      target
+                        local_variable_target variable=#1 @16
+                      value
+                        call name=run safe_navigation=false forwarding=false attribute_write=false callee=#21 @16
+                          arguments
+                            argument parameter=#22 @16
+                              value
+                                call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#9 @16
+                                  block
+                                    block trailing_comma=false return_variable=#28 @16
+                                      positional_parameters
+                                        parameter variable=#27 @16
+                                      body
+                                        scope @16
+                                          variables
+                                            variable_definition #27 name=x type=Int32
+                                            variable_definition #28 type=Int32
+                                          body
+                                            call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#3 @16
+                                              receiver
+                                                local_variable_read variable=#27 type=Int32 @16
+                                              arguments
+                                                argument parameter=#4 @16
+                                                  value
+                                                    integer value=1 @16
+                    write @17
+                      target
+                        local_variable_target variable=#2 @17
+                      value
+                        call name=run safe_navigation=false forwarding=false attribute_write=false callee=#24 @17
+                          arguments
+                            argument parameter=#25 @17
+                              value
+                                call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#12 @17
+                                  block
+                                    block trailing_comma=false return_variable=#30 @17
+                                      positional_parameters
+                                        parameter variable=#29 @17
+                                      body
+                                        scope @17
+                                          variables
+                                            variable_definition #29 name=x type=Int32
+                                            variable_definition #30 type=Float
+                                          body
+                                            call name=* safe_navigation=false forwarding=false attribute_write=false callee=#6 @17
+                                              receiver
+                                                local_variable_read variable=#29 type=Int32 @17
+                                              arguments
+                                                argument parameter=#7 @17
+                                                  value
+                                                    float value="1.5" @17
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with two blocks of the same type that a method returns and calls pass different arguments" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          def keep(&block) = block
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        a = keep { |x| 0 }
+        b = keep { |x| 0 }
+        a.call(1)
+        b.call(1.5)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Proc[(Int32) -> Int32]
+                    variable_definition #2 name=b type=Proc[(Float) -> Int32]
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Object qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #3 name=keep kind=def forwarding=false return_variable=#5 @6
+                              block_parameter
+                                parameter variable=#4 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Object
+                                    variable_definition #4 name=block type=Proc[(Int32) -> Int32]
+                                    variable_definition #5 type=Proc[(Int32) -> Int32]
+                                  body
+                                    local_variable_read variable=#4 type=Proc[(Int32) -> Int32] @6
+                            method_definition #6 name=keep kind=def forwarding=false return_variable=#8 @6
+                              block_parameter
+                                parameter variable=#7 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Object
+                                    variable_definition #7 name=block type=Proc[(Float) -> Int32]
+                                    variable_definition #8 type=Proc[(Float) -> Int32]
+                                  body
+                                    local_variable_read variable=#7 type=Proc[(Float) -> Int32] @6
+                    class @8
+                      constant_path
+                        constant_read name=Proc qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Proc>
+                          body
+                            method_definition #9 name=call kind=def forwarding=true return_variable=#10 @9
+                              positional_parameters
+                                parameter variable=#11
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[(Int32) -> Int32]
+                                    variable_definition #10 type=Int32
+                                    variable_definition #11 type=Int32
+                                  body
+                                    primitive_call name=proc_call forwarding=true @9
+                                      arguments
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#11 type=Int32 @9
+                            method_definition #12 name=call kind=def forwarding=true return_variable=#13 @9
+                              positional_parameters
+                                parameter variable=#14
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[(Float) -> Int32]
+                                    variable_definition #13 type=Int32
+                                    variable_definition #14 type=Float
+                                  body
+                                    primitive_call name=proc_call forwarding=true @9
+                                      arguments
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#14 type=Float @9
+                    write @11
+                      target
+                        local_variable_target variable=#1 @11
+                      value
+                        call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#3 @11
+                          block
+                            block trailing_comma=false return_variable=#16 @11
+                              positional_parameters
+                                parameter variable=#15 @11
+                              body
+                                scope @11
+                                  variables
+                                    variable_definition #15 name=x type=Int32
+                                    variable_definition #16 type=Int32
+                                  body
+                                    integer value=0 @11
+                    write @12
+                      target
+                        local_variable_target variable=#2 @12
+                      value
+                        call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#6 @12
+                          block
+                            block trailing_comma=false return_variable=#18 @12
+                              positional_parameters
+                                parameter variable=#17 @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition #17 name=x type=Float
+                                    variable_definition #18 type=Int32
+                                  body
+                                    integer value=0 @12
+                    call name=call safe_navigation=false forwarding=false attribute_write=false callee=#9 @13
+                      receiver
+                        local_variable_read variable=#1 type=Proc[(Int32) -> Int32] @13
+                      arguments
+                        argument parameter=#11 @13
+                          value
+                            integer value=1 @13
+                    call name=call safe_navigation=false forwarding=false attribute_write=false callee=#12 @14
+                      receiver
+                        local_variable_read variable=#2 type=Proc[(Float) -> Int32] @14
+                      arguments
+                        argument parameter=#14 @14
+                          value
+                            float value="1.5" @14
       TEXT
 
       it { is_expected.to eq(expected_text) }
