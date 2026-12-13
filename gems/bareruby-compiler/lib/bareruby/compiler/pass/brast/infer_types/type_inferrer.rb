@@ -28,6 +28,8 @@ module BareRuby
               @constant_types = {}
               @storage_types = {}
               @class_variable_types = {}
+              @block_keys = {}.compare_by_identity
+              @yield_types = {}.compare_by_identity
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -113,6 +115,7 @@ module BareRuby
                 infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then infer_primitive_call(node)
+              in Compiler::ASTIR::BareRubyAST::YieldNode then infer_yield(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then infer_if(node)
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
                 infer_short_circuit(node)
@@ -488,9 +491,12 @@ module BareRuby
                 else infer_arguments(call)
                 end
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
-              callee, parameters = resolve_call(value_type, call.name, arguments)
+              block = call.block.after
+              block = nil unless block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
+              callee, parameters = resolve_call(value_type, call.name, arguments, block)
               call.callee = callee
-              call.nil_callee, = (resolve_call(:nil, call.name, arguments) if nilable && !safe_navigation)
+              call.nil_callee, = (resolve_call(:nil, call.name, arguments, block) if nilable && !safe_navigation)
+              infer_block(block, [callee, call.nil_callee].compact) if block
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               nil_path_rows = place_nil_argument_paths(call, value_type, positional_types)
@@ -513,7 +519,7 @@ module BareRuby
                 instance_type = scope.variables.after.type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
                 argument_types = infer_arguments(primitive_call)
                 arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
-                callee, parameters = resolve_call(instance_type, :initialize, arguments)
+                callee, parameters = resolve_call(instance_type, :initialize, arguments, nil)
                 primitive_call.callee = callee
                 argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
                 instance_type
@@ -542,6 +548,53 @@ module BareRuby
               selected
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one method follows a yield in the order it evaluates and records the arguments for the method it is in
+            def infer_yield(yield_node)
+              positional_types = infer_arguments(yield_node).reject { |argument, _| argument.name }
+              argument_types = positional_types.map { |_, type| type == :never ? :nil : type }
+              method_definition = yield_node.parent
+              method_definition = method_definition.parent until method_definition.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              lists = @yield_types[method_definition] ||= []
+              unless lists.include?(argument_types)
+                lists << argument_types
+                @changed = true
+              end
+              block_key = @block_keys.fetch(method_definition, [])
+              block_key.empty? ? :never : block_key.first
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method binds the parameters of a block and infers its body in the order the call runs it
+            def infer_block(block, callees)
+              bind_block_parameters(block, callees.flat_map { @yield_types.fetch(it, []) })
+              variables = []
+              [block.positional_parameters, block.keyword_parameters, block.block_parameter].each do |terminal_node|
+                parameter = terminal_node.after
+                until parameter.terminal?
+                  variables << parameter.variable
+                  parameter = parameter.after
+                end
+              end
+              saved = @current_types
+              @current_types = saved.dup
+              variables.each { @current_types[it] = it.type }
+              widen(block.return_variable, infer_statements(block.body.after.body))
+              @current_types = saved
+              nil
+            end
+
+            def bind_block_parameters(block, argument_types_list)
+              argument_types_list.each do |argument_types|
+                parameter = block.positional_parameters.after
+                index = 0
+                until parameter.terminal?
+                  widen(parameter.variable, argument_types[index]) if index < argument_types.size
+                  index += 1
+                  parameter = parameter.after
+                end
+              end
+              nil
+            end
+
             def infer_arguments(node)
               types = {}.compare_by_identity
               argument = node.arguments.after
@@ -554,9 +607,11 @@ module BareRuby
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds, binds and infers the method a call reaches
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds, binds and infers the method a call reaches
-            def resolve_call(self_type, name, arguments)
+            def resolve_call(self_type, name, arguments, block)
               rows = lookup_method(self_type, name) if self_type
               key = instance_key(self_type, arguments)
+              receives_block = rows && !rows.first.block_parameter.after.terminal?
+              key = [*key, block ? [block.return_variable.type] : []] if key && receives_block
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               callee =
                 if rows&.first&.kind == :native_def then select_row(rows, self_type, positional_types)
@@ -588,6 +643,7 @@ module BareRuby
               [self_element, positional_elements.map(&:last), keyword_elements.sort]
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds or makes the method definition of a tuple and records the block part of the tuple
             def instance_for(method_definition, key)
               instances = @instances[method_definition] ||= {}
               return instances[key] if instances.key?(key)
@@ -596,6 +652,7 @@ module BareRuby
               instance = instances.empty? ? method_definition : template.duplicate
               instances.values.last.insert_after(instance) unless instances.empty?
               expand_forwarding(instance, key) if instance.forwarding
+              @block_keys[instance] = key[3] if key.size > 3
               instances[key] = instance
             end
 

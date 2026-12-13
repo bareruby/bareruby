@@ -5754,6 +5754,270 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with methods that yield to blocks returning different types" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          Primitive.native_def :<, function: :lt_int, returns: Bool, parameters: { other: Int }
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+          Primitive.native_def :*, function: :mul_int, returns: Int, parameters: { other: Int }
+          Primitive.native_def :*, function: :mul_float, returns: Float, parameters: { other: Float }
+          def times
+            i = 0
+            while i < self
+              yield i
+              i += 1
+            end
+            self
+          end
+          def apply = yield(self)
+        end
+        a = 3.times { |i| i * 2 }
+        b = 2.apply { |x| x * 1.5 }
+        c = 4.apply { |x| x + 1 }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int32
+                    variable_definition #2 name=b type=Float
+                    variable_definition #3 name=c type=Int32
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Integer qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #4 name=< kind=native_def function=lt_int forwarding=false return_variable=#6 @6
+                              positional_parameters
+                                parameter variable=#5 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5 name=other type=Int32
+                                    variable_definition #6 type=Bool
+                            method_definition #7 name=+ kind=native_def function=add_int forwarding=false return_variable=#9 @7
+                              positional_parameters
+                                parameter variable=#8 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #8 name=other type=Int32
+                                    variable_definition #9 type=Int32
+                            method_definition #10 name=* kind=native_def function=mul_int forwarding=false return_variable=#12 @8
+                              positional_parameters
+                                parameter variable=#11 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #11 name=other type=Int32
+                                    variable_definition #12 type=Int32
+                            method_definition #13 name=* kind=native_def function=mul_float forwarding=false return_variable=#15 @9
+                              positional_parameters
+                                parameter variable=#14 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #14 name=other type=Float
+                                    variable_definition #15 type=Float
+                            method_definition #16 name=times kind=def forwarding=false return_variable=#19 @10
+                              block_parameter
+                                parameter variable=#20
+                              body
+                                scope @10
+                                  variables
+                                    variable_definition #17 name=self type=Int32
+                                    variable_definition #18 name=i type=Int32
+                                    variable_definition #19 type=Int32
+                                    variable_definition #20
+                                  body
+                                    write @11
+                                      target
+                                        local_variable_target variable=#18 @11
+                                      value
+                                        integer value=0 @11
+                                    while begin_modifier=false @12
+                                      predicate
+                                        call name=< safe_navigation=false forwarding=false attribute_write=false callee=#4 @12
+                                          receiver
+                                            local_variable_read variable=#18 type=Int32 @12
+                                          arguments
+                                            argument parameter=#5 @12
+                                              value
+                                                local_variable_read variable=#17 type=Int32 @12
+                                      statements reachable=true
+                                        yield block_parameter=#20 @13
+                                          arguments
+                                            argument @13
+                                              value
+                                                local_variable_read variable=#18 type=Int32 @13
+                                        write @14
+                                          target
+                                            local_variable_target variable=#18 @14
+                                          value
+                                            call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#7 @14
+                                              receiver
+                                                local_variable_read variable=#18 type=Int32 @14
+                                              arguments
+                                                argument parameter=#8 @14
+                                                  value
+                                                    integer value=1 @14
+                                    local_variable_read variable=#17 type=Int32 @16
+                            method_definition #21 name=apply kind=def forwarding=false return_variable=#23 @18
+                              block_parameter
+                                parameter variable=#24
+                              body
+                                scope @18
+                                  variables
+                                    variable_definition #22 name=self type=Int32
+                                    variable_definition #23 type=Float
+                                    variable_definition #24
+                                  body
+                                    yield block_parameter=#24 @18
+                                      arguments
+                                        argument @18
+                                          value
+                                            local_variable_read variable=#22 type=Int32 @18
+                            method_definition #25 name=apply kind=def forwarding=false return_variable=#27 @18
+                              block_parameter
+                                parameter variable=#28
+                              body
+                                scope @18
+                                  variables
+                                    variable_definition #26 name=self type=Int32
+                                    variable_definition #27 type=Int32
+                                    variable_definition #28
+                                  body
+                                    yield block_parameter=#28 @18
+                                      arguments
+                                        argument @18
+                                          value
+                                            local_variable_read variable=#26 type=Int32 @18
+                    write @20
+                      target
+                        local_variable_target variable=#1 @20
+                      value
+                        call name=times safe_navigation=false forwarding=false attribute_write=false callee=#16 @20
+                          receiver
+                            integer value=3 @20
+                          block
+                            block trailing_comma=false return_variable=#30 @20
+                              positional_parameters
+                                parameter variable=#29 @20
+                              body
+                                scope @20
+                                  variables
+                                    variable_definition #29 name=i type=Int32
+                                    variable_definition #30 type=Int32
+                                  body
+                                    call name=* safe_navigation=false forwarding=false attribute_write=false callee=#10 @20
+                                      receiver
+                                        local_variable_read variable=#29 type=Int32 @20
+                                      arguments
+                                        argument parameter=#11 @20
+                                          value
+                                            integer value=2 @20
+                    write @21
+                      target
+                        local_variable_target variable=#2 @21
+                      value
+                        call name=apply safe_navigation=false forwarding=false attribute_write=false callee=#21 @21
+                          receiver
+                            integer value=2 @21
+                          block
+                            block trailing_comma=false return_variable=#32 @21
+                              positional_parameters
+                                parameter variable=#31 @21
+                              body
+                                scope @21
+                                  variables
+                                    variable_definition #31 name=x type=Int32
+                                    variable_definition #32 type=Float
+                                  body
+                                    call name=* safe_navigation=false forwarding=false attribute_write=false callee=#13 @21
+                                      receiver
+                                        local_variable_read variable=#31 type=Int32 @21
+                                      arguments
+                                        argument parameter=#14 @21
+                                          value
+                                            float value="1.5" @21
+                    write @22
+                      target
+                        local_variable_target variable=#3 @22
+                      value
+                        call name=apply safe_navigation=false forwarding=false attribute_write=false callee=#25 @22
+                          receiver
+                            integer value=4 @22
+                          block
+                            block trailing_comma=false return_variable=#34 @22
+                              positional_parameters
+                                parameter variable=#33 @22
+                              body
+                                scope @22
+                                  variables
+                                    variable_definition #33 name=x type=Int32
+                                    variable_definition #34 type=Int32
+                                  body
+                                    call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#7 @22
+                                      receiver
+                                        local_variable_read variable=#33 type=Int32 @22
+                                      arguments
+                                        argument parameter=#8 @22
+                                          value
+                                            integer value=1 @22
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method that yields without a block" do
+      let(:source) { <<~RUBY }
+        #{prelude}def z = yield
+        def call_z = z
+        r = call_z
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=nil
+                  body
+        #{prelude_classes}
+                    method_definition #2 name=z kind=def forwarding=false return_variable=#3 @5
+                      block_parameter
+                        parameter variable=#4
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #3 type=never
+                            variable_definition #4
+                          body
+                            yield block_parameter=#4 @5
+                    method_definition #5 name=call_z kind=def forwarding=false return_variable=#6 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #6 type=never
+                          body
+                            call name=z safe_navigation=false forwarding=false attribute_write=false callee=#2 @6
+                    write @7
+                      target
+                        local_variable_target variable=#1 @7
+                      value
+                        call name=call_z safe_navigation=false forwarding=false attribute_write=false callee=#5 @7
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject
