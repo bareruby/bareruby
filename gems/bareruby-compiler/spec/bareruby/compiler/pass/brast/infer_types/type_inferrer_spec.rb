@@ -5836,7 +5836,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #17 name=self type=Int32
                                     variable_definition #18 name=i type=Int32
                                     variable_definition #19 type=Int32
-                                    variable_definition #20
+                                    variable_definition #20 type=Proc[(Int32) -> Int32]
                                   body
                                     write @11
                                       target
@@ -5878,7 +5878,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                   variables
                                     variable_definition #22 name=self type=Int32
                                     variable_definition #23 type=Float
-                                    variable_definition #24
+                                    variable_definition #24 type=Proc[(Int32) -> Float]
                                   body
                                     yield block_parameter=#24 @18
                                       arguments
@@ -5893,7 +5893,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                   variables
                                     variable_definition #26 name=self type=Int32
                                     variable_definition #27 type=Int32
-                                    variable_definition #28
+                                    variable_definition #28 type=Proc[(Int32) -> Int32]
                                   body
                                     yield block_parameter=#28 @18
                                       arguments
@@ -5997,7 +5997,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           variables
                             variable_definition name=self type=Object
                             variable_definition #3 type=never
-                            variable_definition #4
+                            variable_definition #4 type=nil
                           body
                             yield block_parameter=#4 @5
                     method_definition #5 name=call_z kind=def forwarding=false return_variable=#6 @6
@@ -6039,7 +6039,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           variables
                             variable_definition name=self type=Object
                             variable_definition #4 type=Int32?
-                            variable_definition #5
+                            variable_definition #5 type=Proc[(Int32, Int32?, Float) -> Int32?]
                           body
                             yield block_parameter=#5 @5
                               arguments
@@ -6062,7 +6062,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           variables
                             variable_definition name=self type=Object
                             variable_definition #7 type=Int32
-                            variable_definition #8
+                            variable_definition #8 type=Proc[(Int32) -> Int32]
                           body
                             yield block_parameter=#8 @5
                               arguments
@@ -6190,7 +6190,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #12 name=self type=Int32
                                     variable_definition #13 name=i type=Int32
                                     variable_definition #14 type=Int32
-                                    variable_definition #15
+                                    variable_definition #15 type=Proc[(Int32) -> Int32]
                                   body
                                     write @10
                                       target
@@ -6329,7 +6329,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #11 name=self type=Int32
                                     variable_definition #12 name=i type=Int32
                                     variable_definition #13 type=Int32
-                                    variable_definition #14
+                                    variable_definition #14 type=Proc[(Int32) -> Int64]
                                   body
                                     write @10
                                       target
@@ -6491,7 +6491,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #18 name=self type=Int32
                                     variable_definition #19 name=i type=Int32
                                     variable_definition #20 type=Int32
-                                    variable_definition #21
+                                    variable_definition #21 type=Proc[(Int32) -> nil]
                                   body
                                     write @10
                                       target
@@ -6534,7 +6534,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #23 name=self type=Int32
                                     variable_definition #24 name=i type=Int32
                                     variable_definition #25 type=Int32
-                                    variable_definition #26
+                                    variable_definition #26 type=Proc[(Int32) -> never]
                                   body
                                     write @10
                                       target
@@ -6576,7 +6576,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                   variables
                                     variable_definition #28 name=self type=Int32
                                     variable_definition #29 type=Int32?
-                                    variable_definition #30
+                                    variable_definition #30 type=Proc[(Int32) -> Int32?]
                                   body
                                     yield block_parameter=#30 @17
                                       arguments
@@ -6736,6 +6736,218 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         local_variable_target variable=#7 @28
                       value
                         local_variable_read variable=#6 type=Int32? @28
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method that yields and a method that returns the block it receives" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+          def apply = yield(self)
+        end
+        class Object
+          def keep(&block) = block
+        end
+        a = 2.apply { |x| x + 1 }
+        k = keep { 1.5 }
+        n = keep
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int32
+                    variable_definition #2 name=k type=Proc[() -> Float]
+                    variable_definition #3 name=n type=nil
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Integer qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #4 name=+ kind=native_def function=add_int forwarding=false return_variable=#6 @6
+                              positional_parameters
+                                parameter variable=#5 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5 name=other type=Int32
+                                    variable_definition #6 type=Int32
+                            method_definition #7 name=apply kind=def forwarding=false return_variable=#9 @7
+                              block_parameter
+                                parameter variable=#10
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition #8 name=self type=Int32
+                                    variable_definition #9 type=Int32
+                                    variable_definition #10 type=Proc[(Int32) -> Int32]
+                                  body
+                                    yield block_parameter=#10 @7
+                                      arguments
+                                        argument @7
+                                          value
+                                            local_variable_read variable=#8 type=Int32 @7
+                    class @9
+                      constant_path
+                        constant_read name=Object qualified=false @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #11 name=keep kind=def forwarding=false return_variable=#13 @10
+                              block_parameter
+                                parameter variable=#12 @10
+                              body
+                                scope @10
+                                  variables
+                                    variable_definition name=self type=Object
+                                    variable_definition #12 name=block type=nil
+                                    variable_definition #13 type=nil
+                                  body
+                                    local_variable_read variable=#12 type=nil @10
+                            method_definition #14 name=keep kind=def forwarding=false return_variable=#16 @10
+                              block_parameter
+                                parameter variable=#15 @10
+                              body
+                                scope @10
+                                  variables
+                                    variable_definition name=self type=Object
+                                    variable_definition #15 name=block type=Proc[() -> Float]
+                                    variable_definition #16 type=Proc[() -> Float]
+                                  body
+                                    local_variable_read variable=#15 type=Proc[() -> Float] @10
+                    write @12
+                      target
+                        local_variable_target variable=#1 @12
+                      value
+                        call name=apply safe_navigation=false forwarding=false attribute_write=false callee=#7 @12
+                          receiver
+                            integer value=2 @12
+                          block
+                            block trailing_comma=false return_variable=#18 @12
+                              positional_parameters
+                                parameter variable=#17 @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition #17 name=x type=Int32
+                                    variable_definition #18 type=Int32
+                                  body
+                                    call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#4 @12
+                                      receiver
+                                        local_variable_read variable=#17 type=Int32 @12
+                                      arguments
+                                        argument parameter=#5 @12
+                                          value
+                                            integer value=1 @12
+                    write @13
+                      target
+                        local_variable_target variable=#2 @13
+                      value
+                        call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#14 @13
+                          block
+                            block trailing_comma=false return_variable=#19 @13
+                              body
+                                scope @13
+                                  variables
+                                    variable_definition #19 type=Float
+                                  body
+                                    float value="1.5" @13
+                    write @14
+                      target
+                        local_variable_target variable=#3 @14
+                      value
+                        call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#11 @14
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with blocks that return the same type and take different numbers of parameters" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield(1)
+        r = m { |a| 1 }
+        s = m { |a, b| 2 }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Int32
+                    variable_definition #2 name=s type=Int32
+                  body
+        #{prelude_classes}
+                    method_definition #3 name=m kind=def forwarding=false return_variable=#4 @5
+                      block_parameter
+                        parameter variable=#5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #4 type=Int32
+                            variable_definition #5 type=Proc[(Int32) -> Int32]
+                          body
+                            yield block_parameter=#5 @5
+                              arguments
+                                argument @5
+                                  value
+                                    integer value=1 @5
+                    method_definition #6 name=m kind=def forwarding=false return_variable=#7 @5
+                      block_parameter
+                        parameter variable=#8
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #7 type=Int32
+                            variable_definition #8 type=Proc[(Int32, nil) -> Int32]
+                          body
+                            yield block_parameter=#8 @5
+                              arguments
+                                argument @5
+                                  value
+                                    integer value=1 @5
+                    write @6
+                      target
+                        local_variable_target variable=#1 @6
+                      value
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#3 @6
+                          block
+                            block trailing_comma=false return_variable=#10 @6
+                              positional_parameters
+                                parameter variable=#9 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition #9 name=a type=Int32
+                                    variable_definition #10 type=Int32
+                                  body
+                                    integer value=1 @6
+                    write @7
+                      target
+                        local_variable_target variable=#2 @7
+                      value
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#6 @7
+                          block
+                            block trailing_comma=false return_variable=#13 @7
+                              positional_parameters
+                                parameter variable=#11 @7
+                                parameter variable=#12 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition #11 name=a type=Int32
+                                    variable_definition #12 name=b type=nil
+                                    variable_definition #13 type=Int32
+                                  body
+                                    integer value=2 @7
       TEXT
 
       it { is_expected.to eq(expected_text) }

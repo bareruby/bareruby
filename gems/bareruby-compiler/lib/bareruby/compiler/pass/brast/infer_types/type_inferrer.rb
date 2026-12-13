@@ -29,7 +29,10 @@ module BareRuby
               @storage_types = {}
               @class_variable_types = {}
               @block_keys = {}.compare_by_identity
-              @yield_types = {}.compare_by_identity
+              @proc_literals = []
+              @proc_numbers = {}.compare_by_identity
+              @invocations = {}.compare_by_identity
+              @block_types = {}.compare_by_identity
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -46,6 +49,7 @@ module BareRuby
                 break unless @changed
               end
               remove_unused_instances
+              finalize_proc_types
             end
 
             private
@@ -74,6 +78,83 @@ module BareRuby
             def infer_program(program)
               scope = program.scope.after
               with_current_types([scope.variables.after]) { infer_statements(scope.body) }
+              nil
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one loop walks every node of the tree and rewrites the Proc types in its type
+            def finalize_proc_types
+              nodes = [@root]
+              until nodes.empty?
+                node = nodes.pop
+                node.type = final_type_name(node.type) if node.respond_to?(:type=)
+                node.sub_code_blocks.each_value do |terminal_node|
+                  child = terminal_node.after
+                  until child.terminal?
+                    nodes << child
+                    child = child.after
+                  end
+                end
+              end
+              nil
+            end
+
+            def final_type_name(type_name, visiting = [])
+              return type_name unless proc_type?(type_name)
+
+              base = non_nil_type(type_name)
+              raise Compiler::Error, "a Proc type includes itself: #{base}" if visiting.include?(base)
+
+              parameter_types, return_type = proc_parts(base)
+              names = [*parameter_types, return_type].map { final_type_name(it, [*visiting, base]) }
+              return if names.include?(nil)
+
+              *parameter_names, return_name = names
+              :"Proc[(#{parameter_names.join(", ")}) -> #{return_name}]#{"?" if type_name.end_with?("?")}"
+            end
+
+            def proc_type(block)
+              number = @proc_numbers[block] ||= (@proc_literals << block).size - 1
+              :"Proc{#{number}}"
+            end
+
+            def proc_type?(type_name) = type_name&.start_with?("Proc{")
+
+            def proc_members(type_name)
+              type_name.to_s[/\{(.*)\}/, 1].split(",").map { @proc_literals[it.to_i] }
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one method merges the positional parameters and the return values of every literal of a Proc type
+            def proc_parts(type_name)
+              members = proc_members(type_name)
+              lists = members.map do |literal|
+                types = []
+                parameter = literal.positional_parameters.after
+                until parameter.terminal?
+                  types << parameter.variable.type
+                  parameter = parameter.after
+                end
+                types
+              end
+              sizes = lists.map(&:size).uniq
+              if sizes.size > 1
+                raise Compiler::Error, "no least upper bound of Procs with #{sizes.join(" and ")} parameters"
+              end
+
+              parameter_types = lists.transpose.map do |types|
+                types.reduce { |left, right| least_upper_bound(left, right) }
+              end
+              return_types = members.map { it.return_variable.type }
+              [parameter_types, return_types.reduce { |left, right| least_upper_bound(left, right) }]
+            end
+
+            def record_invocation(type_name, argument_types)
+              proc_members(non_nil_type(type_name)).each do |literal|
+                lists = @invocations[literal] ||= []
+                next if lists.include?(argument_types)
+
+                lists << argument_types
+                @changed = true
+              end
               nil
             end
 
@@ -500,10 +581,11 @@ module BareRuby
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
               block = call.block.after
               block = nil unless block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
-              callee, parameters = resolve_call(value_type, call.name, arguments, block)
+              block_type = (proc_type(block) if block)
+              callee, parameters = resolve_call(value_type, call.name, arguments, block_type)
               call.callee = callee
-              call.nil_callee, = (resolve_call(:nil, call.name, arguments, block) if nilable && !safe_navigation)
-              break_type = (infer_block(block, [callee, call.nil_callee].compact) if block)
+              call.nil_callee, = (resolve_call(:nil, call.name, arguments, block_type) if nilable && !safe_navigation)
+              break_type = (infer_block(block) if block)
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               nil_path_rows = place_nil_argument_paths(call, value_type, positional_types)
@@ -556,23 +638,19 @@ module BareRuby
               selected
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one method follows a yield in the order it evaluates and records the arguments for the method it is in
             def infer_yield(yield_node)
               positional_types = infer_arguments(yield_node).reject { |argument, _| argument.name }
               argument_types = positional_types.map { |_, type| type == :never ? :nil : type }
               method_definition = yield_node.parent
               method_definition = method_definition.parent until method_definition.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-              lists = @yield_types[method_definition] ||= []
-              unless lists.include?(argument_types)
-                lists << argument_types
-                @changed = true
-              end
+              block_type = @block_types[method_definition]
+              record_invocation(block_type, argument_types) if proc_type?(block_type)
               block_key = @block_keys.fetch(method_definition, [])
-              block_key.empty? ? :never : block_key.first
+              block_key.empty? ? :never : block_key.last
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method binds the parameters of a block and infers its body in the order the call runs it
-            def infer_block(block, callees)
+            def infer_block(block)
               variables = []
               [block.positional_parameters, block.keyword_parameters, block.block_parameter].each do |terminal_node|
                 parameter = terminal_node.after
@@ -586,7 +664,7 @@ module BareRuby
               @next_tables[block] = []
               @current_types = merge_tables([entry, @loop_tables[block]].compact)
               variables.each { @current_types[it] = it.type }
-              bind_block_parameters(block, callees.flat_map { @yield_types.fetch(it, []) })
+              bind_block_parameters(block, @invocations.fetch(block, []))
               variables.each { @current_types[it] = it.type }
               body_type = infer_statements(block.body.after.body)
               widen(block.return_variable, body_type)
@@ -633,11 +711,17 @@ module BareRuby
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds, binds and infers the method a call reaches
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds, binds and infers the method a call reaches
-            def resolve_call(self_type, name, arguments, block)
+            def resolve_call(self_type, name, arguments, block_type)
               rows = lookup_method(self_type, name) if self_type
               key = instance_key(self_type, arguments)
               receives_block = rows && !rows.first.block_parameter.after.terminal?
-              key = [*key, block ? [block.return_variable.type] : []] if key && receives_block
+              passed_type = block_type || :nil
+              block_key = []
+              if proc_type?(passed_type)
+                parameter_types, return_type = proc_parts(non_nil_type(passed_type))
+                block_key = [parameter_types.size, return_type]
+              end
+              key = [*key, block_key] if key && receives_block
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               callee =
                 if rows&.first&.kind == :native_def then select_row(rows, self_type, positional_types)
@@ -647,8 +731,21 @@ module BareRuby
 
               parameters = bind_arguments(callee, arguments.map(&:first))
               bound_types = parameters.zip(arguments.map(&:last)).select(&:first)
+              if receives_block
+                bound_types << [callee.block_parameter.after.variable, passed_type]
+                widen_block_type(callee, passed_type)
+              end
               infer_method(callee, self_type, bound_types) if %i[def attr_reader attr_writer].include?(callee.kind)
               [callee, parameters]
+            end
+
+            def widen_block_type(method_definition, type_name)
+              type = least_upper_bound(@block_types[method_definition], type_name)
+              return if @block_types.key?(method_definition) && type == @block_types[method_definition]
+
+              @block_types[method_definition] = type
+              @changed = true
+              nil
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method builds the receiver, positional and keyword parts of a tuple
@@ -851,7 +948,7 @@ module BareRuby
               case type_name
               in :Int8 | :Int16 | :Int32 | :Int64 | :UInt8 | :UInt16 | :UInt32 | :UInt64 then :Integer
               in :nil then :NilClass
-              else type_name
+              else proc_type?(type_name) ? :Proc : type_name
               end
             end
 
@@ -882,6 +979,8 @@ module BareRuby
               upper =
                 if left == :nil || left == right then right
                 elsif right == :nil then left
+                elsif proc_type?(left) && proc_type?(right)
+                  :"Proc{#{(proc_members(left) | proc_members(right)).map { @proc_numbers[it] }.sort.join(",")}}"
                 else
                   chains = [%i[Int8 Int16 Int32 Int64], %i[UInt8 UInt16 UInt32 UInt64]]
                   chain = chains.find { it.include?(left) && it.include?(right) }
