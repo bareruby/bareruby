@@ -636,7 +636,9 @@ module BareRuby
               nil_path_rows = place_nil_argument_paths(call, value_type, positional_types)
               return_types = [callee, call.nil_callee, *nil_path_rows].compact.map { callee_type(it, block_type) }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
-              type = least_upper_bound(type, break_type) if break_type
+              if break_type && !(callee in { kind: :builtin_def, name: :proc })
+                type = least_upper_bound(type, break_type)
+              end
               type = (argument_types.values.last unless value_type == :never) if call.attribute_write
               safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
             end

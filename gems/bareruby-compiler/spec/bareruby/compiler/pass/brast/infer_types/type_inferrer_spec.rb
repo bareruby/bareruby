@@ -8041,6 +8041,53 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a block of proc that breaks" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        f = proc { break 1 }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=f type=Proc[() -> never]
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Object qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #2 name=proc kind=builtin_def forwarding=false return_variable=#3 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #3 type=Proc
+                    write @8
+                      target
+                        local_variable_target variable=#1 @8
+                      value
+                        call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#2 @8
+                          block
+                            block #4 trailing_comma=false return_variable=#5 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition #5 type=never
+                                  body
+                                    break target=#4 @8
+                                      value
+                                        integer value=1 @8
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject
