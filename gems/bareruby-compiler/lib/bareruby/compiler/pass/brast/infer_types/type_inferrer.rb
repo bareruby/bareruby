@@ -573,14 +573,20 @@ module BareRuby
                   parameter = parameter.after
                 end
               end
-              saved = @current_types
-              @current_types = saved.dup
+              entry = @current_types
+              @current_types = merge_tables([entry, @loop_tables[block]].compact)
               variables.each { @current_types[it] = it.type }
               bind_block_parameters(block, callees.flat_map { @yield_types.fetch(it, []) })
               variables.each { @current_types[it] = it.type }
-              widen(block.return_variable, infer_statements(block.body.after.body))
-              @current_types = saved
+              body_type = infer_statements(block.body.after.body)
+              widen(block.return_variable, body_type)
+              join_loop_table(block, body_type == :never ? [] : [without_block_variables(@current_types, block)])
+              @current_types = merge_tables([entry, @loop_tables[block]].compact)
               nil
+            end
+
+            def without_block_variables(table, block)
+              table.reject { |variable, _| variable.parent.equal?(block.body.after) }
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method binds every yield to the parameters and then infers the default values the yields leave out

@@ -6120,6 +6120,294 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a block that reads and assigns a local variable outside it" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          Primitive.native_def :<, function: :lt_int, returns: Bool, parameters: { other: Int }
+          Primitive.native_def :==, function: :eq_int, returns: Bool, parameters: { other: Int }
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+          def times
+            i = 0
+            while i < self
+              yield i
+              i += 1
+            end
+            self
+          end
+        end
+        x = nil
+        3.times { |i| y = x; x = i }
+        w = x
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=x type=Int32?
+                    variable_definition #2 name=w type=Int32?
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Integer qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #3 name=< kind=native_def function=lt_int forwarding=false return_variable=#5 @6
+                              positional_parameters
+                                parameter variable=#4 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #4 name=other type=Int32
+                                    variable_definition #5 type=Bool
+                            method_definition name=== kind=native_def function=eq_int forwarding=false return_variable=#7 @7
+                              positional_parameters
+                                parameter variable=#6 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #6 name=other type=Int32
+                                    variable_definition #7 type=Bool
+                            method_definition #8 name=+ kind=native_def function=add_int forwarding=false return_variable=#10 @8
+                              positional_parameters
+                                parameter variable=#9 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #9 name=other type=Int32
+                                    variable_definition #10 type=Int32
+                            method_definition #11 name=times kind=def forwarding=false return_variable=#14 @9
+                              block_parameter
+                                parameter variable=#15
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition #12 name=self type=Int32
+                                    variable_definition #13 name=i type=Int32
+                                    variable_definition #14 type=Int32
+                                    variable_definition #15
+                                  body
+                                    write @10
+                                      target
+                                        local_variable_target variable=#13 @10
+                                      value
+                                        integer value=0 @10
+                                    while begin_modifier=false @11
+                                      predicate
+                                        call name=< safe_navigation=false forwarding=false attribute_write=false callee=#3 @11
+                                          receiver
+                                            local_variable_read variable=#13 type=Int32 @11
+                                          arguments
+                                            argument parameter=#4 @11
+                                              value
+                                                local_variable_read variable=#12 type=Int32 @11
+                                      statements reachable=true
+                                        yield block_parameter=#15 @12
+                                          arguments
+                                            argument @12
+                                              value
+                                                local_variable_read variable=#13 type=Int32 @12
+                                        write @13
+                                          target
+                                            local_variable_target variable=#13 @13
+                                          value
+                                            call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#8 @13
+                                              receiver
+                                                local_variable_read variable=#13 type=Int32 @13
+                                              arguments
+                                                argument parameter=#9 @13
+                                                  value
+                                                    integer value=1 @13
+                                    local_variable_read variable=#12 type=Int32 @15
+                    write @18
+                      target
+                        local_variable_target variable=#1 @18
+                      value
+                        nil @18
+                    call name=times safe_navigation=false forwarding=false attribute_write=false callee=#11 @19
+                      receiver
+                        integer value=3 @19
+                      block
+                        block trailing_comma=false return_variable=#18 @19
+                          positional_parameters
+                            parameter variable=#16 @19
+                          body
+                            scope @19
+                              variables
+                                variable_definition #16 name=i type=Int32
+                                variable_definition #17 name=y type=Int32?
+                                variable_definition #18 type=Int32
+                              body
+                                write @19
+                                  target
+                                    local_variable_target variable=#17 @19
+                                  value
+                                    local_variable_read variable=#1 type=Int32? @19
+                                write @19
+                                  target
+                                    local_variable_target variable=#1 @19
+                                  value
+                                    local_variable_read variable=#16 type=Int32 @19
+                    write @20
+                      target
+                        local_variable_target variable=#2 @20
+                      value
+                        local_variable_read variable=#1 type=Int32? @20
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a block whose local variable is assigned before and after it is read" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          Primitive.native_def :<, function: :lt_int, returns: Bool, parameters: { other: Int }
+          Primitive.native_def :==, function: :eq_int, returns: Bool, parameters: { other: Int }
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+          def times
+            i = 0
+            while i < self
+              yield i
+              i += 1
+            end
+            self
+          end
+        end
+        3.times { |i| d = 1 if i == 0; e = d; d = 3_000_000_000 }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Integer qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #1 name=< kind=native_def function=lt_int forwarding=false return_variable=#3 @6
+                              positional_parameters
+                                parameter variable=#2 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #2 name=other type=Int32
+                                    variable_definition #3 type=Bool
+                            method_definition #4 name=== kind=native_def function=eq_int forwarding=false return_variable=#6 @7
+                              positional_parameters
+                                parameter variable=#5 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5 name=other type=Int32
+                                    variable_definition #6 type=Bool
+                            method_definition #7 name=+ kind=native_def function=add_int forwarding=false return_variable=#9 @8
+                              positional_parameters
+                                parameter variable=#8 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #8 name=other type=Int32
+                                    variable_definition #9 type=Int32
+                            method_definition #10 name=times kind=def forwarding=false return_variable=#13 @9
+                              block_parameter
+                                parameter variable=#14
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition #11 name=self type=Int32
+                                    variable_definition #12 name=i type=Int32
+                                    variable_definition #13 type=Int32
+                                    variable_definition #14
+                                  body
+                                    write @10
+                                      target
+                                        local_variable_target variable=#12 @10
+                                      value
+                                        integer value=0 @10
+                                    while begin_modifier=false @11
+                                      predicate
+                                        call name=< safe_navigation=false forwarding=false attribute_write=false callee=#1 @11
+                                          receiver
+                                            local_variable_read variable=#12 type=Int32 @11
+                                          arguments
+                                            argument parameter=#2 @11
+                                              value
+                                                local_variable_read variable=#11 type=Int32 @11
+                                      statements reachable=true
+                                        yield block_parameter=#14 @12
+                                          arguments
+                                            argument @12
+                                              value
+                                                local_variable_read variable=#12 type=Int32 @12
+                                        write @13
+                                          target
+                                            local_variable_target variable=#12 @13
+                                          value
+                                            call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#7 @13
+                                              receiver
+                                                local_variable_read variable=#12 type=Int32 @13
+                                              arguments
+                                                argument parameter=#8 @13
+                                                  value
+                                                    integer value=1 @13
+                                    local_variable_read variable=#11 type=Int32 @15
+                    call name=times safe_navigation=false forwarding=false attribute_write=false callee=#10 @18
+                      receiver
+                        integer value=3 @18
+                      block
+                        block trailing_comma=false return_variable=#18 @18
+                          positional_parameters
+                            parameter variable=#15 @18
+                          body
+                            scope @18
+                              variables
+                                variable_definition #15 name=i type=Int32
+                                variable_definition #16 name=d type=Int64?
+                                variable_definition #17 name=e type=Int32?
+                                variable_definition #18 type=Int64
+                              body
+                                if @18
+                                  predicate
+                                    call name=== safe_navigation=false forwarding=false attribute_write=false callee=#4 @18
+                                      receiver
+                                        local_variable_read variable=#15 type=Int32 @18
+                                      arguments
+                                        argument parameter=#5 @18
+                                          value
+                                            integer value=0 @18
+                                  statements reachable=true
+                                    write @18
+                                      target
+                                        local_variable_target variable=#16 @18
+                                      value
+                                        integer value=1 @18
+                                write @18
+                                  target
+                                    local_variable_target variable=#17 @18
+                                  value
+                                    local_variable_read variable=#16 type=Int32? @18
+                                write @18
+                                  target
+                                    local_variable_target variable=#16 @18
+                                  value
+                                    integer value=3000000000 @18
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject
