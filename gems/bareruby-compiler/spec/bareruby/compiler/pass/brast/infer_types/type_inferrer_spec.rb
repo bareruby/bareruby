@@ -7904,6 +7904,143 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with Procs that read and assign local variables outside them after they are made" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        c = 1
+        g = proc { c }
+        c = nil
+        h = g.call
+        d = nil
+        k = proc { d = 2.5 }
+        d = nil
+        k.call
+        e = d
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Int32?
+                    variable_definition #2 name=g type=Proc[() -> Int32?]
+                    variable_definition #3 name=h type=Int32?
+                    variable_definition #4 name=d type=Float?
+                    variable_definition #5 name=k type=Proc[() -> Float]
+                    variable_definition #6 name=e type=Float?
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Object qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #7 name=proc kind=builtin_def forwarding=false return_variable=#8 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #8 type=Proc
+                    class @8
+                      constant_path
+                        constant_read name=Proc qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Proc>
+                          body
+                            method_definition #9 name=call kind=def forwarding=true return_variable=#10 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[() -> Int32?]
+                                    variable_definition #10 type=Int32?
+                                  body
+                                    primitive_call name=proc_call forwarding=true @9
+                            method_definition #11 name=call kind=def forwarding=true return_variable=#12 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[() -> Float]
+                                    variable_definition #12 type=Float
+                                  body
+                                    primitive_call name=proc_call forwarding=true @9
+                    write @11
+                      target
+                        local_variable_target variable=#1 @11
+                      value
+                        integer value=1 @11
+                    write @12
+                      target
+                        local_variable_target variable=#2 @12
+                      value
+                        call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#7 @12
+                          block
+                            block trailing_comma=false return_variable=#13 @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition #13 type=Int32?
+                                  body
+                                    local_variable_read variable=#1 type=Int32? @12
+                    write @13
+                      target
+                        local_variable_target variable=#1 @13
+                      value
+                        nil @13
+                    write @14
+                      target
+                        local_variable_target variable=#3 @14
+                      value
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#9 @14
+                          receiver
+                            local_variable_read variable=#2 type=Proc[() -> Int32?] @14
+                    write @15
+                      target
+                        local_variable_target variable=#4 @15
+                      value
+                        nil @15
+                    write @16
+                      target
+                        local_variable_target variable=#5 @16
+                      value
+                        call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#7 @16
+                          block
+                            block trailing_comma=false return_variable=#14 @16
+                              body
+                                scope @16
+                                  variables
+                                    variable_definition #14 type=Float
+                                  body
+                                    write @16
+                                      target
+                                        local_variable_target variable=#4 @16
+                                      value
+                                        float value="2.5" @16
+                    write @17
+                      target
+                        local_variable_target variable=#4 @17
+                      value
+                        nil @17
+                    call name=call safe_navigation=false forwarding=false attribute_write=false callee=#11 @18
+                      receiver
+                        local_variable_read variable=#5 type=Proc[() -> Float] @18
+                    write @19
+                      target
+                        local_variable_target variable=#6 @19
+                      value
+                        local_variable_read variable=#4 type=Float? @19
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject

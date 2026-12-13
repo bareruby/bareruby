@@ -33,6 +33,8 @@ module BareRuby
               @proc_numbers = {}.compare_by_identity
               @invocations = {}.compare_by_identity
               @block_types = {}.compare_by_identity
+              @rewritten = {}.compare_by_identity
+              @deferred_blocks = []
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -235,9 +237,21 @@ module BareRuby
 
             def infer_read(read)
               type = @current_types.fetch(read.variable, :nil)
+              if @rewritten.key?(read.variable) || outside_deferred_block?(read.variable)
+                type = least_upper_bound(type, read.variable.type)
+              end
               read.type = type
               widen(read.variable, type)
               type
+            end
+
+            def outside_deferred_block?(variable)
+              block = @deferred_blocks.last
+              return false unless block
+
+              node = variable.parent
+              node = node.parent until node.nil? || node.equal?(block)
+              node.nil?
             end
 
             def infer_constant_read(read)
@@ -508,6 +522,10 @@ module BareRuby
                 value_type = type == :never ? :nil : type
                 widen(variable, value_type)
                 @current_types[variable] = value_type
+                if outside_deferred_block?(variable) && !@rewritten.key?(variable)
+                  @rewritten[variable] = true
+                  @changed = true
+                end
                 type
               in Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode |
                  Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode => target
@@ -604,7 +622,15 @@ module BareRuby
               callee, parameters = resolve_call(value_type, call.name, arguments, block_type)
               call.callee = callee
               call.nil_callee, = (resolve_call(:nil, call.name, arguments, block_type) if nilable && !safe_navigation)
-              break_type = (infer_block(block) if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
+              if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
+                deferred = [callee, call.nil_callee].compact.any? do |method_definition|
+                  parameter = method_definition.block_parameter.after
+                  next true if method_definition in { kind: :builtin_def, name: :proc }
+
+                  !parameter.terminal? && parameter.variable.name
+                end
+                break_type = infer_block(block, deferred)
+              end
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               nil_path_rows = place_nil_argument_paths(call, value_type, positional_types)
@@ -681,7 +707,7 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method binds the parameters of a block and infers its body in the order the call runs it
-            def infer_block(block)
+            def infer_block(block, deferred)
               variables = []
               [block.positional_parameters, block.keyword_parameters, block.block_parameter].each do |terminal_node|
                 parameter = terminal_node.after
@@ -697,7 +723,9 @@ module BareRuby
               variables.each { @current_types[it] = it.type }
               bind_block_parameters(block, @invocations.fetch(block, []))
               variables.each { @current_types[it] = it.type }
+              @deferred_blocks << block if deferred
               body_type = infer_statements(block.body.after.body)
+              @deferred_blocks.pop if deferred
               widen(block.return_variable, body_type)
               end_tables = body_type == :never ? [] : [without_block_variables(@current_types, block)]
               join_loop_table(block, [*end_tables, *@next_tables.delete(block)])
