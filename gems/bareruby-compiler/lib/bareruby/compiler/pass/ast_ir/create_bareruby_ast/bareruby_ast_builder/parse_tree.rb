@@ -134,7 +134,8 @@ module BareRuby
                   write.target.insert_before(target(prism_node))
                   statements(prism_node.value).each { write.value.insert_before(it) }
                   write
-                in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name: :native_def,
+                in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive],
+                                   name: :native_def | :builtin_def => kind,
                                    arguments: Prism::ArgumentsNode[arguments: [method_name, options]]]
                   option_values = options.elements.to_h { [it.key.unescaped.to_sym, it.value] }
                   type_nodes = [option_values[:returns], *option_values[:parameters].elements.map(&:value)]
@@ -163,9 +164,9 @@ module BareRuby
                   return_variable = return_variable(scope)
                   return_variable.type = returns
                   name = method_name.unescaped.to_sym
-                  function = option_values[:function].unescaped.to_sym
+                  function = option_values[:function]&.unescaped&.to_sym
                   definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(
-                    span:, name:, kind: :native_def, function:, forwarding: false, return_variable:
+                    span:, name:, kind:, function:, forwarding: false, return_variable:
                   )
                   parameter_nodes.each { definition.positional_parameters.insert_before(it) }
                   definition.body.insert_before(scope)

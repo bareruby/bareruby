@@ -1046,6 +1046,24 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a built-in method definition" do
+      let(:source) { <<~RUBY }
+        Primitive.builtin_def :proc, returns: Proc, parameters: {}
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    method_definition name=proc kind=builtin_def forwarding=false return_variable=#1 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                            variable_definition #1 type=Proc
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a primitive call" do
       let(:source) { "Primitive.array_store(1, 2)" }
 

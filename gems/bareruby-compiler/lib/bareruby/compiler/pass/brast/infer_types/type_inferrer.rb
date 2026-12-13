@@ -604,7 +604,7 @@ module BareRuby
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               nil_path_rows = place_nil_argument_paths(call, value_type, positional_types)
-              return_types = [callee, call.nil_callee, *nil_path_rows].compact.map { it.return_variable.type }
+              return_types = [callee, call.nil_callee, *nil_path_rows].compact.map { callee_type(it, block_type) }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
               type = least_upper_bound(type, break_type) if break_type
               type = (argument_types.values.last unless value_type == :never) if call.attribute_write
@@ -740,6 +740,8 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds, binds and infers the method a call reaches
             def resolve_call(self_type, name, arguments, block_type)
               rows = lookup_method(self_type, name) if self_type
+              return [rows.last, bind_arguments(rows.last, arguments.map(&:first))] if rows&.first&.kind == :builtin_def
+
               key = instance_key(self_type, arguments)
               receives_block = rows && !rows.first.block_parameter.after.terminal?
               passed_type = block_type || :nil
@@ -767,6 +769,12 @@ module BareRuby
 
               parameter_types, return_type = proc_parts(non_nil_type(block_type))
               [parameter_types.size, proc_signature(return_type)]
+            end
+
+            def callee_type(callee, block_type)
+              return callee.return_variable.type unless callee.kind == :builtin_def && callee.name == :proc
+
+              block_type || :never
             end
 
             def widen_block_type(method_definition, type_name)
