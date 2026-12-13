@@ -565,7 +565,6 @@ module BareRuby
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method binds the parameters of a block and infers its body in the order the call runs it
             def infer_block(block, callees)
-              bind_block_parameters(block, callees.flat_map { @yield_types.fetch(it, []) })
               variables = []
               [block.positional_parameters, block.keyword_parameters, block.block_parameter].each do |terminal_node|
                 parameter = terminal_node.after
@@ -577,20 +576,30 @@ module BareRuby
               saved = @current_types
               @current_types = saved.dup
               variables.each { @current_types[it] = it.type }
+              bind_block_parameters(block, callees.flat_map { @yield_types.fetch(it, []) })
+              variables.each { @current_types[it] = it.type }
               widen(block.return_variable, infer_statements(block.body.after.body))
               @current_types = saved
               nil
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method binds every yield to the parameters and then infers the default values the yields leave out
             def bind_block_parameters(block, argument_types_list)
-              argument_types_list.each do |argument_types|
-                parameter = block.positional_parameters.after
-                index = 0
-                until parameter.terminal?
-                  widen(parameter.variable, argument_types[index]) if index < argument_types.size
-                  index += 1
-                  parameter = parameter.after
-                end
+              parameters = []
+              parameter = block.positional_parameters.after
+              until parameter.terminal?
+                parameters << parameter
+                parameter = parameter.after
+              end
+              defaulted = argument_types_list.flat_map do |argument_types|
+                parameters.zip(argument_types).each { |candidate, type| widen(candidate.variable, type) }
+                missing = parameters.drop(argument_types.size)
+                missing.each { widen(it.variable, :nil) if it.value.after.terminal? }
+                missing.reject { it.value.after.terminal? }
+              end
+              defaulted.uniq.each do |candidate|
+                type = infer_statements(candidate.value)
+                widen(candidate.variable, type == :never ? :nil : type)
               end
               nil
             end

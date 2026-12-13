@@ -6018,6 +6018,108 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with blocks that take fewer and more parameters than the yields pass" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = (yield(1, 2); yield(3))
+        r = m { |a, b, c = 2.5| b }
+        s = m { |a| a }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=r type=Int32?
+                    variable_definition #2 name=s type=Int32
+                  body
+        #{prelude_classes}
+                    method_definition #3 name=m kind=def forwarding=false return_variable=#4 @5
+                      block_parameter
+                        parameter variable=#5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #4 type=Int32?
+                            variable_definition #5
+                          body
+                            yield block_parameter=#5 @5
+                              arguments
+                                argument @5
+                                  value
+                                    integer value=1 @5
+                                argument @5
+                                  value
+                                    integer value=2 @5
+                            yield block_parameter=#5 @5
+                              arguments
+                                argument @5
+                                  value
+                                    integer value=3 @5
+                    method_definition #6 name=m kind=def forwarding=false return_variable=#7 @5
+                      block_parameter
+                        parameter variable=#8
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #7 type=Int32
+                            variable_definition #8
+                          body
+                            yield block_parameter=#8 @5
+                              arguments
+                                argument @5
+                                  value
+                                    integer value=1 @5
+                                argument @5
+                                  value
+                                    integer value=2 @5
+                            yield block_parameter=#8 @5
+                              arguments
+                                argument @5
+                                  value
+                                    integer value=3 @5
+                    write @6
+                      target
+                        local_variable_target variable=#1 @6
+                      value
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#3 @6
+                          block
+                            block trailing_comma=false return_variable=#12 @6
+                              positional_parameters
+                                parameter variable=#9 @6
+                                parameter variable=#10 @6
+                                parameter variable=#11 @6
+                                  value
+                                    float value="2.5" @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition #9 name=a type=Int32
+                                    variable_definition #10 name=b type=Int32?
+                                    variable_definition #11 name=c type=Float
+                                    variable_definition #12 type=Int32?
+                                  body
+                                    local_variable_read variable=#10 type=Int32? @6
+                    write @7
+                      target
+                        local_variable_target variable=#2 @7
+                      value
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#6 @7
+                          block
+                            block trailing_comma=false return_variable=#14 @7
+                              positional_parameters
+                                parameter variable=#13 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition #13 name=a type=Int32
+                                    variable_definition #14 type=Int32
+                                  body
+                                    local_variable_read variable=#13 type=Int32 @7
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject
