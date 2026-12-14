@@ -8088,6 +8088,81 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with block_given? in a method called with and without a block" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :block_given?, returns: Bool, parameters: {}
+        end
+        def m = block_given?
+        a = m { 1 }
+        b = m
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Bool
+                    variable_definition #2 name=b type=Bool
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Object qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #3 name=block_given? kind=builtin_def forwarding=false return_variable=#4 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #4 type=Bool
+                    method_definition #5 name=m kind=def forwarding=false return_variable=#6 @8
+                      block_parameter
+                        parameter variable=#7
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #6 type=Bool
+                            variable_definition #7 type=nil
+                          body
+                            call name=block_given? safe_navigation=false forwarding=false attribute_write=false callee=#3 @8
+                    method_definition #8 name=m kind=def forwarding=false return_variable=#9 @8
+                      block_parameter
+                        parameter variable=#10
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #9 type=Bool
+                            variable_definition #10 type=Proc[() -> Int32]
+                          body
+                            call name=block_given? safe_navigation=false forwarding=false attribute_write=false callee=#3 @8
+                    write @9
+                      target
+                        local_variable_target variable=#1 @9
+                      value
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#8 @9
+                          block
+                            block trailing_comma=false return_variable=#11 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition #11 type=Int32
+                                  body
+                                    integer value=1 @9
+                    write @10
+                      target
+                        local_variable_target variable=#2 @10
+                      value
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#5 @10
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject
