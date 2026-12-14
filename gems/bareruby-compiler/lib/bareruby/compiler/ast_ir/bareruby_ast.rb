@@ -103,7 +103,7 @@ module BareRuby
         def reference_numbers(nodes)
           referenced = {}.compare_by_identity
           nodes.each do |node|
-            references = node.deconstruct_keys(nil).values.grep(NodeBase).reject(&:terminal?)
+            references = node.deconstruct_keys(nil).values.flatten.grep(NodeBase).reject(&:terminal?)
             references.each { referenced[it] = true }
           end
           numbers = {}.compare_by_identity
@@ -146,6 +146,7 @@ module BareRuby
           case value
           in SubCodeBlockTerminalNode | nil then nil
           in NodeBase then "#{name}=##{numbers.fetch(value)}"
+          in [NodeBase, *] then "#{name}=[#{value.map { "##{numbers.fetch(it)}" }.join(", ")}]"
           in Symbol then "#{name}=#{value}"
           else "#{name}=#{value.inspect}"
           end

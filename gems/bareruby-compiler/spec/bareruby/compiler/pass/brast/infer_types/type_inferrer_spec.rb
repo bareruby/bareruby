@@ -5853,7 +5853,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                               value
                                                 local_variable_read variable=#17 type=Int32 @12
                                       statements reachable=true
-                                        yield block_parameter=#20 @13
+                                        yield block_parameter=#20 callees=[#29] @13
                                           arguments
                                             argument @13
                                               value
@@ -5880,7 +5880,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #23 type=Float
                                     variable_definition #24 type=Proc[(Int32) -> Float]
                                   body
-                                    yield block_parameter=#24 @18
+                                    yield block_parameter=#24 callees=[#32] @18
                                       arguments
                                         argument @18
                                           value
@@ -5895,7 +5895,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #27 type=Int32
                                     variable_definition #28 type=Proc[(Int32) -> Int32]
                                   body
-                                    yield block_parameter=#28 @18
+                                    yield block_parameter=#28 callees=[#35] @18
                                       arguments
                                         argument @18
                                           value
@@ -5908,18 +5908,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           receiver
                             integer value=3 @20
                           block
-                            block trailing_comma=false return_variable=#30 @20
+                            block #29 trailing_comma=false return_variable=#31 @20
                               positional_parameters
-                                parameter variable=#29 @20
+                                parameter variable=#30 @20
                               body
                                 scope @20
                                   variables
-                                    variable_definition #29 name=i type=Int32
-                                    variable_definition #30 type=Int32
+                                    variable_definition #30 name=i type=Int32
+                                    variable_definition #31 type=Int32
                                   body
                                     call name=* safe_navigation=false forwarding=false attribute_write=false callee=#10 @20
                                       receiver
-                                        local_variable_read variable=#29 type=Int32 @20
+                                        local_variable_read variable=#30 type=Int32 @20
                                       arguments
                                         argument parameter=#11 @20
                                           value
@@ -5932,18 +5932,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           receiver
                             integer value=2 @21
                           block
-                            block trailing_comma=false return_variable=#32 @21
+                            block #32 trailing_comma=false return_variable=#34 @21
                               positional_parameters
-                                parameter variable=#31 @21
+                                parameter variable=#33 @21
                               body
                                 scope @21
                                   variables
-                                    variable_definition #31 name=x type=Int32
-                                    variable_definition #32 type=Float
+                                    variable_definition #33 name=x type=Int32
+                                    variable_definition #34 type=Float
                                   body
                                     call name=* safe_navigation=false forwarding=false attribute_write=false callee=#13 @21
                                       receiver
-                                        local_variable_read variable=#31 type=Int32 @21
+                                        local_variable_read variable=#33 type=Int32 @21
                                       arguments
                                         argument parameter=#14 @21
                                           value
@@ -5956,18 +5956,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           receiver
                             integer value=4 @22
                           block
-                            block trailing_comma=false return_variable=#34 @22
+                            block #35 trailing_comma=false return_variable=#37 @22
                               positional_parameters
-                                parameter variable=#33 @22
+                                parameter variable=#36 @22
                               body
                                 scope @22
                                   variables
-                                    variable_definition #33 name=x type=Int32
-                                    variable_definition #34 type=Int32
+                                    variable_definition #36 name=x type=Int32
+                                    variable_definition #37 type=Int32
                                   body
                                     call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#7 @22
                                       receiver
-                                        local_variable_read variable=#33 type=Int32 @22
+                                        local_variable_read variable=#36 type=Int32 @22
                                       arguments
                                         argument parameter=#8 @22
                                           value
@@ -5999,7 +5999,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #3 type=never
                             variable_definition #4 type=nil
                           body
-                            yield block_parameter=#4 @5
+                            yield block_parameter=#4 callees=[] @5
                     method_definition #5 name=call_z kind=def forwarding=false return_variable=#6 @6
                       body
                         scope @6
@@ -6041,7 +6041,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #4 type=Int32?
                             variable_definition #5 type=Proc[(Int32, Int32?, Float) -> Int32?]
                           body
-                            yield block_parameter=#5 @5
+                            yield block_parameter=#5 callees=[#9] @5
                               arguments
                                 argument @5
                                   value
@@ -6049,7 +6049,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 argument @5
                                   value
                                     integer value=2 @5
-                            yield block_parameter=#5 @5
+                            yield block_parameter=#5 callees=[#9] @5
                               arguments
                                 argument @5
                                   value
@@ -6064,7 +6064,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #7 type=Int32
                             variable_definition #8 type=Proc[(Int32) -> Int32]
                           body
-                            yield block_parameter=#8 @5
+                            yield block_parameter=#8 callees=[#14] @5
                               arguments
                                 argument @5
                                   value
@@ -6072,7 +6072,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 argument @5
                                   value
                                     integer value=2 @5
-                            yield block_parameter=#8 @5
+                            yield block_parameter=#8 callees=[#14] @5
                               arguments
                                 argument @5
                                   value
@@ -6083,38 +6083,38 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       value
                         call name=m safe_navigation=false forwarding=false attribute_write=false callee=#3 @6
                           block
-                            block trailing_comma=false return_variable=#12 @6
+                            block #9 trailing_comma=false return_variable=#13 @6
                               positional_parameters
-                                parameter variable=#9 @6
                                 parameter variable=#10 @6
                                 parameter variable=#11 @6
+                                parameter variable=#12 @6
                                   value
                                     float value="2.5" @6
                               body
                                 scope @6
                                   variables
-                                    variable_definition #9 name=a type=Int32
-                                    variable_definition #10 name=b type=Int32?
-                                    variable_definition #11 name=c type=Float
-                                    variable_definition #12 type=Int32?
+                                    variable_definition #10 name=a type=Int32
+                                    variable_definition #11 name=b type=Int32?
+                                    variable_definition #12 name=c type=Float
+                                    variable_definition #13 type=Int32?
                                   body
-                                    local_variable_read variable=#10 type=Int32? @6
+                                    local_variable_read variable=#11 type=Int32? @6
                     write @7
                       target
                         local_variable_target variable=#2 @7
                       value
                         call name=m safe_navigation=false forwarding=false attribute_write=false callee=#6 @7
                           block
-                            block trailing_comma=false return_variable=#14 @7
+                            block #14 trailing_comma=false return_variable=#16 @7
                               positional_parameters
-                                parameter variable=#13 @7
+                                parameter variable=#15 @7
                               body
                                 scope @7
                                   variables
-                                    variable_definition #13 name=a type=Int32
-                                    variable_definition #14 type=Int32
+                                    variable_definition #15 name=a type=Int32
+                                    variable_definition #16 type=Int32
                                   body
-                                    local_variable_read variable=#13 type=Int32 @7
+                                    local_variable_read variable=#15 type=Int32 @7
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -6207,7 +6207,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                               value
                                                 local_variable_read variable=#12 type=Int32 @11
                                       statements reachable=true
-                                        yield block_parameter=#15 @12
+                                        yield block_parameter=#15 callees=[#16] @12
                                           arguments
                                             argument @12
                                               value
@@ -6233,26 +6233,26 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       receiver
                         integer value=3 @19
                       block
-                        block trailing_comma=false return_variable=#18 @19
+                        block #16 trailing_comma=false return_variable=#19 @19
                           positional_parameters
-                            parameter variable=#16 @19
+                            parameter variable=#17 @19
                           body
                             scope @19
                               variables
-                                variable_definition #16 name=i type=Int32
-                                variable_definition #17 name=y type=Int32?
-                                variable_definition #18 type=Int32
+                                variable_definition #17 name=i type=Int32
+                                variable_definition #18 name=y type=Int32?
+                                variable_definition #19 type=Int32
                               body
                                 write @19
                                   target
-                                    local_variable_target variable=#17 @19
+                                    local_variable_target variable=#18 @19
                                   value
                                     local_variable_read variable=#1 type=Int32? @19
                                 write @19
                                   target
                                     local_variable_target variable=#1 @19
                                   value
-                                    local_variable_read variable=#16 type=Int32 @19
+                                    local_variable_read variable=#17 type=Int32 @19
                     write @20
                       target
                         local_variable_target variable=#2 @20
@@ -6346,7 +6346,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                               value
                                                 local_variable_read variable=#11 type=Int32 @11
                                       statements reachable=true
-                                        yield block_parameter=#14 @12
+                                        yield block_parameter=#14 callees=[#15] @12
                                           arguments
                                             argument @12
                                               value
@@ -6367,22 +6367,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       receiver
                         integer value=3 @18
                       block
-                        block trailing_comma=false return_variable=#18 @18
+                        block #15 trailing_comma=false return_variable=#19 @18
                           positional_parameters
-                            parameter variable=#15 @18
+                            parameter variable=#16 @18
                           body
                             scope @18
                               variables
-                                variable_definition #15 name=i type=Int32
-                                variable_definition #16 name=d type=Int64?
-                                variable_definition #17 name=e type=Int32?
-                                variable_definition #18 type=Int64
+                                variable_definition #16 name=i type=Int32
+                                variable_definition #17 name=d type=Int64?
+                                variable_definition #18 name=e type=Int32?
+                                variable_definition #19 type=Int64
                               body
                                 if @18
                                   predicate
                                     call name=== safe_navigation=false forwarding=false attribute_write=false callee=#4 @18
                                       receiver
-                                        local_variable_read variable=#15 type=Int32 @18
+                                        local_variable_read variable=#16 type=Int32 @18
                                       arguments
                                         argument parameter=#5 @18
                                           value
@@ -6390,17 +6390,17 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                   statements reachable=true
                                     write @18
                                       target
-                                        local_variable_target variable=#16 @18
+                                        local_variable_target variable=#17 @18
                                       value
                                         integer value=1 @18
                                 write @18
                                   target
-                                    local_variable_target variable=#17 @18
+                                    local_variable_target variable=#18 @18
                                   value
-                                    local_variable_read variable=#16 type=Int32? @18
+                                    local_variable_read variable=#17 type=Int32? @18
                                 write @18
                                   target
-                                    local_variable_target variable=#16 @18
+                                    local_variable_target variable=#17 @18
                                   value
                                     integer value=3000000000 @18
       TEXT
@@ -6508,7 +6508,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                               value
                                                 local_variable_read variable=#18 type=Int32 @11
                                       statements reachable=true
-                                        yield block_parameter=#21 @12
+                                        yield block_parameter=#21 callees=[#33, #36, #45] @12
                                           arguments
                                             argument @12
                                               value
@@ -6551,7 +6551,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                               value
                                                 local_variable_read variable=#23 type=Int32 @11
                                       statements reachable=true
-                                        yield block_parameter=#26 @12
+                                        yield block_parameter=#26 callees=[#42] @12
                                           arguments
                                             argument @12
                                               value
@@ -6578,7 +6578,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #29 type=Int32?
                                     variable_definition #30 type=Proc[(Int32) -> Int32?]
                                   body
-                                    yield block_parameter=#30 @17
+                                    yield block_parameter=#30 callees=[#39] @17
                                       arguments
                                         argument @17
                                           value
@@ -6594,20 +6594,20 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                               receiver
                                 integer value=5 @19
                               block
-                                block trailing_comma=false return_variable=#34 @19
+                                block #33 trailing_comma=false return_variable=#35 @19
                                   positional_parameters
-                                    parameter variable=#33 @19
+                                    parameter variable=#34 @19
                                   body
                                     scope @19
                                       variables
-                                        variable_definition #33 name=i type=Int32
-                                        variable_definition #34 type=nil
+                                        variable_definition #34 name=i type=Int32
+                                        variable_definition #35 type=nil
                                       body
                                         if @19
                                           predicate
                                             call name=== safe_navigation=false forwarding=false attribute_write=false callee=#11 @19
                                               receiver
-                                                local_variable_read variable=#33 type=Int32 @19
+                                                local_variable_read variable=#34 type=Int32 @19
                                               arguments
                                                 argument parameter=#12 @19
                                                   value
@@ -6629,26 +6629,26 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           receiver
                             integer value=5 @21
                           block
-                            block #35 trailing_comma=false return_variable=#37 @21
+                            block #36 trailing_comma=false return_variable=#38 @21
                               positional_parameters
-                                parameter variable=#36 @21
+                                parameter variable=#37 @21
                               body
                                 scope @21
                                   variables
-                                    variable_definition #36 name=i type=Int32
-                                    variable_definition #37 type=nil
+                                    variable_definition #37 name=i type=Int32
+                                    variable_definition #38 type=nil
                                   body
                                     if @21
                                       predicate
                                         call name=== safe_navigation=false forwarding=false attribute_write=false callee=#11 @21
                                           receiver
-                                            local_variable_read variable=#36 type=Int32 @21
+                                            local_variable_read variable=#37 type=Int32 @21
                                           arguments
                                             argument parameter=#12 @21
                                               value
                                                 integer value=2 @21
                                       statements reachable=true
-                                        break target=#35 @21
+                                        break target=#36 @21
                     write @22
                       target
                         local_variable_target variable=#3 @22
@@ -6657,26 +6657,26 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           receiver
                             integer value=2 @22
                           block
-                            block #38 trailing_comma=false return_variable=#40 @22
+                            block #39 trailing_comma=false return_variable=#41 @22
                               positional_parameters
-                                parameter variable=#39 @22
+                                parameter variable=#40 @22
                               body
                                 scope @22
                                   variables
-                                    variable_definition #39 name=x type=Int32
-                                    variable_definition #40 type=Int32?
+                                    variable_definition #40 name=x type=Int32
+                                    variable_definition #41 type=Int32?
                                   body
                                     if @22
                                       predicate
                                         call name=== safe_navigation=false forwarding=false attribute_write=false callee=#11 @22
                                           receiver
-                                            local_variable_read variable=#39 type=Int32 @22
+                                            local_variable_read variable=#40 type=Int32 @22
                                           arguments
                                             argument parameter=#12 @22
                                               value
                                                 integer value=2 @22
                                       statements reachable=true
-                                        next target=#38 @22
+                                        next target=#39 @22
                                     integer value=8 @22
                     write @23
                       target
@@ -6687,21 +6687,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       receiver
                         integer value=3 @24
                       block
-                        block #41 trailing_comma=false return_variable=#43 @24
+                        block #42 trailing_comma=false return_variable=#44 @24
                           positional_parameters
-                            parameter variable=#42 @24
+                            parameter variable=#43 @24
                           body
                             scope @24
                               variables
-                                variable_definition #42 name=i type=Int32
-                                variable_definition #43 type=never
+                                variable_definition #43 name=i type=Int32
+                                variable_definition #44 type=never
                               body
                                 write @24
                                   target
                                     local_variable_target variable=#4 @24
                                   value
-                                    local_variable_read variable=#42 type=Int32 @24
-                                break target=#41 @24
+                                    local_variable_read variable=#43 type=Int32 @24
+                                break target=#42 @24
                     write @25
                       target
                         local_variable_target variable=#5 @25
@@ -6716,21 +6716,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       receiver
                         integer value=3 @27
                       block
-                        block #44 trailing_comma=false return_variable=#46 @27
+                        block #45 trailing_comma=false return_variable=#47 @27
                           positional_parameters
-                            parameter variable=#45 @27
+                            parameter variable=#46 @27
                           body
                             scope @27
                               variables
-                                variable_definition #45 name=i type=Int32
-                                variable_definition #46 type=nil
+                                variable_definition #46 name=i type=Int32
+                                variable_definition #47 type=nil
                               body
                                 write @27
                                   target
                                     local_variable_target variable=#6 @27
                                   value
-                                    local_variable_read variable=#45 type=Int32 @27
-                                next target=#44 @27
+                                    local_variable_read variable=#46 type=Int32 @27
+                                next target=#45 @27
                     write @28
                       target
                         local_variable_target variable=#7 @28
@@ -6789,7 +6789,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #9 type=Int32
                                     variable_definition #10 type=Proc[(Int32) -> Int32]
                                   body
-                                    yield block_parameter=#10 @7
+                                    yield block_parameter=#10 callees=[#17] @7
                                       arguments
                                         argument @7
                                           value
@@ -6832,18 +6832,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           receiver
                             integer value=2 @12
                           block
-                            block trailing_comma=false return_variable=#18 @12
+                            block #17 trailing_comma=false return_variable=#19 @12
                               positional_parameters
-                                parameter variable=#17 @12
+                                parameter variable=#18 @12
                               body
                                 scope @12
                                   variables
-                                    variable_definition #17 name=x type=Int32
-                                    variable_definition #18 type=Int32
+                                    variable_definition #18 name=x type=Int32
+                                    variable_definition #19 type=Int32
                                   body
                                     call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#4 @12
                                       receiver
-                                        local_variable_read variable=#17 type=Int32 @12
+                                        local_variable_read variable=#18 type=Int32 @12
                                       arguments
                                         argument parameter=#5 @12
                                           value
@@ -6854,11 +6854,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       value
                         call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#11 @13
                           block
-                            block trailing_comma=false return_variable=#19 @13
+                            block trailing_comma=false return_variable=#20 @13
                               body
                                 scope @13
                                   variables
-                                    variable_definition #19 type=Float
+                                    variable_definition #20 type=Float
                                   body
                                     float value="1.5" @13
                     write @14
@@ -6894,7 +6894,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #4 type=Int32
                             variable_definition #5 type=Proc[(Int32) -> Int32]
                           body
-                            yield block_parameter=#5 @5
+                            yield block_parameter=#5 callees=[#9] @5
                               arguments
                                 argument @5
                                   value
@@ -6909,7 +6909,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #7 type=Int32
                             variable_definition #8 type=Proc[(Int32, nil) -> Int32]
                           body
-                            yield block_parameter=#8 @5
+                            yield block_parameter=#8 callees=[#12] @5
                               arguments
                                 argument @5
                                   value
@@ -6920,14 +6920,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       value
                         call name=m safe_navigation=false forwarding=false attribute_write=false callee=#3 @6
                           block
-                            block trailing_comma=false return_variable=#10 @6
+                            block #9 trailing_comma=false return_variable=#11 @6
                               positional_parameters
-                                parameter variable=#9 @6
+                                parameter variable=#10 @6
                               body
                                 scope @6
                                   variables
-                                    variable_definition #9 name=a type=Int32
-                                    variable_definition #10 type=Int32
+                                    variable_definition #10 name=a type=Int32
+                                    variable_definition #11 type=Int32
                                   body
                                     integer value=1 @6
                     write @7
@@ -6936,16 +6936,16 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       value
                         call name=m safe_navigation=false forwarding=false attribute_write=false callee=#6 @7
                           block
-                            block trailing_comma=false return_variable=#13 @7
+                            block #12 trailing_comma=false return_variable=#15 @7
                               positional_parameters
-                                parameter variable=#11 @7
-                                parameter variable=#12 @7
+                                parameter variable=#13 @7
+                                parameter variable=#14 @7
                               body
                                 scope @7
                                   variables
-                                    variable_definition #11 name=a type=Int32
-                                    variable_definition #12 name=b type=nil
-                                    variable_definition #13 type=Int32
+                                    variable_definition #13 name=a type=Int32
+                                    variable_definition #14 name=b type=nil
+                                    variable_definition #15 type=Int32
                                   body
                                     integer value=2 @7
       TEXT
@@ -7102,7 +7102,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #15 type=Float
                                     variable_definition #16 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @12
+                                    primitive_call name=proc_call forwarding=true callees=[#23] @12
                                       arguments
                                         argument @12
                                           value
@@ -7117,7 +7117,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #18 type=Int32?
                                     variable_definition #19 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @12
+                                    primitive_call name=proc_call forwarding=true callees=[#26] @12
                                       arguments
                                         argument @12
                                           value
@@ -7132,7 +7132,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #21 type=Int32?
                                     variable_definition #22 type=nil
                                   body
-                                    primitive_call name=proc_call forwarding=true @12
+                                    primitive_call name=proc_call forwarding=true callees=[#26] @12
                                       arguments
                                         argument @12
                                           value
@@ -7143,18 +7143,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       value
                         call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#8 @14
                           block
-                            block trailing_comma=false return_variable=#24 @14
+                            block #23 trailing_comma=false return_variable=#25 @14
                               positional_parameters
-                                parameter variable=#23 @14
+                                parameter variable=#24 @14
                               body
                                 scope @14
                                   variables
-                                    variable_definition #23 name=x type=Int32
-                                    variable_definition #24 type=Float
+                                    variable_definition #24 name=x type=Int32
+                                    variable_definition #25 type=Float
                                   body
                                     call name=* safe_navigation=false forwarding=false attribute_write=false callee=#5 @14
                                       receiver
-                                        local_variable_read variable=#23 type=Int32 @14
+                                        local_variable_read variable=#24 type=Int32 @14
                                       arguments
                                         argument parameter=#6 @14
                                           value
@@ -7176,16 +7176,16 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       value
                         call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#11 @16
                           block
-                            block trailing_comma=false return_variable=#26 @16
+                            block #26 trailing_comma=false return_variable=#28 @16
                               positional_parameters
-                                parameter variable=#25 @16
+                                parameter variable=#27 @16
                               body
                                 scope @16
                                   variables
-                                    variable_definition #25 name=x type=Int32?
-                                    variable_definition #26 type=Int32?
+                                    variable_definition #27 name=x type=Int32?
+                                    variable_definition #28 type=Int32?
                                   body
-                                    local_variable_read variable=#25 type=Int32? @16
+                                    local_variable_read variable=#27 type=Int32? @16
                     call name=call safe_navigation=false forwarding=false attribute_write=false callee=#17 @17
                       receiver
                         local_variable_read variable=#3 type=Proc[(Int32?) -> Int32?] @17
@@ -7306,7 +7306,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #16 type=Int32
                                     variable_definition #17 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @13
+                                    primitive_call name=proc_call forwarding=true callees=[#27] @13
                                       arguments
                                         argument @13
                                           value
@@ -7321,7 +7321,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #19 type=Float
                                     variable_definition #20 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @13
+                                    primitive_call name=proc_call forwarding=true callees=[#30] @13
                                       arguments
                                         argument @13
                                           value
@@ -7370,18 +7370,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                               value
                                 call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#9 @16
                                   block
-                                    block trailing_comma=false return_variable=#28 @16
+                                    block #27 trailing_comma=false return_variable=#29 @16
                                       positional_parameters
-                                        parameter variable=#27 @16
+                                        parameter variable=#28 @16
                                       body
                                         scope @16
                                           variables
-                                            variable_definition #27 name=x type=Int32
-                                            variable_definition #28 type=Int32
+                                            variable_definition #28 name=x type=Int32
+                                            variable_definition #29 type=Int32
                                           body
                                             call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#3 @16
                                               receiver
-                                                local_variable_read variable=#27 type=Int32 @16
+                                                local_variable_read variable=#28 type=Int32 @16
                                               arguments
                                                 argument parameter=#4 @16
                                                   value
@@ -7396,18 +7396,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                               value
                                 call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#12 @17
                                   block
-                                    block trailing_comma=false return_variable=#30 @17
+                                    block #30 trailing_comma=false return_variable=#32 @17
                                       positional_parameters
-                                        parameter variable=#29 @17
+                                        parameter variable=#31 @17
                                       body
                                         scope @17
                                           variables
-                                            variable_definition #29 name=x type=Int32
-                                            variable_definition #30 type=Float
+                                            variable_definition #31 name=x type=Int32
+                                            variable_definition #32 type=Float
                                           body
                                             call name=* safe_navigation=false forwarding=false attribute_write=false callee=#6 @17
                                               receiver
-                                                local_variable_read variable=#29 type=Int32 @17
+                                                local_variable_read variable=#31 type=Int32 @17
                                               arguments
                                                 argument parameter=#7 @17
                                                   value
@@ -7485,7 +7485,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #10 type=Int32
                                     variable_definition #11 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    primitive_call name=proc_call forwarding=true callees=[#15] @9
                                       arguments
                                         argument @9
                                           value
@@ -7500,7 +7500,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #13 type=Int32
                                     variable_definition #14 type=Float
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    primitive_call name=proc_call forwarding=true callees=[#18] @9
                                       arguments
                                         argument @9
                                           value
@@ -7511,14 +7511,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       value
                         call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#3 @11
                           block
-                            block trailing_comma=false return_variable=#16 @11
+                            block #15 trailing_comma=false return_variable=#17 @11
                               positional_parameters
-                                parameter variable=#15 @11
+                                parameter variable=#16 @11
                               body
                                 scope @11
                                   variables
-                                    variable_definition #15 name=x type=Int32
-                                    variable_definition #16 type=Int32
+                                    variable_definition #16 name=x type=Int32
+                                    variable_definition #17 type=Int32
                                   body
                                     integer value=0 @11
                     write @12
@@ -7527,14 +7527,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       value
                         call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#6 @12
                           block
-                            block trailing_comma=false return_variable=#18 @12
+                            block #18 trailing_comma=false return_variable=#20 @12
                               positional_parameters
-                                parameter variable=#17 @12
+                                parameter variable=#19 @12
                               body
                                 scope @12
                                   variables
-                                    variable_definition #17 name=x type=Float
-                                    variable_definition #18 type=Int32
+                                    variable_definition #19 name=x type=Float
+                                    variable_definition #20 type=Int32
                                   body
                                     integer value=0 @12
                     call name=call safe_navigation=false forwarding=false attribute_write=false callee=#9 @13
@@ -7610,7 +7610,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #7 type=Int32
                                     variable_definition #8 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    primitive_call name=proc_call forwarding=true callees=[#12] @9
                                       arguments
                                         argument @9
                                           value
@@ -7625,7 +7625,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #10 type=Int32
                                     variable_definition #11 type=Float
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    primitive_call name=proc_call forwarding=true callees=[#15] @9
                                       arguments
                                         argument @9
                                           value
@@ -7636,14 +7636,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       value
                         call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#4 @11
                           block
-                            block trailing_comma=false return_variable=#13 @11
+                            block #12 trailing_comma=false return_variable=#14 @11
                               positional_parameters
-                                parameter variable=#12 @11
+                                parameter variable=#13 @11
                               body
                                 scope @11
                                   variables
-                                    variable_definition #12 name=x type=Int32
-                                    variable_definition #13 type=Int32
+                                    variable_definition #13 name=x type=Int32
+                                    variable_definition #14 type=Int32
                                   body
                                     integer value=0 @11
                     write @12
@@ -7652,14 +7652,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       value
                         call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#4 @12
                           block
-                            block trailing_comma=false return_variable=#15 @12
+                            block #15 trailing_comma=false return_variable=#17 @12
                               positional_parameters
-                                parameter variable=#14 @12
+                                parameter variable=#16 @12
                               body
                                 scope @12
                                   variables
-                                    variable_definition #14 name=x type=Float
-                                    variable_definition #15 type=Int32
+                                    variable_definition #16 name=x type=Float
+                                    variable_definition #17 type=Int32
                                   body
                                     integer value=0 @12
                     call name=call safe_navigation=false forwarding=false attribute_write=false callee=#6 @13
@@ -7763,12 +7763,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #15 type=never
                             variable_definition #16 type=nil
                           body
-                            yield block_parameter=#16 @12
+                            yield block_parameter=#16 callees=[] @12
                               arguments
                                 argument @12
                                   value
                                     integer value=1 @12
-                            yield block_parameter=#16 @12
+                            yield block_parameter=#16 callees=[] @12
                               arguments
                                 argument @12
                                   value
@@ -7783,12 +7783,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #18 type=Float
                             variable_definition #19 type=Proc[(Int32) -> Float]
                           body
-                            yield block_parameter=#19 @12
+                            yield block_parameter=#19 callees=[#26] @12
                               arguments
                                 argument @12
                                   value
                                     integer value=1 @12
-                            yield block_parameter=#19 @12
+                            yield block_parameter=#19 callees=[#26] @12
                               arguments
                                 argument @12
                                   value
@@ -7803,12 +7803,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #21 type=Int32
                             variable_definition #22 type=Proc[(Int32) -> Int32]
                           body
-                            yield block_parameter=#22 @12
+                            yield block_parameter=#22 callees=[#29] @12
                               arguments
                                 argument @12
                                   value
                                     integer value=1 @12
-                            yield block_parameter=#22 @12
+                            yield block_parameter=#22 callees=[#29] @12
                               arguments
                                 argument @12
                                   value
@@ -7834,18 +7834,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       value
                         call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#6 @14
                           block
-                            block trailing_comma=false return_variable=#27 @14
+                            block #26 trailing_comma=false return_variable=#28 @14
                               positional_parameters
-                                parameter variable=#26 @14
+                                parameter variable=#27 @14
                               body
                                 scope @14
                                   variables
-                                    variable_definition #26 name=x type=Int32
-                                    variable_definition #27 type=Float
+                                    variable_definition #27 name=x type=Int32
+                                    variable_definition #28 type=Float
                                   body
                                     call name=* safe_navigation=false forwarding=false attribute_write=false callee=#11 @14
                                       receiver
-                                        local_variable_read variable=#26 type=Int32 @14
+                                        local_variable_read variable=#27 type=Int32 @14
                                       arguments
                                         argument parameter=#12 @14
                                           value
@@ -7874,18 +7874,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       value
                         call name=each_twice safe_navigation=false forwarding=false attribute_write=false callee=#23 @17
                           block
-                            block trailing_comma=false return_variable=#29 @17
+                            block #29 trailing_comma=false return_variable=#31 @17
                               positional_parameters
-                                parameter variable=#28 @17
+                                parameter variable=#30 @17
                               body
                                 scope @17
                                   variables
-                                    variable_definition #28 name=x type=Int32
-                                    variable_definition #29 type=Int32
+                                    variable_definition #30 name=x type=Int32
+                                    variable_definition #31 type=Int32
                                   body
                                     call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#8 @17
                                       receiver
-                                        local_variable_read variable=#28 type=Int32 @17
+                                        local_variable_read variable=#30 type=Int32 @17
                                       arguments
                                         argument parameter=#9 @17
                                           value
@@ -7962,7 +7962,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition name=self type=Proc[() -> Int32?]
                                     variable_definition #10 type=Int32?
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    primitive_call name=proc_call forwarding=true callees=[#13] @9
                             method_definition #11 name=call kind=def forwarding=true return_variable=#12 @9
                               body
                                 scope @9
@@ -7970,7 +7970,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition name=self type=Proc[() -> Float]
                                     variable_definition #12 type=Float
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    primitive_call name=proc_call forwarding=true callees=[#15] @9
                     write @11
                       target
                         local_variable_target variable=#1 @11
@@ -7982,11 +7982,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       value
                         call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#7 @12
                           block
-                            block trailing_comma=false return_variable=#13 @12
+                            block #13 trailing_comma=false return_variable=#14 @12
                               body
                                 scope @12
                                   variables
-                                    variable_definition #13 type=Int32?
+                                    variable_definition #14 type=Int32?
                                   body
                                     local_variable_read variable=#1 type=Int32? @12
                     write @13
@@ -8012,11 +8012,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       value
                         call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#7 @16
                           block
-                            block trailing_comma=false return_variable=#14 @16
+                            block #15 trailing_comma=false return_variable=#16 @16
                               body
                                 scope @16
                                   variables
-                                    variable_definition #14 type=Float
+                                    variable_definition #16 type=Float
                                   body
                                     write @16
                                       target
@@ -8258,7 +8258,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #19 type=Int32
                                     variable_definition #20 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @13
+                                    primitive_call name=proc_call forwarding=true callees=[#26] @13
                                       arguments
                                         argument @13
                                           value
@@ -8273,7 +8273,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #22 type=Float
                                     variable_definition #23 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @13
+                                    primitive_call name=proc_call forwarding=true callees=[#29] @13
                                       arguments
                                         argument @13
                                           value
@@ -8285,25 +8285,25 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition name=self type=Proc[() -> Int32?]
                                     variable_definition #25 type=Int32?
                                   body
-                                    primitive_call name=proc_call forwarding=true @13
+                                    primitive_call name=proc_call forwarding=true callees=[#32] @13
                     write @15
                       target
                         local_variable_target variable=#1 @15
                       value
                         call name=lambda safe_navigation=false forwarding=false attribute_write=false callee=#16 @15
                           block
-                            block trailing_comma=false return_variable=#27 @15
+                            block #26 trailing_comma=false return_variable=#28 @15
                               positional_parameters
-                                parameter variable=#26 @15
+                                parameter variable=#27 @15
                               body
                                 scope @15
                                   variables
-                                    variable_definition #26 name=x type=Int32
-                                    variable_definition #27 type=Int32
+                                    variable_definition #27 name=x type=Int32
+                                    variable_definition #28 type=Int32
                                   body
                                     call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#10 @15
                                       receiver
-                                        local_variable_read variable=#26 type=Int32 @15
+                                        local_variable_read variable=#27 type=Int32 @15
                                       arguments
                                         argument parameter=#11 @15
                                           value
@@ -8323,18 +8323,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#3 @17
                       value
-                        lambda return_variable=#29 @17
+                        lambda #29 return_variable=#31 @17
                           positional_parameters
-                            parameter variable=#28 @17
+                            parameter variable=#30 @17
                           body
                             scope @17
                               variables
-                                variable_definition #28 name=y type=Int32
-                                variable_definition #29 type=Float
+                                variable_definition #30 name=y type=Int32
+                                variable_definition #31 type=Float
                               body
                                 call name=* safe_navigation=false forwarding=false attribute_write=false callee=#13 @17
                                   receiver
-                                    local_variable_read variable=#28 type=Int32 @17
+                                    local_variable_read variable=#30 type=Int32 @17
                                   arguments
                                     argument parameter=#14 @17
                                       value
@@ -8373,11 +8373,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#8 @22
                       value
-                        lambda return_variable=#30 @22
+                        lambda #32 return_variable=#33 @22
                           body
                             scope @22
                               variables
-                                variable_definition #30 type=Int32?
+                                variable_definition #33 type=Int32?
                               body
                                 local_variable_read variable=#7 type=Int32? @22
                     write @23
@@ -8459,7 +8459,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #11 type=Int32
                                     variable_definition #12 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    primitive_call name=proc_call forwarding=true callees=[#28] @9
                                       arguments
                                         argument @9
                                           value
@@ -8476,7 +8476,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #15 type=Int32
                                     variable_definition #16 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    primitive_call name=proc_call forwarding=true callees=[#28] @9
                                       arguments
                                         argument @9
                                           value
@@ -8498,7 +8498,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #20 type=Int32
                                     variable_definition #21 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    primitive_call name=proc_call forwarding=true callees=[#28] @9
                                       arguments
                                         argument @9
                                           value
@@ -8519,7 +8519,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #23 type=never
                             variable_definition #24
                           body
-                            yield block_parameter=#24 @11
+                            yield block_parameter=#24 callees=[#32] @11
                               arguments
                                 argument @11
                                   value
@@ -8537,7 +8537,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #26 type=Int32
                             variable_definition #27 type=Proc[(Int32) -> Int32]
                           body
-                            yield block_parameter=#27 @11
+                            yield block_parameter=#27 callees=[#35] @11
                               arguments
                                 argument @11
                                   value
@@ -8549,26 +8549,26 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @12
                       value
-                        lambda return_variable=#30 @12
+                        lambda #28 return_variable=#31 @12
                           positional_parameters
-                            parameter variable=#28 @12
                             parameter variable=#29 @12
+                            parameter variable=#30 @12
                               value
                                 integer value=2 @12
                           body
                             scope @12
                               variables
-                                variable_definition #28 name=a type=Int32
-                                variable_definition #29 name=b type=Int32
-                                variable_definition #30 type=Int32
+                                variable_definition #29 name=a type=Int32
+                                variable_definition #30 name=b type=Int32
+                                variable_definition #31 type=Int32
                               body
                                 call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#7 @12
                                   receiver
-                                    local_variable_read variable=#28 type=Int32 @12
+                                    local_variable_read variable=#29 type=Int32 @12
                                   arguments
                                     argument parameter=#8 @12
                                       value
-                                        local_variable_read variable=#29 type=Int32 @12
+                                        local_variable_read variable=#30 type=Int32 @12
                     write @13
                       target
                         local_variable_target variable=#2 @13
@@ -8619,32 +8619,32 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           block
                             block_argument @16
                               expression
-                                lambda return_variable=#32 @16
+                                lambda #32 return_variable=#34 @16
                                   positional_parameters
-                                    parameter variable=#31 @16
+                                    parameter variable=#33 @16
                                   body
                                     scope @16
                                       variables
-                                        variable_definition #31 name=a
-                                        variable_definition #32
+                                        variable_definition #33 name=a
+                                        variable_definition #34
                                       body
-                                        local_variable_read variable=#31 @16
+                                        local_variable_read variable=#33 @16
                     write @17
                       target
                         local_variable_target variable=#6 @17
                       value
                         call name=two safe_navigation=false forwarding=false attribute_write=false callee=#25 @17
                           block
-                            block trailing_comma=false return_variable=#34 @17
+                            block #35 trailing_comma=false return_variable=#37 @17
                               positional_parameters
-                                parameter variable=#33 @17
+                                parameter variable=#36 @17
                               body
                                 scope @17
                                   variables
-                                    variable_definition #33 name=a type=Int32
-                                    variable_definition #34 type=Int32
+                                    variable_definition #36 name=a type=Int32
+                                    variable_definition #37 type=Int32
                                   body
-                                    local_variable_read variable=#33 type=Int32 @17
+                                    local_variable_read variable=#36 type=Int32 @17
       TEXT
 
       it { is_expected.to eq(expected_text) }
