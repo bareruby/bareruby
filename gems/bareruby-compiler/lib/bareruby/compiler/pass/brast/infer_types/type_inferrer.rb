@@ -160,6 +160,8 @@ module BareRuby
                proc_signature(return_type, [*visiting, base])]
             end
 
+            def callees(members) = members.sort_by { [it.span.path, it.span.start_offset] }
+
             def proc_origins(type_name)
               [:Proc, proc_members(non_nil_type(type_name)).map(&:span).uniq.sort_by { [it.path, it.start_offset] }]
             end
@@ -695,7 +697,7 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
-            # rubocop:disable-next Metrics/MethodLength -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
             def infer_proc_call(proc_call)
               scope = proc_call.parent
               until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
@@ -706,9 +708,10 @@ module BareRuby
               argument_types = infer_arguments(proc_call).filter_map do |argument, type|
                 (type == :never ? :nil : type) unless argument.name
               end
+              members = proc_type?(proc_type) ? proc_members(non_nil_type(proc_type)) : []
+              proc_call.callees = callees(members)
               return unless proc_type?(proc_type)
 
-              members = proc_members(non_nil_type(proc_type))
               record_invocation(members, argument_types)
               invoked_type(members, argument_types)
             end
@@ -740,23 +743,28 @@ module BareRuby
               selected
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method finds the method a yield is in, records the arguments in the literals that method was given and returns their type
             def infer_yield(yield_node)
               argument_types = infer_arguments(yield_node).filter_map do |argument, type|
                 (type == :never ? :nil : type) unless argument.name
               end
               method_definition = yield_node.parent
               method_definition = method_definition.parent until method_definition.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              members = yielded_members(method_definition)
+              yield_node.callees = callees(members)
               return :never if @block_keys.fetch(method_definition, []).empty?
               return unless proc_type?(@block_types[method_definition])
 
-              members = yielded_members(method_definition)
               record_invocation(members, argument_types)
               invoked_type(members, argument_types)
             end
 
             def yielded_members(method_definition)
-              members = proc_members(non_nil_type(@block_types[method_definition]))
-              block_key = @block_keys[method_definition]
+              block_type = @block_types[method_definition]
+              block_key = @block_keys.fetch(method_definition, [])
+              return [] if block_key.empty? || !proc_type?(block_type)
+
+              members = proc_members(non_nil_type(block_type))
               return members unless block_key.size == 2
 
               members.select { proc_signature(it.return_variable.type) == block_key.last }

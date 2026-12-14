@@ -9,16 +9,23 @@ module BareRuby
       class BareRubyAST
         class ProcCallNode < NodeBase
           attr_reader :forwarding
+          attr_accessor :callees
 
           def initialize(span:, forwarding:)
             super(span:)
             @forwarding = forwarding
+            @callees = nil
             @sub_code_blocks = { arguments: SubCodeBlockTerminalNode.new(self, :arguments) }
           end
 
           def arguments = @sub_code_blocks[:arguments]
 
-          def deconstruct_keys(_keys) = { span:, arguments:, forwarding: }
+          def deconstruct_keys(_keys) = { span:, arguments:, forwarding:, callees: }
+
+          def redirect_references(copies)
+            @callees = @callees&.map { copies.fetch(it, it) }
+            nil
+          end
         end
       end
     end

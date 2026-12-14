@@ -316,6 +316,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.block_parameter).to equal(copied_referenced) }
       end
 
+      context "with the callees of a YieldNode" do
+        let(:referencing) { ast::YieldNode.new(span:, block_parameter: nil).tap { it.callees = [referenced] } }
+
+        it { expect(copied_referencing.callees).to match([equal(copied_referenced)]) }
+      end
+
+      context "with the callees of a ProcCallNode" do
+        let(:referencing) { ast::ProcCallNode.new(span:, forwarding: false).tap { it.callees = [referenced] } }
+
+        it { expect(copied_referencing.callees).to match([equal(copied_referenced)]) }
+      end
+
       context "with the variable of a ForNode" do
         let(:referencing) { ast::ForNode.new(span:, variable: referenced) }
 
