@@ -492,10 +492,11 @@ module BareRuby
               in [Compiler::ASTIR::BareRubyAST::NextNode,
                   Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode => target]
                 @next_tables[target] << @current_types.dup
-              in [Compiler::ASTIR::BareRubyAST::BreakNode, Compiler::ASTIR::BareRubyAST::BlockNode => target]
+              in [Compiler::ASTIR::BareRubyAST::BreakNode,
+                  Compiler::ASTIR::BareRubyAST::BlockNode => target] unless lambda_literal?(target)
                 @break_types[target] = least_upper_bound(@break_types[target], type == :never ? :nil : type)
                 @break_tables[target] << without_block_variables(@current_types, target)
-              in [Compiler::ASTIR::BareRubyAST::NextNode, Compiler::ASTIR::BareRubyAST::BlockNode => target]
+              in [_, Compiler::ASTIR::BareRubyAST::BlockNode | Compiler::ASTIR::BareRubyAST::LambdaNode => target]
                 widen(target.return_variable, type == :never ? :nil : type)
                 @next_tables[target] << without_block_variables(@current_types, target)
               else nil
@@ -662,6 +663,7 @@ module BareRuby
 
                   !parameter.terminal? && parameter.variable.name
                 end
+                retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
                 break_type = infer_block(block, deferred)
               end
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
@@ -795,6 +797,28 @@ module BareRuby
               join_loop_table(block, [*end_tables, *@next_tables.delete(block)])
               @current_types = merge_tables([entry, @loop_tables[block], *@break_tables.delete(block)].compact)
               @break_types.delete(block)
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one loop walks every sub code block of the body outside nested methods and lambdas
+            def retarget_returns(block, node)
+              node.sub_code_blocks.each_value do |terminal_node|
+                child = terminal_node.after
+                until child.terminal?
+                  if child.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode) && !inside?(child.target, block)
+                    child.target = block
+                  end
+                  unless child in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode | Compiler::ASTIR::BareRubyAST::LambdaNode
+                    retarget_returns(block, child)
+                  end
+                  child = child.after
+                end
+              end
+              nil
+            end
+
+            def inside?(node, block)
+              node = node.parent until node.nil? || node.equal?(block)
+              !node.nil?
             end
 
             def infer_lambda(lambda_node)
