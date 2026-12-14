@@ -240,6 +240,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
                 infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
+              in Compiler::ASTIR::BareRubyAST::NewInstanceNode then infer_new_instance(node)
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then infer_primitive_call(node)
               in Compiler::ASTIR::BareRubyAST::YieldNode then infer_yield(node)
               in Compiler::ASTIR::BareRubyAST::LambdaNode then infer_lambda(node)
@@ -675,23 +676,27 @@ module BareRuby
               safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the self around it, binds the arguments to initialize and returns the class it creates
+            # rubocop:disable-next Metrics/MethodLength -- one method finds the self around it, binds the arguments to initialize and returns the class it creates
+            def infer_new_instance(new_instance)
+              scope = new_instance.parent
+              until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
+                scope = scope.parent
+                scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              end
+              instance_type = scope.variables.after.type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+              argument_types = infer_arguments(new_instance)
+              arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
+              callee, parameters = resolve_call(instance_type, :initialize, arguments, nil)
+              new_instance.callee = callee
+              argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
+              instance_type
+            end
+
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every internal operation it infers
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every internal operation it infers
             def infer_primitive_call(primitive_call)
               case primitive_call.name
-              in :new_instance
-                scope = primitive_call.parent
-                until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
-                  scope = scope.parent
-                  scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-                end
-                instance_type = scope.variables.after.type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
-                argument_types = infer_arguments(primitive_call)
-                arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
-                callee, parameters = resolve_call(instance_type, :initialize, arguments, nil)
-                primitive_call.callee = callee
-                argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
-                instance_type
               in :proc_call
                 scope = primitive_call.parent
                 until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
@@ -949,6 +954,7 @@ module BareRuby
                 child = terminal_node.after
                 until child.terminal?
                   calls << child if child in Compiler::ASTIR::BareRubyAST::CallNode[forwarding: true] |
+                                             Compiler::ASTIR::BareRubyAST::NewInstanceNode[forwarding: true] |
                                              Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[forwarding: true]
                   unless child.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
                     calls.concat(forwarding_calls(child))

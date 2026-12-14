@@ -8731,7 +8731,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                       variable_definition name=self type=#<Class:Foo>
                                       variable_definition #7 type=Foo
                                     body
-                                      primitive_call name=new_instance forwarding=true callee=#12 @8
+                                      new_instance forwarding=true callee=#12 @8
                       module @11
                         constant_path
                           constant_read name=M qualified=false @11
@@ -8931,7 +8931,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                       variable_definition name=self type=#<Class:Foo>
                                       variable_definition #8 type=Foo
                                     body
-                                      primitive_call name=new_instance forwarding=true callee=#5 @8
+                                      new_instance forwarding=true callee=#5 @8
                       module @11
                         constant_path
                           constant_read name=M qualified=false @11
@@ -9105,7 +9105,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                       variable_definition name=self type=#<Class:Foo>
                                       variable_definition #7 type=Foo
                                     body
-                                      primitive_call name=new_instance forwarding=true callee=#4 @8
+                                      new_instance forwarding=true callee=#4 @8
                       class @11
                         constant_path
                           constant_read name=Integer qualified=false @11
@@ -9291,7 +9291,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                       variable_definition name=self type=#<Class:C>
                                       variable_definition #7 type=C
                                     body
-                                      primitive_call name=new_instance forwarding=true callee=#2 @8
+                                      new_instance forwarding=true callee=#2 @8
                               method_definition #8 name=new kind=def forwarding=true return_variable=#9 @7
                                 body
                                   scope @7
@@ -9299,7 +9299,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                       variable_definition name=self type=#<Class:D>
                                       variable_definition #9 type=D
                                     body
-                                      primitive_call name=new_instance forwarding=true callee=#4 @8
+                                      new_instance forwarding=true callee=#4 @8
                       module @11
                         constant_path
                           constant_read name=M qualified=false @11
@@ -9447,7 +9447,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                       variable_definition #5 type=Int32
                                       variable_definition #6 name=b type=Float
                                     body
-                                      primitive_call name=new_instance forwarding=true callee=#7 @8
+                                      new_instance forwarding=true callee=#7 @8
                                         arguments
                                           argument parameter=#8 @8
                                             value
@@ -9541,7 +9541,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                       variable_definition name=self type=#<Class:Bar>
                                       variable_definition #5 type=Bar
                                     body
-                                      primitive_call name=new_instance forwarding=true callee=#2 @8
+                                      new_instance forwarding=true callee=#2 @8
                       class @11
                         constant_path
                           constant_read name=Bar qualified=false @11
@@ -9620,7 +9620,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                       variable_definition #7 type=Int32
                                       variable_definition #8 name=b type=Float
                                     body
-                                      primitive_call name=new_instance forwarding=true callee=#11 @8
+                                      new_instance forwarding=true callee=#11 @8
                                         arguments
                                           argument parameter=#12 @8
                                             value
@@ -9635,7 +9635,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                       variable_definition name=self type=#<Class:Bar>
                                       variable_definition #10 type=Bar
                                     body
-                                      primitive_call name=new_instance forwarding=true callee=#3 @8
+                                      new_instance forwarding=true callee=#3 @8
                       class @11
                         constant_path
                           constant_read name=Foo qualified=false @11
@@ -9734,7 +9734,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                       variable_definition name=self type=#<Class:Object>
                                       variable_definition #5 type=Object
                                     body
-                                      primitive_call name=new_instance forwarding=true callee=#2 @8
+                                      new_instance forwarding=true callee=#2 @8
                       write @11
                         target
                           local_variable_target variable=#1 @11

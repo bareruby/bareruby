@@ -356,9 +356,8 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.callee).to equal(copied_referenced) }
       end
 
-      context "with the callee of a PrimitiveCallNode" do
-        let(:primitive_call) { ast::PrimitiveCallNode.new(span:, name: :new_instance, forwarding: true) }
-        let(:referencing) { primitive_call.tap { it.callee = referenced } }
+      context "with the callee of a NewInstanceNode" do
+        let(:referencing) { ast::NewInstanceNode.new(span:, forwarding: true).tap { it.callee = referenced } }
 
         it { expect(copied_referencing.callee).to equal(copied_referenced) }
       end

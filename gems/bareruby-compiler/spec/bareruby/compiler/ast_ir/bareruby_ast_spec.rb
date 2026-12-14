@@ -710,12 +710,12 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a primitive call that forwards its arguments with ..." do
-      let(:statements) { [described_class::PrimitiveCallNode.new(span:, name: :new_instance, forwarding: true)] }
+    context "with a new instance that forwards its arguments with ..." do
+      let(:statements) { [described_class::NewInstanceNode.new(span:, forwarding: true)] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    primitive_call name=new_instance forwarding=true @1
+                    new_instance forwarding=true @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

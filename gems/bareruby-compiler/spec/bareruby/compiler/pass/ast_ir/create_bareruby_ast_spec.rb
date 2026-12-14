@@ -1082,7 +1082,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a primitive call that forwards the arguments of its method with ..." do
+    context "with a new instance that forwards the arguments of its method with ..." do
       let(:source) { <<~RUBY }
         def new(...)
           Primitive.new_instance(...)
@@ -1098,7 +1098,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                             variable_definition name=self
                             variable_definition #1
                           body
-                            primitive_call name=new_instance forwarding=true @2
+                            new_instance forwarding=true @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
