@@ -1355,5 +1355,35 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
       it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
     end
+
+    context "with a Proc that its calls pass an integer and a float" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class Object
+          def keep(&block) = block
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        pr = keep { |x| x }
+        pr.call(1)
+        pr.call(1.5)
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with a variable of Procs that take different numbers of parameters" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class Object
+          def keep(&block) = block
+        end
+        m = keep { |a| a }
+        m = keep { |a, b| a }
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
   end
 end
