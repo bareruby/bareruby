@@ -176,9 +176,13 @@ module BareRuby
                   new_instance = Compiler::ASTIR::BareRubyAST::NewInstanceNode.new(span:, forwarding:)
                   arguments(arguments).each { new_instance.arguments.insert_before(it) }
                   new_instance
-                in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name:, arguments:]
+                in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name: :proc_call, arguments:]
                   forwarding = (arguments in Prism::ArgumentsNode[arguments: [*, Prism::ForwardingArgumentsNode]])
-                  primitive_call = Compiler::ASTIR::BareRubyAST::PrimitiveCallNode.new(span:, name:, forwarding:)
+                  proc_call = Compiler::ASTIR::BareRubyAST::ProcCallNode.new(span:, forwarding:)
+                  arguments(arguments).each { proc_call.arguments.insert_before(it) }
+                  proc_call
+                in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name:, arguments:]
+                  primitive_call = Compiler::ASTIR::BareRubyAST::PrimitiveCallNode.new(span:, name:)
                   arguments(arguments).each { primitive_call.arguments.insert_before(it) }
                   primitive_call
                 in Prism::ClassNode[constant_path:, superclass:, body:, locals:]

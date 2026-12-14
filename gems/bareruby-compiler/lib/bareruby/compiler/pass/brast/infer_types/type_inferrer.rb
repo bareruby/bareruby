@@ -241,6 +241,7 @@ module BareRuby
                 infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then infer_new_instance(node)
+              in Compiler::ASTIR::BareRubyAST::ProcCallNode then infer_proc_call(node)
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then infer_primitive_call(node)
               in Compiler::ASTIR::BareRubyAST::YieldNode then infer_yield(node)
               in Compiler::ASTIR::BareRubyAST::LambdaNode then infer_lambda(node)
@@ -693,25 +694,27 @@ module BareRuby
               instance_type
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every internal operation it infers
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every internal operation it infers
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
+            # rubocop:disable-next Metrics/MethodLength -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
+            def infer_proc_call(proc_call)
+              scope = proc_call.parent
+              until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
+                scope = scope.parent
+                scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              end
+              proc_type = scope.variables.after.type
+              argument_types = infer_arguments(proc_call).filter_map do |argument, type|
+                (type == :never ? :nil : type) unless argument.name
+              end
+              return unless proc_type?(proc_type)
+
+              members = proc_members(non_nil_type(proc_type))
+              record_invocation(members, argument_types)
+              invoked_type(members, argument_types)
+            end
+
             def infer_primitive_call(primitive_call)
               case primitive_call.name
-              in :proc_call
-                scope = primitive_call.parent
-                until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
-                  scope = scope.parent
-                  scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-                end
-                proc_type = scope.variables.after.type
-                argument_types = infer_arguments(primitive_call).filter_map do |argument, type|
-                  (type == :never ? :nil : type) unless argument.name
-                end
-                return unless proc_type?(proc_type)
-
-                members = proc_members(non_nil_type(proc_type))
-                record_invocation(members, argument_types)
-                invoked_type(members, argument_types)
               in :pointer_size then :"Int#{INT_WIDTH}"
               else nil
               end
@@ -955,7 +958,7 @@ module BareRuby
                 until child.terminal?
                   calls << child if child in Compiler::ASTIR::BareRubyAST::CallNode[forwarding: true] |
                                              Compiler::ASTIR::BareRubyAST::NewInstanceNode[forwarding: true] |
-                                             Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[forwarding: true]
+                                             Compiler::ASTIR::BareRubyAST::ProcCallNode[forwarding: true]
                   unless child.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
                     calls.concat(forwarding_calls(child))
                   end

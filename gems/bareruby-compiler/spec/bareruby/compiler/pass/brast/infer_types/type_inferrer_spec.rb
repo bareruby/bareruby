@@ -7102,7 +7102,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #15 type=Float
                                     variable_definition #16 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @12
+                                    proc_call forwarding=true @12
                                       arguments
                                         argument @12
                                           value
@@ -7117,7 +7117,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #18 type=Int32?
                                     variable_definition #19 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @12
+                                    proc_call forwarding=true @12
                                       arguments
                                         argument @12
                                           value
@@ -7132,7 +7132,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #21 type=Int32?
                                     variable_definition #22 type=nil
                                   body
-                                    primitive_call name=proc_call forwarding=true @12
+                                    proc_call forwarding=true @12
                                       arguments
                                         argument @12
                                           value
@@ -7306,7 +7306,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #16 type=Int32
                                     variable_definition #17 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @13
+                                    proc_call forwarding=true @13
                                       arguments
                                         argument @13
                                           value
@@ -7321,7 +7321,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #19 type=Float
                                     variable_definition #20 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @13
+                                    proc_call forwarding=true @13
                                       arguments
                                         argument @13
                                           value
@@ -7485,7 +7485,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #10 type=Int32
                                     variable_definition #11 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    proc_call forwarding=true @9
                                       arguments
                                         argument @9
                                           value
@@ -7500,7 +7500,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #13 type=Int32
                                     variable_definition #14 type=Float
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    proc_call forwarding=true @9
                                       arguments
                                         argument @9
                                           value
@@ -7610,7 +7610,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #7 type=Int32
                                     variable_definition #8 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    proc_call forwarding=true @9
                                       arguments
                                         argument @9
                                           value
@@ -7625,7 +7625,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #10 type=Int32
                                     variable_definition #11 type=Float
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    proc_call forwarding=true @9
                                       arguments
                                         argument @9
                                           value
@@ -7962,7 +7962,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition name=self type=Proc[() -> Int32?]
                                     variable_definition #10 type=Int32?
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    proc_call forwarding=true @9
                             method_definition #11 name=call kind=def forwarding=true return_variable=#12 @9
                               body
                                 scope @9
@@ -7970,7 +7970,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition name=self type=Proc[() -> Float]
                                     variable_definition #12 type=Float
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    proc_call forwarding=true @9
                     write @11
                       target
                         local_variable_target variable=#1 @11
@@ -8258,7 +8258,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #19 type=Int32
                                     variable_definition #20 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @13
+                                    proc_call forwarding=true @13
                                       arguments
                                         argument @13
                                           value
@@ -8273,7 +8273,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #22 type=Float
                                     variable_definition #23 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @13
+                                    proc_call forwarding=true @13
                                       arguments
                                         argument @13
                                           value
@@ -8285,7 +8285,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition name=self type=Proc[() -> Int32?]
                                     variable_definition #25 type=Int32?
                                   body
-                                    primitive_call name=proc_call forwarding=true @13
+                                    proc_call forwarding=true @13
                     write @15
                       target
                         local_variable_target variable=#1 @15
@@ -8459,7 +8459,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #11 type=Int32
                                     variable_definition #12 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    proc_call forwarding=true @9
                                       arguments
                                         argument @9
                                           value
@@ -8476,7 +8476,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #15 type=Int32
                                     variable_definition #16 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    proc_call forwarding=true @9
                                       arguments
                                         argument @9
                                           value
@@ -8498,7 +8498,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #20 type=Int32
                                     variable_definition #21 type=Int32
                                   body
-                                    primitive_call name=proc_call forwarding=true @9
+                                    proc_call forwarding=true @9
                                       arguments
                                         argument @9
                                           value
@@ -9759,7 +9759,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @1
                       value
-                        primitive_call name=pointer_size forwarding=false @1
+                        primitive_call name=pointer_size @1
       TEXT
 
       it { is_expected.to eq(expected_text) }
