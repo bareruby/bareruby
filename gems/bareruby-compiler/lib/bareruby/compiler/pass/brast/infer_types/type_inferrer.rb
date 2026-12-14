@@ -160,12 +160,42 @@ module BareRuby
                proc_signature(return_type, [*visiting, base])]
             end
 
+            def callees(members) = members.sort_by { [it.span.path, it.span.start_offset] }
+
             def proc_origins(type_name)
               [:Proc, proc_members(non_nil_type(type_name)).map(&:span).uniq.sort_by { [it.path, it.start_offset] }]
             end
 
-            def record_invocation(type_name, argument_types)
-              proc_members(non_nil_type(type_name)).each do |literal|
+            def lambda_literal?(literal)
+              return true if literal.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
+
+              call = literal.parent
+              call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) &&
+                (call.callee in { kind: :builtin_def, name: :lambda })
+            end
+
+            def accepts?(literal, count)
+              return true unless lambda_literal?(literal)
+
+              parameters = []
+              parameter = literal.positional_parameters.after
+              until parameter.terminal?
+                parameters << parameter
+                parameter = parameter.after
+              end
+              required_count = parameters.count { it.value.after.terminal? }
+              (required_count..parameters.size).cover?(count)
+            end
+
+            def invoked_type(members, argument_types)
+              accepted = members.select { accepts?(it, argument_types.size) }
+              return :never if accepted.empty?
+
+              accepted.map { it.return_variable.type }.reduce { |left, right| least_upper_bound(left, right) }
+            end
+
+            def record_invocation(members, argument_types)
+              members.each do |literal|
                 lists = @invocations[literal] ||= []
                 next if lists.include?(argument_types)
 
@@ -212,8 +242,11 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
                 infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
+              in Compiler::ASTIR::BareRubyAST::NewInstanceNode then infer_new_instance(node)
+              in Compiler::ASTIR::BareRubyAST::ProcCallNode then infer_proc_call(node)
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then infer_primitive_call(node)
               in Compiler::ASTIR::BareRubyAST::YieldNode then infer_yield(node)
+              in Compiler::ASTIR::BareRubyAST::LambdaNode then infer_lambda(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then infer_if(node)
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
                 infer_short_circuit(node)
@@ -459,10 +492,11 @@ module BareRuby
               in [Compiler::ASTIR::BareRubyAST::NextNode,
                   Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode => target]
                 @next_tables[target] << @current_types.dup
-              in [Compiler::ASTIR::BareRubyAST::BreakNode, Compiler::ASTIR::BareRubyAST::BlockNode => target]
+              in [Compiler::ASTIR::BareRubyAST::BreakNode,
+                  Compiler::ASTIR::BareRubyAST::BlockNode => target] unless lambda_literal?(target)
                 @break_types[target] = least_upper_bound(@break_types[target], type == :never ? :nil : type)
                 @break_tables[target] << without_block_variables(@current_types, target)
-              in [Compiler::ASTIR::BareRubyAST::NextNode, Compiler::ASTIR::BareRubyAST::BlockNode => target]
+              in [_, Compiler::ASTIR::BareRubyAST::BlockNode | Compiler::ASTIR::BareRubyAST::LambdaNode => target]
                 widen(target.return_variable, type == :never ? :nil : type)
                 @next_tables[target] << without_block_variables(@current_types, target)
               else nil
@@ -625,53 +659,67 @@ module BareRuby
               if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
                 deferred = [callee, call.nil_callee].compact.any? do |method_definition|
                   parameter = method_definition.block_parameter.after
-                  next true if method_definition in { kind: :builtin_def, name: :proc }
+                  next true if method_definition in { kind: :builtin_def, name: :proc | :lambda }
 
                   !parameter.terminal? && parameter.variable.name
                 end
+                retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
                 break_type = infer_block(block, deferred)
               end
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               nil_path_rows = place_nil_argument_paths(call, value_type, positional_types)
-              return_types = [callee, call.nil_callee, *nil_path_rows].compact.map { callee_type(it, block_type) }
+              literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
+              return_types = [callee, call.nil_callee, *nil_path_rows].compact.map do |method_definition|
+                callee_type(method_definition, block_type, literal_type)
+              end
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
-              if break_type && !(callee in { kind: :builtin_def, name: :proc })
+              if break_type && !(callee in { kind: :builtin_def, name: :proc | :lambda })
                 type = least_upper_bound(type, break_type)
               end
               type = (argument_types.values.last unless value_type == :never) if call.attribute_write
               safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every internal operation it infers
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every internal operation it infers
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the self around it, binds the arguments to initialize and returns the class it creates
+            # rubocop:disable-next Metrics/MethodLength -- one method finds the self around it, binds the arguments to initialize and returns the class it creates
+            def infer_new_instance(new_instance)
+              scope = new_instance.parent
+              until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
+                scope = scope.parent
+                scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              end
+              instance_type = scope.variables.after.type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+              argument_types = infer_arguments(new_instance)
+              arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
+              callee, parameters = resolve_call(instance_type, :initialize, arguments, nil)
+              new_instance.callee = callee
+              argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
+              instance_type
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
+            def infer_proc_call(proc_call)
+              scope = proc_call.parent
+              until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
+                scope = scope.parent
+                scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              end
+              proc_type = scope.variables.after.type
+              argument_types = infer_arguments(proc_call).filter_map do |argument, type|
+                (type == :never ? :nil : type) unless argument.name
+              end
+              members = proc_type?(proc_type) ? proc_members(non_nil_type(proc_type)) : []
+              proc_call.callees = callees(members)
+              return unless proc_type?(proc_type)
+
+              record_invocation(members, argument_types)
+              invoked_type(members, argument_types)
+            end
+
             def infer_primitive_call(primitive_call)
               case primitive_call.name
-              in :new_instance
-                scope = primitive_call.parent
-                until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
-                  scope = scope.parent
-                  scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-                end
-                instance_type = scope.variables.after.type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
-                argument_types = infer_arguments(primitive_call)
-                arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
-                callee, parameters = resolve_call(instance_type, :initialize, arguments, nil)
-                primitive_call.callee = callee
-                argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
-                instance_type
-              in :proc_call
-                scope = primitive_call.parent
-                until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
-                  scope = scope.parent
-                  scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-                end
-                proc_type = scope.variables.after.type
-                positional_types = infer_arguments(primitive_call).reject { |argument, _| argument.name }
-                return unless proc_type?(proc_type)
-
-                record_invocation(proc_type, positional_types.map { |_, type| type == :never ? :nil : type })
-                proc_parts(non_nil_type(proc_type)).last
               in :pointer_size then :"Int#{INT_WIDTH}"
               else nil
               end
@@ -697,15 +745,31 @@ module BareRuby
               selected
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method finds the method a yield is in, records the arguments in the literals that method was given and returns their type
             def infer_yield(yield_node)
-              positional_types = infer_arguments(yield_node).reject { |argument, _| argument.name }
-              argument_types = positional_types.map { |_, type| type == :never ? :nil : type }
+              argument_types = infer_arguments(yield_node).filter_map do |argument, type|
+                (type == :never ? :nil : type) unless argument.name
+              end
               method_definition = yield_node.parent
               method_definition = method_definition.parent until method_definition.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              members = yielded_members(method_definition)
+              yield_node.callees = callees(members)
+              return :never if @block_keys.fetch(method_definition, []).empty?
+              return unless proc_type?(@block_types[method_definition])
+
+              record_invocation(members, argument_types)
+              invoked_type(members, argument_types)
+            end
+
+            def yielded_members(method_definition)
               block_type = @block_types[method_definition]
-              record_invocation(block_type, argument_types) if proc_type?(block_type)
               block_key = @block_keys.fetch(method_definition, [])
-              block_key.empty? ? :never : block_key.last
+              return [] if block_key.empty? || !proc_type?(block_type)
+
+              members = proc_members(non_nil_type(block_type))
+              return members unless block_key.size == 2
+
+              members.select { proc_signature(it.return_variable.type) == block_key.last }
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method binds the parameters of a block and infers its body in the order the call runs it
@@ -735,11 +799,40 @@ module BareRuby
               @break_types.delete(block)
             end
 
+            # rubocop:disable-next Metrics/MethodLength -- one loop walks every sub code block of the body outside nested methods and lambdas
+            def retarget_returns(block, node)
+              node.sub_code_blocks.each_value do |terminal_node|
+                child = terminal_node.after
+                until child.terminal?
+                  if child.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode) && !inside?(child.target, block)
+                    child.target = block
+                  end
+                  unless child in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode | Compiler::ASTIR::BareRubyAST::LambdaNode
+                    retarget_returns(block, child)
+                  end
+                  child = child.after
+                end
+              end
+              nil
+            end
+
+            def inside?(node, block)
+              node = node.parent until node.nil? || node.equal?(block)
+              !node.nil?
+            end
+
+            def infer_lambda(lambda_node)
+              type = proc_type(lambda_node)
+              infer_block(lambda_node, true)
+              type
+            end
+
             def without_block_variables(table, block)
               table.reject { |variable, _| variable.parent.equal?(block.body.after) }
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method binds every yield to the parameters and then infers the default values the yields leave out
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method binds every yield to the parameters by the rule of the literal and then infers the default values the yields leave out
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method binds every yield to the parameters by the rule of the literal and then infers the default values the yields leave out
             def bind_block_parameters(block, argument_types_list)
               parameters = []
               parameter = block.positional_parameters.after
@@ -747,9 +840,15 @@ module BareRuby
                 parameters << parameter
                 parameter = parameter.after
               end
+              lambda = lambda_literal?(block)
               defaulted = argument_types_list.flat_map do |argument_types|
-                parameters.zip(argument_types).each { |candidate, type| widen(candidate.variable, type) }
-                missing = parameters.drop(argument_types.size)
+                next [] unless accepts?(block, argument_types.size)
+
+                variables =
+                  lambda ? bind_arguments(block, Array.new(argument_types.size)) : parameters.map(&:variable)
+                variables.zip(argument_types) { |variable, type| widen(variable, type) }
+                bound = variables.first(argument_types.size)
+                missing = parameters.reject { |candidate| bound.any? { it.equal?(candidate.variable) } }
                 missing.each { widen(it.variable, :nil) if it.value.after.terminal? }
                 missing.reject { it.value.after.terminal? }
               end
@@ -800,16 +899,20 @@ module BareRuby
             def block_key(method_definition, block_type)
               return [] if block_type == :nil
               return [nil, nil] unless proc_type?(block_type)
-              return [proc_origins(block_type)] if method_definition.block_parameter.after.variable.name
+
+              lambda = proc_members(non_nil_type(block_type)).any? { lambda_literal?(it) }
+              return [proc_origins(block_type)] if method_definition.block_parameter.after.variable.name || lambda
 
               parameter_types, return_type = proc_parts(non_nil_type(block_type))
               [parameter_types.size, proc_signature(return_type)]
             end
 
-            def callee_type(callee, block_type)
-              return callee.return_variable.type unless callee.kind == :builtin_def && callee.name == :proc
-
-              proc_type?(block_type) ? non_nil_type(block_type) : :never
+            def callee_type(callee, block_type, literal_type)
+              case callee
+              in { kind: :builtin_def, name: :proc } then proc_type?(block_type) ? non_nil_type(block_type) : :never
+              in { kind: :builtin_def, name: :lambda } then literal_type || :never
+              else callee.return_variable.type
+              end
             end
 
             def widen_block_type(method_definition, type_name)
@@ -886,7 +989,8 @@ module BareRuby
                 child = terminal_node.after
                 until child.terminal?
                   calls << child if child in Compiler::ASTIR::BareRubyAST::CallNode[forwarding: true] |
-                                             Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[forwarding: true]
+                                             Compiler::ASTIR::BareRubyAST::NewInstanceNode[forwarding: true] |
+                                             Compiler::ASTIR::BareRubyAST::ProcCallNode[forwarding: true]
                   unless child.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
                     calls.concat(forwarding_calls(child))
                   end

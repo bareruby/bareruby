@@ -1069,7 +1069,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    primitive_call name=array_store forwarding=false @1
+                    primitive_call name=array_store @1
                       arguments
                         argument @1
                           value
@@ -1082,7 +1082,29 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a primitive call that forwards the arguments of its method with ..." do
+    context "with a proc call that forwards the arguments of its method with ..." do
+      let(:source) { <<~RUBY }
+        def call(...)
+          Primitive.proc_call(...)
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    method_definition name=call kind=def forwarding=true return_variable=#1 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                            variable_definition #1
+                          body
+                            proc_call forwarding=true @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a new instance that forwards the arguments of its method with ..." do
       let(:source) { <<~RUBY }
         def new(...)
           Primitive.new_instance(...)
@@ -1098,7 +1120,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                             variable_definition name=self
                             variable_definition #1
                           body
-                            primitive_call name=new_instance forwarding=true @2
+                            new_instance forwarding=true @2
       TEXT
 
       it { is_expected.to eq(expected_text) }
