@@ -214,6 +214,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then infer_primitive_call(node)
               in Compiler::ASTIR::BareRubyAST::YieldNode then infer_yield(node)
+              in Compiler::ASTIR::BareRubyAST::LambdaNode then infer_lambda(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then infer_if(node)
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
                 infer_short_circuit(node)
@@ -625,7 +626,7 @@ module BareRuby
               if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
                 deferred = [callee, call.nil_callee].compact.any? do |method_definition|
                   parameter = method_definition.block_parameter.after
-                  next true if method_definition in { kind: :builtin_def, name: :proc }
+                  next true if method_definition in { kind: :builtin_def, name: :proc | :lambda }
 
                   !parameter.terminal? && parameter.variable.name
                 end
@@ -634,9 +635,12 @@ module BareRuby
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if callee
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               nil_path_rows = place_nil_argument_paths(call, value_type, positional_types)
-              return_types = [callee, call.nil_callee, *nil_path_rows].compact.map { callee_type(it, block_type) }
+              literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
+              return_types = [callee, call.nil_callee, *nil_path_rows].compact.map do |method_definition|
+                callee_type(method_definition, block_type, literal_type)
+              end
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
-              if break_type && !(callee in { kind: :builtin_def, name: :proc })
+              if break_type && !(callee in { kind: :builtin_def, name: :proc | :lambda })
                 type = least_upper_bound(type, break_type)
               end
               type = (argument_types.values.last unless value_type == :never) if call.attribute_write
@@ -735,6 +739,12 @@ module BareRuby
               @break_types.delete(block)
             end
 
+            def infer_lambda(lambda_node)
+              type = proc_type(lambda_node)
+              infer_block(lambda_node, true)
+              type
+            end
+
             def without_block_variables(table, block)
               table.reject { |variable, _| variable.parent.equal?(block.body.after) }
             end
@@ -806,10 +816,12 @@ module BareRuby
               [parameter_types.size, proc_signature(return_type)]
             end
 
-            def callee_type(callee, block_type)
-              return callee.return_variable.type unless callee.kind == :builtin_def && callee.name == :proc
-
-              proc_type?(block_type) ? non_nil_type(block_type) : :never
+            def callee_type(callee, block_type, literal_type)
+              case callee
+              in { kind: :builtin_def, name: :proc } then proc_type?(block_type) ? non_nil_type(block_type) : :never
+              in { kind: :builtin_def, name: :lambda } then literal_type || :never
+              else callee.return_variable.type
+              end
             end
 
             def widen_block_type(method_definition, type_name)
