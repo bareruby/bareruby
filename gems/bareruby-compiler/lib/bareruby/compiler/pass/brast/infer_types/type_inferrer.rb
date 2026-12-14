@@ -164,8 +164,36 @@ module BareRuby
               [:Proc, proc_members(non_nil_type(type_name)).map(&:span).uniq.sort_by { [it.path, it.start_offset] }]
             end
 
-            def record_invocation(type_name, argument_types)
-              proc_members(non_nil_type(type_name)).each do |literal|
+            def lambda_literal?(literal)
+              return true if literal.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
+
+              call = literal.parent
+              call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) &&
+                (call.callee in { kind: :builtin_def, name: :lambda })
+            end
+
+            def accepts?(literal, count)
+              return true unless lambda_literal?(literal)
+
+              parameters = []
+              parameter = literal.positional_parameters.after
+              until parameter.terminal?
+                parameters << parameter
+                parameter = parameter.after
+              end
+              required_count = parameters.count { it.value.after.terminal? }
+              (required_count..parameters.size).cover?(count)
+            end
+
+            def invoked_type(members, argument_types)
+              accepted = members.select { accepts?(it, argument_types.size) }
+              return :never if accepted.empty?
+
+              accepted.map { it.return_variable.type }.reduce { |left, right| least_upper_bound(left, right) }
+            end
+
+            def record_invocation(members, argument_types)
+              members.each do |literal|
                 lists = @invocations[literal] ||= []
                 next if lists.include?(argument_types)
 
@@ -671,11 +699,14 @@ module BareRuby
                   scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
                 end
                 proc_type = scope.variables.after.type
-                positional_types = infer_arguments(primitive_call).reject { |argument, _| argument.name }
+                argument_types = infer_arguments(primitive_call).filter_map do |argument, type|
+                  (type == :never ? :nil : type) unless argument.name
+                end
                 return unless proc_type?(proc_type)
 
-                record_invocation(proc_type, positional_types.map { |_, type| type == :never ? :nil : type })
-                proc_parts(non_nil_type(proc_type)).last
+                members = proc_members(non_nil_type(proc_type))
+                record_invocation(members, argument_types)
+                invoked_type(members, argument_types)
               in :pointer_size then :"Int#{INT_WIDTH}"
               else nil
               end
@@ -702,14 +733,25 @@ module BareRuby
             end
 
             def infer_yield(yield_node)
-              positional_types = infer_arguments(yield_node).reject { |argument, _| argument.name }
-              argument_types = positional_types.map { |_, type| type == :never ? :nil : type }
+              argument_types = infer_arguments(yield_node).filter_map do |argument, type|
+                (type == :never ? :nil : type) unless argument.name
+              end
               method_definition = yield_node.parent
               method_definition = method_definition.parent until method_definition.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-              block_type = @block_types[method_definition]
-              record_invocation(block_type, argument_types) if proc_type?(block_type)
-              block_key = @block_keys.fetch(method_definition, [])
-              block_key.empty? ? :never : block_key.last
+              return :never if @block_keys.fetch(method_definition, []).empty?
+              return unless proc_type?(@block_types[method_definition])
+
+              members = yielded_members(method_definition)
+              record_invocation(members, argument_types)
+              invoked_type(members, argument_types)
+            end
+
+            def yielded_members(method_definition)
+              members = proc_members(non_nil_type(@block_types[method_definition]))
+              block_key = @block_keys[method_definition]
+              return members unless block_key.size == 2
+
+              members.select { proc_signature(it.return_variable.type) == block_key.last }
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method binds the parameters of a block and infers its body in the order the call runs it
@@ -749,7 +791,8 @@ module BareRuby
               table.reject { |variable, _| variable.parent.equal?(block.body.after) }
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method binds every yield to the parameters and then infers the default values the yields leave out
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method binds every yield to the parameters by the rule of the literal and then infers the default values the yields leave out
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method binds every yield to the parameters by the rule of the literal and then infers the default values the yields leave out
             def bind_block_parameters(block, argument_types_list)
               parameters = []
               parameter = block.positional_parameters.after
@@ -757,9 +800,15 @@ module BareRuby
                 parameters << parameter
                 parameter = parameter.after
               end
+              lambda = lambda_literal?(block)
               defaulted = argument_types_list.flat_map do |argument_types|
-                parameters.zip(argument_types).each { |candidate, type| widen(candidate.variable, type) }
-                missing = parameters.drop(argument_types.size)
+                next [] unless accepts?(block, argument_types.size)
+
+                variables =
+                  lambda ? bind_arguments(block, Array.new(argument_types.size)) : parameters.map(&:variable)
+                variables.zip(argument_types) { |variable, type| widen(variable, type) }
+                bound = variables.first(argument_types.size)
+                missing = parameters.reject { |candidate| bound.any? { it.equal?(candidate.variable) } }
                 missing.each { widen(it.variable, :nil) if it.value.after.terminal? }
                 missing.reject { it.value.after.terminal? }
               end
@@ -810,7 +859,9 @@ module BareRuby
             def block_key(method_definition, block_type)
               return [] if block_type == :nil
               return [nil, nil] unless proc_type?(block_type)
-              return [proc_origins(block_type)] if method_definition.block_parameter.after.variable.name
+
+              lambda = proc_members(non_nil_type(block_type)).any? { lambda_literal?(it) }
+              return [proc_origins(block_type)] if method_definition.block_parameter.after.variable.name || lambda
 
               parameter_types, return_type = proc_parts(non_nil_type(block_type))
               [parameter_types.size, proc_signature(return_type)]
