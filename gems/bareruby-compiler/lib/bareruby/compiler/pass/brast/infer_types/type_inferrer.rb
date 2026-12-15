@@ -749,11 +749,20 @@ module BareRuby
               end
               argument_types = infer_arguments(super_node)
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
+              block = super_node.block.after
+              block_type =
+                case block
+                in Compiler::ASTIR::BareRubyAST::BlockNode then proc_type(block)
+                in Compiler::ASTIR::BareRubyAST::BlockArgumentNode then infer_statements(block.expression)
+                else nil
+                end
               if method_definition
                 self_type = method_definition.body.after.variables.after.type
                 original, = @instances.find { |_, instances| instances.values.any? { it.equal?(method_definition) } }
                 owner, = @definitions.find { |_, entry| entry[:methods][original.name]&.any? { it.equal?(original) } }
                 rows = lookup_method(self_type, original.name, after: owner)
+              end
+              if method_definition && block.terminal?
                 received_type = @block_types[method_definition]
                 members = yielded_members(method_definition)
                 block_type =
@@ -768,10 +777,20 @@ module BareRuby
               super_node.callee = callee
               mismatched = callee && !parameters
               @mismatched_callees << [super_node, :callee] if mismatched
+              if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
+                parameter = callee&.block_parameter&.after
+                named = parameter && !parameter.terminal? && parameter.variable.name
+                deferred = (callee in { kind: :builtin_def, name: :proc | :lambda }) || named
+                break_type = infer_block(block, deferred)
+              end
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
               return :never if mismatched
 
-              callee_type(callee, block_type, nil) if parameters
+              literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
+              type = (callee_type(callee, block_type, literal_type) if parameters)
+              return type unless break_type && !(callee in { kind: :builtin_def, name: :proc | :lambda })
+
+              least_upper_bound(type, break_type)
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the self around it, binds the arguments to initialize and returns the class it creates or never

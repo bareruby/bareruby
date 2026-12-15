@@ -12694,5 +12694,364 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with super with a block literal, with a Proc and nil given with & and with a block that breaks" do
+      let(:source) { <<~RUBY }
+        #{prelude}class A
+          def self.y = yield(1)
+        end
+        class B < A
+          def self.y = super { |x| 2.5 }
+        end
+        class C < A
+          def self.y(&b) = super(&b)
+        end
+        class D < A
+          def self.y = super(&nil)
+        end
+        class E < A
+          def self.y = super { |x| break 1.5 }
+        end
+        d = B.y
+        e = C.y { |x| x }
+        f = D.y { |x| x }
+        g = E.y
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=d type=Float
+                    variable_definition #2 name=e type=Int32
+                    variable_definition #3 name=f type=nil
+                    variable_definition #4 name=g type=Float
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=A qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition #5 name=self type=#<Class:A>
+                          body
+                            method_definition #6 name=y kind=def forwarding=false return_variable=#7 @6
+                              receiver
+                                local_variable_read variable=#5 @6
+                              block_parameter
+                                parameter variable=#8
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=#<Class:D>
+                                    variable_definition #7 type=never
+                                    variable_definition #8 type=nil
+                                  body
+                                    yield block_parameter=#8 callees=[] @6
+                                      arguments
+                                        argument @6
+                                          value
+                                            integer value=1 @6
+                            method_definition #9 name=y kind=def forwarding=false return_variable=#10 @6
+                              receiver
+                                local_variable_read variable=#5 @6
+                              block_parameter
+                                parameter variable=#11
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=#<Class:B>
+                                    variable_definition #10 type=Float
+                                    variable_definition #11 type=Proc[(Int32) -> Float]
+                                  body
+                                    yield block_parameter=#11 callees=[#21] @6
+                                      arguments
+                                        argument @6
+                                          value
+                                            integer value=1 @6
+                            method_definition #12 name=y kind=def forwarding=false return_variable=#13 @6
+                              receiver
+                                local_variable_read variable=#5 @6
+                              block_parameter
+                                parameter variable=#14
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=#<Class:C>
+                                    variable_definition #13 type=Int32
+                                    variable_definition #14 type=Proc[(Int32) -> Int32]
+                                  body
+                                    yield block_parameter=#14 callees=[#37] @6
+                                      arguments
+                                        argument @6
+                                          value
+                                            integer value=1 @6
+                            method_definition #15 name=y kind=def forwarding=false return_variable=#16 @6
+                              receiver
+                                local_variable_read variable=#5 @6
+                              block_parameter
+                                parameter variable=#17
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=#<Class:E>
+                                    variable_definition #16 type=never
+                                    variable_definition #17 type=Proc[(Int32) -> never]
+                                  body
+                                    yield block_parameter=#17 callees=[#34] @6
+                                      arguments
+                                        argument @6
+                                          value
+                                            integer value=1 @6
+                    class @8
+                      constant_path
+                        constant_read name=B qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition #18 name=self type=#<Class:B>
+                          body
+                            method_definition #19 name=y kind=def forwarding=false return_variable=#20 @9
+                              receiver
+                                local_variable_read variable=#18 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=#<Class:B>
+                                    variable_definition #20 type=Float
+                                  body
+                                    super forwarding=false callee=#9 @9
+                                      block
+                                        block #21 trailing_comma=false return_variable=#23 @9
+                                          positional_parameters
+                                            parameter variable=#22 @9
+                                          body
+                                            scope @9
+                                              variables
+                                                variable_definition #22 name=x type=Int32
+                                                variable_definition #23 type=Float
+                                              body
+                                                float value="2.5" @9
+                    class @11
+                      constant_path
+                        constant_read name=C qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition #24 name=self type=#<Class:C>
+                          body
+                            method_definition #25 name=y kind=def forwarding=false return_variable=#27 @12
+                              receiver
+                                local_variable_read variable=#24 @12
+                              block_parameter
+                                parameter variable=#26 @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=#<Class:C>
+                                    variable_definition #26 name=b type=Proc[(Int32) -> Int32]
+                                    variable_definition #27 type=Int32
+                                  body
+                                    super forwarding=false callee=#12 @12
+                                      block
+                                        block_argument @12
+                                          expression
+                                            local_variable_read variable=#26 type=Proc[(Int32) -> Int32] @12
+                    class @14
+                      constant_path
+                        constant_read name=D qualified=false @14
+                      body
+                        scope @14
+                          variables
+                            variable_definition #28 name=self type=#<Class:D>
+                          body
+                            method_definition #29 name=y kind=def forwarding=false return_variable=#30 @15
+                              receiver
+                                local_variable_read variable=#28 @15
+                              body
+                                scope @15
+                                  variables
+                                    variable_definition name=self type=#<Class:D>
+                                    variable_definition #30 type=never
+                                  body
+                                    super forwarding=false callee=#6 @15
+                                      block
+                                        block_argument @15
+                                          expression
+                                            nil @15
+                    class @17
+                      constant_path
+                        constant_read name=E qualified=false @17
+                      body
+                        scope @17
+                          variables
+                            variable_definition #31 name=self type=#<Class:E>
+                          body
+                            method_definition #32 name=y kind=def forwarding=false return_variable=#33 @18
+                              receiver
+                                local_variable_read variable=#31 @18
+                              body
+                                scope @18
+                                  variables
+                                    variable_definition name=self type=#<Class:E>
+                                    variable_definition #33 type=Float
+                                  body
+                                    super forwarding=false callee=#15 @18
+                                      block
+                                        block #34 trailing_comma=false return_variable=#36 @18
+                                          positional_parameters
+                                            parameter variable=#35 @18
+                                          body
+                                            scope @18
+                                              variables
+                                                variable_definition #35 name=x type=Int32
+                                                variable_definition #36 type=never
+                                              body
+                                                break target=#34 @18
+                                                  value
+                                                    float value="1.5" @18
+                    write @20
+                      target
+                        local_variable_target variable=#1 @20
+                      value
+                        call name=y safe_navigation=false forwarding=false attribute_write=false callee=#19 @20
+                          receiver
+                            constant_read name=B qualified=false type=#<Class:B> owners=[:Object] @20
+                    write @21
+                      target
+                        local_variable_target variable=#2 @21
+                      value
+                        call name=y safe_navigation=false forwarding=false attribute_write=false callee=#25 @21
+                          receiver
+                            constant_read name=C qualified=false type=#<Class:C> owners=[:Object] @21
+                          block
+                            block #37 trailing_comma=false return_variable=#39 @21
+                              positional_parameters
+                                parameter variable=#38 @21
+                              body
+                                scope @21
+                                  variables
+                                    variable_definition #38 name=x type=Int32
+                                    variable_definition #39 type=Int32
+                                  body
+                                    local_variable_read variable=#38 type=Int32 @21
+                    write @22
+                      target
+                        local_variable_target variable=#3 @22
+                      value
+                        call name=y safe_navigation=false forwarding=false attribute_write=false callee=#29 @22
+                          receiver
+                            constant_read name=D qualified=false type=#<Class:D> owners=[:Object] @22
+                          block
+                            block trailing_comma=false return_variable=#41 @22
+                              positional_parameters
+                                parameter variable=#40 @22
+                              body
+                                scope @22
+                                  variables
+                                    variable_definition #40 name=x
+                                    variable_definition #41
+                                  body
+                                    local_variable_read variable=#40 @22
+                    write @23
+                      target
+                        local_variable_target variable=#4 @23
+                      value
+                        call name=y safe_navigation=false forwarding=false attribute_write=false callee=#32 @23
+                          receiver
+                            constant_read name=E qualified=false type=#<Class:E> owners=[:Object] @23
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with super with a block literal to a method that keeps the block in a named parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}class P
+          def self.k(&f) = f
+        end
+        class Q < P
+          def self.k
+            v = 1
+            super { v }
+            v = nil
+          end
+        end
+        h = Q.k
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=h type=nil
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=P qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition #2 name=self type=#<Class:P>
+                          body
+                            method_definition #3 name=k kind=def forwarding=false return_variable=#5 @6
+                              receiver
+                                local_variable_read variable=#2 @6
+                              block_parameter
+                                parameter variable=#4 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=#<Class:Q>
+                                    variable_definition #4 name=f type=Proc[() -> Int32?]
+                                    variable_definition #5 type=Proc[() -> Int32?]
+                                  body
+                                    local_variable_read variable=#4 type=Proc[() -> Int32?] @6
+                    class @8
+                      constant_path
+                        constant_read name=Q qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition #6 name=self type=#<Class:Q>
+                          body
+                            method_definition #7 name=k kind=def forwarding=false return_variable=#9 @9
+                              receiver
+                                local_variable_read variable=#6 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=#<Class:Q>
+                                    variable_definition #8 name=v type=Int32?
+                                    variable_definition #9 type=nil
+                                  body
+                                    write @10
+                                      target
+                                        local_variable_target variable=#8 @10
+                                      value
+                                        integer value=1 @10
+                                    super forwarding=false callee=#3 @11
+                                      block
+                                        block trailing_comma=false return_variable=#10 @11
+                                          body
+                                            scope @11
+                                              variables
+                                                variable_definition #10 type=Int32?
+                                              body
+                                                local_variable_read variable=#8 type=Int32? @11
+                                    write @12
+                                      target
+                                        local_variable_target variable=#8 @12
+                                      value
+                                        nil @12
+                    write @15
+                      target
+                        local_variable_target variable=#1 @15
+                      value
+                        call name=k safe_navigation=false forwarding=false attribute_write=false callee=#7 @15
+                          receiver
+                            constant_read name=Q qualified=false type=#<Class:Q> owners=[:Object] @15
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
