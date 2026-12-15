@@ -11633,5 +11633,278 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with super without arguments, with arguments and with a module, from classes three deep" do
+      let(:source) { <<~RUBY }
+        #{prelude}class A
+          def self.k(a, b = 1) = b
+          def self.t = h
+          def self.h = 1
+          def self.j = 1
+        end
+        class B < A
+          def self.k(a, b = 2.5) = super
+          def self.h = 2.5
+          def self.t = super
+        end
+        class C < B
+          def self.k(a) = super(a)
+        end
+        module M
+          def j = super()
+        end
+        class D < A
+          extend M
+        end
+        x = B.k(1)
+        y = C.k(1)
+        z = D.j
+        w = B.t
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=x type=Float
+                    variable_definition #2 name=y type=Float
+                    variable_definition #3 name=z type=Int32
+                    variable_definition #4 name=w type=Float
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=A qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition #5 name=self type=#<Class:A>
+                          body
+                            method_definition #6 name=k kind=def forwarding=false return_variable=#9 @6
+                              receiver
+                                local_variable_read variable=#5 @6
+                              positional_parameters
+                                parameter variable=#7 @6
+                                parameter variable=#8 @6
+                                  value
+                                    integer value=1 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=#<Class:B>
+                                    variable_definition #7 name=a type=Int32
+                                    variable_definition #8 name=b type=Float
+                                    variable_definition #9 type=Float
+                                  body
+                                    local_variable_read variable=#8 type=Float @6
+                            method_definition #10 name=k kind=def forwarding=false return_variable=#13 @6
+                              receiver
+                                local_variable_read variable=#5 @6
+                              positional_parameters
+                                parameter variable=#11 @6
+                                parameter variable=#12 @6
+                                  value
+                                    integer value=1 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=#<Class:C>
+                                    variable_definition #11 name=a type=Int32
+                                    variable_definition #12 name=b type=Float
+                                    variable_definition #13 type=Float
+                                  body
+                                    local_variable_read variable=#12 type=Float @6
+                            method_definition #14 name=t kind=def forwarding=false return_variable=#15 @7
+                              receiver
+                                local_variable_read variable=#5 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=#<Class:B>
+                                    variable_definition #15 type=Float
+                                  body
+                                    call name=h safe_navigation=false forwarding=false attribute_write=false callee=#28 @7
+                            method_definition name=h kind=def forwarding=false return_variable=#16 @8
+                              receiver
+                                local_variable_read variable=#5 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #16
+                                  body
+                                    integer value=1 @8
+                            method_definition #17 name=j kind=def forwarding=false return_variable=#18 @9
+                              receiver
+                                local_variable_read variable=#5 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=#<Class:D>
+                                    variable_definition #18 type=Int32
+                                  body
+                                    integer value=1 @9
+                    class @11
+                      constant_path
+                        constant_read name=B qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition #19 name=self type=#<Class:B>
+                          body
+                            method_definition #20 name=k kind=def forwarding=false return_variable=#23 @12
+                              receiver
+                                local_variable_read variable=#19 @12
+                              positional_parameters
+                                parameter variable=#21 @12
+                                parameter variable=#22 @12
+                                  value
+                                    float value="2.5" @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=#<Class:B>
+                                    variable_definition #21 name=a type=Int32
+                                    variable_definition #22 name=b type=Float
+                                    variable_definition #23 type=Float
+                                  body
+                                    super forwarding=false callee=#6 @12
+                                      arguments
+                                        argument parameter=#7 @12
+                                          value
+                                            local_variable_read variable=#21 type=Int32 @12
+                                        argument parameter=#8 @12
+                                          value
+                                            local_variable_read variable=#22 type=Float @12
+                            method_definition #24 name=k kind=def forwarding=false return_variable=#27 @12
+                              receiver
+                                local_variable_read variable=#19 @12
+                              positional_parameters
+                                parameter variable=#25 @12
+                                parameter variable=#26 @12
+                                  value
+                                    float value="2.5" @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=#<Class:C>
+                                    variable_definition #25 name=a type=Int32
+                                    variable_definition #26 name=b type=Float
+                                    variable_definition #27 type=Float
+                                  body
+                                    super forwarding=false callee=#10 @12
+                                      arguments
+                                        argument parameter=#11 @12
+                                          value
+                                            local_variable_read variable=#25 type=Int32 @12
+                                        argument parameter=#12 @12
+                                          value
+                                            local_variable_read variable=#26 type=Float @12
+                            method_definition #28 name=h kind=def forwarding=false return_variable=#29 @13
+                              receiver
+                                local_variable_read variable=#19 @13
+                              body
+                                scope @13
+                                  variables
+                                    variable_definition name=self type=#<Class:B>
+                                    variable_definition #29 type=Float
+                                  body
+                                    float value="2.5" @13
+                            method_definition #30 name=t kind=def forwarding=false return_variable=#31 @14
+                              receiver
+                                local_variable_read variable=#19 @14
+                              body
+                                scope @14
+                                  variables
+                                    variable_definition name=self type=#<Class:B>
+                                    variable_definition #31 type=Float
+                                  body
+                                    super forwarding=false callee=#14 @14
+                    class @16
+                      constant_path
+                        constant_read name=C qualified=false @16
+                      body
+                        scope @16
+                          variables
+                            variable_definition #32 name=self type=#<Class:C>
+                          body
+                            method_definition #33 name=k kind=def forwarding=false return_variable=#35 @17
+                              receiver
+                                local_variable_read variable=#32 @17
+                              positional_parameters
+                                parameter variable=#34 @17
+                              body
+                                scope @17
+                                  variables
+                                    variable_definition name=self type=#<Class:C>
+                                    variable_definition #34 name=a type=Int32
+                                    variable_definition #35 type=Float
+                                  body
+                                    super forwarding=false callee=#24 @17
+                                      arguments
+                                        argument parameter=#25 @17
+                                          value
+                                            local_variable_read variable=#34 type=Int32 @17
+                    module @19
+                      constant_path
+                        constant_read name=M qualified=false @19
+                      body
+                        scope @19
+                          variables
+                            variable_definition name=self type=#<Class:M>
+                          body
+                            method_definition #36 name=j kind=def forwarding=false return_variable=#37 @20
+                              body
+                                scope @20
+                                  variables
+                                    variable_definition name=self type=#<Class:D>
+                                    variable_definition #37 type=Int32
+                                  body
+                                    super forwarding=false callee=#17 @20
+                    class @22
+                      constant_path
+                        constant_read name=D qualified=false @22
+                      body
+                        scope @22
+                          variables
+                            variable_definition name=self type=#<Class:D>
+                    write @25
+                      target
+                        local_variable_target variable=#1 @25
+                      value
+                        call name=k safe_navigation=false forwarding=false attribute_write=false callee=#20 @25
+                          receiver
+                            constant_read name=B qualified=false type=#<Class:B> owners=[:Object] @25
+                          arguments
+                            argument parameter=#21 @25
+                              value
+                                integer value=1 @25
+                    write @26
+                      target
+                        local_variable_target variable=#2 @26
+                      value
+                        call name=k safe_navigation=false forwarding=false attribute_write=false callee=#33 @26
+                          receiver
+                            constant_read name=C qualified=false type=#<Class:C> owners=[:Object] @26
+                          arguments
+                            argument parameter=#34 @26
+                              value
+                                integer value=1 @26
+                    write @27
+                      target
+                        local_variable_target variable=#3 @27
+                      value
+                        call name=j safe_navigation=false forwarding=false attribute_write=false callee=#36 @27
+                          receiver
+                            constant_read name=D qualified=false type=#<Class:D> owners=[:Object] @27
+                    write @28
+                      target
+                        local_variable_target variable=#4 @28
+                      value
+                        call name=t safe_navigation=false forwarding=false attribute_write=false callee=#30 @28
+                          receiver
+                            constant_read name=B qualified=false type=#<Class:B> owners=[:Object] @28
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

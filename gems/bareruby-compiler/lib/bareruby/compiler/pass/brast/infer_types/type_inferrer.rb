@@ -294,6 +294,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
                 infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
+              in Compiler::ASTIR::BareRubyAST::SuperNode then infer_super(node)
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then infer_new_instance(node)
               in Compiler::ASTIR::BareRubyAST::ProcCallNode then infer_proc_call(node)
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then infer_primitive_call(node)
@@ -705,10 +706,12 @@ module BareRuby
                 in Compiler::ASTIR::BareRubyAST::BlockArgumentNode then infer_statements(block.expression)
                 else nil
                 end
-              callee, parameters = resolve_call(value_type, call.name, arguments, block_type)
+              rows = lookup_method(value_type, call.name) if value_type
+              callee, parameters = resolve_call(value_type, rows, arguments, block_type)
               call.callee = callee
+              nil_rows = lookup_method(:nil, call.name)
               call.nil_callee, nil_parameters =
-                (resolve_call(:nil, call.name, arguments, block_type) if nilable && !safe_navigation)
+                (resolve_call(:nil, nil_rows, arguments, block_type) if nilable && !safe_navigation)
               @mismatched_callees << [call, :callee] if callee && !parameters
               @mismatched_callees << [call, :nil_callee] if call.nil_callee && !nil_parameters
               if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
@@ -737,6 +740,23 @@ module BareRuby
               safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the method around a super, its owner and the next method after the owner and binds the arguments to it
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the method around a super, its owner and the next method after the owner and binds the arguments to it
+            def infer_super(super_node)
+              method_definition = super_node.parent
+              method_definition = method_definition.parent until method_definition.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              self_type = method_definition.body.after.variables.after.type
+              argument_types = infer_arguments(super_node)
+              arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
+              original, = @instances.find { |_, instances| instances.values.any? { it.equal?(method_definition) } }
+              owner, = @definitions.find { |_, entry| entry[:methods][original.name]&.any? { it.equal?(original) } }
+              rows = lookup_method(self_type, original.name, after: owner)
+              callee, parameters = resolve_call(self_type, rows, arguments, nil)
+              super_node.callee = callee
+              argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
+              callee_type(callee, nil, nil) if parameters
+            end
+
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the self around it, binds the arguments to initialize and returns the class it creates or never
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the self around it, binds the arguments to initialize and returns the class it creates or never
             def infer_new_instance(new_instance)
@@ -748,7 +768,8 @@ module BareRuby
               instance_type = scope.variables.after.type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
               argument_types = infer_arguments(new_instance)
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
-              callee, parameters = resolve_call(instance_type, :initialize, arguments, nil)
+              rows = lookup_method(instance_type, :initialize)
+              callee, parameters = resolve_call(instance_type, rows, arguments, nil)
               new_instance.callee = callee
               mismatched = callee && !parameters
               @mismatched_callees << [new_instance, :callee] if mismatched
@@ -939,8 +960,7 @@ module BareRuby
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds, binds and infers the method a call reaches
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds, binds and infers the method a call reaches
-            def resolve_call(self_type, name, arguments, block_type)
-              rows = lookup_method(self_type, name) if self_type
+            def resolve_call(self_type, rows, arguments, block_type)
               names = arguments.map(&:first)
               return [rows.last, nil] if rows&.none? { accepts_arguments?(@templates.fetch(it, it), names) }
               return [rows.last, bind_arguments(rows.last, names)] if rows&.first&.kind == :builtin_def
@@ -1132,8 +1152,10 @@ module BareRuby
               nil
             end
 
-            def lookup_method(type_name, name)
-              rows = ancestors(class_of(type_name)).filter_map { @definitions[it][:methods][name] }.first
+            def lookup_method(type_name, name, after: nil)
+              owners = ancestors(class_of(type_name))
+              owners = owners.drop(owners.index(after) + 1) if after
+              rows = owners.filter_map { @definitions[it][:methods][name] }.first
               rows unless rows&.first&.kind == :undef_method
             end
 
