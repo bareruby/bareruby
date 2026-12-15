@@ -1576,6 +1576,31 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with super without arguments and parentheses at the top level and in the body of a class" do
+      let(:source) { <<~RUBY }
+        super
+        class X
+          super
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    super forwarding=false @1
+                    class @2
+                      constant_path
+                        constant_read name=X qualified=false @2
+                      body
+                        scope @2
+                          variables
+                            variable_definition name=self
+                          body
+                            super forwarding=false @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with yield with a positional and a keyword argument in a method without a block parameter" do
       let(:source) { <<~RUBY }
         def m

@@ -413,9 +413,10 @@ module BareRuby
                   super_node
                 in Prism::ForwardingSuperNode[block:]
                   method_definition = @jump_targets.rfind { it in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode }
-                  forwarding = method_definition.forwarding
+                  forwarding = method_definition&.forwarding || false
                   super_node = Compiler::ASTIR::BareRubyAST::SuperNode.new(span:, forwarding:)
-                  parameter_chains = [method_definition.positional_parameters, method_definition.keyword_parameters]
+                  parameter_chains = [method_definition&.positional_parameters,
+                                      method_definition&.keyword_parameters].compact
                   parameter_chains.each do |terminal_node|
                     keyword = terminal_node.equal?(method_definition.keyword_parameters)
                     parameter = terminal_node.after
