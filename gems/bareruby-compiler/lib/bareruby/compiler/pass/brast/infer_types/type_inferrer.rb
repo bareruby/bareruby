@@ -293,6 +293,9 @@ module BareRuby
                 end
                 :String
               in Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode then infer_embedded_statements(node)
+              in Compiler::ASTIR::BareRubyAST::RangeNode
+                ends = [infer_statements(node.left), infer_statements(node.right)]
+                :"Range[#{ends.map { it == :never ? :nil : it }.join(", ")}]" unless ends.include?(nil)
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then infer_read(node)
@@ -1287,7 +1290,7 @@ module BareRuby
               case type_name
               in :Int8 | :Int16 | :Int32 | :Int64 | :UInt8 | :UInt16 | :UInt32 | :UInt64 then :Integer
               in :nil then :NilClass
-              else proc_type?(type_name) ? :Proc : type_name
+              else proc_type?(type_name) ? :Proc : type_name.to_s.split("[").first.to_sym
               end
             end
 

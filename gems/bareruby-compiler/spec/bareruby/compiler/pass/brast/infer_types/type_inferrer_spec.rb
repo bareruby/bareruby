@@ -444,6 +444,123 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with range literals with both ends, without an end, without a beginning and with a call on a range" do
+      let(:source) { <<~RUBY }
+        class Range
+          def first_end = 1
+        end
+        a = 1..2.5
+        b = (1...)
+        c = ..3
+        e = (1..2).first_end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Range[Int32, Float]
+                    variable_definition #2 name=b type=Range[Int32, nil]
+                    variable_definition #3 name=c type=Range[nil, Int32]
+                    variable_definition #4 name=e type=Int32
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=Range qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Range>
+                          body
+                            method_definition #5 name=first_end kind=def forwarding=false return_variable=#6 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Range[Int32, Int32]
+                                    variable_definition #6 type=Int32
+                                  body
+                                    integer value=1 @2
+                    write @4
+                      target
+                        local_variable_target variable=#1 @4
+                      value
+                        range exclude_end=false @4
+                          left
+                            integer value=1 @4
+                          right
+                            float value="2.5" @4
+                    write @5
+                      target
+                        local_variable_target variable=#2 @5
+                      value
+                        range exclude_end=true @5
+                          left
+                            integer value=1 @5
+                    write @6
+                      target
+                        local_variable_target variable=#3 @6
+                      value
+                        range exclude_end=false @6
+                          right
+                            integer value=3 @6
+                    write @7
+                      target
+                        local_variable_target variable=#4 @7
+                      value
+                        call name=first_end safe_navigation=false forwarding=false attribute_write=false callee=#5 @7
+                          receiver
+                            range exclude_end=false @7
+                              left
+                                integer value=1 @7
+                              right
+                                integer value=2 @7
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a range literal whose beginning returns from the method" do
+      let(:source) { <<~RUBY }
+        #{prelude}def f
+          r = ((return 1)..2)
+          3
+        end
+        a = f
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int32
+                  body
+        #{prelude_classes}
+                    method_definition #2 name=f kind=def forwarding=false return_variable=#4 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #3 name=r type=Range[nil, Int32]
+                            variable_definition #4 type=Int32
+                          body
+                            write @6
+                              target
+                                local_variable_target variable=#3 @6
+                              value
+                                range exclude_end=false @6
+                                  left
+                                    return target=#2 @6
+                                      value
+                                        integer value=1 @6
+                                  right
+                                    integer value=2 @6
+                            integer value=3 @7
+                    write @9
+                      target
+                        local_variable_target variable=#1 @9
+                      value
+                        call name=f safe_navigation=false forwarding=false attribute_write=false callee=#2 @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a value of a node of a later work" do
       let(:source) { "a = []\n" }
 
