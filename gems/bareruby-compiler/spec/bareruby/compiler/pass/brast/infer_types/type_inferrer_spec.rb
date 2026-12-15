@@ -734,6 +734,190 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with reads, writes and the length of an array through two variables and a read of an empty array" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Array
+          def length = Primitive.array_length
+          def [](index) = Primitive.array_element(index)
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+        end
+        a = [1]
+        b = a
+        b[1] = nil
+        c = a[0]
+        d = a.length
+        e = (b[2] = 7)
+        f = [][0]
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Array[Int32?]
+                    variable_definition #2 name=b type=Array[Int32?]
+                    variable_definition #3 name=c type=Int32?
+                    variable_definition #4 name=d type=Int32
+                    variable_definition #5 name=e type=Int32
+                    variable_definition #6 name=f type=nil
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Array qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Array>
+                          body
+                            method_definition #7 name=length kind=def forwarding=false return_variable=#8 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Array[Int32?]
+                                    variable_definition #8 type=Int32
+                                  body
+                                    primitive_call name=array_length @6
+                            method_definition #9 name=[] kind=def forwarding=false return_variable=#11 @7
+                              positional_parameters
+                                parameter variable=#10 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=Array[Int32?]
+                                    variable_definition #10 name=index type=Int32
+                                    variable_definition #11 type=Int32?
+                                  body
+                                    primitive_call name=array_element @7
+                                      arguments
+                                        argument @7
+                                          value
+                                            local_variable_read variable=#10 type=Int32 @7
+                            method_definition #12 name=[] kind=def forwarding=false return_variable=#14 @7
+                              positional_parameters
+                                parameter variable=#13 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=Array[never]
+                                    variable_definition #13 name=index type=Int32
+                                    variable_definition #14 type=nil
+                                  body
+                                    primitive_call name=array_element @7
+                                      arguments
+                                        argument @7
+                                          value
+                                            local_variable_read variable=#13 type=Int32 @7
+                            method_definition #15 name=[]= kind=def forwarding=false return_variable=#18 @8
+                              positional_parameters
+                                parameter variable=#16 @8
+                                parameter variable=#17 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self type=Array[Int32?]
+                                    variable_definition #16 name=index type=Int32
+                                    variable_definition #17 name=value type=nil
+                                    variable_definition #18 type=nil
+                                  body
+                                    primitive_call name=array_store @9
+                                      arguments
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#16 type=Int32 @9
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#17 type=nil @9
+                            method_definition #19 name=[]= kind=def forwarding=false return_variable=#22 @8
+                              positional_parameters
+                                parameter variable=#20 @8
+                                parameter variable=#21 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self type=Array[Int32?]
+                                    variable_definition #20 name=index type=Int32
+                                    variable_definition #21 name=value type=Int32
+                                    variable_definition #22 type=Int32
+                                  body
+                                    primitive_call name=array_store @9
+                                      arguments
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#20 type=Int32 @9
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#21 type=Int32 @9
+                    write @12
+                      target
+                        local_variable_target variable=#1 @12
+                      value
+                        array @12
+                          elements
+                            integer value=1 @12
+                    write @13
+                      target
+                        local_variable_target variable=#2 @13
+                      value
+                        local_variable_read variable=#1 type=Array[Int32?] @13
+                    call name=[]= safe_navigation=false forwarding=false attribute_write=true callee=#15 @14
+                      receiver
+                        local_variable_read variable=#2 type=Array[Int32?] @14
+                      arguments
+                        argument parameter=#16 @14
+                          value
+                            integer value=1 @14
+                        argument parameter=#17 @14
+                          value
+                            nil @14
+                    write @15
+                      target
+                        local_variable_target variable=#3 @15
+                      value
+                        call name=[] safe_navigation=false forwarding=false attribute_write=false callee=#9 @15
+                          receiver
+                            local_variable_read variable=#1 type=Array[Int32?] @15
+                          arguments
+                            argument parameter=#10 @15
+                              value
+                                integer value=0 @15
+                    write @16
+                      target
+                        local_variable_target variable=#4 @16
+                      value
+                        call name=length safe_navigation=false forwarding=false attribute_write=false callee=#7 @16
+                          receiver
+                            local_variable_read variable=#1 type=Array[Int32?] @16
+                    write @17
+                      target
+                        local_variable_target variable=#5 @17
+                      value
+                        call name=[]= safe_navigation=false forwarding=false attribute_write=true callee=#19 @17
+                          receiver
+                            local_variable_read variable=#2 type=Array[Int32?] @17
+                          arguments
+                            argument parameter=#20 @17
+                              value
+                                integer value=2 @17
+                            argument parameter=#21 @17
+                              value
+                                integer value=7 @17
+                    write @18
+                      target
+                        local_variable_target variable=#6 @18
+                      value
+                        call name=[] safe_navigation=false forwarding=false attribute_write=false callee=#12 @18
+                          receiver
+                            array @18
+                          arguments
+                            argument parameter=#13 @18
+                              value
+                                integer value=0 @18
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a value of a node of a later work" do
       let(:source) { "a = (1 rescue 2)\n" }
 

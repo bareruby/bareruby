@@ -1410,5 +1410,19 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
       it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
     end
+
+    context "with an array that holds itself" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Array
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+        end
+        g = []
+        g[0] = g
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
   end
 end

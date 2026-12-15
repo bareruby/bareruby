@@ -908,11 +908,28 @@ module BareRuby
               invoked_type(members, arguments)
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the array in the self around it and reads or widens its element type
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the array in the self around it and reads or widens its element type
             def infer_primitive_call(primitive_call)
-              case primitive_call.name
-              in :pointer_size then :"Int#{INT_WIDTH}"
-              else nil
+              return :"Int#{INT_WIDTH}" if %i[pointer_size array_length].include?(primitive_call.name)
+              return unless %i[array_element array_store].include?(primitive_call.name)
+
+              scope = primitive_call.parent
+              until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
+                scope = scope.parent
+                scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
               end
+              array_type = scope.variables.after.type
+              argument_types = infer_arguments(primitive_call)
+              array = array_type?(array_type)
+              if primitive_call.name == :array_element
+                element_type = array_element_type(array_type) if array
+                return element_type && least_upper_bound(element_type, :nil)
+              end
+
+              value_type = argument_types.values.last
+              widen_array_elements(array_type, value_type == :never ? :nil : value_type) if array
+              value_type
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method clears the paths and then places one for each set of nil arguments
@@ -1348,7 +1365,7 @@ module BareRuby
               case type_name
               in :Int8 | :Int16 | :Int32 | :Int64 | :UInt8 | :UInt16 | :UInt32 | :UInt64 then :Integer
               in :nil then :NilClass
-              else proc_type?(type_name) ? :Proc : type_name.to_s.split("[").first.to_sym
+              else type_name.to_s[/\A[^\[{]*/].to_sym
               end
             end
 
