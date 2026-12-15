@@ -207,7 +207,7 @@ module BareRuby
               return true if literal.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
 
               call = literal.parent
-              call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) &&
+              (call in Compiler::ASTIR::BareRubyAST::CallNode | Compiler::ASTIR::BareRubyAST::SuperNode) &&
                 (call.callee in { kind: :builtin_def, name: :lambda })
             end
 
@@ -781,6 +781,7 @@ module BareRuby
                 parameter = callee&.block_parameter&.after
                 named = parameter && !parameter.terminal? && parameter.variable.name
                 deferred = (callee in { kind: :builtin_def, name: :proc | :lambda }) || named
+                retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
                 break_type = infer_block(block, deferred)
               end
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
