@@ -169,10 +169,16 @@ module BareRuby
                 raise Compiler::Error, "no least upper bound of Procs with #{sizes.join(" and ")} parameters"
               end
 
+              keyword_names = keyword_lists.map { it.keys.sort }.uniq
+              if keyword_names.size > 1
+                names = keyword_names.map { "(#{it.join(", ")})" }
+                raise Compiler::Error, "no least upper bound of Procs with keywords #{names.join(" and ")}"
+              end
+
               parameter_types = lists.transpose.map do |types|
                 types.reduce { |left, right| least_upper_bound(left, right) }
               end
-              keyword_types = keyword_lists.flat_map(&:keys).uniq.sort.map do |name|
+              keyword_types = keyword_names.first.map do |name|
                 [name, keyword_lists.map { it[name] }.reduce { |left, right| least_upper_bound(left, right) }]
               end
               return_types = members.map { it.return_variable.type }

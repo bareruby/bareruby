@@ -1385,5 +1385,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
       it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
     end
+
+    context "with a variable of Procs that take keyword parameters of different names" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        pr = proc { |k: 1| k }
+        pr.call
+        pr = proc { |j: 1| j }
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
   end
 end
