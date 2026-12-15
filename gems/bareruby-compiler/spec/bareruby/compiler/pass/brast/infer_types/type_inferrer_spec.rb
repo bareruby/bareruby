@@ -9430,6 +9430,75 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a call that passes too many arguments to a method whose first tuple is left out at the end" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a) = a
+        x = nil
+        while true
+          y = m(x)
+          x = 1
+        end
+        z = m(1, 2)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=x type=Int32?
+                    variable_definition #2 name=y type=Int32?
+                    variable_definition #3 name=z type=nil
+                  body
+        #{prelude_classes}
+                    method_definition #4 name=m kind=def forwarding=false return_variable=#6 @5
+                      positional_parameters
+                        parameter variable=#5 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #5 name=a type=Int32?
+                            variable_definition #6 type=Int32?
+                          body
+                            local_variable_read variable=#5 type=Int32? @5
+                    write @6
+                      target
+                        local_variable_target variable=#1 @6
+                      value
+                        nil @6
+                    while begin_modifier=false @7
+                      predicate
+                        true @7
+                      statements reachable=true
+                        write @8
+                          target
+                            local_variable_target variable=#2 @8
+                          value
+                            call name=m safe_navigation=false forwarding=false attribute_write=false callee=#4 @8
+                              arguments
+                                argument parameter=#5 @8
+                                  value
+                                    local_variable_read variable=#1 type=Int32? @8
+                        write @9
+                          target
+                            local_variable_target variable=#1 @9
+                          value
+                            integer value=1 @9
+                    write @11
+                      target
+                        local_variable_target variable=#3 @11
+                      value
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#4 @11
+                          arguments
+                            argument @11
+                              value
+                                integer value=1 @11
+                            argument @11
+                              value
+                                integer value=2 @11
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject
