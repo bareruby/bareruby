@@ -36,6 +36,7 @@ module BareRuby
               @rewritten = {}.compare_by_identity
               @deferred_blocks = []
               @mismatched_callees = []
+              @instance_keys = {}.compare_by_identity
               @array_sites = {}
               @array_spans = []
               @array_element_types = {}
@@ -150,9 +151,23 @@ module BareRuby
             def proc_type?(type_name) = type_name&.start_with?("Proc{")
 
             def array_type(array)
-              number = @array_sites[array] ||= (@array_spans << array.span).size - 1
+              method_definition = array.parent
+              until method_definition.nil? || method_definition.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+                method_definition = method_definition.parent
+              end
+              site = [array.span, site_key(@instance_keys[method_definition])]
+              number = @array_sites[site] ||= (@array_spans << array.span).size - 1
               @array_element_types[number] ||= { numbers: [number], type: nil }
               :"Array{#{number}}"
+            end
+
+            def site_key(key)
+              case key
+              in [:Array, [Integer, *] => numbers]
+                [:Array, numbers.map { @array_spans[it] }.uniq.sort_by { [it.path, it.start_offset] }]
+              in Array then key.map { site_key(it) }
+              else key
+              end
             end
 
             def array_type?(type_name) = type_name&.start_with?("Array{")
@@ -243,6 +258,7 @@ module BareRuby
             end
 
             def proc_signature(type_name, visiting = [])
+              return [:Array, array_numbers(type_name)] if array_type?(type_name)
               return type_name unless proc_type?(type_name)
 
               base = non_nil_type(type_name)
@@ -1170,6 +1186,7 @@ module BareRuby
               types.each do |type_name|
                 value_type = type_name.end_with?("?") ? non_nil_type(type_name) : type_name
                 next elements << proc_origins(value_type) if proc_type?(value_type)
+                next elements << [:Array, array_numbers(value_type)] if array_type?(value_type)
                 next elements << value_type unless class_of(value_type) == :Integer
 
                 elements << (value_type[0] == "U" ? :UInt : :Int)
@@ -1189,6 +1206,7 @@ module BareRuby
               instances.values.last.insert_after(instance) unless instances.empty?
               expand_forwarding(instance, key) if instance.forwarding
               @block_keys[instance] = key[3] if key.size > 3
+              @instance_keys[instance] = key
               instances[key] = instance
             end
 
