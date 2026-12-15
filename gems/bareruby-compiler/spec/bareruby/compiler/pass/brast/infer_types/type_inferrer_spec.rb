@@ -8940,6 +8940,106 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with calls that pass keyword arguments the method does not take and miss a required one" do
+      let(:source) { <<~RUBY }
+        #{prelude}def n(a, k:, j: 1) = a
+        g = n(1, k: 2)
+        h = n(1)
+        i = n(1, k: 2, l: 3)
+        def o(a) = a
+        r = o(1, k: 1)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=g type=Int32
+                    variable_definition #2 name=h type=nil
+                    variable_definition #3 name=i type=nil
+                    variable_definition #4 name=r type=nil
+                  body
+        #{prelude_classes}
+                    method_definition #5 name=n kind=def forwarding=false return_variable=#9 @5
+                      positional_parameters
+                        parameter variable=#6 @5
+                      keyword_parameters
+                        parameter variable=#7 @5
+                        parameter variable=#8 @5
+                          value
+                            integer value=1 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #6 name=a type=Int32
+                            variable_definition #7 name=k type=Int32
+                            variable_definition #8 name=j type=Int32
+                            variable_definition #9 type=Int32
+                          body
+                            local_variable_read variable=#6 type=Int32 @5
+                    write @6
+                      target
+                        local_variable_target variable=#1 @6
+                      value
+                        call name=n safe_navigation=false forwarding=false attribute_write=false callee=#5 @6
+                          arguments
+                            argument parameter=#6 @6
+                              value
+                                integer value=1 @6
+                            argument name=k parameter=#7 @6
+                              value
+                                integer value=2 @6
+                    write @7
+                      target
+                        local_variable_target variable=#2 @7
+                      value
+                        call name=n safe_navigation=false forwarding=false attribute_write=false callee=#5 @7
+                          arguments
+                            argument @7
+                              value
+                                integer value=1 @7
+                    write @8
+                      target
+                        local_variable_target variable=#3 @8
+                      value
+                        call name=n safe_navigation=false forwarding=false attribute_write=false callee=#5 @8
+                          arguments
+                            argument @8
+                              value
+                                integer value=1 @8
+                            argument name=k @8
+                              value
+                                integer value=2 @8
+                            argument name=l @8
+                              value
+                                integer value=3 @8
+                    method_definition #10 name=o kind=def forwarding=false return_variable=#12 @9
+                      positional_parameters
+                        parameter variable=#11 @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self
+                            variable_definition #11 name=a
+                            variable_definition #12
+                          body
+                            local_variable_read variable=#11 @9
+                    write @10
+                      target
+                        local_variable_target variable=#4 @10
+                      value
+                        call name=o safe_navigation=false forwarding=false attribute_write=false callee=#10 @10
+                          arguments
+                            argument @10
+                              value
+                                integer value=1 @10
+                            argument name=k @10
+                              value
+                                integer value=1 @10
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject

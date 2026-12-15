@@ -200,7 +200,20 @@ module BareRuby
               (required_count..(parameters.size unless node in { forwarding: true })).cover?(count)
             end
 
-            def accepts_arguments?(method_definition, names) = accepts?(method_definition, names.count(nil))
+            # rubocop:disable-next Metrics/AbcSize -- one method checks the number of the positional arguments and then the names of the keyword arguments
+            def accepts_arguments?(method_definition, names)
+              return false unless accepts?(method_definition, names.count(nil))
+              return true if method_definition.forwarding
+
+              keywords = []
+              parameter = method_definition.keyword_parameters.after
+              until parameter.terminal?
+                keywords << parameter
+                parameter = parameter.after
+              end
+              required_names = keywords.filter_map { it.variable.name if it.value.after.terminal? }
+              (names.compact - keywords.map { it.variable.name }).empty? && (required_names - names).empty?
+            end
 
             def invoked_type(members, argument_types)
               accepted = members.select { accepts?(it, argument_types.size) }
