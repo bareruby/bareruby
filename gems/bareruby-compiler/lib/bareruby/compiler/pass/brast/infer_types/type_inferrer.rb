@@ -218,12 +218,12 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize -- one method checks the number of the positional arguments and then the names of the keyword arguments
-            def accepts_arguments?(method_definition, names)
-              return false unless accepts?(method_definition, names.count(nil))
-              return true if method_definition.forwarding
+            def accepts_arguments?(node, names)
+              return false unless accepts?(node, names.count(nil))
+              return true if node in { forwarding: true }
 
               keywords = []
-              parameter = method_definition.keyword_parameters.after
+              parameter = node.keyword_parameters.after
               until parameter.terminal?
                 keywords << parameter
                 parameter = parameter.after
@@ -233,7 +233,7 @@ module BareRuby
             end
 
             def invoked_type(members, arguments)
-              accepted = members.select { accepts?(it, arguments.count { |name, _| name.nil? }) }
+              accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
               return :never if accepted.empty?
 
               accepted.map { it.return_variable.type }.reduce { |left, right| least_upper_bound(left, right) }
@@ -900,7 +900,7 @@ module BareRuby
               lambda = lambda_literal?(block)
               defaulted = argument_lists.flat_map do |arguments|
                 names = arguments.map(&:first)
-                next [] unless accepts?(block, names.count(nil))
+                next [] unless accepts_arguments?(block, names)
 
                 if lambda
                   variables = bind_arguments(block, names)
