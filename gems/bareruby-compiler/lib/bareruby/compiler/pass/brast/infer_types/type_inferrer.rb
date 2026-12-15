@@ -754,15 +754,24 @@ module BareRuby
                 original, = @instances.find { |_, instances| instances.values.any? { it.equal?(method_definition) } }
                 owner, = @definitions.find { |_, entry| entry[:methods][original.name]&.any? { it.equal?(original) } }
                 rows = lookup_method(self_type, original.name, after: owner)
+                received_type = @block_types[method_definition]
+                members = yielded_members(method_definition)
+                block_type =
+                  if @block_keys.fetch(method_definition, []).empty? then :nil
+                  elsif !proc_type?(received_type) then received_type
+                  elsif members.any?
+                    numbers = members.map { @proc_numbers[it] }.sort.join(",")
+                    :"Proc{#{numbers}}#{"?" if received_type.end_with?("?")}"
+                  end
               end
-              callee, parameters = resolve_call(self_type, rows, arguments, nil)
+              callee, parameters = resolve_call(self_type, rows, arguments, block_type)
               super_node.callee = callee
               mismatched = callee && !parameters
               @mismatched_callees << [super_node, :callee] if mismatched
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
               return :never if mismatched
 
-              callee_type(callee, nil, nil) if parameters
+              callee_type(callee, block_type, nil) if parameters
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the self around it, binds the arguments to initialize and returns the class it creates or never
