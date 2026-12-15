@@ -17,14 +17,16 @@ module BareRuby
             @callee = nil
             @sub_code_blocks = {
               arguments: SubCodeBlockTerminalNode.new(self, :arguments),
-              block: SubCodeBlockTerminalNode.new(self, :block)
+              block: SubCodeBlockTerminalNode.new(self, :block),
+              nil_argument_paths: SubCodeBlockTerminalNode.new(self, :nil_argument_paths)
             }
           end
 
           def arguments = @sub_code_blocks[:arguments]
           def block = @sub_code_blocks[:block]
+          def nil_argument_paths = @sub_code_blocks[:nil_argument_paths]
 
-          def deconstruct_keys(_keys) = { span:, arguments:, block:, forwarding:, callee: }
+          def deconstruct_keys(_keys) = { span:, arguments:, block:, nil_argument_paths:, forwarding:, callee: }
 
           def redirect_references(copies)
             @callee = copies.fetch(@callee, @callee)

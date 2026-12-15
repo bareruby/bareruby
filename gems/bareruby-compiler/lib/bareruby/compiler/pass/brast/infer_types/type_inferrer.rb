@@ -207,7 +207,7 @@ module BareRuby
               return true if literal.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
 
               call = literal.parent
-              call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) &&
+              (call in Compiler::ASTIR::BareRubyAST::CallNode | Compiler::ASTIR::BareRubyAST::SuperNode) &&
                 (call.callee in { kind: :builtin_def, name: :lambda })
             end
 
@@ -294,6 +294,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
                 infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
+              in Compiler::ASTIR::BareRubyAST::SuperNode then infer_super(node)
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then infer_new_instance(node)
               in Compiler::ASTIR::BareRubyAST::ProcCallNode then infer_proc_call(node)
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then infer_primitive_call(node)
@@ -705,10 +706,12 @@ module BareRuby
                 in Compiler::ASTIR::BareRubyAST::BlockArgumentNode then infer_statements(block.expression)
                 else nil
                 end
-              callee, parameters = resolve_call(value_type, call.name, arguments, block_type)
+              rows = lookup_method(value_type, call.name) if value_type
+              callee, parameters = resolve_call(value_type, rows, arguments, block_type)
               call.callee = callee
+              nil_rows = lookup_method(:nil, call.name)
               call.nil_callee, nil_parameters =
-                (resolve_call(:nil, call.name, arguments, block_type) if nilable && !safe_navigation)
+                (resolve_call(:nil, nil_rows, arguments, block_type) if nilable && !safe_navigation)
               @mismatched_callees << [call, :callee] if callee && !parameters
               @mismatched_callees << [call, :nil_callee] if call.nil_callee && !nil_parameters
               if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
@@ -723,7 +726,7 @@ module BareRuby
               end
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
-              nil_path_rows = parameters ? place_nil_argument_paths(call, value_type, positional_types) : []
+              nil_path_rows = parameters ? place_nil_argument_paths(call, rows, value_type, positional_types) : []
               literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
               accepted = [(callee if parameters), (call.nil_callee if nil_parameters), *nil_path_rows].compact
               mismatched = accepted.empty? && !(callee || call.nil_callee).nil?
@@ -737,6 +740,64 @@ module BareRuby
               safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the method around a super, its owner and the next method after the owner and binds the arguments to it
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the method around a super, its owner and the next method after the owner and binds the arguments to it
+            def infer_super(super_node)
+              method_definition = super_node.parent
+              until method_definition.nil? || method_definition.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+                method_definition = method_definition.parent
+              end
+              argument_types = infer_arguments(super_node)
+              arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
+              block = super_node.block.after
+              block_type =
+                case block
+                in Compiler::ASTIR::BareRubyAST::BlockNode then proc_type(block)
+                in Compiler::ASTIR::BareRubyAST::BlockArgumentNode then infer_statements(block.expression)
+                else nil
+                end
+              if method_definition
+                self_type = method_definition.body.after.variables.after.type
+                original, = @instances.find { |_, instances| instances.values.any? { it.equal?(method_definition) } }
+                owner, = @definitions.find { |_, entry| entry[:methods][original.name]&.any? { it.equal?(original) } }
+                rows = lookup_method(self_type, original.name, after: owner)
+              end
+              if method_definition && block.terminal?
+                received_type = @block_types[method_definition]
+                members = yielded_members(method_definition)
+                block_type =
+                  if @block_keys.fetch(method_definition, []).empty? then :nil
+                  elsif !proc_type?(received_type) then received_type
+                  elsif members.any?
+                    numbers = members.map { @proc_numbers[it] }.sort.join(",")
+                    :"Proc{#{numbers}}#{"?" if received_type.end_with?("?")}"
+                  end
+              end
+              callee, parameters = resolve_call(self_type, rows, arguments, block_type)
+              super_node.callee = callee
+              mismatched = callee && !parameters
+              @mismatched_callees << [super_node, :callee] if mismatched
+              if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
+                parameter = callee&.block_parameter&.after
+                named = parameter && !parameter.terminal? && parameter.variable.name
+                deferred = (callee in { kind: :builtin_def, name: :proc | :lambda }) || named
+                retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
+                break_type = infer_block(block, deferred)
+              end
+              argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
+              positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
+              nil_path_rows = parameters ? place_nil_argument_paths(super_node, rows, self_type, positional_types) : []
+              return :never if mismatched
+
+              literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
+              accepted = [(callee if parameters), *nil_path_rows].compact
+              return_types = accepted.map { callee_type(it, block_type, literal_type) }
+              type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
+              return type unless break_type && !(callee in { kind: :builtin_def, name: :proc | :lambda })
+
+              least_upper_bound(type, break_type)
+            end
+
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the self around it, binds the arguments to initialize and returns the class it creates or never
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the self around it, binds the arguments to initialize and returns the class it creates or never
             def infer_new_instance(new_instance)
@@ -748,7 +809,8 @@ module BareRuby
               instance_type = scope.variables.after.type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
               argument_types = infer_arguments(new_instance)
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
-              callee, parameters = resolve_call(instance_type, :initialize, arguments, nil)
+              rows = lookup_method(instance_type, :initialize)
+              callee, parameters = resolve_call(instance_type, rows, arguments, nil)
               new_instance.callee = callee
               mismatched = callee && !parameters
               @mismatched_callees << [new_instance, :callee] if mismatched
@@ -783,19 +845,18 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method clears the paths and then places one for each set of nil arguments
-            def place_nil_argument_paths(call, self_type, positional_types)
-              call.nil_argument_paths.after.delete until call.nil_argument_paths.after.terminal?
-              return [] unless call.callee&.kind == :native_def
+            def place_nil_argument_paths(node, rows, self_type, positional_types)
+              node.nil_argument_paths.after.delete until node.nil_argument_paths.after.terminal?
+              return [] unless node.callee&.kind == :native_def
 
-              rows = lookup_method(self_type, call.name)
               nilable = positional_types.each_index.select { positional_types[it]&.end_with?("?") }
               selected = []
               (1..nilable.size).flat_map { nilable.combination(it).to_a }.each do |nil_arguments|
                 types = positional_types.dup
                 nil_arguments.each { types[it] = :nil }
                 row = select_row(rows, self_type, types)
-                call.nil_argument_paths.insert_before(
-                  Compiler::ASTIR::BareRubyAST::NilArgumentPathNode.new(span: call.span, nil_arguments:, callee: row)
+                node.nil_argument_paths.insert_before(
+                  Compiler::ASTIR::BareRubyAST::NilArgumentPathNode.new(span: node.span, nil_arguments:, callee: row)
                 )
                 selected << row
               end
@@ -939,8 +1000,7 @@ module BareRuby
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds, binds and infers the method a call reaches
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds, binds and infers the method a call reaches
-            def resolve_call(self_type, name, arguments, block_type)
-              rows = lookup_method(self_type, name) if self_type
+            def resolve_call(self_type, rows, arguments, block_type)
               names = arguments.map(&:first)
               return [rows.last, nil] if rows&.none? { accepts_arguments?(@templates.fetch(it, it), names) }
               return [rows.last, bind_arguments(rows.last, names)] if rows&.first&.kind == :builtin_def
@@ -1061,6 +1121,7 @@ module BareRuby
                 child = terminal_node.after
                 until child.terminal?
                   calls << child if child in Compiler::ASTIR::BareRubyAST::CallNode[forwarding: true] |
+                                             Compiler::ASTIR::BareRubyAST::SuperNode[forwarding: true] |
                                              Compiler::ASTIR::BareRubyAST::NewInstanceNode[forwarding: true] |
                                              Compiler::ASTIR::BareRubyAST::ProcCallNode[forwarding: true]
                   unless child.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
@@ -1132,8 +1193,10 @@ module BareRuby
               nil
             end
 
-            def lookup_method(type_name, name)
-              rows = ancestors(class_of(type_name)).filter_map { @definitions[it][:methods][name] }.first
+            def lookup_method(type_name, name, after: nil)
+              owners = ancestors(class_of(type_name))
+              owners = owners.drop(owners.index(after) + 1) if after
+              rows = owners.filter_map { @definitions[it][:methods][name] }.first
               rows unless rows&.first&.kind == :undef_method
             end
 

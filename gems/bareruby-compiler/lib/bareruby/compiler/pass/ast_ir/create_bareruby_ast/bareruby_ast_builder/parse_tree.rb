@@ -407,15 +407,19 @@ module BareRuby
                   block_argument
                 in Prism::SuperNode[arguments:, block:]
                   forwarding = (arguments in Prism::ArgumentsNode[arguments: [*, Prism::ForwardingArgumentsNode]])
+                  in_method = @jump_targets.any?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+                  block_parameter if block.nil? && in_method
                   super_node = Compiler::ASTIR::BareRubyAST::SuperNode.new(span:, forwarding:)
                   arguments(arguments).each { super_node.arguments.insert_before(it) }
                   statements(block).each { super_node.block.insert_before(it) }
                   super_node
                 in Prism::ForwardingSuperNode[block:]
                   method_definition = @jump_targets.rfind { it in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode }
-                  forwarding = method_definition.forwarding
+                  forwarding = method_definition&.forwarding || false
+                  block_parameter if block.nil? && method_definition
                   super_node = Compiler::ASTIR::BareRubyAST::SuperNode.new(span:, forwarding:)
-                  parameter_chains = [method_definition.positional_parameters, method_definition.keyword_parameters]
+                  parameter_chains = [method_definition&.positional_parameters,
+                                      method_definition&.keyword_parameters].compact
                   parameter_chains.each do |terminal_node|
                     keyword = terminal_node.equal?(method_definition.keyword_parameters)
                     parameter = terminal_node.after
