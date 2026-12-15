@@ -1401,6 +1401,317 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with yields of an array to blocks that take two, one, a comma, defaults and a keyword" do
+      let(:source) { <<~RUBY }
+        #{prelude}def pair = yield([1, 2])
+        def maybe = yield(([3] if false))
+        def two = yield([1, 2], 3)
+        a = pair { |p, q| q }
+        b = pair { |p| p }
+        c = pair { |p,| p }
+        d = pair { |p, q = 9| q }
+        e = pair { |p = 5| p }
+        f = pair { |p, k: 1| p }
+        g = maybe { |p, q| p }
+        h = two { |p, q| p }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int32?
+                    variable_definition #2 name=b type=Array[Int32]
+                    variable_definition #3 name=c type=Int32?
+                    variable_definition #4 name=d type=Int32
+                    variable_definition #5 name=e type=Array[Int32]
+                    variable_definition #6 name=f type=Array[Int32]
+                    variable_definition #7 name=g type=Int32?
+                    variable_definition #8 name=h type=Array[Int32]
+                  body
+        #{prelude_classes}
+                    method_definition #9 name=pair kind=def forwarding=false return_variable=#10 @5
+                      block_parameter
+                        parameter variable=#11
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #10 type=Array[Int32]
+                            variable_definition #11 type=Proc[(Array[Int32], k: Int32) -> Array[Int32]]
+                          body
+                            yield block_parameter=#11 callees=[#47] @5
+                              arguments
+                                argument @5
+                                  value
+                                    array @5
+                                      elements
+                                        integer value=1 @5
+                                        integer value=2 @5
+                    method_definition #12 name=pair kind=def forwarding=false return_variable=#13 @5
+                      block_parameter
+                        parameter variable=#14
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #13 type=Int32?
+                            variable_definition #14 type=Proc[(Int32?, Int32?) -> Int32?]
+                          body
+                            yield block_parameter=#14 callees=[#30] @5
+                              arguments
+                                argument @5
+                                  value
+                                    array @5
+                                      elements
+                                        integer value=1 @5
+                                        integer value=2 @5
+                    method_definition #15 name=pair kind=def forwarding=false return_variable=#16 @5
+                      block_parameter
+                        parameter variable=#17
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #16 type=Array[Int32]
+                            variable_definition #17 type=Proc[(Array[Int32]) -> Array[Int32]]
+                          body
+                            yield block_parameter=#17 callees=[#34, #44] @5
+                              arguments
+                                argument @5
+                                  value
+                                    array @5
+                                      elements
+                                        integer value=1 @5
+                                        integer value=2 @5
+                    method_definition #18 name=pair kind=def forwarding=false return_variable=#19 @5
+                      block_parameter
+                        parameter variable=#20
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #19 type=Int32?
+                            variable_definition #20 type=Proc[(Int32?) -> Int32?]
+                          body
+                            yield block_parameter=#20 callees=[#37] @5
+                              arguments
+                                argument @5
+                                  value
+                                    array @5
+                                      elements
+                                        integer value=1 @5
+                                        integer value=2 @5
+                    method_definition #21 name=pair kind=def forwarding=false return_variable=#22 @5
+                      block_parameter
+                        parameter variable=#23
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #22 type=Int32
+                            variable_definition #23 type=Proc[(Int32?, Int32) -> Int32]
+                          body
+                            yield block_parameter=#23 callees=[#40] @5
+                              arguments
+                                argument @5
+                                  value
+                                    array @5
+                                      elements
+                                        integer value=1 @5
+                                        integer value=2 @5
+                    method_definition #24 name=maybe kind=def forwarding=false return_variable=#25 @6
+                      block_parameter
+                        parameter variable=#26
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #25 type=Int32?
+                            variable_definition #26 type=Proc[(Int32?, Int32?) -> Int32?]
+                          body
+                            yield block_parameter=#26 callees=[#51] @6
+                              arguments
+                                argument @6
+                                  value
+                                    statements @6
+                                      body
+                                        if @6
+                                          predicate
+                                            false @6
+                                          statements reachable=false
+                                            array @6
+                                              elements
+                                                integer value=3 @6
+                    method_definition #27 name=two kind=def forwarding=false return_variable=#28 @7
+                      block_parameter
+                        parameter variable=#29
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #28 type=Array[Int32]
+                            variable_definition #29 type=Proc[(Array[Int32], Int32) -> Array[Int32]]
+                          body
+                            yield block_parameter=#29 callees=[#55] @7
+                              arguments
+                                argument @7
+                                  value
+                                    array @7
+                                      elements
+                                        integer value=1 @7
+                                        integer value=2 @7
+                                argument @7
+                                  value
+                                    integer value=3 @7
+                    write @8
+                      target
+                        local_variable_target variable=#1 @8
+                      value
+                        call name=pair safe_navigation=false forwarding=false attribute_write=false callee=#12 @8
+                          block
+                            block #30 trailing_comma=false return_variable=#33 @8
+                              positional_parameters
+                                parameter variable=#31 @8
+                                parameter variable=#32 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition #31 name=p type=Int32?
+                                    variable_definition #32 name=q type=Int32?
+                                    variable_definition #33 type=Int32?
+                                  body
+                                    local_variable_read variable=#32 type=Int32? @8
+                    write @9
+                      target
+                        local_variable_target variable=#2 @9
+                      value
+                        call name=pair safe_navigation=false forwarding=false attribute_write=false callee=#15 @9
+                          block
+                            block #34 trailing_comma=false return_variable=#36 @9
+                              positional_parameters
+                                parameter variable=#35 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition #35 name=p type=Array[Int32]
+                                    variable_definition #36 type=Array[Int32]
+                                  body
+                                    local_variable_read variable=#35 type=Array[Int32] @9
+                    write @10
+                      target
+                        local_variable_target variable=#3 @10
+                      value
+                        call name=pair safe_navigation=false forwarding=false attribute_write=false callee=#18 @10
+                          block
+                            block #37 trailing_comma=true return_variable=#39 @10
+                              positional_parameters
+                                parameter variable=#38 @10
+                              body
+                                scope @10
+                                  variables
+                                    variable_definition #38 name=p type=Int32?
+                                    variable_definition #39 type=Int32?
+                                  body
+                                    local_variable_read variable=#38 type=Int32? @10
+                    write @11
+                      target
+                        local_variable_target variable=#4 @11
+                      value
+                        call name=pair safe_navigation=false forwarding=false attribute_write=false callee=#21 @11
+                          block
+                            block #40 trailing_comma=false return_variable=#43 @11
+                              positional_parameters
+                                parameter variable=#41 @11
+                                parameter variable=#42 @11
+                                  value
+                                    integer value=9 @11
+                              body
+                                scope @11
+                                  variables
+                                    variable_definition #41 name=p type=Int32?
+                                    variable_definition #42 name=q type=Int32
+                                    variable_definition #43 type=Int32
+                                  body
+                                    local_variable_read variable=#42 type=Int32 @11
+                    write @12
+                      target
+                        local_variable_target variable=#5 @12
+                      value
+                        call name=pair safe_navigation=false forwarding=false attribute_write=false callee=#15 @12
+                          block
+                            block #44 trailing_comma=false return_variable=#46 @12
+                              positional_parameters
+                                parameter variable=#45 @12
+                                  value
+                                    integer value=5 @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition #45 name=p type=Array[Int32]
+                                    variable_definition #46 type=Array[Int32]
+                                  body
+                                    local_variable_read variable=#45 type=Array[Int32] @12
+                    write @13
+                      target
+                        local_variable_target variable=#6 @13
+                      value
+                        call name=pair safe_navigation=false forwarding=false attribute_write=false callee=#9 @13
+                          block
+                            block #47 trailing_comma=false return_variable=#50 @13
+                              positional_parameters
+                                parameter variable=#48 @13
+                              keyword_parameters
+                                parameter variable=#49 @13
+                                  value
+                                    integer value=1 @13
+                              body
+                                scope @13
+                                  variables
+                                    variable_definition #48 name=p type=Array[Int32]
+                                    variable_definition #49 name=k type=Int32
+                                    variable_definition #50 type=Array[Int32]
+                                  body
+                                    local_variable_read variable=#48 type=Array[Int32] @13
+                    write @14
+                      target
+                        local_variable_target variable=#7 @14
+                      value
+                        call name=maybe safe_navigation=false forwarding=false attribute_write=false callee=#24 @14
+                          block
+                            block #51 trailing_comma=false return_variable=#54 @14
+                              positional_parameters
+                                parameter variable=#52 @14
+                                parameter variable=#53 @14
+                              body
+                                scope @14
+                                  variables
+                                    variable_definition #52 name=p type=Int32?
+                                    variable_definition #53 name=q type=Int32?
+                                    variable_definition #54 type=Int32?
+                                  body
+                                    local_variable_read variable=#52 type=Int32? @14
+                    write @15
+                      target
+                        local_variable_target variable=#8 @15
+                      value
+                        call name=two safe_navigation=false forwarding=false attribute_write=false callee=#27 @15
+                          block
+                            block #55 trailing_comma=false return_variable=#58 @15
+                              positional_parameters
+                                parameter variable=#56 @15
+                                parameter variable=#57 @15
+                              body
+                                scope @15
+                                  variables
+                                    variable_definition #56 name=p type=Array[Int32]
+                                    variable_definition #57 name=q type=Int32
+                                    variable_definition #58 type=Array[Int32]
+                                  body
+                                    local_variable_read variable=#56 type=Array[Int32] @15
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a value of a node of a later work" do
       let(:source) { "a = (1 rescue 2)\n" }
 

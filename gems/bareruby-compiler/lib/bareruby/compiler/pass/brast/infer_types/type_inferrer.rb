@@ -1089,7 +1089,12 @@ module BareRuby
                 names = arguments.map(&:first)
                 next [] unless accepts_arguments?(block, names)
 
-                if lambda
+                if splats?(block, arguments)
+                  array_type = arguments.first.last
+                  positional_parameters.each { widen(it.variable, array_element_type(array_type)) }
+                  widen(positional_parameters.first.variable, :nil) if array_type.end_with?("?")
+                  variables = []
+                elsif lambda
                   variables = bind_arguments(block, names)
                 else
                   positional_variables = positional_parameters.map(&:variable).values_at(0...names.count(nil))
@@ -1106,6 +1111,18 @@ module BareRuby
                 widen(candidate.variable, type == :never ? :nil : type)
               end
               nil
+            end
+
+            def splats?(block, arguments)
+              return false if lambda_literal?(block) || arguments.size != 1 || arguments.first.first
+
+              parameter = block.positional_parameters.after
+              count = 0
+              until parameter.terminal?
+                count += 1
+                parameter = parameter.after
+              end
+              (count >= 2 || block.trailing_comma) && array_type?(arguments.first.last)
             end
 
             def infer_arguments(node)
