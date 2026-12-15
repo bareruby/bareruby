@@ -191,8 +191,9 @@ module BareRuby
               base = non_nil_type(type_name)
               raise Compiler::Error, "a Proc type includes itself: #{base}" if visiting.include?(base)
 
-              parameter_types, _keyword_types, return_type = proc_parts(base)
+              parameter_types, keyword_types, return_type = proc_parts(base)
               [:Proc, parameter_types.map { proc_signature(it, [*visiting, base]) },
+               keyword_types.map { |name, type| [name, proc_signature(type, [*visiting, base])] },
                proc_signature(return_type, [*visiting, base])]
             end
 

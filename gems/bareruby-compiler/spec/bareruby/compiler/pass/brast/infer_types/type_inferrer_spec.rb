@@ -10230,6 +10230,150 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a method that yields to blocks returning Procs that take keyword parameters of different names" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        def y7 = yield
+        t = y7 { proc { |k: 1| k } }
+        u = y7 { proc { |j: 1| j } }
+        t.call
+        u.call
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Proc[(k: Int32) -> Int32]
+                    variable_definition #2 name=u type=Proc[(j: Int32) -> Int32]
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Object qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #3 name=proc kind=builtin_def forwarding=false return_variable=#4 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #4 type=Proc
+                    class @8
+                      constant_path
+                        constant_read name=Proc qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Proc>
+                          body
+                            method_definition #5 name=call kind=def forwarding=true return_variable=#6 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[(k: Int32) -> Int32]
+                                    variable_definition #6 type=Int32
+                                  body
+                                    proc_call forwarding=true callees=[#17] @9
+                            method_definition #7 name=call kind=def forwarding=true return_variable=#8 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[(j: Int32) -> Int32]
+                                    variable_definition #8 type=Int32
+                                  body
+                                    proc_call forwarding=true callees=[#22] @9
+                    method_definition #9 name=y7 kind=def forwarding=false return_variable=#10 @11
+                      block_parameter
+                        parameter variable=#11
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #10 type=Proc[(k: Int32) -> Int32]
+                            variable_definition #11 type=Proc[() -> Proc[(k: Int32) -> Int32]]
+                          body
+                            yield block_parameter=#11 callees=[#15] @11
+                    method_definition #12 name=y7 kind=def forwarding=false return_variable=#13 @11
+                      block_parameter
+                        parameter variable=#14
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #13 type=Proc[(j: Int32) -> Int32]
+                            variable_definition #14 type=Proc[() -> Proc[(j: Int32) -> Int32]]
+                          body
+                            yield block_parameter=#14 callees=[#20] @11
+                    write @12
+                      target
+                        local_variable_target variable=#1 @12
+                      value
+                        call name=y7 safe_navigation=false forwarding=false attribute_write=false callee=#9 @12
+                          block
+                            block #15 trailing_comma=false return_variable=#16 @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition #16 type=Proc[(k: Int32) -> Int32]
+                                  body
+                                    call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#3 @12
+                                      block
+                                        block #17 trailing_comma=false return_variable=#19 @12
+                                          keyword_parameters
+                                            parameter variable=#18 @12
+                                              value
+                                                integer value=1 @12
+                                          body
+                                            scope @12
+                                              variables
+                                                variable_definition #18 name=k type=Int32
+                                                variable_definition #19 type=Int32
+                                              body
+                                                local_variable_read variable=#18 type=Int32 @12
+                    write @13
+                      target
+                        local_variable_target variable=#2 @13
+                      value
+                        call name=y7 safe_navigation=false forwarding=false attribute_write=false callee=#12 @13
+                          block
+                            block #20 trailing_comma=false return_variable=#21 @13
+                              body
+                                scope @13
+                                  variables
+                                    variable_definition #21 type=Proc[(j: Int32) -> Int32]
+                                  body
+                                    call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#3 @13
+                                      block
+                                        block #22 trailing_comma=false return_variable=#24 @13
+                                          keyword_parameters
+                                            parameter variable=#23 @13
+                                              value
+                                                integer value=1 @13
+                                          body
+                                            scope @13
+                                              variables
+                                                variable_definition #23 name=j type=Int32
+                                                variable_definition #24 type=Int32
+                                              body
+                                                local_variable_read variable=#23 type=Int32 @13
+                    call name=call safe_navigation=false forwarding=false attribute_write=false callee=#5 @14
+                      receiver
+                        local_variable_read variable=#1 type=Proc[(k: Int32) -> Int32] @14
+                    call name=call safe_navigation=false forwarding=false attribute_write=false callee=#7 @15
+                      receiver
+                        local_variable_read variable=#2 type=Proc[(j: Int32) -> Int32] @15
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject
