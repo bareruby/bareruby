@@ -13254,5 +13254,124 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with super without arguments to a native method with an argument that may be nil and a row for nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}class A
+          class << self
+            Primitive.native_def :add, function: :add_int, returns: Int, parameters: { other: Int }
+            Primitive.native_def :add, function: :add_nil, returns: nil, parameters: { other: nil }
+          end
+        end
+        class B < A
+          def self.add(other) = super
+        end
+        t = true
+        a = (t ? 1 : nil)
+        r = B.add(a)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=a type=Int32?
+                    variable_definition #3 name=r type=Int32?
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=A qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition #4 name=self type=#<Class:A>
+                          body
+                            singleton_class @6
+                              expression
+                                local_variable_read variable=#4 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=#<Class:#<Class:A>>
+                                  body
+                                    method_definition #5 name=add kind=native_def function=add_int forwarding=false return_variable=#7 @7
+                                      positional_parameters
+                                        parameter variable=#6 @7
+                                      body
+                                        scope @7
+                                          variables
+                                            variable_definition name=self
+                                            variable_definition #6 name=other type=Int32
+                                            variable_definition #7 type=Int32
+                                    method_definition #8 name=add kind=native_def function=add_nil forwarding=false return_variable=#10 @8
+                                      positional_parameters
+                                        parameter variable=#9 @8
+                                      body
+                                        scope @8
+                                          variables
+                                            variable_definition name=self
+                                            variable_definition #9 name=other type=nil
+                                            variable_definition #10 type=nil
+                    class @11
+                      constant_path
+                        constant_read name=B qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition #11 name=self type=#<Class:B>
+                          body
+                            method_definition #12 name=add kind=def forwarding=false return_variable=#14 @12
+                              receiver
+                                local_variable_read variable=#11 @12
+                              positional_parameters
+                                parameter variable=#13 @12
+                              block_parameter
+                                parameter variable=#15
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=#<Class:B>
+                                    variable_definition #13 name=other type=Int32?
+                                    variable_definition #14 type=Int32?
+                                    variable_definition #15 type=nil
+                                  body
+                                    super forwarding=false callee=#5 @12
+                                      arguments
+                                        argument parameter=#6 @12
+                                          value
+                                            local_variable_read variable=#13 type=Int32? @12
+                                      nil_argument_paths
+                                        nil_argument_path nil_arguments=[0] callee=#8 @12
+                    write @14
+                      target
+                        local_variable_target variable=#1 @14
+                      value
+                        true @14
+                    write @15
+                      target
+                        local_variable_target variable=#2 @15
+                      value
+                        if @15
+                          predicate
+                            local_variable_read variable=#1 type=Bool @15
+                          statements reachable=true
+                            integer value=1 @15
+                          subsequent reachable=true
+                            nil @15
+                    write @16
+                      target
+                        local_variable_target variable=#3 @16
+                      value
+                        call name=add safe_navigation=false forwarding=false attribute_write=false callee=#12 @16
+                          receiver
+                            constant_read name=B qualified=false type=#<Class:B> owners=[:Object] @16
+                          arguments
+                            argument parameter=#13 @16
+                              value
+                                local_variable_read variable=#2 type=Int32? @16
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

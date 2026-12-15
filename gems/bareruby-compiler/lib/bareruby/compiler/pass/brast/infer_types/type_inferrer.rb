@@ -726,7 +726,7 @@ module BareRuby
               end
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
-              nil_path_rows = parameters ? place_nil_argument_paths(call, value_type, positional_types) : []
+              nil_path_rows = parameters ? place_nil_argument_paths(call, rows, value_type, positional_types) : []
               literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
               accepted = [(callee if parameters), (call.nil_callee if nil_parameters), *nil_path_rows].compact
               mismatched = accepted.empty? && !(callee || call.nil_callee).nil?
@@ -785,10 +785,14 @@ module BareRuby
                 break_type = infer_block(block, deferred)
               end
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
+              positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
+              nil_path_rows = parameters ? place_nil_argument_paths(super_node, rows, self_type, positional_types) : []
               return :never if mismatched
 
               literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
-              type = (callee_type(callee, block_type, literal_type) if parameters)
+              accepted = [(callee if parameters), *nil_path_rows].compact
+              return_types = accepted.map { callee_type(it, block_type, literal_type) }
+              type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
               return type unless break_type && !(callee in { kind: :builtin_def, name: :proc | :lambda })
 
               least_upper_bound(type, break_type)
@@ -841,19 +845,18 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method clears the paths and then places one for each set of nil arguments
-            def place_nil_argument_paths(call, self_type, positional_types)
-              call.nil_argument_paths.after.delete until call.nil_argument_paths.after.terminal?
-              return [] unless call.callee&.kind == :native_def
+            def place_nil_argument_paths(node, rows, self_type, positional_types)
+              node.nil_argument_paths.after.delete until node.nil_argument_paths.after.terminal?
+              return [] unless node.callee&.kind == :native_def
 
-              rows = lookup_method(self_type, call.name)
               nilable = positional_types.each_index.select { positional_types[it]&.end_with?("?") }
               selected = []
               (1..nilable.size).flat_map { nilable.combination(it).to_a }.each do |nil_arguments|
                 types = positional_types.dup
                 nil_arguments.each { types[it] = :nil }
                 row = select_row(rows, self_type, types)
-                call.nil_argument_paths.insert_before(
-                  Compiler::ASTIR::BareRubyAST::NilArgumentPathNode.new(span: call.span, nil_arguments:, callee: row)
+                node.nil_argument_paths.insert_before(
+                  Compiler::ASTIR::BareRubyAST::NilArgumentPathNode.new(span: node.span, nil_arguments:, callee: row)
                 )
                 selected << row
               end
