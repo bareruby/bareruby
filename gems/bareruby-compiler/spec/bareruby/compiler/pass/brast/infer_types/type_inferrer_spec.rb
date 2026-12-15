@@ -230,6 +230,220 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with an interpolated string of an integer, a string, values that may be nil and empty statements" do
+      let(:source) { <<~'RUBY' }
+        class Integer
+          def to_s = "i"
+        end
+        class NilClass
+          def to_s = "n"
+        end
+        x = 1
+        s = "t"
+        y = (2 if x)
+        z = ("u" if x)
+        e = "#{x}#{s}#{y}#{z}#{}"
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=x type=Int32
+                    variable_definition #2 name=s type=String
+                    variable_definition #3 name=y type=Int32?
+                    variable_definition #4 name=z type=String?
+                    variable_definition #5 name=e type=String
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=Integer qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #6 name=to_s kind=def forwarding=false return_variable=#7 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #7 type=String
+                                  body
+                                    string value="i" @2
+                    class @4
+                      constant_path
+                        constant_read name=NilClass qualified=false @4
+                      body
+                        scope @4
+                          variables
+                            variable_definition name=self type=#<Class:NilClass>
+                          body
+                            method_definition #8 name=to_s kind=def forwarding=false return_variable=#9 @5
+                              body
+                                scope @5
+                                  variables
+                                    variable_definition name=self type=nil
+                                    variable_definition #9 type=String
+                                  body
+                                    string value="n" @5
+                    write @7
+                      target
+                        local_variable_target variable=#1 @7
+                      value
+                        integer value=1 @7
+                    write @8
+                      target
+                        local_variable_target variable=#2 @8
+                      value
+                        string value="t" @8
+                    write @9
+                      target
+                        local_variable_target variable=#3 @9
+                      value
+                        if @9
+                          predicate
+                            local_variable_read variable=#1 type=Int32 @9
+                          statements reachable=true
+                            integer value=2 @9
+                    write @10
+                      target
+                        local_variable_target variable=#4 @10
+                      value
+                        if @10
+                          predicate
+                            local_variable_read variable=#1 type=Int32 @10
+                          statements reachable=true
+                            string value="u" @10
+                    write @11
+                      target
+                        local_variable_target variable=#5 @11
+                      value
+                        interpolated_string @11
+                          parts
+                            embedded_statements type=Int32 callee=#6 @11
+                              body
+                                local_variable_read variable=#1 type=Int32 @11
+                            embedded_statements type=String @11
+                              body
+                                local_variable_read variable=#2 type=String @11
+                            embedded_statements type=Int32? callee=#6 nil_callee=#8 @11
+                              body
+                                local_variable_read variable=#3 type=Int32? @11
+                            embedded_statements type=String? nil_callee=#8 @11
+                              body
+                                local_variable_read variable=#4 type=String? @11
+                            embedded_statements type=nil callee=#8 @11
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an interpolated string of a value of a child class of String" do
+      let(:source) { <<~'RUBY' }
+        class BasicObject
+          def initialize; end
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...)
+            Primitive.new_instance(...)
+          end
+        end
+        class String
+        end
+        class MyStr < String
+          def to_s = "y"
+        end
+        m = MyStr.new
+        e = "#{m}"
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=m type=MyStr
+                    variable_definition #2 name=e type=String
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                          body
+                            method_definition #3 name=initialize kind=def forwarding=false return_variable=#4 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=MyStr
+                                    variable_definition #4 type=nil
+                    class @4
+                      constant_path
+                        constant_read name=Object qualified=false @4
+                      body
+                        scope @4
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @6
+                      constant_path
+                        constant_read name=Class qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=#<Class:Class>
+                          body
+                            method_definition #5 name=new kind=def forwarding=true return_variable=#6 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=#<Class:MyStr>
+                                    variable_definition #6 type=MyStr
+                                  body
+                                    new_instance forwarding=true callee=#3 @8
+                    class @11
+                      constant_path
+                        constant_read name=String qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=#<Class:String>
+                    class @13
+                      constant_path
+                        constant_read name=MyStr qualified=false @13
+                      body
+                        scope @13
+                          variables
+                            variable_definition name=self type=#<Class:MyStr>
+                          body
+                            method_definition name=to_s kind=def forwarding=false return_variable=#7 @14
+                              body
+                                scope @14
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #7
+                                  body
+                                    string value="y" @14
+                    write @16
+                      target
+                        local_variable_target variable=#1 @16
+                      value
+                        call name=new safe_navigation=false forwarding=false attribute_write=false callee=#5 @16
+                          receiver
+                            constant_read name=MyStr qualified=false type=#<Class:MyStr> owners=[:Object] @16
+                    write @17
+                      target
+                        local_variable_target variable=#2 @17
+                      value
+                        interpolated_string @17
+                          parts
+                            embedded_statements type=MyStr @17
+                              body
+                                local_variable_read variable=#1 type=MyStr @17
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a value of a node of a later work" do
       let(:source) { "a = []\n" }
 
