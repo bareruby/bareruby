@@ -663,6 +663,77 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with arrays of an integer and of nil that one variable may hold and an array of arrays" do
+      let(:source) { <<~RUBY }
+        a = [1]
+        b = [nil]
+        c = [3]
+        t = true
+        x = t ? a : b
+        e = [[1], []]
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Array[Int32?]
+                    variable_definition #2 name=b type=Array[Int32?]
+                    variable_definition #3 name=c type=Array[Int32]
+                    variable_definition #4 name=t type=Bool
+                    variable_definition #5 name=x type=Array[Int32?]
+                    variable_definition #6 name=e type=Array[Array[Int32]]
+                  body
+                    write @1
+                      target
+                        local_variable_target variable=#1 @1
+                      value
+                        array @1
+                          elements
+                            integer value=1 @1
+                    write @2
+                      target
+                        local_variable_target variable=#2 @2
+                      value
+                        array @2
+                          elements
+                            nil @2
+                    write @3
+                      target
+                        local_variable_target variable=#3 @3
+                      value
+                        array @3
+                          elements
+                            integer value=3 @3
+                    write @4
+                      target
+                        local_variable_target variable=#4 @4
+                      value
+                        true @4
+                    write @5
+                      target
+                        local_variable_target variable=#5 @5
+                      value
+                        if @5
+                          predicate
+                            local_variable_read variable=#4 type=Bool @5
+                          statements reachable=true
+                            local_variable_read variable=#1 type=Array[Int32?] @5
+                          subsequent reachable=true
+                            local_variable_read variable=#2 type=Array[Int32?] @5
+                    write @6
+                      target
+                        local_variable_target variable=#6 @6
+                      value
+                        array @6
+                          elements
+                            array @6
+                              elements
+                                integer value=1 @6
+                            array @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a value of a node of a later work" do
       let(:source) { "a = (1 rescue 2)\n" }
 

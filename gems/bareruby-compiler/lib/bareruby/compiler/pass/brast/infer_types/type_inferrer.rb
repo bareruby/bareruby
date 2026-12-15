@@ -171,6 +171,17 @@ module BareRuby
               nil
             end
 
+            def share_array_element_types(type_name)
+              entries = array_numbers(type_name).map { @array_element_types[it] }.uniq
+              return if entries.size == 1
+
+              type = entries.map { it[:type] }.reduce { |left, right| least_upper_bound(left, right) }
+              shared = { numbers: entries.flat_map { it[:numbers] }, type: }
+              shared[:numbers].each { @array_element_types[it] = shared }
+              @changed = true
+              nil
+            end
+
             def infer_array(array)
               type = array_type(array)
               element = array.elements.after
@@ -1370,6 +1381,10 @@ module BareRuby
                 elsif right == :nil then left
                 elsif proc_type?(left) && proc_type?(right)
                   :"Proc{#{(proc_members(left) | proc_members(right)).map { @proc_numbers[it] }.sort.join(",")}}"
+                elsif array_type?(left) && array_type?(right)
+                  union = :"Array{#{(array_numbers(left) | array_numbers(right)).sort.join(",")}}"
+                  share_array_element_types(union)
+                  union
                 else
                   chains = [%i[Int8 Int16 Int32 Int64], %i[UInt8 UInt16 UInt32 UInt64]]
                   chain = chains.find { it.include?(left) && it.include?(right) }
