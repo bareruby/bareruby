@@ -9276,6 +9276,160 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       TEXT
       it { is_expected.to eq(expected_text) }
     end
+    context "with calls on a receiver that may be nil whose paths do not take the arguments" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          def h(n) = 1
+          def x=(p, q)
+          end
+        end
+        class NilClass
+          def h = 2.5
+        end
+        t = true
+        x = (t ? 1 : nil)
+        y = x.h(1)
+        z = x.h
+        a = x.h(1, 2)
+        b = x&.h(1, 2)
+        c = (1.x = 2)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Bool
+                    variable_definition #2 name=x type=Int32?
+                    variable_definition #3 name=y type=Int32
+                    variable_definition #4 name=z type=Float
+                    variable_definition #5 name=a type=nil
+                    variable_definition #6 name=b type=nil
+                    variable_definition #7 name=c type=nil
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Integer qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #8 name=h kind=def forwarding=false return_variable=#10 @6
+                              positional_parameters
+                                parameter variable=#9 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #9 name=n type=Int32
+                                    variable_definition #10 type=Int32
+                                  body
+                                    integer value=1 @6
+                            method_definition #11 name=x= kind=def forwarding=false return_variable=#14 @7
+                              positional_parameters
+                                parameter variable=#12 @7
+                                parameter variable=#13 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #12 name=p
+                                    variable_definition #13 name=q
+                                    variable_definition #14
+                    class @10
+                      constant_path
+                        constant_read name=NilClass qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition name=self type=#<Class:NilClass>
+                          body
+                            method_definition #15 name=h kind=def forwarding=false return_variable=#16 @11
+                              body
+                                scope @11
+                                  variables
+                                    variable_definition name=self type=nil
+                                    variable_definition #16 type=Float
+                                  body
+                                    float value="2.5" @11
+                    write @13
+                      target
+                        local_variable_target variable=#1 @13
+                      value
+                        true @13
+                    write @14
+                      target
+                        local_variable_target variable=#2 @14
+                      value
+                        if @14
+                          predicate
+                            local_variable_read variable=#1 type=Bool @14
+                          statements reachable=true
+                            integer value=1 @14
+                          subsequent reachable=true
+                            nil @14
+                    write @15
+                      target
+                        local_variable_target variable=#3 @15
+                      value
+                        call name=h safe_navigation=false forwarding=false attribute_write=false callee=#8 nil_callee=#15 @15
+                          receiver
+                            local_variable_read variable=#2 type=Int32? @15
+                          arguments
+                            argument parameter=#9 @15
+                              value
+                                integer value=1 @15
+                    write @16
+                      target
+                        local_variable_target variable=#4 @16
+                      value
+                        call name=h safe_navigation=false forwarding=false attribute_write=false callee=#8 nil_callee=#15 @16
+                          receiver
+                            local_variable_read variable=#2 type=Int32? @16
+                    write @17
+                      target
+                        local_variable_target variable=#5 @17
+                      value
+                        call name=h safe_navigation=false forwarding=false attribute_write=false callee=#8 nil_callee=#15 @17
+                          receiver
+                            local_variable_read variable=#2 type=Int32? @17
+                          arguments
+                            argument @17
+                              value
+                                integer value=1 @17
+                            argument @17
+                              value
+                                integer value=2 @17
+                    write @18
+                      target
+                        local_variable_target variable=#6 @18
+                      value
+                        call name=h safe_navigation=true forwarding=false attribute_write=false callee=#8 @18
+                          receiver
+                            local_variable_read variable=#2 type=Int32? @18
+                          arguments reachable=true
+                            argument @18
+                              value
+                                integer value=1 @18
+                            argument @18
+                              value
+                                integer value=2 @18
+                    write @19
+                      target
+                        local_variable_target variable=#7 @19
+                      value
+                        call name=x= safe_navigation=false forwarding=false attribute_write=true callee=#11 @19
+                          receiver
+                            integer value=1 @19
+                          arguments
+                            argument @19
+                              value
+                                integer value=2 @19
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject

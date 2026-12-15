@@ -701,15 +701,15 @@ module BareRuby
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               nil_path_rows = parameters ? place_nil_argument_paths(call, value_type, positional_types) : []
               literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
-              accepted = [(callee if parameters), call.nil_callee, *nil_path_rows].compact
-              mismatched = accepted.empty? && !callee.nil?
+              accepted = [(callee if parameters), (call.nil_callee if nil_parameters), *nil_path_rows].compact
+              mismatched = accepted.empty? && !(callee || call.nil_callee).nil?
               return_types = accepted.map { callee_type(it, block_type, literal_type) }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
               type = :never if mismatched
               if break_type && !mismatched && !(callee in { kind: :builtin_def, name: :proc | :lambda })
                 type = least_upper_bound(type, break_type)
               end
-              type = (argument_types.values.last unless value_type == :never) if call.attribute_write
+              type = (argument_types.values.last unless value_type == :never) if call.attribute_write && !mismatched
               safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
             end
 
