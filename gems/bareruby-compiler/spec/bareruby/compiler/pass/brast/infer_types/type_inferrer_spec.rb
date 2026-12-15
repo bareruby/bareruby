@@ -190,8 +190,48 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with string and symbol literals" do
+      let(:source) { <<~RUBY }
+        a = "x"
+        b = ?c
+        c = :s
+        d = :"q r"
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=String
+                    variable_definition #2 name=b type=String
+                    variable_definition #3 name=c type=Symbol
+                    variable_definition #4 name=d type=Symbol
+                  body
+                    write @1
+                      target
+                        local_variable_target variable=#1 @1
+                      value
+                        string value="x" @1
+                    write @2
+                      target
+                        local_variable_target variable=#2 @2
+                      value
+                        string value="c" @2
+                    write @3
+                      target
+                        local_variable_target variable=#3 @3
+                      value
+                        symbol value=s @3
+                    write @4
+                      target
+                        local_variable_target variable=#4 @4
+                      value
+                        symbol value=q r @4
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a value of a node of a later work" do
-      let(:source) { "a = :s\n" }
+      let(:source) { "a = []\n" }
 
       let(:expected_text) { <<~TEXT }
         #{program_header}
@@ -201,7 +241,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @1
                       value
-                        symbol value=s @1
+                        array @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

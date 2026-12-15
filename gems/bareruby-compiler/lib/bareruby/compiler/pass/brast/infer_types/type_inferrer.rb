@@ -283,6 +283,8 @@ module BareRuby
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode[value:] then integer_type(value)
               in Compiler::ASTIR::BareRubyAST::FloatNode then :Float
+              in Compiler::ASTIR::BareRubyAST::StringNode then :String
+              in Compiler::ASTIR::BareRubyAST::SymbolNode then :Symbol
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then infer_read(node)
