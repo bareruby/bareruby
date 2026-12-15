@@ -36,6 +36,9 @@ module BareRuby
               @rewritten = {}.compare_by_identity
               @deferred_blocks = []
               @mismatched_callees = []
+              @array_sites = {}
+              @array_spans = []
+              @array_element_types = {}
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -54,7 +57,7 @@ module BareRuby
               end
               remove_unused_instances
               redirect_mismatched_callees
-              finalize_proc_types
+              finalize_types
             end
 
             private
@@ -96,8 +99,8 @@ module BareRuby
               nil
             end
 
-            # rubocop:disable-next Metrics/MethodLength -- one loop walks every node of the tree and rewrites the Proc types in its type
-            def finalize_proc_types
+            # rubocop:disable-next Metrics/MethodLength -- one loop walks every node of the tree and rewrites the Proc and Array types in its type
+            def finalize_types
               nodes = [@root]
               until nodes.empty?
                 node = nodes.pop
@@ -113,12 +116,21 @@ module BareRuby
               nil
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method writes the positional and keyword parameters and the return value of a Proc type
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method writes the element of an Array type and the parameters and the return value of a Proc type
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method writes the element of an Array type and the parameters and the return value of a Proc type
             def final_type_name(type_name, visiting = [])
-              return type_name unless proc_type?(type_name)
+              return type_name unless proc_type?(type_name) || array_type?(type_name)
 
               base = non_nil_type(type_name)
-              raise Compiler::Error, "a Proc type includes itself: #{base}" if visiting.include?(base)
+              raise Compiler::Error, "a type includes itself: #{base}" if visiting.include?(base)
+
+              if array_type?(base)
+                element_type = array_element_type(base)
+                element_name = element_type && final_type_name(element_type, [*visiting, base])
+                return :"Array[#{element_name}]#{"?" if type_name.end_with?("?")}" if element_name
+
+                return
+              end
 
               parameter_types, keyword_types, return_type = proc_parts(base)
               names = [*parameter_types, return_type].map { final_type_name(it, [*visiting, base]) }
@@ -136,6 +148,40 @@ module BareRuby
             end
 
             def proc_type?(type_name) = type_name&.start_with?("Proc{")
+
+            def array_type(array)
+              number = @array_sites[array] ||= (@array_spans << array.span).size - 1
+              @array_element_types[number] ||= { numbers: [number], type: nil }
+              :"Array{#{number}}"
+            end
+
+            def array_type?(type_name) = type_name&.start_with?("Array{")
+
+            def array_numbers(type_name) = type_name.to_s[/\{(.*)\}/, 1].split(",").map(&:to_i)
+
+            def array_element_type(type_name) = @array_element_types[array_numbers(type_name).first][:type]
+
+            def widen_array_elements(type_name, element_type)
+              entry = @array_element_types[array_numbers(type_name).first]
+              type = least_upper_bound(entry[:type], element_type)
+              return if type.nil? || type == entry[:type]
+
+              entry[:type] = type
+              @changed = true
+              nil
+            end
+
+            def infer_array(array)
+              type = array_type(array)
+              element = array.elements.after
+              widen_array_elements(type, :never) if element.terminal?
+              until element.terminal?
+                element_type = infer_node(element)
+                widen_array_elements(type, element_type == :never ? :nil : element_type)
+                element = element.after
+              end
+              type
+            end
 
             def proc_members(type_name)
               type_name.to_s[/\{(.*)\}/, 1].split(",").map { @proc_literals[it.to_i] }
@@ -293,6 +339,7 @@ module BareRuby
                 end
                 :String
               in Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode then infer_embedded_statements(node)
+              in Compiler::ASTIR::BareRubyAST::ArrayNode then infer_array(node)
               in Compiler::ASTIR::BareRubyAST::RangeNode
                 ends = [infer_statements(node.left), infer_statements(node.right)]
                 :"Range[#{ends.map { it == :never ? :nil : it }.join(", ")}]" unless ends.include?(nil)

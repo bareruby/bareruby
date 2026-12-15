@@ -561,8 +561,110 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with array literals of integers, an integer and nil, no elements, words and an array" do
+      let(:source) { <<~RUBY }
+        a = [1, 2]
+        b = [1, nil]
+        c = []
+        d = %w[x y]
+        e = [d]
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Array[Int32]
+                    variable_definition #2 name=b type=Array[Int32?]
+                    variable_definition #3 name=c type=Array[never]
+                    variable_definition #4 name=d type=Array[String]
+                    variable_definition #5 name=e type=Array[Array[String]]
+                  body
+                    write @1
+                      target
+                        local_variable_target variable=#1 @1
+                      value
+                        array @1
+                          elements
+                            integer value=1 @1
+                            integer value=2 @1
+                    write @2
+                      target
+                        local_variable_target variable=#2 @2
+                      value
+                        array @2
+                          elements
+                            integer value=1 @2
+                            nil @2
+                    write @3
+                      target
+                        local_variable_target variable=#3 @3
+                      value
+                        array @3
+                    write @4
+                      target
+                        local_variable_target variable=#4 @4
+                      value
+                        array @4
+                          elements
+                            string value="x" @4
+                            string value="y" @4
+                    write @5
+                      target
+                        local_variable_target variable=#5 @5
+                      value
+                        array @5
+                          elements
+                            local_variable_read variable=#4 type=Array[String] @5
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an array literal whose element returns from the method" do
+      let(:source) { <<~RUBY }
+        #{prelude}def f
+          r = [(return 1)]
+          3
+        end
+        a = f
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int32
+                  body
+        #{prelude_classes}
+                    method_definition #2 name=f kind=def forwarding=false return_variable=#4 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #3 name=r type=Array[nil]
+                            variable_definition #4 type=Int32
+                          body
+                            write @6
+                              target
+                                local_variable_target variable=#3 @6
+                              value
+                                array @6
+                                  elements
+                                    statements @6
+                                      body
+                                        return target=#2 @6
+                                          value
+                                            integer value=1 @6
+                            integer value=3 @7
+                    write @9
+                      target
+                        local_variable_target variable=#1 @9
+                      value
+                        call name=f safe_navigation=false forwarding=false attribute_write=false callee=#2 @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a value of a node of a later work" do
-      let(:source) { "a = []\n" }
+      let(:source) { "a = (1 rescue 2)\n" }
 
       let(:expected_text) { <<~TEXT }
         #{program_header}
@@ -572,7 +674,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#1 @1
                       value
-                        array @1
+                        begin @1
+                          statements
+                            integer value=1 @1
+                          rescue_clauses
+                            rescue @1
+                              statements
+                                integer value=2 @1
       TEXT
 
       it { is_expected.to eq(expected_text) }

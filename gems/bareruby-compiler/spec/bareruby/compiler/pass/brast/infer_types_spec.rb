@@ -1402,5 +1402,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
       it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
     end
+
+    context "with an array literal of an integer and a float" do
+      let(:source) { <<~RUBY }
+        a = [1, 1.5]
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
   end
 end
