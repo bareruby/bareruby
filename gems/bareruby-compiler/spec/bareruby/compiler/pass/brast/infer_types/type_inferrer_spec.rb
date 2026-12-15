@@ -11721,7 +11721,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition name=self type=#<Class:B>
                                     variable_definition #15 type=Float
                                   body
-                                    call name=h safe_navigation=false forwarding=false attribute_write=false callee=#28 @7
+                                    call name=h safe_navigation=false forwarding=false attribute_write=false callee=#30 @7
                             method_definition name=h kind=def forwarding=false return_variable=#16 @8
                               receiver
                                 local_variable_read variable=#5 @8
@@ -11758,6 +11758,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 parameter variable=#22 @12
                                   value
                                     float value="2.5" @12
+                              block_parameter
+                                parameter variable=#24
                               body
                                 scope @12
                                   variables
@@ -11765,6 +11767,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #21 name=a type=Int32
                                     variable_definition #22 name=b type=Float
                                     variable_definition #23 type=Float
+                                    variable_definition #24 type=nil
                                   body
                                     super forwarding=false callee=#6 @12
                                       arguments
@@ -11774,48 +11777,54 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                         argument parameter=#8 @12
                                           value
                                             local_variable_read variable=#22 type=Float @12
-                            method_definition #24 name=k kind=def forwarding=false return_variable=#27 @12
+                            method_definition #25 name=k kind=def forwarding=false return_variable=#28 @12
                               receiver
                                 local_variable_read variable=#19 @12
                               positional_parameters
-                                parameter variable=#25 @12
                                 parameter variable=#26 @12
+                                parameter variable=#27 @12
                                   value
                                     float value="2.5" @12
+                              block_parameter
+                                parameter variable=#29
                               body
                                 scope @12
                                   variables
                                     variable_definition name=self type=#<Class:C>
-                                    variable_definition #25 name=a type=Int32
-                                    variable_definition #26 name=b type=Float
-                                    variable_definition #27 type=Float
+                                    variable_definition #26 name=a type=Int32
+                                    variable_definition #27 name=b type=Float
+                                    variable_definition #28 type=Float
+                                    variable_definition #29 type=nil
                                   body
                                     super forwarding=false callee=#10 @12
                                       arguments
                                         argument parameter=#11 @12
                                           value
-                                            local_variable_read variable=#25 type=Int32 @12
+                                            local_variable_read variable=#26 type=Int32 @12
                                         argument parameter=#12 @12
                                           value
-                                            local_variable_read variable=#26 type=Float @12
-                            method_definition #28 name=h kind=def forwarding=false return_variable=#29 @13
+                                            local_variable_read variable=#27 type=Float @12
+                            method_definition #30 name=h kind=def forwarding=false return_variable=#31 @13
                               receiver
                                 local_variable_read variable=#19 @13
                               body
                                 scope @13
                                   variables
                                     variable_definition name=self type=#<Class:B>
-                                    variable_definition #29 type=Float
+                                    variable_definition #31 type=Float
                                   body
                                     float value="2.5" @13
-                            method_definition #30 name=t kind=def forwarding=false return_variable=#31 @14
+                            method_definition #32 name=t kind=def forwarding=false return_variable=#33 @14
                               receiver
                                 local_variable_read variable=#19 @14
+                              block_parameter
+                                parameter variable=#34
                               body
                                 scope @14
                                   variables
                                     variable_definition name=self type=#<Class:B>
-                                    variable_definition #31 type=Float
+                                    variable_definition #33 type=Float
+                                    variable_definition #34 type=nil
                                   body
                                     super forwarding=false callee=#14 @14
                     class @16
@@ -11824,25 +11833,28 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       body
                         scope @16
                           variables
-                            variable_definition #32 name=self type=#<Class:C>
+                            variable_definition #35 name=self type=#<Class:C>
                           body
-                            method_definition #33 name=k kind=def forwarding=false return_variable=#35 @17
+                            method_definition #36 name=k kind=def forwarding=false return_variable=#38 @17
                               receiver
-                                local_variable_read variable=#32 @17
+                                local_variable_read variable=#35 @17
                               positional_parameters
-                                parameter variable=#34 @17
+                                parameter variable=#37 @17
+                              block_parameter
+                                parameter variable=#39
                               body
                                 scope @17
                                   variables
                                     variable_definition name=self type=#<Class:C>
-                                    variable_definition #34 name=a type=Int32
-                                    variable_definition #35 type=Float
+                                    variable_definition #37 name=a type=Int32
+                                    variable_definition #38 type=Float
+                                    variable_definition #39 type=nil
                                   body
-                                    super forwarding=false callee=#24 @17
+                                    super forwarding=false callee=#25 @17
                                       arguments
-                                        argument parameter=#25 @17
+                                        argument parameter=#26 @17
                                           value
-                                            local_variable_read variable=#34 type=Int32 @17
+                                            local_variable_read variable=#37 type=Int32 @17
                     module @19
                       constant_path
                         constant_read name=M qualified=false @19
@@ -11851,12 +11863,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           variables
                             variable_definition name=self type=#<Class:M>
                           body
-                            method_definition #36 name=j kind=def forwarding=false return_variable=#37 @20
+                            method_definition #40 name=j kind=def forwarding=false return_variable=#41 @20
+                              block_parameter
+                                parameter variable=#42
                               body
                                 scope @20
                                   variables
                                     variable_definition name=self type=#<Class:D>
-                                    variable_definition #37 type=Int32
+                                    variable_definition #41 type=Int32
+                                    variable_definition #42 type=nil
                                   body
                                     super forwarding=false callee=#17 @20
                     class @22
@@ -11881,25 +11896,25 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#2 @26
                       value
-                        call name=k safe_navigation=false forwarding=false attribute_write=false callee=#33 @26
+                        call name=k safe_navigation=false forwarding=false attribute_write=false callee=#36 @26
                           receiver
                             constant_read name=C qualified=false type=#<Class:C> owners=[:Object] @26
                           arguments
-                            argument parameter=#34 @26
+                            argument parameter=#37 @26
                               value
                                 integer value=1 @26
                     write @27
                       target
                         local_variable_target variable=#3 @27
                       value
-                        call name=j safe_navigation=false forwarding=false attribute_write=false callee=#36 @27
+                        call name=j safe_navigation=false forwarding=false attribute_write=false callee=#40 @27
                           receiver
                             constant_read name=D qualified=false type=#<Class:D> owners=[:Object] @27
                     write @28
                       target
                         local_variable_target variable=#4 @28
                       value
-                        call name=t safe_navigation=false forwarding=false attribute_write=false callee=#30 @28
+                        call name=t safe_navigation=false forwarding=false attribute_write=false callee=#32 @28
                           receiver
                             constant_read name=B qualified=false type=#<Class:B> owners=[:Object] @28
       TEXT
@@ -11968,6 +11983,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                 parameter variable=#10 @9
                                 parameter variable=#11 @9
                                 parameter variable=#12 @9
+                              block_parameter
+                                parameter variable=#14
                               body
                                 scope @9
                                   variables
@@ -11976,6 +11993,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     variable_definition #11 name=b type=Int32
                                     variable_definition #12 name=c type=Int32
                                     variable_definition #13 type=never
+                                    variable_definition #14 type=nil
                                   body
                                     super forwarding=false callee=#4 @9
                                       arguments
@@ -11994,16 +12012,19 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       body
                         scope @11
                           variables
-                            variable_definition #14 name=self type=#<Class:E>
+                            variable_definition #15 name=self type=#<Class:E>
                           body
-                            method_definition #15 name=k kind=def forwarding=false return_variable=#16 @12
+                            method_definition #16 name=k kind=def forwarding=false return_variable=#17 @12
                               receiver
-                                local_variable_read variable=#14 @12
+                                local_variable_read variable=#15 @12
+                              block_parameter
+                                parameter variable=#18
                               body
                                 scope @12
                                   variables
                                     variable_definition name=self type=#<Class:E>
-                                    variable_definition #16 type=never
+                                    variable_definition #17 type=never
+                                    variable_definition #18 type=nil
                                   body
                                     super forwarding=false callee=#4 @12
                                       arguments
@@ -12037,7 +12058,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#2 @15
                       value
-                        call name=k safe_navigation=false forwarding=false attribute_write=false callee=#15 @15
+                        call name=k safe_navigation=false forwarding=false attribute_write=false callee=#16 @15
                           receiver
                             constant_read name=E qualified=false type=#<Class:E> owners=[:Object] @15
       TEXT
@@ -12102,11 +12123,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             method_definition #7 name=q kind=def forwarding=false return_variable=#8 @9
                               receiver
                                 local_variable_read variable=#6 @9
+                              block_parameter
+                                parameter variable=#9
                               body
                                 scope @9
                                   variables
                                     variable_definition name=self type=#<Class:E>
                                     variable_definition #8
+                                    variable_definition #9 type=nil
                                   body
                                     super forwarding=false @9
                     class @11
@@ -12115,11 +12139,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       body
                         scope @11
                           variables
-                            variable_definition #9 name=self type=#<Class:F>
+                            variable_definition #10 name=self type=#<Class:F>
                           body
                             singleton_class @12
                               expression
-                                local_variable_read variable=#9 @12
+                                local_variable_read variable=#10 @12
                               body
                                 scope @12
                                   variables
@@ -12132,16 +12156,19 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       body
                         scope @16
                           variables
-                            variable_definition #10 name=self type=#<Class:G>
+                            variable_definition #11 name=self type=#<Class:G>
                           body
-                            method_definition #11 name=j kind=def forwarding=false return_variable=#12 @17
+                            method_definition #12 name=j kind=def forwarding=false return_variable=#13 @17
                               receiver
-                                local_variable_read variable=#10 @17
+                                local_variable_read variable=#11 @17
+                              block_parameter
+                                parameter variable=#14
                               body
                                 scope @17
                                   variables
                                     variable_definition name=self type=#<Class:G>
-                                    variable_definition #12
+                                    variable_definition #13
+                                    variable_definition #14 type=nil
                                   body
                                     super forwarding=false @17
                     write @19
@@ -12155,7 +12182,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       target
                         local_variable_target variable=#2 @20
                       value
-                        call name=j safe_navigation=false forwarding=false attribute_write=false callee=#11 @20
+                        call name=j safe_navigation=false forwarding=false attribute_write=false callee=#12 @20
                           receiver
                             constant_read name=G qualified=false type=#<Class:G> owners=[:Object] @20
                     write @21

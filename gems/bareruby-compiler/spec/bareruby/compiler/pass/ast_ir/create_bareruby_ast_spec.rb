@@ -1564,11 +1564,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       let(:expected_text) { <<~TEXT }
         #{source_header}
                     method_definition name=m kind=def forwarding=true return_variable=#1 @1
+                      block_parameter
+                        parameter variable=#2
                       body
                         scope @1
                           variables
                             variable_definition name=self
                             variable_definition #1
+                            variable_definition #2
                           body
                             super forwarding=true @2
       TEXT
@@ -1596,6 +1599,87 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                             variable_definition name=self
                           body
                             super forwarding=false @3
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with super with and without a block in methods with and without a block parameter" do
+      let(:source) { <<~RUBY }
+        def m = super
+        def n(&b) = super()
+        def o = super(1)
+        def p = super(&nil)
+        def q = super { 1 }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    method_definition name=m kind=def forwarding=false return_variable=#1 @1
+                      block_parameter
+                        parameter variable=#2
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                            variable_definition #1
+                            variable_definition #2
+                          body
+                            super forwarding=false @1
+                    method_definition name=n kind=def forwarding=false return_variable=#4 @2
+                      block_parameter
+                        parameter variable=#3 @2
+                      body
+                        scope @2
+                          variables
+                            variable_definition name=self
+                            variable_definition #3 name=b
+                            variable_definition #4
+                          body
+                            super forwarding=false @2
+                    method_definition name=o kind=def forwarding=false return_variable=#5 @3
+                      block_parameter
+                        parameter variable=#6
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self
+                            variable_definition #5
+                            variable_definition #6
+                          body
+                            super forwarding=false @3
+                              arguments
+                                argument @3
+                                  value
+                                    integer value=1 @3
+                    method_definition name=p kind=def forwarding=false return_variable=#7 @4
+                      body
+                        scope @4
+                          variables
+                            variable_definition name=self
+                            variable_definition #7
+                          body
+                            super forwarding=false @4
+                              block
+                                block_argument @4
+                                  expression
+                                    nil @4
+                    method_definition name=q kind=def forwarding=false return_variable=#8 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self
+                            variable_definition #8
+                          body
+                            super forwarding=false @5
+                              block
+                                block trailing_comma=false return_variable=#9 @5
+                                  body
+                                    scope @5
+                                      variables
+                                        variable_definition #9
+                                      body
+                                        integer value=1 @5
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -1713,11 +1797,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       let(:expected_text) { <<~TEXT }
         #{source_header}
                     method_definition name=m kind=def forwarding=true return_variable=#1 @1
+                      block_parameter
+                        parameter variable=#2
                       body
                         scope @1
                           variables
                             variable_definition name=self
                             variable_definition #1
+                            variable_definition #2
                           body
                             call name=n safe_navigation=false forwarding=true attribute_write=false @2
                             super forwarding=true @3
