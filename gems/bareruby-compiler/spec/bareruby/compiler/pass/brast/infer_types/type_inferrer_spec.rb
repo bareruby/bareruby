@@ -9178,6 +9178,104 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with calls of a method that forwards arguments with ... and a call that misses its parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}def g(b = 0) = b
+        def f(a, ...) = g(...)
+        u = f(1, 2)
+        v = f(1)
+        w = f
+      RUBY
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=u type=Int32
+                    variable_definition #2 name=v type=Int32
+                    variable_definition #3 name=w type=nil
+                  body
+        #{prelude_classes}
+                    method_definition #4 name=g kind=def forwarding=false return_variable=#6 @5
+                      positional_parameters
+                        parameter variable=#5 @5
+                          value
+                            integer value=0 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #5 name=b type=Int32
+                            variable_definition #6 type=Int32
+                          body
+                            local_variable_read variable=#5 type=Int32 @5
+                    method_definition #7 name=g kind=def forwarding=false return_variable=#9 @5
+                      positional_parameters
+                        parameter variable=#8 @5
+                          value
+                            integer value=0 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #8 name=b type=Int32
+                            variable_definition #9 type=Int32
+                          body
+                            local_variable_read variable=#8 type=Int32 @5
+                    method_definition #10 name=f kind=def forwarding=true return_variable=#12 @6
+                      positional_parameters
+                        parameter variable=#11 @6
+                        parameter variable=#13
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #11 name=a type=Int32
+                            variable_definition #12 type=Int32
+                            variable_definition #13 type=Int32
+                          body
+                            call name=g safe_navigation=false forwarding=true attribute_write=false callee=#4 @6
+                              arguments
+                                argument parameter=#5 @6
+                                  value
+                                    local_variable_read variable=#13 type=Int32 @6
+                    method_definition #14 name=f kind=def forwarding=true return_variable=#16 @6
+                      positional_parameters
+                        parameter variable=#15 @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #15 name=a type=Int32
+                            variable_definition #16 type=Int32
+                          body
+                            call name=g safe_navigation=false forwarding=true attribute_write=false callee=#7 @6
+                    write @7
+                      target
+                        local_variable_target variable=#1 @7
+                      value
+                        call name=f safe_navigation=false forwarding=false attribute_write=false callee=#10 @7
+                          arguments
+                            argument parameter=#11 @7
+                              value
+                                integer value=1 @7
+                            argument parameter=#13 @7
+                              value
+                                integer value=2 @7
+                    write @8
+                      target
+                        local_variable_target variable=#2 @8
+                      value
+                        call name=f safe_navigation=false forwarding=false attribute_write=false callee=#14 @8
+                          arguments
+                            argument parameter=#15 @8
+                              value
+                                integer value=1 @8
+                    write @9
+                      target
+                        local_variable_target variable=#3 @9
+                      value
+                        call name=f safe_navigation=false forwarding=false attribute_write=false callee=#10 @9
+      TEXT
+      it { is_expected.to eq(expected_text) }
+    end
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject
