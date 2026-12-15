@@ -283,6 +283,19 @@ module BareRuby
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode[value:] then integer_type(value)
               in Compiler::ASTIR::BareRubyAST::FloatNode then :Float
+              in Compiler::ASTIR::BareRubyAST::StringNode then :String
+              in Compiler::ASTIR::BareRubyAST::SymbolNode then :Symbol
+              in Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
+                part = node.parts.after
+                until part.terminal?
+                  infer_node(part)
+                  part = part.after
+                end
+                :String
+              in Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode then infer_embedded_statements(node)
+              in Compiler::ASTIR::BareRubyAST::RangeNode
+                ends = [infer_statements(node.left), infer_statements(node.right)]
+                :"Range[#{ends.map { it == :never ? :nil : it }.join(", ")}]" unless ends.include?(nil)
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then infer_read(node)
@@ -863,6 +876,22 @@ module BareRuby
               selected
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method writes the to_s of the value and of its nil path as a call writes its callee and nil_callee
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method writes the to_s of the value and of its nil path as a call writes its callee and nil_callee
+            def infer_embedded_statements(embedded)
+              type = infer_statements(embedded.body)
+              embedded.type = type
+              value_type = type&.end_with?("?") ? non_nil_type(type) : type
+              string = value_type && [value_type, *ancestors(class_of(value_type))].include?(:String)
+              rows = lookup_method(value_type, :to_s) if value_type && !string
+              embedded.callee, parameters = resolve_call(value_type, rows, [], nil)
+              nil_rows = lookup_method(:nil, :to_s) if type&.end_with?("?")
+              embedded.nil_callee, nil_parameters = resolve_call(:nil, nil_rows, [], nil)
+              @mismatched_callees << [embedded, :callee] if embedded.callee && !parameters
+              @mismatched_callees << [embedded, :nil_callee] if embedded.nil_callee && !nil_parameters
+              type
+            end
+
             # rubocop:disable-next Metrics/AbcSize -- one method finds the method a yield is in, records the arguments in the literals that method was given and returns their type
             def infer_yield(yield_node)
               argument_types = infer_arguments(yield_node)
@@ -1261,7 +1290,7 @@ module BareRuby
               case type_name
               in :Int8 | :Int16 | :Int32 | :Int64 | :UInt8 | :UInt16 | :UInt32 | :UInt64 then :Integer
               in :nil then :NilClass
-              else proc_type?(type_name) ? :Proc : type_name
+              else proc_type?(type_name) ? :Proc : type_name.to_s.split("[").first.to_sym
               end
             end
 

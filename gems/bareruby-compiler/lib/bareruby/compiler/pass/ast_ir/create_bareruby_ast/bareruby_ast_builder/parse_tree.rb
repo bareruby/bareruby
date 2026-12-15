@@ -70,9 +70,9 @@ module BareRuby
                     interpolated_string
                   end
                 in Prism::EmbeddedStatementsNode[statements: embedded_statements]
-                  statements_node = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span:)
-                  statements(embedded_statements).each { statements_node.body.insert_before(it) }
-                  statements_node
+                  embedded = Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode.new(span:)
+                  statements(embedded_statements).each { embedded.body.insert_before(it) }
+                  embedded
                 in Prism::EmbeddedVariableNode[variable:] then node(variable)
                 in Prism::ArrayNode[elements:]
                   array = Compiler::ASTIR::BareRubyAST::ArrayNode.new(span:)
