@@ -744,13 +744,17 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the method around a super, its owner and the next method after the owner and binds the arguments to it
             def infer_super(super_node)
               method_definition = super_node.parent
-              method_definition = method_definition.parent until method_definition.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-              self_type = method_definition.body.after.variables.after.type
+              until method_definition.nil? || method_definition.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+                method_definition = method_definition.parent
+              end
               argument_types = infer_arguments(super_node)
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
-              original, = @instances.find { |_, instances| instances.values.any? { it.equal?(method_definition) } }
-              owner, = @definitions.find { |_, entry| entry[:methods][original.name]&.any? { it.equal?(original) } }
-              rows = lookup_method(self_type, original.name, after: owner)
+              if method_definition
+                self_type = method_definition.body.after.variables.after.type
+                original, = @instances.find { |_, instances| instances.values.any? { it.equal?(method_definition) } }
+                owner, = @definitions.find { |_, entry| entry[:methods][original.name]&.any? { it.equal?(original) } }
+                rows = lookup_method(self_type, original.name, after: owner)
+              end
               callee, parameters = resolve_call(self_type, rows, arguments, nil)
               super_node.callee = callee
               mismatched = callee && !parameters

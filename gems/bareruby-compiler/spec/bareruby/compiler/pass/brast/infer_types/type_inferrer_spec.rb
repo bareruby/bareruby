@@ -12044,5 +12044,132 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with super outside a method and super whose ancestors define no method or remove it with undef_method" do
+      let(:source) { <<~RUBY }
+        #{prelude}class A
+          def self.j = 1
+        end
+        class E
+          def self.q = super
+        end
+        class F < A
+          class << self
+            undef_method :j
+          end
+        end
+        class G < F
+          def self.j = super
+        end
+        q = E.q
+        r = G.j
+        s = super(1)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=q
+                    variable_definition #2 name=r
+                    variable_definition #3 name=s
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=A qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition #4 name=self type=#<Class:A>
+                          body
+                            method_definition name=j kind=def forwarding=false return_variable=#5 @6
+                              receiver
+                                local_variable_read variable=#4 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5
+                                  body
+                                    integer value=1 @6
+                    class @8
+                      constant_path
+                        constant_read name=E qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition #6 name=self type=#<Class:E>
+                          body
+                            method_definition #7 name=q kind=def forwarding=false return_variable=#8 @9
+                              receiver
+                                local_variable_read variable=#6 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=#<Class:E>
+                                    variable_definition #8
+                                  body
+                                    super forwarding=false @9
+                    class @11
+                      constant_path
+                        constant_read name=F qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition #9 name=self type=#<Class:F>
+                          body
+                            singleton_class @12
+                              expression
+                                local_variable_read variable=#9 @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=#<Class:#<Class:F>>
+                                  body
+                                    method_definition name=j kind=undef_method forwarding=false @13
+                    class @16
+                      constant_path
+                        constant_read name=G qualified=false @16
+                      body
+                        scope @16
+                          variables
+                            variable_definition #10 name=self type=#<Class:G>
+                          body
+                            method_definition #11 name=j kind=def forwarding=false return_variable=#12 @17
+                              receiver
+                                local_variable_read variable=#10 @17
+                              body
+                                scope @17
+                                  variables
+                                    variable_definition name=self type=#<Class:G>
+                                    variable_definition #12
+                                  body
+                                    super forwarding=false @17
+                    write @19
+                      target
+                        local_variable_target variable=#1 @19
+                      value
+                        call name=q safe_navigation=false forwarding=false attribute_write=false callee=#7 @19
+                          receiver
+                            constant_read name=E qualified=false type=#<Class:E> owners=[:Object] @19
+                    write @20
+                      target
+                        local_variable_target variable=#2 @20
+                      value
+                        call name=j safe_navigation=false forwarding=false attribute_write=false callee=#11 @20
+                          receiver
+                            constant_read name=G qualified=false type=#<Class:G> owners=[:Object] @20
+                    write @21
+                      target
+                        local_variable_target variable=#3 @21
+                      value
+                        super forwarding=false @21
+                          arguments
+                            argument @21
+                              value
+                                integer value=1 @21
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
