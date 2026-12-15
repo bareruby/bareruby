@@ -713,8 +713,8 @@ module BareRuby
               safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the self around it, binds the arguments to initialize and returns the class it creates
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the self around it, binds the arguments to initialize and returns the class it creates
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the self around it, binds the arguments to initialize and returns the class it creates or never
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the self around it, binds the arguments to initialize and returns the class it creates or never
             def infer_new_instance(new_instance)
               scope = new_instance.parent
               until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
@@ -726,9 +726,10 @@ module BareRuby
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
               callee, parameters = resolve_call(instance_type, :initialize, arguments, nil)
               new_instance.callee = callee
-              @mismatched_callees << [new_instance, :callee] if callee && !parameters
+              mismatched = callee && !parameters
+              @mismatched_callees << [new_instance, :callee] if mismatched
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
-              instance_type
+              mismatched ? :never : instance_type
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
