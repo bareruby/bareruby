@@ -753,7 +753,11 @@ module BareRuby
               rows = lookup_method(self_type, original.name, after: owner)
               callee, parameters = resolve_call(self_type, rows, arguments, nil)
               super_node.callee = callee
+              mismatched = callee && !parameters
+              @mismatched_callees << [super_node, :callee] if mismatched
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
+              return :never if mismatched
+
               callee_type(callee, nil, nil) if parameters
             end
 

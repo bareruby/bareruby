@@ -11906,5 +11906,143 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with super without arguments and with arguments whose method does not take their number" do
+      let(:source) { <<~RUBY }
+        #{prelude}class A
+          def self.k(a, b = 1) = b
+        end
+        class B < A
+          def self.k(a, b, c) = super
+        end
+        class E < A
+          def self.k = super(1, 2, 3)
+        end
+        u = B.k(1, 2, 3)
+        v = E.k
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=u type=nil
+                    variable_definition #2 name=v type=nil
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=A qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition #3 name=self type=#<Class:A>
+                          body
+                            method_definition #4 name=k kind=def forwarding=false return_variable=#7 @6
+                              receiver
+                                local_variable_read variable=#3 @6
+                              positional_parameters
+                                parameter variable=#5 @6
+                                parameter variable=#6 @6
+                                  value
+                                    integer value=1 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5 name=a
+                                    variable_definition #6 name=b
+                                    variable_definition #7
+                                  body
+                                    local_variable_read variable=#6 @6
+                    class @8
+                      constant_path
+                        constant_read name=B qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition #8 name=self type=#<Class:B>
+                          body
+                            method_definition #9 name=k kind=def forwarding=false return_variable=#13 @9
+                              receiver
+                                local_variable_read variable=#8 @9
+                              positional_parameters
+                                parameter variable=#10 @9
+                                parameter variable=#11 @9
+                                parameter variable=#12 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=#<Class:B>
+                                    variable_definition #10 name=a type=Int32
+                                    variable_definition #11 name=b type=Int32
+                                    variable_definition #12 name=c type=Int32
+                                    variable_definition #13 type=never
+                                  body
+                                    super forwarding=false callee=#4 @9
+                                      arguments
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#10 type=Int32 @9
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#11 type=Int32 @9
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#12 type=Int32 @9
+                    class @11
+                      constant_path
+                        constant_read name=E qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition #14 name=self type=#<Class:E>
+                          body
+                            method_definition #15 name=k kind=def forwarding=false return_variable=#16 @12
+                              receiver
+                                local_variable_read variable=#14 @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=#<Class:E>
+                                    variable_definition #16 type=never
+                                  body
+                                    super forwarding=false callee=#4 @12
+                                      arguments
+                                        argument @12
+                                          value
+                                            integer value=1 @12
+                                        argument @12
+                                          value
+                                            integer value=2 @12
+                                        argument @12
+                                          value
+                                            integer value=3 @12
+                    write @14
+                      target
+                        local_variable_target variable=#1 @14
+                      value
+                        call name=k safe_navigation=false forwarding=false attribute_write=false callee=#9 @14
+                          receiver
+                            constant_read name=B qualified=false type=#<Class:B> owners=[:Object] @14
+                          arguments
+                            argument parameter=#10 @14
+                              value
+                                integer value=1 @14
+                            argument parameter=#11 @14
+                              value
+                                integer value=2 @14
+                            argument parameter=#12 @14
+                              value
+                                integer value=3 @14
+                    write @15
+                      target
+                        local_variable_target variable=#2 @15
+                      value
+                        call name=k safe_navigation=false forwarding=false attribute_write=false callee=#15 @15
+                          receiver
+                            constant_read name=E qualified=false type=#<Class:E> owners=[:Object] @15
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
