@@ -8849,6 +8849,97 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with calls that pass a number of positional arguments the method does not take" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a, b = 2) = a
+        c = m(1)
+        d = m(1.5, 2, 3)
+        e = m
+        f = m(1, 2, 3) { break 2 }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Int32
+                    variable_definition #2 name=d type=nil
+                    variable_definition #3 name=e type=nil
+                    variable_definition #4 name=f type=nil
+                  body
+        #{prelude_classes}
+                    method_definition #5 name=m kind=def forwarding=false return_variable=#8 @5
+                      positional_parameters
+                        parameter variable=#6 @5
+                        parameter variable=#7 @5
+                          value
+                            integer value=2 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #6 name=a type=Int32
+                            variable_definition #7 name=b type=Int32
+                            variable_definition #8 type=Int32
+                          body
+                            local_variable_read variable=#6 type=Int32 @5
+                    write @6
+                      target
+                        local_variable_target variable=#1 @6
+                      value
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#5 @6
+                          arguments
+                            argument parameter=#6 @6
+                              value
+                                integer value=1 @6
+                    write @7
+                      target
+                        local_variable_target variable=#2 @7
+                      value
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#5 @7
+                          arguments
+                            argument @7
+                              value
+                                float value="1.5" @7
+                            argument @7
+                              value
+                                integer value=2 @7
+                            argument @7
+                              value
+                                integer value=3 @7
+                    write @8
+                      target
+                        local_variable_target variable=#3 @8
+                      value
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#5 @8
+                    write @9
+                      target
+                        local_variable_target variable=#4 @9
+                      value
+                        call name=m safe_navigation=false forwarding=false attribute_write=false callee=#5 @9
+                          arguments
+                            argument @9
+                              value
+                                integer value=1 @9
+                            argument @9
+                              value
+                                integer value=2 @9
+                            argument @9
+                              value
+                                integer value=3 @9
+                          block
+                            block #9 trailing_comma=false return_variable=#10 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition #10 type=never
+                                  body
+                                    break target=#9 @9
+                                      value
+                                        integer value=2 @9
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject
