@@ -9040,6 +9040,144 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with calls of a native_def and a builtin_def that pass arguments they do not take" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :block_given?, returns: Bool, parameters: {}
+        end
+        class Integer
+          Primitive.native_def :+, function: :add, returns: Int, parameters: { other: Int }
+        end
+        q = 1.+(2, 3)
+        r = 1.+
+        s = 1.+(2, k: 3)
+        t = block_given?(1)
+        b = true
+        n = (b ? 1 : nil)
+        u = 1.+(n, 3)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=q type=nil
+                    variable_definition #2 name=r type=nil
+                    variable_definition #3 name=s type=nil
+                    variable_definition #4 name=t type=nil
+                    variable_definition #5 name=b type=Bool
+                    variable_definition #6 name=n type=Int32?
+                    variable_definition #7 name=u type=nil
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Object qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #8 name=block_given? kind=builtin_def forwarding=false return_variable=#9 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #9 type=Bool
+                    class @8
+                      constant_path
+                        constant_read name=Integer qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #10 name=+ kind=native_def function=add forwarding=false return_variable=#12 @9
+                              positional_parameters
+                                parameter variable=#11 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #11 name=other type=Int32
+                                    variable_definition #12 type=Int32
+                    write @11
+                      target
+                        local_variable_target variable=#1 @11
+                      value
+                        call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#10 @11
+                          receiver
+                            integer value=1 @11
+                          arguments
+                            argument @11
+                              value
+                                integer value=2 @11
+                            argument @11
+                              value
+                                integer value=3 @11
+                    write @12
+                      target
+                        local_variable_target variable=#2 @12
+                      value
+                        call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#10 @12
+                          receiver
+                            integer value=1 @12
+                    write @13
+                      target
+                        local_variable_target variable=#3 @13
+                      value
+                        call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#10 @13
+                          receiver
+                            integer value=1 @13
+                          arguments
+                            argument @13
+                              value
+                                integer value=2 @13
+                            argument name=k @13
+                              value
+                                integer value=3 @13
+                    write @14
+                      target
+                        local_variable_target variable=#4 @14
+                      value
+                        call name=block_given? safe_navigation=false forwarding=false attribute_write=false callee=#8 @14
+                          arguments
+                            argument @14
+                              value
+                                integer value=1 @14
+                    write @15
+                      target
+                        local_variable_target variable=#5 @15
+                      value
+                        true @15
+                    write @16
+                      target
+                        local_variable_target variable=#6 @16
+                      value
+                        if @16
+                          predicate
+                            local_variable_read variable=#5 type=Bool @16
+                          statements reachable=true
+                            integer value=1 @16
+                          subsequent reachable=true
+                            nil @16
+                    write @17
+                      target
+                        local_variable_target variable=#7 @17
+                      value
+                        call name=+ safe_navigation=false forwarding=false attribute_write=false callee=#10 @17
+                          receiver
+                            integer value=1 @17
+                          arguments
+                            argument @17
+                              value
+                                local_variable_read variable=#6 type=Int32? @17
+                            argument @17
+                              value
+                                integer value=3 @17
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject

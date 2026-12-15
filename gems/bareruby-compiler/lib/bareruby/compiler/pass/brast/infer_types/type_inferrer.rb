@@ -699,7 +699,7 @@ module BareRuby
               end
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
-              nil_path_rows = place_nil_argument_paths(call, value_type, positional_types)
+              nil_path_rows = parameters ? place_nil_argument_paths(call, value_type, positional_types) : []
               literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
               accepted = [(callee if parameters), call.nil_callee, *nil_path_rows].compact
               mismatched = accepted.empty? && !callee.nil?
@@ -906,10 +906,9 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds, binds and infers the method a call reaches
             def resolve_call(self_type, name, arguments, block_type)
               rows = lookup_method(self_type, name) if self_type
-              return [rows.last, bind_arguments(rows.last, arguments.map(&:first))] if rows&.first&.kind == :builtin_def
-
-              template = @templates.fetch(rows.first, rows.first) if rows && rows.first.kind != :native_def
-              return [rows.first, nil] if template && !accepts_arguments?(template, arguments.map(&:first))
+              names = arguments.map(&:first)
+              return [rows.last, nil] if rows&.none? { accepts_arguments?(@templates.fetch(it, it), names) }
+              return [rows.last, bind_arguments(rows.last, names)] if rows&.first&.kind == :builtin_def
 
               key = instance_key(self_type, arguments)
               receives_block = rows && !rows.first.block_parameter.after.terminal?
@@ -922,7 +921,7 @@ module BareRuby
                 end
               return unless callee
 
-              parameters = bind_arguments(callee, arguments.map(&:first))
+              parameters = bind_arguments(callee, names)
               bound_types = parameters.zip(arguments.map(&:last)).select(&:first)
               if receives_block
                 bound_types << [callee.block_parameter.after.variable, passed_type]
