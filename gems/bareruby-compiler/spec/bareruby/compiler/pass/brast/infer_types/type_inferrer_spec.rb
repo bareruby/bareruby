@@ -9499,6 +9499,881 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with blocks that take keyword parameters from yields that pass and omit their keyword" do
+      let(:source) { <<~RUBY }
+        #{prelude}def y1 = yield(1, k: 2.5)
+        a = y1 { |x, k:| k }
+        def y2 = yield(1)
+        b = y2 { |x, k: 2| k }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Float
+                    variable_definition #2 name=b type=Int32
+                  body
+        #{prelude_classes}
+                    method_definition #3 name=y1 kind=def forwarding=false return_variable=#4 @5
+                      block_parameter
+                        parameter variable=#5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #4 type=Float
+                            variable_definition #5 type=Proc[(Int32, k: Float) -> Float]
+                          body
+                            yield block_parameter=#5 callees=[#6] @5
+                              arguments
+                                argument @5
+                                  value
+                                    integer value=1 @5
+                                argument name=k @5
+                                  value
+                                    float value="2.5" @5
+                    write @6
+                      target
+                        local_variable_target variable=#1 @6
+                      value
+                        call name=y1 safe_navigation=false forwarding=false attribute_write=false callee=#3 @6
+                          block
+                            block #6 trailing_comma=false return_variable=#9 @6
+                              positional_parameters
+                                parameter variable=#7 @6
+                              keyword_parameters
+                                parameter variable=#8 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition #7 name=x type=Int32
+                                    variable_definition #8 name=k type=Float
+                                    variable_definition #9 type=Float
+                                  body
+                                    local_variable_read variable=#8 type=Float @6
+                    method_definition #10 name=y2 kind=def forwarding=false return_variable=#11 @7
+                      block_parameter
+                        parameter variable=#12
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #11 type=Int32
+                            variable_definition #12 type=Proc[(Int32, k: Int32) -> Int32]
+                          body
+                            yield block_parameter=#12 callees=[#13] @7
+                              arguments
+                                argument @7
+                                  value
+                                    integer value=1 @7
+                    write @8
+                      target
+                        local_variable_target variable=#2 @8
+                      value
+                        call name=y2 safe_navigation=false forwarding=false attribute_write=false callee=#10 @8
+                          block
+                            block #13 trailing_comma=false return_variable=#16 @8
+                              positional_parameters
+                                parameter variable=#14 @8
+                              keyword_parameters
+                                parameter variable=#15 @8
+                                  value
+                                    integer value=2 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition #14 name=x type=Int32
+                                    variable_definition #15 name=k type=Int32
+                                    variable_definition #16 type=Int32
+                                  body
+                                    local_variable_read variable=#15 type=Int32 @8
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with blocks that yields pass no required keyword, an unknown keyword and a keyword they do not take" do
+      let(:source) { <<~RUBY }
+        #{prelude}def y3 = yield(1)
+        c = y3 { |x, k:| x }
+        def y4 = yield(1, j: 2)
+        d = y4 { |x, k: 1| x }
+        def y5 = yield(1, k: 2)
+        e = y5 { |x| x }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=nil
+                    variable_definition #2 name=d type=nil
+                    variable_definition #3 name=e type=nil
+                  body
+        #{prelude_classes}
+                    method_definition #4 name=y3 kind=def forwarding=false return_variable=#5 @5
+                      block_parameter
+                        parameter variable=#6
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #5 type=never
+                            variable_definition #6
+                          body
+                            yield block_parameter=#6 callees=[#7] @5
+                              arguments
+                                argument @5
+                                  value
+                                    integer value=1 @5
+                    write @6
+                      target
+                        local_variable_target variable=#1 @6
+                      value
+                        call name=y3 safe_navigation=false forwarding=false attribute_write=false callee=#4 @6
+                          block
+                            block #7 trailing_comma=false return_variable=#10 @6
+                              positional_parameters
+                                parameter variable=#8 @6
+                              keyword_parameters
+                                parameter variable=#9 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition #8 name=x
+                                    variable_definition #9 name=k
+                                    variable_definition #10
+                                  body
+                                    local_variable_read variable=#8 @6
+                    method_definition #11 name=y4 kind=def forwarding=false return_variable=#12 @7
+                      block_parameter
+                        parameter variable=#13
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #12 type=never
+                            variable_definition #13
+                          body
+                            yield block_parameter=#13 callees=[#14] @7
+                              arguments
+                                argument @7
+                                  value
+                                    integer value=1 @7
+                                argument name=j @7
+                                  value
+                                    integer value=2 @7
+                    write @8
+                      target
+                        local_variable_target variable=#2 @8
+                      value
+                        call name=y4 safe_navigation=false forwarding=false attribute_write=false callee=#11 @8
+                          block
+                            block #14 trailing_comma=false return_variable=#17 @8
+                              positional_parameters
+                                parameter variable=#15 @8
+                              keyword_parameters
+                                parameter variable=#16 @8
+                                  value
+                                    integer value=1 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition #15 name=x
+                                    variable_definition #16 name=k
+                                    variable_definition #17
+                                  body
+                                    local_variable_read variable=#15 @8
+                    method_definition #18 name=y5 kind=def forwarding=false return_variable=#19 @9
+                      block_parameter
+                        parameter variable=#20
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #19 type=never
+                            variable_definition #20
+                          body
+                            yield block_parameter=#20 callees=[#21] @9
+                              arguments
+                                argument @9
+                                  value
+                                    integer value=1 @9
+                                argument name=k @9
+                                  value
+                                    integer value=2 @9
+                    write @10
+                      target
+                        local_variable_target variable=#3 @10
+                      value
+                        call name=y5 safe_navigation=false forwarding=false attribute_write=false callee=#18 @10
+                          block
+                            block #21 trailing_comma=false return_variable=#23 @10
+                              positional_parameters
+                                parameter variable=#22 @10
+                              body
+                                scope @10
+                                  variables
+                                    variable_definition #22 name=x
+                                    variable_definition #23
+                                  body
+                                    local_variable_read variable=#22 @10
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a Proc whose calls pass nil to its keyword, omit it and pass an unknown keyword" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        pr = proc { |x, k: 1| k }
+        f = pr.call(1, k: nil)
+        g = pr.call(1)
+        h = pr.call(1, j: 2)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=pr type=Proc[(Int32, k: Int32?) -> Int32?]
+                    variable_definition #2 name=f type=Int32?
+                    variable_definition #3 name=g type=Int32?
+                    variable_definition #4 name=h type=nil
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Object qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #5 name=proc kind=builtin_def forwarding=false return_variable=#6 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #6 type=Proc
+                    class @8
+                      constant_path
+                        constant_read name=Proc qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Proc>
+                          body
+                            method_definition #7 name=call kind=def forwarding=true return_variable=#8 @9
+                              positional_parameters
+                                parameter variable=#9
+                              keyword_parameters
+                                parameter variable=#10
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[(Int32, k: Int32?) -> Int32?]
+                                    variable_definition #8 type=Int32?
+                                    variable_definition #9 type=Int32
+                                    variable_definition #10 name=k type=nil
+                                  body
+                                    proc_call forwarding=true callees=[#18] @9
+                                      arguments
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#9 type=Int32 @9
+                                        argument name=k @9
+                                          value
+                                            local_variable_read variable=#10 type=nil @9
+                            method_definition #11 name=call kind=def forwarding=true return_variable=#12 @9
+                              positional_parameters
+                                parameter variable=#13
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[(Int32, k: Int32?) -> Int32?]
+                                    variable_definition #12 type=Int32?
+                                    variable_definition #13 type=Int32
+                                  body
+                                    proc_call forwarding=true callees=[#18] @9
+                                      arguments
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#13 type=Int32 @9
+                            method_definition #14 name=call kind=def forwarding=true return_variable=#15 @9
+                              positional_parameters
+                                parameter variable=#16
+                              keyword_parameters
+                                parameter variable=#17
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[(Int32, k: Int32?) -> Int32?]
+                                    variable_definition #15 type=never
+                                    variable_definition #16 type=Int32
+                                    variable_definition #17 name=j type=Int32
+                                  body
+                                    proc_call forwarding=true callees=[#18] @9
+                                      arguments
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#16 type=Int32 @9
+                                        argument name=j @9
+                                          value
+                                            local_variable_read variable=#17 type=Int32 @9
+                    write @11
+                      target
+                        local_variable_target variable=#1 @11
+                      value
+                        call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#5 @11
+                          block
+                            block #18 trailing_comma=false return_variable=#21 @11
+                              positional_parameters
+                                parameter variable=#19 @11
+                              keyword_parameters
+                                parameter variable=#20 @11
+                                  value
+                                    integer value=1 @11
+                              body
+                                scope @11
+                                  variables
+                                    variable_definition #19 name=x type=Int32
+                                    variable_definition #20 name=k type=Int32?
+                                    variable_definition #21 type=Int32?
+                                  body
+                                    local_variable_read variable=#20 type=Int32? @11
+                    write @12
+                      target
+                        local_variable_target variable=#2 @12
+                      value
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#7 @12
+                          receiver
+                            local_variable_read variable=#1 type=Proc[(Int32, k: Int32?) -> Int32?] @12
+                          arguments
+                            argument parameter=#9 @12
+                              value
+                                integer value=1 @12
+                            argument name=k parameter=#10 @12
+                              value
+                                nil @12
+                    write @13
+                      target
+                        local_variable_target variable=#3 @13
+                      value
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#11 @13
+                          receiver
+                            local_variable_read variable=#1 type=Proc[(Int32, k: Int32?) -> Int32?] @13
+                          arguments
+                            argument parameter=#13 @13
+                              value
+                                integer value=1 @13
+                    write @14
+                      target
+                        local_variable_target variable=#4 @14
+                      value
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#14 @14
+                          receiver
+                            local_variable_read variable=#1 type=Proc[(Int32, k: Int32?) -> Int32?] @14
+                          arguments
+                            argument parameter=#16 @14
+                              value
+                                integer value=1 @14
+                            argument name=j parameter=#17 @14
+                              value
+                                integer value=2 @14
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with lambdas whose calls pass, omit and do not take their keyword and positional arguments" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :lambda, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        l = ->(x, k:) { k }
+        i = l.call(1, k: 2)
+        j = l.call(1)
+        m = lambda { |x, k: 1| k }
+        n = m.call(1)
+        o = m.call(1, 2)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=l type=Proc[(Int32, k: Int32) -> Int32]
+                    variable_definition #2 name=i type=Int32
+                    variable_definition #3 name=j type=nil
+                    variable_definition #4 name=m type=Proc[(Int32, k: Int32) -> Int32]
+                    variable_definition #5 name=n type=Int32
+                    variable_definition #6 name=o type=nil
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Object qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #7 name=lambda kind=builtin_def forwarding=false return_variable=#8 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #8 type=Proc
+                    class @8
+                      constant_path
+                        constant_read name=Proc qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Proc>
+                          body
+                            method_definition #9 name=call kind=def forwarding=true return_variable=#10 @9
+                              positional_parameters
+                                parameter variable=#11
+                              keyword_parameters
+                                parameter variable=#12
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[(Int32, k: Int32) -> Int32]
+                                    variable_definition #10 type=Int32
+                                    variable_definition #11 type=Int32
+                                    variable_definition #12 name=k type=Int32
+                                  body
+                                    proc_call forwarding=true callees=[#23] @9
+                                      arguments
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#11 type=Int32 @9
+                                        argument name=k @9
+                                          value
+                                            local_variable_read variable=#12 type=Int32 @9
+                            method_definition #13 name=call kind=def forwarding=true return_variable=#14 @9
+                              positional_parameters
+                                parameter variable=#15
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[(Int32, k: Int32) -> Int32]
+                                    variable_definition #14 type=never
+                                    variable_definition #15 type=Int32
+                                  body
+                                    proc_call forwarding=true callees=[#23] @9
+                                      arguments
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#15 type=Int32 @9
+                            method_definition #16 name=call kind=def forwarding=true return_variable=#17 @9
+                              positional_parameters
+                                parameter variable=#18
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[(Int32, k: Int32) -> Int32]
+                                    variable_definition #17 type=Int32
+                                    variable_definition #18 type=Int32
+                                  body
+                                    proc_call forwarding=true callees=[#27] @9
+                                      arguments
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#18 type=Int32 @9
+                            method_definition #19 name=call kind=def forwarding=true return_variable=#20 @9
+                              positional_parameters
+                                parameter variable=#21
+                                parameter variable=#22
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[(Int32, k: Int32) -> Int32]
+                                    variable_definition #20 type=never
+                                    variable_definition #21 type=Int32
+                                    variable_definition #22 type=Int32
+                                  body
+                                    proc_call forwarding=true callees=[#27] @9
+                                      arguments
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#21 type=Int32 @9
+                                        argument @9
+                                          value
+                                            local_variable_read variable=#22 type=Int32 @9
+                    write @11
+                      target
+                        local_variable_target variable=#1 @11
+                      value
+                        lambda #23 return_variable=#26 @11
+                          positional_parameters
+                            parameter variable=#24 @11
+                          keyword_parameters
+                            parameter variable=#25 @11
+                          body
+                            scope @11
+                              variables
+                                variable_definition #24 name=x type=Int32
+                                variable_definition #25 name=k type=Int32
+                                variable_definition #26 type=Int32
+                              body
+                                local_variable_read variable=#25 type=Int32 @11
+                    write @12
+                      target
+                        local_variable_target variable=#2 @12
+                      value
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#9 @12
+                          receiver
+                            local_variable_read variable=#1 type=Proc[(Int32, k: Int32) -> Int32] @12
+                          arguments
+                            argument parameter=#11 @12
+                              value
+                                integer value=1 @12
+                            argument name=k parameter=#12 @12
+                              value
+                                integer value=2 @12
+                    write @13
+                      target
+                        local_variable_target variable=#3 @13
+                      value
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#13 @13
+                          receiver
+                            local_variable_read variable=#1 type=Proc[(Int32, k: Int32) -> Int32] @13
+                          arguments
+                            argument parameter=#15 @13
+                              value
+                                integer value=1 @13
+                    write @14
+                      target
+                        local_variable_target variable=#4 @14
+                      value
+                        call name=lambda safe_navigation=false forwarding=false attribute_write=false callee=#7 @14
+                          block
+                            block #27 trailing_comma=false return_variable=#30 @14
+                              positional_parameters
+                                parameter variable=#28 @14
+                              keyword_parameters
+                                parameter variable=#29 @14
+                                  value
+                                    integer value=1 @14
+                              body
+                                scope @14
+                                  variables
+                                    variable_definition #28 name=x type=Int32
+                                    variable_definition #29 name=k type=Int32
+                                    variable_definition #30 type=Int32
+                                  body
+                                    local_variable_read variable=#29 type=Int32 @14
+                    write @15
+                      target
+                        local_variable_target variable=#5 @15
+                      value
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#16 @15
+                          receiver
+                            local_variable_read variable=#4 type=Proc[(Int32, k: Int32) -> Int32] @15
+                          arguments
+                            argument parameter=#18 @15
+                              value
+                                integer value=1 @15
+                    write @16
+                      target
+                        local_variable_target variable=#6 @16
+                      value
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#19 @16
+                          receiver
+                            local_variable_read variable=#4 type=Proc[(Int32, k: Int32) -> Int32] @16
+                          arguments
+                            argument parameter=#21 @16
+                              value
+                                integer value=1 @16
+                            argument parameter=#22 @16
+                              value
+                                integer value=2 @16
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method that yields a keyword to blocks that take it, take no keyword and take another keyword" do
+      let(:source) { <<~RUBY }
+        #{prelude}def y6 = yield(1, k: 2)
+        q = y6 { |x, k: 1| k }
+        r = y6 { |x| 1 }
+        s = y6 { |x, j: 1| 1 }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=q type=Int32
+                    variable_definition #2 name=r type=nil
+                    variable_definition #3 name=s type=nil
+                  body
+        #{prelude_classes}
+                    method_definition #4 name=y6 kind=def forwarding=false return_variable=#5 @5
+                      block_parameter
+                        parameter variable=#6
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #5 type=Int32
+                            variable_definition #6 type=Proc[(Int32, k: Int32) -> Int32]
+                          body
+                            yield block_parameter=#6 callees=[#13] @5
+                              arguments
+                                argument @5
+                                  value
+                                    integer value=1 @5
+                                argument name=k @5
+                                  value
+                                    integer value=2 @5
+                    method_definition #7 name=y6 kind=def forwarding=false return_variable=#8 @5
+                      block_parameter
+                        parameter variable=#9
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #8 type=never
+                            variable_definition #9
+                          body
+                            yield block_parameter=#9 callees=[#20] @5
+                              arguments
+                                argument @5
+                                  value
+                                    integer value=1 @5
+                                argument name=k @5
+                                  value
+                                    integer value=2 @5
+                    method_definition #10 name=y6 kind=def forwarding=false return_variable=#11 @5
+                      block_parameter
+                        parameter variable=#12
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #11 type=never
+                            variable_definition #12
+                          body
+                            yield block_parameter=#12 callees=[#17] @5
+                              arguments
+                                argument @5
+                                  value
+                                    integer value=1 @5
+                                argument name=k @5
+                                  value
+                                    integer value=2 @5
+                    write @6
+                      target
+                        local_variable_target variable=#1 @6
+                      value
+                        call name=y6 safe_navigation=false forwarding=false attribute_write=false callee=#4 @6
+                          block
+                            block #13 trailing_comma=false return_variable=#16 @6
+                              positional_parameters
+                                parameter variable=#14 @6
+                              keyword_parameters
+                                parameter variable=#15 @6
+                                  value
+                                    integer value=1 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition #14 name=x type=Int32
+                                    variable_definition #15 name=k type=Int32
+                                    variable_definition #16 type=Int32
+                                  body
+                                    local_variable_read variable=#15 type=Int32 @6
+                    write @7
+                      target
+                        local_variable_target variable=#2 @7
+                      value
+                        call name=y6 safe_navigation=false forwarding=false attribute_write=false callee=#10 @7
+                          block
+                            block #17 trailing_comma=false return_variable=#19 @7
+                              positional_parameters
+                                parameter variable=#18 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition #18 name=x
+                                    variable_definition #19 type=Int32
+                                  body
+                                    integer value=1 @7
+                    write @8
+                      target
+                        local_variable_target variable=#3 @8
+                      value
+                        call name=y6 safe_navigation=false forwarding=false attribute_write=false callee=#7 @8
+                          block
+                            block #20 trailing_comma=false return_variable=#23 @8
+                              positional_parameters
+                                parameter variable=#21 @8
+                              keyword_parameters
+                                parameter variable=#22 @8
+                                  value
+                                    integer value=1 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition #21 name=x
+                                    variable_definition #22 name=j
+                                    variable_definition #23 type=Int32
+                                  body
+                                    integer value=1 @8
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a method that yields to blocks returning Procs that take keyword parameters of different names" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        def y7 = yield
+        t = y7 { proc { |k: 1| k } }
+        u = y7 { proc { |j: 1| j } }
+        t.call
+        u.call
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=t type=Proc[(k: Int32) -> Int32]
+                    variable_definition #2 name=u type=Proc[(j: Int32) -> Int32]
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=Object qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #3 name=proc kind=builtin_def forwarding=false return_variable=#4 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #4 type=Proc
+                    class @8
+                      constant_path
+                        constant_read name=Proc qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Proc>
+                          body
+                            method_definition #5 name=call kind=def forwarding=true return_variable=#6 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[(k: Int32) -> Int32]
+                                    variable_definition #6 type=Int32
+                                  body
+                                    proc_call forwarding=true callees=[#17] @9
+                            method_definition #7 name=call kind=def forwarding=true return_variable=#8 @9
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=Proc[(j: Int32) -> Int32]
+                                    variable_definition #8 type=Int32
+                                  body
+                                    proc_call forwarding=true callees=[#22] @9
+                    method_definition #9 name=y7 kind=def forwarding=false return_variable=#10 @11
+                      block_parameter
+                        parameter variable=#11
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #10 type=Proc[(k: Int32) -> Int32]
+                            variable_definition #11 type=Proc[() -> Proc[(k: Int32) -> Int32]]
+                          body
+                            yield block_parameter=#11 callees=[#15] @11
+                    method_definition #12 name=y7 kind=def forwarding=false return_variable=#13 @11
+                      block_parameter
+                        parameter variable=#14
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #13 type=Proc[(j: Int32) -> Int32]
+                            variable_definition #14 type=Proc[() -> Proc[(j: Int32) -> Int32]]
+                          body
+                            yield block_parameter=#14 callees=[#20] @11
+                    write @12
+                      target
+                        local_variable_target variable=#1 @12
+                      value
+                        call name=y7 safe_navigation=false forwarding=false attribute_write=false callee=#9 @12
+                          block
+                            block #15 trailing_comma=false return_variable=#16 @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition #16 type=Proc[(k: Int32) -> Int32]
+                                  body
+                                    call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#3 @12
+                                      block
+                                        block #17 trailing_comma=false return_variable=#19 @12
+                                          keyword_parameters
+                                            parameter variable=#18 @12
+                                              value
+                                                integer value=1 @12
+                                          body
+                                            scope @12
+                                              variables
+                                                variable_definition #18 name=k type=Int32
+                                                variable_definition #19 type=Int32
+                                              body
+                                                local_variable_read variable=#18 type=Int32 @12
+                    write @13
+                      target
+                        local_variable_target variable=#2 @13
+                      value
+                        call name=y7 safe_navigation=false forwarding=false attribute_write=false callee=#12 @13
+                          block
+                            block #20 trailing_comma=false return_variable=#21 @13
+                              body
+                                scope @13
+                                  variables
+                                    variable_definition #21 type=Proc[(j: Int32) -> Int32]
+                                  body
+                                    call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#3 @13
+                                      block
+                                        block #22 trailing_comma=false return_variable=#24 @13
+                                          keyword_parameters
+                                            parameter variable=#23 @13
+                                              value
+                                                integer value=1 @13
+                                          body
+                                            scope @13
+                                              variables
+                                                variable_definition #23 name=j type=Int32
+                                                variable_definition #24 type=Int32
+                                              body
+                                                local_variable_read variable=#23 type=Int32 @13
+                    call name=call safe_navigation=false forwarding=false attribute_write=false callee=#5 @14
+                      receiver
+                        local_variable_read variable=#1 type=Proc[(k: Int32) -> Int32] @14
+                    call name=call safe_navigation=false forwarding=false attribute_write=false callee=#7 @15
+                      receiver
+                        local_variable_read variable=#2 type=Proc[(j: Int32) -> Int32] @15
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject

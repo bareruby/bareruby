@@ -113,18 +113,21 @@ module BareRuby
               nil
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method writes the positional and keyword parameters and the return value of a Proc type
             def final_type_name(type_name, visiting = [])
               return type_name unless proc_type?(type_name)
 
               base = non_nil_type(type_name)
               raise Compiler::Error, "a Proc type includes itself: #{base}" if visiting.include?(base)
 
-              parameter_types, return_type = proc_parts(base)
+              parameter_types, keyword_types, return_type = proc_parts(base)
               names = [*parameter_types, return_type].map { final_type_name(it, [*visiting, base]) }
-              return if names.include?(nil)
+              keywords = keyword_types.map { |name, type| [name, final_type_name(type, [*visiting, base])] }
+              return if [*names, *keywords.map(&:last)].include?(nil)
 
               *parameter_names, return_name = names
-              :"Proc[(#{parameter_names.join(", ")}) -> #{return_name}]#{"?" if type_name.end_with?("?")}"
+              parameters = [*parameter_names, *keywords.map { |name, type| "#{name}: #{type}" }]
+              :"Proc[(#{parameters.join(", ")}) -> #{return_name}]#{"?" if type_name.end_with?("?")}"
             end
 
             def proc_type(block)
@@ -138,7 +141,8 @@ module BareRuby
               type_name.to_s[/\{(.*)\}/, 1].split(",").map { @proc_literals[it.to_i] }
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one method merges the positional parameters and the return values of every literal of a Proc type
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method merges the positional and keyword parameters and the return values of every literal of a Proc type
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method merges the positional and keyword parameters and the return values of every literal of a Proc type
             def proc_parts(type_name)
               members = proc_members(type_name)
               lists = members.map do |literal|
@@ -150,16 +154,35 @@ module BareRuby
                 end
                 types
               end
+              keyword_lists = []
+              members.each do |literal|
+                types = {}
+                parameter = literal.keyword_parameters.after
+                until parameter.terminal?
+                  types[parameter.variable.name] = parameter.variable.type
+                  parameter = parameter.after
+                end
+                keyword_lists << types
+              end
               sizes = lists.map(&:size).uniq
               if sizes.size > 1
                 raise Compiler::Error, "no least upper bound of Procs with #{sizes.join(" and ")} parameters"
               end
 
+              keyword_names = keyword_lists.map { it.keys.sort }.uniq
+              if keyword_names.size > 1
+                names = keyword_names.map { "(#{it.join(", ")})" }
+                raise Compiler::Error, "no least upper bound of Procs with keywords #{names.join(" and ")}"
+              end
+
               parameter_types = lists.transpose.map do |types|
                 types.reduce { |left, right| least_upper_bound(left, right) }
               end
+              keyword_types = keyword_names.first.map do |name|
+                [name, keyword_lists.map { it[name] }.reduce { |left, right| least_upper_bound(left, right) }]
+              end
               return_types = members.map { it.return_variable.type }
-              [parameter_types, return_types.reduce { |left, right| least_upper_bound(left, right) }]
+              [parameter_types, keyword_types, return_types.reduce { |left, right| least_upper_bound(left, right) }]
             end
 
             def proc_signature(type_name, visiting = [])
@@ -168,8 +191,9 @@ module BareRuby
               base = non_nil_type(type_name)
               raise Compiler::Error, "a Proc type includes itself: #{base}" if visiting.include?(base)
 
-              parameter_types, return_type = proc_parts(base)
+              parameter_types, keyword_types, return_type = proc_parts(base)
               [:Proc, parameter_types.map { proc_signature(it, [*visiting, base]) },
+               keyword_types.map { |name, type| [name, proc_signature(type, [*visiting, base])] },
                proc_signature(return_type, [*visiting, base])]
             end
 
@@ -201,12 +225,12 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize -- one method checks the number of the positional arguments and then the names of the keyword arguments
-            def accepts_arguments?(method_definition, names)
-              return false unless accepts?(method_definition, names.count(nil))
-              return true if method_definition.forwarding
+            def accepts_arguments?(node, names)
+              return false unless accepts?(node, names.count(nil))
+              return true if node in { forwarding: true }
 
               keywords = []
-              parameter = method_definition.keyword_parameters.after
+              parameter = node.keyword_parameters.after
               until parameter.terminal?
                 keywords << parameter
                 parameter = parameter.after
@@ -215,19 +239,19 @@ module BareRuby
               (names.compact - keywords.map { it.variable.name }).empty? && (required_names - names).empty?
             end
 
-            def invoked_type(members, argument_types)
-              accepted = members.select { accepts?(it, argument_types.size) }
+            def invoked_type(members, arguments)
+              accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
               return :never if accepted.empty?
 
               accepted.map { it.return_variable.type }.reduce { |left, right| least_upper_bound(left, right) }
             end
 
-            def record_invocation(members, argument_types)
+            def record_invocation(members, arguments)
               members.each do |literal|
                 lists = @invocations[literal] ||= []
-                next if lists.include?(argument_types)
+                next if lists.include?(arguments)
 
-                lists << argument_types
+                lists << arguments
                 @changed = true
               end
               nil
@@ -733,7 +757,7 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
+            # rubocop:disable-next Metrics/MethodLength -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
             def infer_proc_call(proc_call)
               scope = proc_call.parent
               until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
@@ -741,15 +765,14 @@ module BareRuby
                 scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
               end
               proc_type = scope.variables.after.type
-              argument_types = infer_arguments(proc_call).filter_map do |argument, type|
-                (type == :never ? :nil : type) unless argument.name
-              end
+              argument_types = infer_arguments(proc_call)
+              arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
               members = proc_type?(proc_type) ? proc_members(non_nil_type(proc_type)) : []
               proc_call.callees = callees(members)
               return unless proc_type?(proc_type)
 
-              record_invocation(members, argument_types)
-              invoked_type(members, argument_types)
+              record_invocation(members, arguments)
+              invoked_type(members, arguments)
             end
 
             def infer_primitive_call(primitive_call)
@@ -779,11 +802,10 @@ module BareRuby
               selected
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method finds the method a yield is in, records the arguments in the literals that method was given and returns their type
+            # rubocop:disable-next Metrics/AbcSize -- one method finds the method a yield is in, records the arguments in the literals that method was given and returns their type
             def infer_yield(yield_node)
-              argument_types = infer_arguments(yield_node).filter_map do |argument, type|
-                (type == :never ? :nil : type) unless argument.name
-              end
+              argument_types = infer_arguments(yield_node)
+              arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
               method_definition = yield_node.parent
               method_definition = method_definition.parent until method_definition.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
               members = yielded_members(method_definition)
@@ -791,8 +813,8 @@ module BareRuby
               return :never if @block_keys.fetch(method_definition, []).empty?
               return unless proc_type?(@block_types[method_definition])
 
-              record_invocation(members, argument_types)
-              invoked_type(members, argument_types)
+              record_invocation(members, arguments)
+              invoked_type(members, arguments)
             end
 
             def yielded_members(method_definition)
@@ -867,26 +889,38 @@ module BareRuby
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method binds every yield to the parameters by the rule of the literal and then infers the default values the yields leave out
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method binds every yield to the parameters by the rule of the literal and then infers the default values the yields leave out
-            def bind_block_parameters(block, argument_types_list)
-              parameters = []
+            def bind_block_parameters(block, argument_lists)
+              positional_parameters = []
               parameter = block.positional_parameters.after
               until parameter.terminal?
-                parameters << parameter
+                positional_parameters << parameter
                 parameter = parameter.after
               end
+              keyword_parameters = []
+              parameter = block.keyword_parameters.after
+              until parameter.terminal?
+                keyword_parameters << parameter
+                parameter = parameter.after
+              end
+              parameters = [*positional_parameters, *keyword_parameters]
               lambda = lambda_literal?(block)
-              defaulted = argument_types_list.flat_map do |argument_types|
-                next [] unless accepts?(block, argument_types.size)
+              defaulted = argument_lists.flat_map do |arguments|
+                names = arguments.map(&:first)
+                next [] unless accepts_arguments?(block, names)
 
-                variables =
-                  lambda ? bind_arguments(block, Array.new(argument_types.size)) : parameters.map(&:variable)
-                variables.zip(argument_types) { |variable, type| widen(variable, type) }
-                bound = variables.first(argument_types.size)
-                missing = parameters.reject { |candidate| bound.any? { it.equal?(candidate.variable) } }
+                if lambda
+                  variables = bind_arguments(block, names)
+                else
+                  positional_variables = positional_parameters.map(&:variable).values_at(0...names.count(nil))
+                  bound_keywords = names.compact.map { |name| keyword_parameters.find { it.variable.name == name } }
+                  variables = [*positional_variables, *bound_keywords.map { it&.variable }]
+                end
+                variables.zip(arguments) { |variable, argument| widen(variable, argument.last) if variable }
+                missing = parameters.reject { |candidate| variables.any? { it.equal?(candidate.variable) } }
                 missing.each { widen(it.variable, :nil) if it.value.after.terminal? }
                 missing.reject { it.value.after.terminal? }
               end
-              defaulted.uniq.each do |candidate|
+              parameters.select { |candidate| defaulted.any? { it.equal?(candidate) } }.each do |candidate|
                 type = infer_statements(candidate.value)
                 widen(candidate.variable, type == :never ? :nil : type)
               end
@@ -932,14 +966,16 @@ module BareRuby
               [callee, parameters]
             end
 
+            # rubocop:disable-next Metrics/AbcSize -- one method builds the block part of a tuple from the literals of the Proc type the call passes
             def block_key(method_definition, block_type)
               return [] if block_type == :nil
               return [nil, nil] unless proc_type?(block_type)
 
-              lambda = proc_members(non_nil_type(block_type)).any? { lambda_literal?(it) }
-              return [proc_origins(block_type)] if method_definition.block_parameter.after.variable.name || lambda
+              base = non_nil_type(block_type)
+              strict = proc_members(base).any? { lambda_literal?(it) || !it.keyword_parameters.after.terminal? }
+              return [proc_origins(block_type)] if method_definition.block_parameter.after.variable.name || strict
 
-              parameter_types, return_type = proc_parts(non_nil_type(block_type))
+              parameter_types, _keyword_types, return_type = proc_parts(base)
               [parameter_types.size, proc_signature(return_type)]
             end
 
