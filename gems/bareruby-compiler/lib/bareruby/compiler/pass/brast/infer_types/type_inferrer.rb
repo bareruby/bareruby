@@ -965,14 +965,16 @@ module BareRuby
               [callee, parameters]
             end
 
+            # rubocop:disable-next Metrics/AbcSize -- one method builds the block part of a tuple from the literals of the Proc type the call passes
             def block_key(method_definition, block_type)
               return [] if block_type == :nil
               return [nil, nil] unless proc_type?(block_type)
 
-              lambda = proc_members(non_nil_type(block_type)).any? { lambda_literal?(it) }
-              return [proc_origins(block_type)] if method_definition.block_parameter.after.variable.name || lambda
+              base = non_nil_type(block_type)
+              strict = proc_members(base).any? { lambda_literal?(it) || !it.keyword_parameters.after.terminal? }
+              return [proc_origins(block_type)] if method_definition.block_parameter.after.variable.name || strict
 
-              parameter_types, _keyword_types, return_type = proc_parts(non_nil_type(block_type))
+              parameter_types, _keyword_types, return_type = proc_parts(base)
               [parameter_types.size, proc_signature(return_type)]
             end
 

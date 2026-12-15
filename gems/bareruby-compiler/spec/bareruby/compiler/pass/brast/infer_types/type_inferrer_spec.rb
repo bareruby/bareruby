@@ -10098,6 +10098,138 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a method that yields a keyword to blocks that take it, take no keyword and take another keyword" do
+      let(:source) { <<~RUBY }
+        #{prelude}def y6 = yield(1, k: 2)
+        q = y6 { |x, k: 1| k }
+        r = y6 { |x| 1 }
+        s = y6 { |x, j: 1| 1 }
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=q type=Int32
+                    variable_definition #2 name=r type=nil
+                    variable_definition #3 name=s type=nil
+                  body
+        #{prelude_classes}
+                    method_definition #4 name=y6 kind=def forwarding=false return_variable=#5 @5
+                      block_parameter
+                        parameter variable=#6
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #5 type=Int32
+                            variable_definition #6 type=Proc[(Int32, k: Int32) -> Int32]
+                          body
+                            yield block_parameter=#6 callees=[#13] @5
+                              arguments
+                                argument @5
+                                  value
+                                    integer value=1 @5
+                                argument name=k @5
+                                  value
+                                    integer value=2 @5
+                    method_definition #7 name=y6 kind=def forwarding=false return_variable=#8 @5
+                      block_parameter
+                        parameter variable=#9
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #8 type=never
+                            variable_definition #9
+                          body
+                            yield block_parameter=#9 callees=[#20] @5
+                              arguments
+                                argument @5
+                                  value
+                                    integer value=1 @5
+                                argument name=k @5
+                                  value
+                                    integer value=2 @5
+                    method_definition #10 name=y6 kind=def forwarding=false return_variable=#11 @5
+                      block_parameter
+                        parameter variable=#12
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #11 type=never
+                            variable_definition #12
+                          body
+                            yield block_parameter=#12 callees=[#17] @5
+                              arguments
+                                argument @5
+                                  value
+                                    integer value=1 @5
+                                argument name=k @5
+                                  value
+                                    integer value=2 @5
+                    write @6
+                      target
+                        local_variable_target variable=#1 @6
+                      value
+                        call name=y6 safe_navigation=false forwarding=false attribute_write=false callee=#4 @6
+                          block
+                            block #13 trailing_comma=false return_variable=#16 @6
+                              positional_parameters
+                                parameter variable=#14 @6
+                              keyword_parameters
+                                parameter variable=#15 @6
+                                  value
+                                    integer value=1 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition #14 name=x type=Int32
+                                    variable_definition #15 name=k type=Int32
+                                    variable_definition #16 type=Int32
+                                  body
+                                    local_variable_read variable=#15 type=Int32 @6
+                    write @7
+                      target
+                        local_variable_target variable=#2 @7
+                      value
+                        call name=y6 safe_navigation=false forwarding=false attribute_write=false callee=#10 @7
+                          block
+                            block #17 trailing_comma=false return_variable=#19 @7
+                              positional_parameters
+                                parameter variable=#18 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition #18 name=x
+                                    variable_definition #19 type=Int32
+                                  body
+                                    integer value=1 @7
+                    write @8
+                      target
+                        local_variable_target variable=#3 @8
+                      value
+                        call name=y6 safe_navigation=false forwarding=false attribute_write=false callee=#7 @8
+                          block
+                            block #20 trailing_comma=false return_variable=#23 @8
+                              positional_parameters
+                                parameter variable=#21 @8
+                              keyword_parameters
+                                parameter variable=#22 @8
+                                  value
+                                    integer value=1 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition #21 name=x
+                                    variable_definition #22 name=j
+                                    variable_definition #23 type=Int32
+                                  body
+                                    integer value=1 @8
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with Class#new that creates an object through Primitive.new_instance" do
       let(:class_new_prelude) { <<~RUBY }
         class BasicObject
