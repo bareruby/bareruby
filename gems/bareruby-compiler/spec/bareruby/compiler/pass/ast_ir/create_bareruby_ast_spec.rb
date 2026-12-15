@@ -351,7 +351,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                     interpolated_string @1
                       parts
                         string value="a" @1
-                        statements @1
+                        embedded_statements @1
                           body
                             integer value=1 @1
                         string value="b" @1
@@ -384,7 +384,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                     interpolated_string @1
                       parts
                         string value="a" @1
-                        statements @1
+                        embedded_statements @1
                           body
                             integer value=1 @1
       TEXT
