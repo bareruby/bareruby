@@ -1089,6 +1089,7 @@ module BareRuby
                 child = terminal_node.after
                 until child.terminal?
                   calls << child if child in Compiler::ASTIR::BareRubyAST::CallNode[forwarding: true] |
+                                             Compiler::ASTIR::BareRubyAST::SuperNode[forwarding: true] |
                                              Compiler::ASTIR::BareRubyAST::NewInstanceNode[forwarding: true] |
                                              Compiler::ASTIR::BareRubyAST::ProcCallNode[forwarding: true]
                   unless child.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)

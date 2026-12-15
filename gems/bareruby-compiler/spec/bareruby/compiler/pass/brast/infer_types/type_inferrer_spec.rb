@@ -12198,5 +12198,162 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with super without arguments and super with ... in methods that forward their arguments with ..." do
+      let(:source) { <<~RUBY }
+        #{prelude}class A
+          def self.f(a, k: 1) = k
+        end
+        class B < A
+          def self.f(...) = super
+        end
+        class C < A
+          def self.f(...) = super(...)
+        end
+        f = B.f(1, k: 2.5)
+        g = C.f(1)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=f type=Float
+                    variable_definition #2 name=g type=Int32
+                  body
+        #{prelude_classes}
+                    class @5
+                      constant_path
+                        constant_read name=A qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition #3 name=self type=#<Class:A>
+                          body
+                            method_definition #4 name=f kind=def forwarding=false return_variable=#7 @6
+                              receiver
+                                local_variable_read variable=#3 @6
+                              positional_parameters
+                                parameter variable=#5 @6
+                              keyword_parameters
+                                parameter variable=#6 @6
+                                  value
+                                    integer value=1 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=#<Class:B>
+                                    variable_definition #5 name=a type=Int32
+                                    variable_definition #6 name=k type=Float
+                                    variable_definition #7 type=Float
+                                  body
+                                    local_variable_read variable=#6 type=Float @6
+                            method_definition #8 name=f kind=def forwarding=false return_variable=#11 @6
+                              receiver
+                                local_variable_read variable=#3 @6
+                              positional_parameters
+                                parameter variable=#9 @6
+                              keyword_parameters
+                                parameter variable=#10 @6
+                                  value
+                                    integer value=1 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=#<Class:C>
+                                    variable_definition #9 name=a type=Int32
+                                    variable_definition #10 name=k type=Int32
+                                    variable_definition #11 type=Int32
+                                  body
+                                    local_variable_read variable=#10 type=Int32 @6
+                    class @8
+                      constant_path
+                        constant_read name=B qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition #12 name=self type=#<Class:B>
+                          body
+                            method_definition #13 name=f kind=def forwarding=true return_variable=#14 @9
+                              receiver
+                                local_variable_read variable=#12 @9
+                              positional_parameters
+                                parameter variable=#16
+                              keyword_parameters
+                                parameter variable=#17
+                              block_parameter
+                                parameter variable=#15
+                              body
+                                scope @9
+                                  variables
+                                    variable_definition name=self type=#<Class:B>
+                                    variable_definition #14 type=Float
+                                    variable_definition #15 type=nil
+                                    variable_definition #16 type=Int32
+                                    variable_definition #17 name=k type=Float
+                                  body
+                                    super forwarding=true callee=#4 @9
+                                      arguments
+                                        argument parameter=#5 @9
+                                          value
+                                            local_variable_read variable=#16 type=Int32 @9
+                                        argument name=k parameter=#6 @9
+                                          value
+                                            local_variable_read variable=#17 type=Float @9
+                    class @11
+                      constant_path
+                        constant_read name=C qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition #18 name=self type=#<Class:C>
+                          body
+                            method_definition #19 name=f kind=def forwarding=true return_variable=#20 @12
+                              receiver
+                                local_variable_read variable=#18 @12
+                              positional_parameters
+                                parameter variable=#22
+                              block_parameter
+                                parameter variable=#21
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=#<Class:C>
+                                    variable_definition #20 type=Int32
+                                    variable_definition #21 type=nil
+                                    variable_definition #22 type=Int32
+                                  body
+                                    super forwarding=true callee=#8 @12
+                                      arguments
+                                        argument parameter=#9 @12
+                                          value
+                                            local_variable_read variable=#22 type=Int32 @12
+                    write @14
+                      target
+                        local_variable_target variable=#1 @14
+                      value
+                        call name=f safe_navigation=false forwarding=false attribute_write=false callee=#13 @14
+                          receiver
+                            constant_read name=B qualified=false type=#<Class:B> owners=[:Object] @14
+                          arguments
+                            argument parameter=#16 @14
+                              value
+                                integer value=1 @14
+                            argument name=k parameter=#17 @14
+                              value
+                                float value="2.5" @14
+                    write @15
+                      target
+                        local_variable_target variable=#2 @15
+                      value
+                        call name=f safe_navigation=false forwarding=false attribute_write=false callee=#19 @15
+                          receiver
+                            constant_read name=C qualified=false type=#<Class:C> owners=[:Object] @15
+                          arguments
+                            argument parameter=#22 @15
+                              value
+                                integer value=1 @15
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
