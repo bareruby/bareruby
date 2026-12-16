@@ -1402,5 +1402,57 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
       it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
     end
+
+    context "with an array literal of an integer and a float" do
+      let(:source) { <<~RUBY }
+        a = [1, 1.5]
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with an array that holds itself" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Array
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+        end
+        g = []
+        g[0] = g
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with arrays that one copy of a method makes and that an integer and a float are written to" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Array
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+        end
+        def mk = []
+        a = mk
+        b = mk
+        a[0] = 1
+        b[0] = 1.5
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
+
+    context "with a method that calls itself with a block that wraps what the yield gives in an array" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          def ==(other) = true
+          def -(other) = self
+        end
+        def walk(n) = n == 0 ? [] : walk(n - 1) { [yield] }
+        walk(3) { 1 }
+      RUBY
+
+      it { expect { subject }.to raise_error(BareRuby::Compiler::Error) }
+    end
   end
 end
