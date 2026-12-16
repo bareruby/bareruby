@@ -44,6 +44,7 @@ module BareRuby
               @raising = []
               @rescue_templates = {}.compare_by_identity
               @rescue_copies = {}.compare_by_identity
+              @handled = []
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -146,7 +147,9 @@ module BareRuby
 
             def infer_program(program)
               scope = program.scope.after
+              @handled = [:RuntimeError]
               collect_raised { with_current_types([scope.variables.after]) { infer_statements(scope.body) } }
+              @handled = []
               nil
             end
 
@@ -1001,7 +1004,14 @@ module BareRuby
               end
               clauses.each { @rescue_templates[it] ||= it.duplicate }
               caught = clauses.to_h { [it, []] }.compare_by_identity
+              handled_anywhere = [:RuntimeError, *@rescue_copies.each_value.flat_map(&:keys)].uniq
+              expanded = []
               raised.each do |class_name, table|
+                next expanded << [class_name, table] unless class_name == :current
+
+                handled_anywhere.each { expanded << [it, table] }
+              end
+              expanded.each do |class_name, table|
                 ancestor_names = ancestors(class_name)
                 catcher = clauses.find { |candidate| rescued_classes(candidate).any? { ancestor_names.include?(it) } }
                 next caught[catcher] << [class_name, table] if catcher
@@ -1031,7 +1041,9 @@ module BareRuby
                     @current_types[copy.variable] = class_name
                     widen(copy.variable, class_name)
                   end
+                  @handled << class_name
                   types << infer_statements(copy.statements)
+                  @handled.pop
                   tables << @current_types
                 end
               end
@@ -1045,6 +1057,7 @@ module BareRuby
 
               copy = copies.empty? ? rescue_node : @rescue_templates[rescue_node].duplicate
               copies.values.last.insert_after(copy) unless copies.empty?
+              @changed = true
               copies[class_name] = copy
             end
 
@@ -1067,7 +1080,7 @@ module BareRuby
             def raise_classes(classes)
               return if @raising.empty?
 
-              classes.each { @raising.last << [it, @current_types.dup] }
+              classes.each { @raising.last << [it == :current ? @handled.fetch(-1, it) : it, @current_types.dup] }
               nil
             end
 
@@ -1218,7 +1231,10 @@ module BareRuby
               bind_block_parameters(block, @invocations.fetch(block, []))
               variables.each { @current_types[it] = it.type }
               @deferred_blocks << block if deferred
+              handled = @handled
+              @handled = []
               body_type, raised = collect_raised { infer_statements(block.body.after.body) }
+              @handled = handled
               widen_raised(block, raised.map(&:first))
               @deferred_blocks.pop if deferred
               widen(block.return_variable, body_type)
@@ -1509,6 +1525,8 @@ module BareRuby
                   parameter = parameter.after
                 end
               end
+              handled = @handled
+              @handled = []
               _, raised = collect_raised do
                 with_current_types([scope.variables.after, *parameters.map(&:variable)]) do
                   parameters.each do |parameter|
@@ -1523,6 +1541,7 @@ module BareRuby
                   widen(method_definition.return_variable, infer_statements(scope.body))
                 end
               end
+              @handled = handled
               widen_raised(method_definition, raised.map(&:first))
               nil
             end
