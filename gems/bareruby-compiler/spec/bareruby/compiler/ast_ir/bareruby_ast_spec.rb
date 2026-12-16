@@ -771,6 +771,17 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a raise exception that forwards its arguments with ..." do
+      let(:statements) { [described_class::RaiseExceptionNode.new(span:, forwarding: true)] }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    raise_exception forwarding=true @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a variable as the condition" do
       let(:condition) { receiver }
       let(:if_node) { described_class::IfNode.new(span:) }

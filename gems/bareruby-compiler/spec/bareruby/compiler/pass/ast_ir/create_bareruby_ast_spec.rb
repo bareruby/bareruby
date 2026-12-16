@@ -1126,6 +1126,43 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a raise exception that forwards the arguments of its method with ..." do
+      let(:source) { <<~RUBY }
+        def raise(...)
+          Primitive.raise_exception(...)
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    method_definition name=raise kind=def forwarding=true return_variable=#1 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                            variable_definition #1
+                          body
+                            raise_exception forwarding=true @2
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a raise exception that passes an argument" do
+      let(:source) { "Primitive.raise_exception(1)\n" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    raise_exception forwarding=false @1
+                      arguments
+                        argument @1
+                          value
+                            integer value=1 @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with an if with elsif and else" do
       let(:source) { <<~RUBY }
         if A
