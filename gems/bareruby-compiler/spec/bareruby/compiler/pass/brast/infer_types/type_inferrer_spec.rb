@@ -16417,5 +16417,220 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with rescue clauses that the exceptions of an earlier round reached and a later round does not" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class E1 < StandardError
+        end
+        class E2 < StandardError
+        end
+        class E3 < StandardError
+        end
+        def f(c)
+          begin
+            Primitive.raise_exception(E3) if c
+            f(c)
+            Primitive.raise_exception(E2)
+          rescue E2, E3 => e
+            e; nil
+          end
+          Primitive.raise_exception(E1)
+        end
+        f(true)
+        begin
+          f(true)
+          Primitive.raise_exception(E2)
+        rescue E2 => e
+          e; nil
+        end
+        def g(c)
+          begin
+            g(c)
+            Primitive.raise_exception(E2)
+          rescue E2 => e
+            e; nil
+          end
+          Primitive.raise_exception(E1)
+        end
+        g(true)
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        constant_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @5
+                      constant_path
+                        constant_read name=Exception qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @7
+                      constant_path
+                        constant_read name=StandardError qualified=false @7
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @9
+                      constant_path
+                        constant_read name=E1 qualified=false @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=#<Class:E1>
+                    class @11
+                      constant_path
+                        constant_read name=E2 qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=#<Class:E2>
+                    class @13
+                      constant_path
+                        constant_read name=E3 qualified=false @13
+                      body
+                        scope @13
+                          variables
+                            variable_definition name=self type=#<Class:E3>
+                    method_definition #1 name=f kind=def forwarding=false return_variable=#3 @15
+                      positional_parameters
+                        parameter variable=#2 @15
+                      body
+                        scope @15
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #2 name=c type=Bool
+                            variable_definition #3 type=never
+                          body
+                            begin @16
+                              statements
+                                if @17
+                                  predicate
+                                    local_variable_read variable=#2 type=Bool @17
+                                  statements reachable=true
+                                    raise_exception forwarding=false exception_class=E3 @17
+                                      arguments
+                                        argument @17
+                                          value
+                                            constant_read name=E3 qualified=false type=#<Class:E3> owners=[:Object] @17
+                                call name=f safe_navigation=false forwarding=false attribute_write=false callee=#1 @18
+                                  arguments
+                                    argument parameter=#2 @18
+                                      value
+                                        local_variable_read variable=#2 type=Bool @18
+                                raise_exception forwarding=false exception_class=E2 @19
+                                  arguments
+                                    argument @19
+                                      value
+                                        constant_read name=E2 qualified=false type=#<Class:E2> owners=[:Object] @19
+                              rescue_clauses
+                                rescue variable=#4 exception_class=E3 @20
+                                  exceptions
+                                    constant_read name=E2 qualified=false type=#<Class:E2> owners=[:Object] @20
+                                    constant_read name=E3 qualified=false type=#<Class:E3> owners=[:Object] @20
+                                  variables
+                                    variable_definition #4 name=e type=E3
+                                  statements reachable=true
+                                    local_variable_read variable=#4 type=E3 @21
+                                    nil @21
+                            raise_exception forwarding=false exception_class=E1 @23
+                              arguments
+                                argument @23
+                                  value
+                                    constant_read name=E1 qualified=false type=#<Class:E1> owners=[:Object] @23
+                    call name=f safe_navigation=false forwarding=false attribute_write=false callee=#1 @25
+                      arguments
+                        argument parameter=#2 @25
+                          value
+                            true @25
+                    begin @26
+                      statements
+                        call name=f safe_navigation=false forwarding=false attribute_write=false callee=#1 @27
+                          arguments
+                            argument parameter=#2 @27
+                              value
+                                true @27
+                        raise_exception forwarding=false exception_class=E2 @28
+                          arguments
+                            argument @28
+                              value
+                                constant_read name=E2 qualified=false type=#<Class:E2> owners=[:Object] @28
+                      rescue_clauses
+                        rescue variable=#5 @29
+                          exceptions
+                            constant_read name=E2 qualified=false type=#<Class:E2> owners=[:Object] @29
+                          variables
+                            variable_definition #5 name=e type=nil
+                          statements reachable=false
+                            local_variable_read variable=#5 type=nil @30
+                            nil @30
+                    method_definition #6 name=g kind=def forwarding=false return_variable=#8 @32
+                      positional_parameters
+                        parameter variable=#7 @32
+                      body
+                        scope @32
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #7 name=c type=Bool
+                            variable_definition #8 type=never
+                          body
+                            begin @33
+                              statements
+                                call name=g safe_navigation=false forwarding=false attribute_write=false callee=#6 @34
+                                  arguments
+                                    argument parameter=#7 @34
+                                      value
+                                        local_variable_read variable=#7 type=Bool @34
+                                raise_exception forwarding=false exception_class=E2 @35
+                                  arguments
+                                    argument @35
+                                      value
+                                        constant_read name=E2 qualified=false type=#<Class:E2> owners=[:Object] @35
+                              rescue_clauses
+                                rescue variable=#9 @36
+                                  exceptions
+                                    constant_read name=E2 qualified=false type=#<Class:E2> owners=[:Object] @36
+                                  variables
+                                    variable_definition #9 name=e type=E2?
+                                  statements reachable=false
+                                    local_variable_read variable=#9 type=nil @37
+                                    nil @37
+                            raise_exception forwarding=false exception_class=E1 @39
+                              arguments
+                                argument @39
+                                  value
+                                    constant_read name=E1 qualified=false type=#<Class:E1> owners=[:Object] @39
+                    call name=g safe_navigation=false forwarding=false attribute_write=false callee=#6 @41
+                      arguments
+                        argument parameter=#7 @41
+                          value
+                            true @41
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

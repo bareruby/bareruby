@@ -132,6 +132,9 @@ module BareRuby
               @instances.each_value do |instances|
                 instances.each_value { it.delete unless @inferred.key?(it) }
               end
+              @rescue_copies.each_value do |copies|
+                copies.each_value { it.delete unless @inferred.key?(it) }
+              end
               nil
             end
 
@@ -1042,6 +1045,8 @@ module BareRuby
               clauses.each do |original|
                 class_names = caught[original].map(&:first).uniq
                 if class_names.empty?
+                  @inferred[original] = true
+                  original.exception_class = nil
                   original.statements.reachable = false
                   rescued_classes(original)
                   @current_types = entry.dup
@@ -1071,12 +1076,14 @@ module BareRuby
 
             def rescue_copy(rescue_node, class_name)
               copies = @rescue_copies[rescue_node] ||= {}
-              return copies[class_name] if copies.key?(class_name)
-
-              copy = copies.empty? ? rescue_node : @rescue_templates[rescue_node].duplicate
-              copies.values.last.insert_after(copy) unless copies.empty?
-              @changed = true
-              copies[class_name] = copy
+              unless copies.key?(class_name)
+                copy = copies.empty? ? rescue_node : @rescue_templates[rescue_node].duplicate
+                copies.values.last.insert_after(copy) unless copies.empty?
+                @changed = true
+                copies[class_name] = copy
+              end
+              @inferred[copies[class_name]] = true
+              copies[class_name]
             end
 
             def rescued_classes(rescue_node)
