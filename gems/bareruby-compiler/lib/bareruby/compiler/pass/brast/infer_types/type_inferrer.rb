@@ -125,7 +125,93 @@ module BareRuby
                 end
                 variable.delete
               end
+              separate_clause_variables(nodes)
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method moves every local variable that each of its rescue clauses uses up into those clauses
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method moves every local variable that each of its rescue clauses uses up into those clauses
+            def separate_clause_variables(nodes)
+              references = {}.compare_by_identity
+              nodes.each do |node|
+                variables = node.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+                variables.each { (references[it] ||= []) << node }
+              end
+              nodes.grep(Compiler::ASTIR::BareRubyAST::ScopeNode).each do |scope|
+                variable = scope.variables.after
+                until variable.terminal?
+                  following = variable.after
+                  targets = clause_targets(variable, references.fetch(variable, []))
+                  if targets&.keys&.all? { assigned_before_reads?(variable, it) }
+                    targets.each do |clause, clause_references|
+                      definition = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: variable.span,
+                                                                                            name: variable.name)
+                      clause.variables.insert_before(definition)
+                      copies = {}.compare_by_identity
+                      copies[variable] = definition
+                      clause_references.each { it.redirect_references(copies) }
+                    end
+                    variable.delete
+                  end
+                  variable = following
+                end
+              end
               nil
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method follows every reference up to its scope to find the rescue clause that holds it
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method follows every reference up to its scope to find the rescue clause that holds it
+            def clause_targets(variable, references)
+              return if references.empty?
+
+              clauses = references.map do |reference|
+                clause = nil
+                node = reference
+                until node.nil? || node.equal?(variable.parent)
+                  parent = node.parent
+                  if parent.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode) && node.sub_code_block_name == :statements
+                    clause ||= parent
+                  end
+                  node = parent
+                end
+                clause unless node.nil?
+              end
+              return unless clauses.all?(Compiler::ASTIR::BareRubyAST::RescueNode)
+
+              targets = {}.compare_by_identity
+              references.zip(clauses).each { |reference, clause| (targets[clause] ||= []) << reference }
+              targets
+            end
+
+            def assigned_before_reads?(variable, clause)
+              catch(:read_before_write) do
+                assignment_state(clause.statements, variable, false)
+                true
+              end
+            end
+
+            def assignment_state(terminal, variable, state)
+              node = terminal.after
+              until node.terminal?
+                state = assignment_node_state(node, variable, state)
+                node = node.after
+              end
+              state
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of node that decides whether a variable is assigned before it is read
+            def assignment_node_state(node, variable, state)
+              case node
+              in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode if node.variable.equal?(variable)
+                throw :read_before_write, false if state == false
+                state
+              in Compiler::ASTIR::BareRubyAST::WriteNode[target:] if target.after in { variable: ^variable }
+                assignment_state(node.value, variable, state)
+                true
+              else
+                node.sub_code_blocks.each_value.reduce(state) do |current, terminal|
+                  assignment_state(terminal, variable, current)
+                end
+              end
             end
 
             def remove_unused_instances

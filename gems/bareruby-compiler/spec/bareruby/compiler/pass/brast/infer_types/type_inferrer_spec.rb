@@ -15028,6 +15028,300 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a method defined inside a rescue clause" do
+      let(:source) { <<~RUBY }
+        #{prelude}begin
+          1
+        rescue
+          def m(a) = a
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+        #{prelude_classes}
+                    begin @5
+                      statements
+                        integer value=1 @6
+                      rescue_clauses
+                        rescue @7
+                          statements reachable=false
+                            method_definition name=m kind=def forwarding=false return_variable=#2 @8
+                              positional_parameters
+                                parameter variable=#1 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #1 name=a
+                                    variable_definition #2
+                                  body
+                                    local_variable_read variable=#1 @8
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a local variable that each copy of a rescue clause writes with its own type and then reads" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize(message = nil) = nil
+        end
+        class StandardError < Exception
+        end
+        class Foo < StandardError
+          def code = 1
+        end
+        class Bar < StandardError
+          def code = "b"
+        end
+        def f = Primitive.raise_exception(Foo)
+        def g = Primitive.raise_exception(Bar)
+        c = true
+        begin
+          c ? f : g
+        rescue => e
+          x = e.code
+          x
+          nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        constant_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @5
+                      constant_path
+                        constant_read name=Exception qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                          body
+                            method_definition #2 name=initialize kind=def forwarding=false return_variable=#4 @6
+                              positional_parameters
+                                parameter variable=#3 @6
+                                  value
+                                    nil @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Foo
+                                    variable_definition #3 name=message type=nil
+                                    variable_definition #4 type=nil
+                                  body
+                                    nil @6
+                            method_definition #5 name=initialize kind=def forwarding=false return_variable=#7 @6
+                              positional_parameters
+                                parameter variable=#6 @6
+                                  value
+                                    nil @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Bar
+                                    variable_definition #6 name=message type=nil
+                                    variable_definition #7 type=nil
+                                  body
+                                    nil @6
+                    class @8
+                      constant_path
+                        constant_read name=StandardError qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @10
+                      constant_path
+                        constant_read name=Foo qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition name=self type=#<Class:Foo>
+                          body
+                            method_definition #8 name=code kind=def forwarding=false return_variable=#9 @11
+                              body
+                                scope @11
+                                  variables
+                                    variable_definition name=self type=Foo
+                                    variable_definition #9 type=Int32
+                                  body
+                                    integer value=1 @11
+                    class @13
+                      constant_path
+                        constant_read name=Bar qualified=false @13
+                      body
+                        scope @13
+                          variables
+                            variable_definition name=self type=#<Class:Bar>
+                          body
+                            method_definition #10 name=code kind=def forwarding=false return_variable=#11 @14
+                              body
+                                scope @14
+                                  variables
+                                    variable_definition name=self type=Bar
+                                    variable_definition #11 type=String
+                                  body
+                                    string value="b" @14
+                    method_definition #12 name=f kind=def forwarding=false return_variable=#13 @16
+                      body
+                        scope @16
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #13 type=never
+                          body
+                            raise_exception forwarding=false exception_class=Foo callee=#2 @16
+                              arguments
+                                argument @16
+                                  value
+                                    constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @16
+                    method_definition #14 name=g kind=def forwarding=false return_variable=#15 @17
+                      body
+                        scope @17
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #15 type=never
+                          body
+                            raise_exception forwarding=false exception_class=Bar callee=#5 @17
+                              arguments
+                                argument @17
+                                  value
+                                    constant_read name=Bar qualified=false type=#<Class:Bar> owners=[:Object] @17
+                    write @18
+                      target
+                        local_variable_target variable=#1 @18
+                      value
+                        true @18
+                    begin @19
+                      statements
+                        if @20
+                          predicate
+                            local_variable_read variable=#1 type=Bool @20
+                          statements reachable=true
+                            call name=f safe_navigation=false forwarding=false attribute_write=false callee=#12 @20
+                          subsequent reachable=true
+                            call name=g safe_navigation=false forwarding=false attribute_write=false callee=#14 @20
+                      rescue_clauses
+                        rescue variable=#16 exception_class=Foo @21
+                          variables
+                            variable_definition #16 name=e type=Foo
+                            variable_definition #17 name=x type=Int32
+                          statements reachable=true
+                            write @22
+                              target
+                                local_variable_target variable=#17 @22
+                              value
+                                call name=code safe_navigation=false forwarding=false attribute_write=false callee=#8 @22
+                                  receiver
+                                    local_variable_read variable=#16 type=Foo @22
+                            local_variable_read variable=#17 type=Int32 @23
+                            nil @24
+                        rescue variable=#18 exception_class=Bar @21
+                          variables
+                            variable_definition #18 name=e type=Bar
+                            variable_definition #19 name=x type=String
+                          statements reachable=true
+                            write @22
+                              target
+                                local_variable_target variable=#19 @22
+                              value
+                                call name=code safe_navigation=false forwarding=false attribute_write=false callee=#10 @22
+                                  receiver
+                                    local_variable_read variable=#18 type=Bar @22
+                            local_variable_read variable=#19 type=String @23
+                            nil @24
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with locals a rescue clause reads before writing them, reads after the begin or takes as parameters" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a)
+          1
+        rescue
+          a = 2
+          a
+        end
+        begin
+          1
+        rescue
+          x = x
+          y = 2
+        end
+        y
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=x type=nil
+                    variable_definition #2 name=y type=Int32?
+                  body
+        #{prelude_classes}
+                    method_definition name=m kind=def forwarding=false return_variable=#4 @5
+                      positional_parameters
+                        parameter variable=#3 @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self
+                            variable_definition #3 name=a
+                            variable_definition #4
+                          body
+                            begin @5
+                              statements
+                                integer value=1 @6
+                              rescue_clauses
+                                rescue @7
+                                  statements
+                                    write @8
+                                      target
+                                        local_variable_target variable=#3 @8
+                                      value
+                                        integer value=2 @8
+                                    local_variable_read variable=#3 @9
+                    begin @11
+                      statements
+                        integer value=1 @12
+                      rescue_clauses
+                        rescue @13
+                          statements reachable=false
+                            write @14
+                              target
+                                local_variable_target variable=#1 @14
+                              value
+                                local_variable_read variable=#1 type=nil @14
+                            write @15
+                              target
+                                local_variable_target variable=#2 @15
+                              value
+                                integer value=2 @15
+                    local_variable_read variable=#2 type=nil @17
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with raise exceptions of nothing, a message, a class, a class and a message, an exception and 1" do
       let(:source) { <<~RUBY }
         class BasicObject
