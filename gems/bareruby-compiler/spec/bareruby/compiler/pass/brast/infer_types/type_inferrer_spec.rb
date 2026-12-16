@@ -15644,6 +15644,73 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with locals a rescue clause writes and then reads in a block and in a lambda" do
+      let(:source) { <<~RUBY }
+        #{prelude}def run = yield
+        begin
+          1
+        rescue
+          a = 1
+          run { a }
+          b = 1
+          -> { b }
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Int32
+                    variable_definition #2 name=b type=Int32
+                  body
+        #{prelude_classes}
+                    method_definition #3 name=run kind=def forwarding=false return_variable=#4 @5
+                      block_parameter
+                        parameter variable=#5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #4 type=Int32
+                            variable_definition #5 type=Proc[() -> Int32]
+                          body
+                            yield block_parameter=#5 callees=[#6] @5
+                    begin @6
+                      statements
+                        integer value=1 @7
+                      rescue_clauses
+                        rescue @8
+                          statements reachable=false
+                            write @9
+                              target
+                                local_variable_target variable=#1 @9
+                              value
+                                integer value=1 @9
+                            call name=run safe_navigation=false forwarding=false attribute_write=false callee=#3 @10
+                              block
+                                block #6 trailing_comma=false return_variable=#7 @10
+                                  body
+                                    scope @10
+                                      variables
+                                        variable_definition #7 type=Int32
+                                      body
+                                        local_variable_read variable=#1 type=Int32 @10
+                            write @11
+                              target
+                                local_variable_target variable=#2 @11
+                              value
+                                integer value=1 @11
+                            lambda return_variable=#8 @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition #8 type=Int32
+                                  body
+                                    local_variable_read variable=#2 type=Int32 @12
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with raise exceptions of nothing, a message, a class, a class and a message, an exception and 1" do
       let(:source) { <<~RUBY }
         class BasicObject

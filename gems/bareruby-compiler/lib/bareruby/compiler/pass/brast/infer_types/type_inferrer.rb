@@ -165,15 +165,18 @@ module BareRuby
 
               clauses = references.map do |reference|
                 clause = nil
+                in_block = false
                 node = reference
                 until node.nil? || node.equal?(variable.parent)
                   parent = node.parent
+                  in_block ||= clause.nil? && (parent.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) ||
+                                              parent.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode))
                   if parent.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode) && node.sub_code_block_name == :statements
                     clause ||= parent
                   end
                   node = parent
                 end
-                clause unless node.nil?
+                clause unless node.nil? || in_block
               end
               return unless clauses.all?(Compiler::ASTIR::BareRubyAST::RescueNode)
 
