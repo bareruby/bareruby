@@ -158,30 +158,34 @@ module BareRuby
               nil
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method follows every reference up to its scope to find the rescue clause that holds it
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method follows every reference up to its scope to find the rescue clause that holds it
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method follows every reference up to its scope to find the outermost rescue clause that holds a reference directly
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method follows every reference up to its scope to find the outermost rescue clause that holds a reference directly
             def clause_targets(variable, references)
               return if references.empty?
 
-              clauses = references.map do |reference|
-                clause = nil
+              chains = references.map do |reference|
+                chain = []
                 in_block = false
                 node = reference
                 until node.nil? || node.equal?(variable.parent)
                   parent = node.parent
-                  in_block ||= clause.nil? && (parent.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) ||
-                                              parent.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode))
+                  in_block ||= parent.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) ||
+                               parent.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
                   if parent.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode) && node.sub_code_block_name == :statements
-                    clause ||= parent
+                    chain << [parent, in_block]
                   end
                   node = parent
                 end
-                clause unless node.nil? || in_block
+                chain unless node.nil?
               end
-              return unless clauses.all?(Compiler::ASTIR::BareRubyAST::RescueNode)
+              return if chains.any? { it.nil? || it.empty? }
+
+              direct = chains.to_h { [it.first.first, true] }.compare_by_identity
+              selected = chains.map { |chain| chain.rfind { direct.key?(it.first) } }
+              return if selected.any?(&:last)
 
               targets = {}.compare_by_identity
-              references.zip(clauses).each { |reference, clause| (targets[clause] ||= []) << reference }
+              references.zip(selected).each { |reference, selection| (targets[selection.first] ||= []) << reference }
               targets
             end
 

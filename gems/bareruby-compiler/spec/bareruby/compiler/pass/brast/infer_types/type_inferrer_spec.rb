@@ -15711,6 +15711,101 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with locals used up by side-by-side rescue clauses, by an inner clause and by an outer and an inner one" do
+      let(:source) { <<~RUBY }
+        begin
+          1
+        rescue A
+          a = 1
+          a
+        rescue B
+          a = 2
+          a
+        end
+        begin
+          1
+        rescue
+          b = 1
+          begin
+            2
+          rescue
+            d = 1
+            d
+            b = 2
+          end
+          b
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+                    begin @1
+                      statements
+                        integer value=1 @2
+                      rescue_clauses
+                        rescue @3
+                          exceptions
+                            constant_read name=A qualified=false owners=[] @3
+                          variables
+                            variable_definition #1 name=a type=Int32
+                          statements reachable=false
+                            write @4
+                              target
+                                local_variable_target variable=#1 @4
+                              value
+                                integer value=1 @4
+                            local_variable_read variable=#1 type=Int32 @5
+                        rescue @6
+                          exceptions
+                            constant_read name=B qualified=false owners=[] @6
+                          variables
+                            variable_definition #2 name=a type=Int32
+                          statements reachable=false
+                            write @7
+                              target
+                                local_variable_target variable=#2 @7
+                              value
+                                integer value=2 @7
+                            local_variable_read variable=#2 type=Int32 @8
+                    begin @10
+                      statements
+                        integer value=1 @11
+                      rescue_clauses
+                        rescue @12
+                          variables
+                            variable_definition #3 name=b type=Int32
+                          statements reachable=false
+                            write @13
+                              target
+                                local_variable_target variable=#3 @13
+                              value
+                                integer value=1 @13
+                            begin @14
+                              statements
+                                integer value=2 @15
+                              rescue_clauses
+                                rescue @16
+                                  variables
+                                    variable_definition #4 name=d type=Int32
+                                  statements reachable=false
+                                    write @17
+                                      target
+                                        local_variable_target variable=#4 @17
+                                      value
+                                        integer value=1 @17
+                                    local_variable_read variable=#4 type=Int32 @18
+                                    write @19
+                                      target
+                                        local_variable_target variable=#3 @19
+                                      value
+                                        integer value=2 @19
+                            local_variable_read variable=#3 type=Int32 @21
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with raise exceptions of nothing, a message, a class, a class and a message, an exception and 1" do
       let(:source) { <<~RUBY }
         class BasicObject
