@@ -181,6 +181,12 @@ module BareRuby
                   proc_call = Compiler::ASTIR::BareRubyAST::ProcCallNode.new(span:, forwarding:)
                   arguments(arguments).each { proc_call.arguments.insert_before(it) }
                   proc_call
+                in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name: :raise_exception,
+                                   arguments:]
+                  forwarding = (arguments in Prism::ArgumentsNode[arguments: [*, Prism::ForwardingArgumentsNode]])
+                  raise_exception = Compiler::ASTIR::BareRubyAST::RaiseExceptionNode.new(span:, forwarding:)
+                  arguments(arguments).each { raise_exception.arguments.insert_before(it) }
+                  raise_exception
                 in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name:, arguments:]
                   primitive_call = Compiler::ASTIR::BareRubyAST::PrimitiveCallNode.new(span:, name:)
                   arguments(arguments).each { primitive_call.arguments.insert_before(it) }
