@@ -983,10 +983,23 @@ module BareRuby
               invoked_type(members, arguments)
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one method infers the protected body, the else clause and the rescue clauses and merges the types and the tables of the ways that end
             def infer_begin(node)
-              _, raised = collect_raised { infer_statements(node.statements) }
-              infer_rescue_clauses(node, raised)
-              nil
+              body_type, raised = collect_raised { infer_statements(node.statements) }
+              normal_type = body_type
+              if node.else_clause
+                node.else_clause.reachable = body_type != :never
+                else_type = infer_statements(node.else_clause)
+                normal_type = else_type unless body_type == :never
+              end
+              normal_table = @current_types
+              @current_types = normal_table.dup
+              types, tables = infer_rescue_clauses(node, raised)
+              end_tables = []
+              end_tables << normal_table unless normal_type == :never
+              types.each_with_index { |type, index| end_tables << tables[index] unless type == :never }
+              @current_types = end_tables.empty? ? normal_table : merge_tables(end_tables)
+              [normal_type, *types].reduce { |type_name, other| least_upper_bound(type_name, other) }
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method matches every exception to the first clause that catches it and infers a copy of the clause for each class
@@ -1036,7 +1049,7 @@ module BareRuby
                   copy.exception_class = class_name
                   copy.statements.reachable = true
                   rescued_classes(copy)
-                  @current_types = entry.dup
+                  @current_types = merge_tables(caught[original].select { it.first == class_name }.map(&:last))
                   if copy.variable
                     @current_types[copy.variable] = class_name
                     widen(copy.variable, class_name)

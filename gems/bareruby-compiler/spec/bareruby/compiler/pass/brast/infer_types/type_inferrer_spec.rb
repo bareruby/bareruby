@@ -1712,12 +1712,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
-    context "with a value of a node of a later work" do
+    context "with a rescue modifier whose rescue clause no exception reaches" do
       let(:source) { "a = (1 rescue 2)\n" }
 
       let(:expected_text) { <<~TEXT }
         #{program_header}
-                    variable_definition #1 name=a
+                    variable_definition #1 name=a type=Int32
                   body
                     write @1
                       target
@@ -15294,9 +15294,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
             h
           end
         rescue ArgumentError => e
-          e
+          e; nil
         rescue StandardError, Foo => e
-          e
+          e; nil
         rescue Foo
           2
         end
@@ -15466,6 +15466,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #17 name=e type=ArgumentError
                           statements reachable=true
                             local_variable_read variable=#17 type=ArgumentError @31
+                            nil @31
                         rescue variable=#18 exception_class=TypeError @32
                           exceptions
                             constant_read name=StandardError qualified=false type=#<Class:StandardError> owners=[:Object] @32
@@ -15474,6 +15475,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #18 name=e type=TypeError
                           statements reachable=true
                             local_variable_read variable=#18 type=TypeError @33
+                            nil @33
                         rescue variable=#19 exception_class=Bar @32
                           exceptions
                             constant_read name=StandardError qualified=false type=#<Class:StandardError> owners=[:Object] @32
@@ -15482,6 +15484,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #19 name=e type=Bar
                           statements reachable=true
                             local_variable_read variable=#19 type=Bar @33
+                            nil @33
                         rescue @34
                           exceptions
                             constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @34
@@ -15547,15 +15550,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
             Primitive.raise_exception(E5)
           end
         rescue E1 => e
-          e
+          e; nil
         rescue E2 => e
-          e
+          e; nil
         rescue E3 => e
-          e
+          e; nil
         rescue E4 => e
-          e
+          e; nil
         rescue E5 => e
-          e
+          e; nil
         end
       RUBY
 
@@ -15867,6 +15870,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #37 name=e type=E1
                           statements reachable=true
                             local_variable_read variable=#37 type=E1 @54
+                            nil @54
                         rescue variable=#38 exception_class=E2 @55
                           exceptions
                             constant_read name=E2 qualified=false type=#<Class:E2> owners=[:Object] @55
@@ -15874,6 +15878,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #38 name=e type=E2
                           statements reachable=true
                             local_variable_read variable=#38 type=E2 @56
+                            nil @56
                         rescue variable=#39 exception_class=E3 @57
                           exceptions
                             constant_read name=E3 qualified=false type=#<Class:E3> owners=[:Object] @57
@@ -15881,6 +15886,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #39 name=e type=E3
                           statements reachable=true
                             local_variable_read variable=#39 type=E3 @58
+                            nil @58
                         rescue variable=#40 exception_class=E4 @59
                           exceptions
                             constant_read name=E4 qualified=false type=#<Class:E4> owners=[:Object] @59
@@ -15888,6 +15894,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #40 name=e type=E4
                           statements reachable=true
                             local_variable_read variable=#40 type=E4 @60
+                            nil @60
                         rescue variable=#41 exception_class=E5 @61
                           exceptions
                             constant_read name=E5 qualified=false type=#<Class:E5> owners=[:Object] @61
@@ -15895,6 +15902,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #41 name=e type=E5
                           statements reachable=true
                             local_variable_read variable=#41 type=E5 @62
+                            nil @62
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -15936,19 +15944,19 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
             end
           end
         rescue E1 => e
-          e
+          e; nil
         rescue RuntimeError => e
-          e
+          e; nil
         end
         begin
           Primitive.raise_exception
         rescue RuntimeError => e
-          e
+          e; nil
         end
         begin
           guarded
         rescue RuntimeError => e
-          e
+          e; nil
         end
       RUBY
 
@@ -16030,7 +16038,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         scope @16
                           variables
                             variable_definition name=self type=Object
-                            variable_definition #9
+                            variable_definition #9 type=E1
                           body
                             begin @17
                               statements
@@ -16073,6 +16081,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #11 name=e type=E1
                           statements reachable=true
                             local_variable_read variable=#11 type=E1 @35
+                            nil @35
                         rescue variable=#12 @36
                           exceptions
                             constant_read name=RuntimeError qualified=false type=#<Class:RuntimeError> owners=[:Object] @36
@@ -16080,6 +16089,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #12 name=e type=nil
                           statements reachable=false
                             local_variable_read variable=#12 type=nil @37
+                            nil @37
                     begin @39
                       statements
                         raise_exception forwarding=false @40
@@ -16091,6 +16101,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #13 name=e type=RuntimeError
                           statements reachable=true
                             local_variable_read variable=#13 type=RuntimeError @42
+                            nil @42
                     begin @44
                       statements
                         call name=guarded safe_navigation=false forwarding=false attribute_write=false callee=#8 @45
@@ -16102,6 +16113,162 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #14 name=e type=RuntimeError
                           statements reachable=true
                             local_variable_read variable=#14 type=RuntimeError @47
+                            nil @47
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with begins whose else and rescue clauses give their types and the variables at the raise" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class E1 < StandardError
+        end
+        def f = Primitive.raise_exception(E1)
+        c = true
+        x = nil
+        r = begin
+          y = 1
+          if c
+            f
+          end
+          x = 2
+          "body"
+        rescue E1
+          x
+          y
+        else
+          x
+        end
+        x
+        s = begin
+          f
+        rescue E1
+          1
+        else
+          2.5
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                    variable_definition #2 name=x type=Int32?
+                    variable_definition #3 name=r type=Int32
+                    variable_definition #4 name=y type=Int32
+                    variable_definition #5 name=s type=Int32
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        constant_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @5
+                      constant_path
+                        constant_read name=Exception qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @7
+                      constant_path
+                        constant_read name=StandardError qualified=false @7
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @9
+                      constant_path
+                        constant_read name=E1 qualified=false @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=#<Class:E1>
+                    method_definition #6 name=f kind=def forwarding=false return_variable=#7 @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #7 type=never
+                          body
+                            raise_exception forwarding=false exception_class=E1 @11
+                              arguments
+                                argument @11
+                                  value
+                                    constant_read name=E1 qualified=false type=#<Class:E1> owners=[:Object] @11
+                    write @12
+                      target
+                        local_variable_target variable=#1 @12
+                      value
+                        true @12
+                    write @13
+                      target
+                        local_variable_target variable=#2 @13
+                      value
+                        nil @13
+                    write @14
+                      target
+                        local_variable_target variable=#3 @14
+                      value
+                        begin @14
+                          statements
+                            write @15
+                              target
+                                local_variable_target variable=#4 @15
+                              value
+                                integer value=1 @15
+                            if @16
+                              predicate
+                                local_variable_read variable=#1 type=Bool @16
+                              statements reachable=true
+                                call name=f safe_navigation=false forwarding=false attribute_write=false callee=#6 @17
+                            write @19
+                              target
+                                local_variable_target variable=#2 @19
+                              value
+                                integer value=2 @19
+                            string value="body" @20
+                          rescue_clauses
+                            rescue exception_class=E1 @21
+                              exceptions
+                                constant_read name=E1 qualified=false type=#<Class:E1> owners=[:Object] @21
+                              statements reachable=true
+                                local_variable_read variable=#2 type=nil @22
+                                local_variable_read variable=#4 type=Int32 @23
+                          else_clause reachable=true
+                            local_variable_read variable=#2 type=Int32 @25
+                    local_variable_read variable=#2 type=Int32? @27
+                    write @28
+                      target
+                        local_variable_target variable=#5 @28
+                      value
+                        begin @28
+                          statements
+                            call name=f safe_navigation=false forwarding=false attribute_write=false callee=#6 @29
+                          rescue_clauses
+                            rescue exception_class=E1 @30
+                              exceptions
+                                constant_read name=E1 qualified=false type=#<Class:E1> owners=[:Object] @30
+                              statements reachable=true
+                                integer value=1 @31
+                          else_clause reachable=false
+                            float value="2.5" @33
       TEXT
 
       it { is_expected.to eq(expected_text) }
