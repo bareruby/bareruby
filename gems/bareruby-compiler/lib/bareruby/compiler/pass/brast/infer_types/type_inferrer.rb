@@ -430,6 +430,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::SuperNode then infer_super(node)
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then infer_new_instance(node)
               in Compiler::ASTIR::BareRubyAST::ProcCallNode then infer_proc_call(node)
+              in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then infer_raise_exception(node)
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then infer_primitive_call(node)
               in Compiler::ASTIR::BareRubyAST::YieldNode then infer_yield(node)
               in Compiler::ASTIR::BareRubyAST::LambdaNode then infer_lambda(node)
@@ -968,6 +969,30 @@ module BareRuby
 
               record_invocation(members, arguments)
               invoked_type(members, arguments)
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method picks the class a raise creates or raises by the types of its arguments and binds the message to initialize
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method picks the class a raise creates or raises by the types of its arguments and binds the message to initialize
+            def infer_raise_exception(node)
+              argument_types = infer_arguments(node)
+              types = argument_types.values
+              first_type = types.first.to_s
+              class_name = first_type.delete_prefix("#<Class:").delete_suffix(">").to_sym
+              message_types = types.drop(1)
+              node.exception_class =
+                if types == [:String] then :RuntimeError
+                elsif first_type.start_with?("#<Class:") && ancestors(class_name).include?(:Exception) &&
+                      [[], [:String]].include?(message_types)
+                  class_name
+                end
+              if node.exception_class
+                message_arguments = types.last == :String ? [[nil, :String]] : []
+                rows = lookup_method(node.exception_class, :initialize)
+                node.callee, parameters = resolve_call(node.exception_class, rows, message_arguments, nil)
+                @mismatched_callees << [node, :callee] if node.callee && !parameters
+                argument_types.keys.last.parameter = parameters.first if parameters && message_arguments.any?
+              end
+              :never
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the array in the self around it and reads or widens its element type
