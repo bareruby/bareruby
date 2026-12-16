@@ -198,20 +198,78 @@ module BareRuby
               state
             end
 
-            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of node that decides whether a variable is assigned before it is read
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of node that decides whether a variable is assigned before it is read
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of node that decides whether a variable is assigned before it is read
             def assignment_node_state(node, variable, state)
               case node
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode if node.variable.equal?(variable)
                 throw :read_before_write, false if state == false
                 state
               in Compiler::ASTIR::BareRubyAST::WriteNode[target:] if target.after in { variable: ^variable }
+                assignment_state(node.value, variable, state) == :never ? :never : true
+              in Compiler::ASTIR::BareRubyAST::IfNode
+                predicate_state = assignment_state(node.predicate, variable, state)
+                join_assignment_states([assignment_state(node.statements, variable, predicate_state),
+                                        assignment_state(node.subsequent, variable, predicate_state)])
+              in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
+                left_state = assignment_state(node.left, variable, state)
+                assignment_state(node.right, variable, left_state)
+                left_state
+              in Compiler::ASTIR::BareRubyAST::CaseNode
+                predicate_state = assignment_state(node.predicate, variable, state)
+                states = []
+                when_node = node.conditions.after
+                until when_node.terminal?
+                  assignment_state(when_node.conditions, variable, predicate_state)
+                  states << assignment_state(when_node.statements, variable, predicate_state)
+                  when_node = when_node.after
+                end
+                join_assignment_states([*states, assignment_state(node.else_clause, variable, predicate_state)])
+              in Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode
+                if node.begin_modifier
+                  assignment_state(node.predicate, variable, assignment_state(node.statements, variable, state))
+                  state
+                else
+                  predicate_state = assignment_state(node.predicate, variable, state)
+                  assignment_state(node.statements, variable, predicate_state)
+                  predicate_state
+                end
+              in Compiler::ASTIR::BareRubyAST::BeginNode
+                body_state = assignment_state(node.statements, variable, state)
+                states = [node.else_clause ? assignment_state(node.else_clause, variable, body_state) : body_state]
+                clause = node.rescue_clauses.after
+                until clause.terminal?
+                  assignment_state(clause.exceptions, variable, state)
+                  states << assignment_state(clause.statements, variable, state)
+                  clause = clause.after
+                end
+                joined = join_assignment_states(states)
+                ensure_state = assignment_state(node.ensure_clause, variable, state)
+                [joined, ensure_state].include?(:never) ? :never : joined || ensure_state
+              in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode |
+                 Compiler::ASTIR::BareRubyAST::ReturnNode
                 assignment_state(node.value, variable, state)
-                true
+                :never
+              in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
+                assignment_state(node.arguments, variable, state)
+                :never
+              in Compiler::ASTIR::BareRubyAST::RetryNode then :never
+              in Compiler::ASTIR::BareRubyAST::CallNode if node.safe_navigation
+                receiver_state = assignment_state(node.receiver, variable, state)
+                %i[arguments block nil_argument_paths].each do |name|
+                  assignment_state(node.sub_code_blocks[name], variable, receiver_state)
+                end
+                receiver_state
               else
                 node.sub_code_blocks.each_value.reduce(state) do |current, terminal|
                   assignment_state(terminal, variable, current)
                 end
               end
+            end
+
+            def join_assignment_states(states)
+              ending = states.reject { it == :never }
+              ending.empty? ? :never : ending.all?
             end
 
             def remove_unused_instances

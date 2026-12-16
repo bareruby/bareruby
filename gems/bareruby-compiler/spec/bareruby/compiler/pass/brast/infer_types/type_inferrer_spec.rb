@@ -15322,6 +15322,328 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with locals a rescue clause writes on every way that reaches a read of them" do
+      let(:source) { <<~RUBY }
+        c = true
+        begin
+          1
+        rescue
+          if c
+            a = 1
+          else
+            a = 2
+          end
+          a
+          unless c
+            b = 1
+          else
+            b = 2
+          end
+          b
+          case
+          when c then d = 1
+          else d = 2
+          end
+          d
+          while c
+            if c
+              g = 1
+            else
+              break
+            end
+            g
+          end
+          if c
+            f = 1
+          else
+            retry
+          end
+          f
+          begin
+            1
+          ensure
+            h = 1
+          end
+          h
+          if c
+            q = 1
+          else
+            Primitive.raise_exception
+          end
+          q
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                  body
+                    write @1
+                      target
+                        local_variable_target variable=#1 @1
+                      value
+                        true @1
+                    begin #2 @2
+                      statements
+                        integer value=1 @3
+                      rescue_clauses
+                        rescue @4
+                          variables
+                            variable_definition #3 name=a type=Int32
+                            variable_definition #4 name=b type=Int32
+                            variable_definition #5 name=d type=Int32
+                            variable_definition #6 name=g type=Int32
+                            variable_definition #7 name=f type=Int32?
+                            variable_definition #8 name=h type=nil
+                            variable_definition #9 name=q type=Int32
+                          statements reachable=false
+                            if @5
+                              predicate
+                                local_variable_read variable=#1 type=Bool @5
+                              statements reachable=true
+                                write @6
+                                  target
+                                    local_variable_target variable=#3 @6
+                                  value
+                                    integer value=1 @6
+                              subsequent reachable=true
+                                write @8
+                                  target
+                                    local_variable_target variable=#3 @8
+                                  value
+                                    integer value=2 @8
+                            local_variable_read variable=#3 type=Int32 @10
+                            if @11
+                              predicate
+                                local_variable_read variable=#1 type=Bool @11
+                              statements reachable=true
+                                write @14
+                                  target
+                                    local_variable_target variable=#4 @14
+                                  value
+                                    integer value=2 @14
+                              subsequent reachable=true
+                                write @12
+                                  target
+                                    local_variable_target variable=#4 @12
+                                  value
+                                    integer value=1 @12
+                            local_variable_read variable=#4 type=Int32 @16
+                            case @17
+                              conditions
+                                when @18
+                                  conditions
+                                    local_variable_read variable=#1 type=Bool @18
+                                  statements
+                                    write @18
+                                      target
+                                        local_variable_target variable=#5 @18
+                                      value
+                                        integer value=1 @18
+                              else_clause
+                                write @19
+                                  target
+                                    local_variable_target variable=#5 @19
+                                  value
+                                    integer value=2 @19
+                            local_variable_read variable=#5 type=Int32 @21
+                            while #10 begin_modifier=false @22
+                              predicate
+                                local_variable_read variable=#1 type=Bool @22
+                              statements reachable=true
+                                if @23
+                                  predicate
+                                    local_variable_read variable=#1 type=Bool @23
+                                  statements reachable=true
+                                    write @24
+                                      target
+                                        local_variable_target variable=#6 @24
+                                      value
+                                        integer value=1 @24
+                                  subsequent reachable=true
+                                    break target=#10 @26
+                                local_variable_read variable=#6 type=Int32 @28
+                            if @30
+                              predicate
+                                local_variable_read variable=#1 type=Bool @30
+                              statements reachable=true
+                                write @31
+                                  target
+                                    local_variable_target variable=#7 @31
+                                  value
+                                    integer value=1 @31
+                              subsequent reachable=true
+                                retry target=#2 @33
+                            local_variable_read variable=#7 type=Int32? @35
+                            begin @36
+                              statements
+                                integer value=1 @37
+                              ensure_clause
+                                write @39
+                                  target
+                                    local_variable_target variable=#8 @39
+                                  value
+                                    integer value=1 @39
+                            local_variable_read variable=#8 type=nil @41
+                            if @42
+                              predicate
+                                local_variable_read variable=#1 type=Bool @42
+                              statements reachable=true
+                                write @43
+                                  target
+                                    local_variable_target variable=#9 @43
+                                  value
+                                    integer value=1 @43
+                              subsequent reachable=true
+                                raise_exception forwarding=false @45
+                            local_variable_read variable=#9 type=Int32 @47
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with locals a rescue clause writes on some ways that reach a read of them" do
+      let(:source) { <<~RUBY }
+        c = true
+        begin
+          1
+        rescue
+          if c
+            a = 1
+          end
+          a
+          c && b = true
+          b
+          c || d = true
+          d
+          while c
+            g = 1
+          end
+          g
+          begin
+            f = 1
+          rescue
+          end
+          f
+          x ||= 1
+          c&.foo(m = 1)
+          m
+          begin
+            k = 1
+          end while c
+          k
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                    variable_definition #2 name=a type=Int32?
+                    variable_definition #3 name=b type=Bool?
+                    variable_definition #4 name=d type=Bool?
+                    variable_definition #5 name=g type=Int32?
+                    variable_definition #6 name=f type=Int32
+                    variable_definition #7 name=x type=Int32?
+                    variable_definition #8 name=m type=Int32?
+                    variable_definition #9 name=k type=Int32?
+                  body
+                    write @1
+                      target
+                        local_variable_target variable=#1 @1
+                      value
+                        true @1
+                    begin @2
+                      statements
+                        integer value=1 @3
+                      rescue_clauses
+                        rescue @4
+                          statements reachable=false
+                            if @5
+                              predicate
+                                local_variable_read variable=#1 type=Bool @5
+                              statements reachable=true
+                                write @6
+                                  target
+                                    local_variable_target variable=#2 @6
+                                  value
+                                    integer value=1 @6
+                            local_variable_read variable=#2 type=Int32? @8
+                            and @9
+                              left
+                                local_variable_read variable=#1 type=Bool @9
+                              right reachable=true
+                                write @9
+                                  target
+                                    local_variable_target variable=#3 @9
+                                  value
+                                    true @9
+                            local_variable_read variable=#3 type=Bool? @10
+                            or @11
+                              left
+                                local_variable_read variable=#1 type=Bool @11
+                              right reachable=true
+                                write @11
+                                  target
+                                    local_variable_target variable=#4 @11
+                                  value
+                                    true @11
+                            local_variable_read variable=#4 type=Bool? @12
+                            while begin_modifier=false @13
+                              predicate
+                                local_variable_read variable=#1 type=Bool @13
+                              statements reachable=true
+                                write @14
+                                  target
+                                    local_variable_target variable=#5 @14
+                                  value
+                                    integer value=1 @14
+                            local_variable_read variable=#5 type=Int32? @16
+                            begin @17
+                              statements
+                                write @18
+                                  target
+                                    local_variable_target variable=#6 @18
+                                  value
+                                    integer value=1 @18
+                              rescue_clauses
+                                rescue @19
+                            local_variable_read variable=#6 type=Int32 @21
+                            or @22
+                              left
+                                local_variable_read variable=#7 type=nil @22
+                              right reachable=true
+                                write @22
+                                  target
+                                    local_variable_target variable=#7 @22
+                                  value
+                                    integer value=1 @22
+                            call name=foo safe_navigation=true forwarding=false attribute_write=false @23
+                              receiver
+                                local_variable_read variable=#1 type=Bool @23
+                              arguments reachable=true
+                                argument @23
+                                  value
+                                    write @23
+                                      target
+                                        local_variable_target variable=#8 @23
+                                      value
+                                        integer value=1 @23
+                            local_variable_read variable=#8 type=Int32? @24
+                            while begin_modifier=true @25
+                              predicate
+                                local_variable_read variable=#1 type=Bool @27
+                              statements reachable=true
+                                write @26
+                                  target
+                                    local_variable_target variable=#9 @26
+                                  value
+                                    integer value=1 @26
+                            local_variable_read variable=#9 type=Int32? @28
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with raise exceptions of nothing, a message, a class, a class and a message, an exception and 1" do
       let(:source) { <<~RUBY }
         class BasicObject
