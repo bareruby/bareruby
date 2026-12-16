@@ -1045,6 +1045,8 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       let(:exception) { described_class::ConstantReadNode.new(span:, name:, qualified: false) }
       let(:rescue_clause) { with_children(rescue_node, exceptions: [exception], statements: [one]) }
 
+      let(:rescue_node) { described_class::RescueNode.new(span:, variable: nil) }
+
       context "with a variable, else and ensure" do
         let(:else_present) { true }
         let(:e) { described_class::VariableDefinitionNode.new(span:, name: :e) }
@@ -1081,9 +1083,56 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
         it { is_expected.to eq(expected_text) }
       end
 
+      context "with an empty else clause before ensure" do
+        let(:else_present) { true }
+        let(:clauses) { { rescue_clauses: [rescue_clause], ensure_clause: [two] } }
+        let(:statements) { [with_children(begin_node, statements: [body], **clauses)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                      begin @1
+                        statements
+                          constant_read name=R qualified=false @1
+                        rescue_clauses
+                          rescue @1
+                            exceptions
+                              constant_read name=StandardError qualified=false @1
+                            statements
+                              integer value=1 @1
+                        else_clause
+                        ensure_clause
+                          integer value=2 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "with nil in the else clause" do
+        let(:else_present) { true }
+        let(:nil_node) { described_class::NilNode.new(span:) }
+        let(:clauses) { { rescue_clauses: [rescue_clause], else_clause: [nil_node] } }
+        let(:statements) { [with_children(begin_node, statements: [body], **clauses)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                      begin @1
+                        statements
+                          constant_read name=R qualified=false @1
+                        rescue_clauses
+                          rescue @1
+                            exceptions
+                              constant_read name=StandardError qualified=false @1
+                            statements
+                              integer value=1 @1
+                        else_clause
+                          nil @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
       context "without a variable" do
         let(:else_present) { false }
-        let(:rescue_node) { described_class::RescueNode.new(span:, variable: nil) }
         let(:statements) { [with_children(begin_node, statements: [body], rescue_clauses: [rescue_clause])] }
 
         let(:expected_text) { <<~TEXT }

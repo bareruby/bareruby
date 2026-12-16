@@ -120,11 +120,13 @@ module BareRuby
         end
 
         def inspect_sub_code_block(terminal_node, depth, lines, numbers)
-          return if terminal_node.after.terminal?
+          name = terminal_node.sub_code_block_name
+          node = terminal_node.after
+          begin_else = name == :else_clause && terminal_node.parent.is_a?(BeginNode)
+          return if node.terminal? && !begin_else
 
           reachable = (" reachable=#{terminal_node.reachable}" unless terminal_node.reachable.nil?)
-          lines << "#{"  " * depth}#{terminal_node.sub_code_block_name}#{reachable}"
-          node = terminal_node.after
+          lines << "#{"  " * depth}#{name}#{reachable}"
           until node.terminal?
             inspect_node(node, depth + 1, lines, numbers)
             node = node.after

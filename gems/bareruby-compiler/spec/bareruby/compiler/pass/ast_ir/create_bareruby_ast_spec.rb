@@ -1963,6 +1963,90 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a begin expression that rescues an exception" do
+      let(:source) { "begin; 1; rescue; 2; #{ending}end" }
+
+      let(:begin_text) { <<~TEXT.chomp }
+        #{source_header}
+                    begin @1
+                      statements
+                        integer value=1 @1
+                      rescue_clauses
+                        rescue @1
+                          statements
+                            integer value=2 @1
+      TEXT
+
+      context "without an else clause" do
+        let(:ending) { "" }
+
+        let(:expected_text) { "#{begin_text}\n" }
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "with an empty else clause" do
+        let(:ending) { "else; " }
+
+        let(:expected_text) { <<~TEXT }
+          #{begin_text}
+                        else_clause
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "with nil in the else clause" do
+        let(:ending) { "else; nil; " }
+
+        let(:expected_text) { <<~TEXT }
+          #{begin_text}
+                        else_clause
+                          nil @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "with an empty else clause before ensure" do
+        let(:ending) { "else; ensure; 3; " }
+
+        let(:expected_text) { <<~TEXT }
+          #{begin_text}
+                        else_clause
+                        ensure_clause
+                          integer value=3 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+    end
+
+    context "with an empty else clause in a method body" do
+      let(:source) { "def f; 1; rescue; 2; else; end" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    method_definition name=f kind=def forwarding=false return_variable=#1 @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                            variable_definition #1
+                          body
+                            begin @1
+                              statements
+                                integer value=1 @1
+                              rescue_clauses
+                                rescue @1
+                                  statements
+                                    integer value=2 @1
+                              else_clause
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with begin with two rescue clauses" do
       let(:source) { <<~RUBY }
         begin
