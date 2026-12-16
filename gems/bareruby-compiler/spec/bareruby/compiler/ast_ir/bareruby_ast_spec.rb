@@ -32,6 +32,45 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
   end
 
+  describe "BeginNode.new" do
+    subject(:node) { described_class::BeginNode.new(span:, else_present:) }
+
+    context "without an else clause" do
+      let(:else_present) { false }
+
+      it { expect(node.sub_code_blocks).not_to have_key(:else_clause) }
+      it { expect(node.else_clause).to be_nil }
+    end
+
+    context "with an empty else clause" do
+      let(:else_present) { true }
+
+      it { expect(node.else_clause.after).to equal(node.else_clause) }
+    end
+  end
+
+  describe "BeginNode#duplicate" do
+    subject(:copy) { original.duplicate }
+
+    let(:original) { described_class::BeginNode.new(span:, else_present:) }
+
+    context "without an else clause" do
+      let(:else_present) { false }
+
+      it { expect(copy.sub_code_blocks).not_to have_key(:else_clause) }
+      it { expect(copy.else_clause).to be_nil }
+    end
+
+    context "with an empty else clause" do
+      let(:else_present) { true }
+
+      it { expect(copy.else_clause).not_to equal(original.else_clause) }
+      it { expect(copy.else_clause.parent).to equal(copy) }
+      it { expect(copy.else_clause.before).to equal(copy.else_clause) }
+      it { expect(copy.else_clause.after).to equal(copy.else_clause) }
+    end
+  end
+
   describe "#inspect_text" do
     subject { brast.inspect_text }
 
@@ -981,7 +1020,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
 
     context "with a retry in a rescue clause" do
-      let(:begin_node) { described_class::BeginNode.new(span:) }
+      let(:begin_node) { described_class::BeginNode.new(span:, else_present: false) }
       let(:rescue_node) { described_class::RescueNode.new(span:, variable: nil) }
       let(:retry_node) { described_class::RetryNode.new(span:, target: begin_node) }
       let(:rescue_clause) { with_children(rescue_node, statements: [retry_node]) }
@@ -1000,13 +1039,16 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
 
     context "with a begin that has a rescue clause" do
-      let(:begin_node) { described_class::BeginNode.new(span:) }
+      let(:begin_node) { described_class::BeginNode.new(span:, else_present:) }
       let(:body) { receiver }
       let(:name) { :StandardError }
       let(:exception) { described_class::ConstantReadNode.new(span:, name:, qualified: false) }
       let(:rescue_clause) { with_children(rescue_node, exceptions: [exception], statements: [one]) }
 
+      let(:rescue_node) { described_class::RescueNode.new(span:, variable: nil) }
+
       context "with a variable, else and ensure" do
+        let(:else_present) { true }
         let(:e) { described_class::VariableDefinitionNode.new(span:, name: :e) }
         let(:program_variables) { [e] }
         let(:rescue_node) { described_class::RescueNode.new(span:, variable: e) }
@@ -1041,8 +1083,56 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
         it { is_expected.to eq(expected_text) }
       end
 
+      context "with an empty else clause before ensure" do
+        let(:else_present) { true }
+        let(:clauses) { { rescue_clauses: [rescue_clause], ensure_clause: [two] } }
+        let(:statements) { [with_children(begin_node, statements: [body], **clauses)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                      begin @1
+                        statements
+                          constant_read name=R qualified=false @1
+                        rescue_clauses
+                          rescue @1
+                            exceptions
+                              constant_read name=StandardError qualified=false @1
+                            statements
+                              integer value=1 @1
+                        else_clause
+                        ensure_clause
+                          integer value=2 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "with nil in the else clause" do
+        let(:else_present) { true }
+        let(:nil_node) { described_class::NilNode.new(span:) }
+        let(:clauses) { { rescue_clauses: [rescue_clause], else_clause: [nil_node] } }
+        let(:statements) { [with_children(begin_node, statements: [body], **clauses)] }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                      begin @1
+                        statements
+                          constant_read name=R qualified=false @1
+                        rescue_clauses
+                          rescue @1
+                            exceptions
+                              constant_read name=StandardError qualified=false @1
+                            statements
+                              integer value=1 @1
+                        else_clause
+                          nil @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
       context "without a variable" do
-        let(:rescue_node) { described_class::RescueNode.new(span:, variable: nil) }
+        let(:else_present) { false }
         let(:statements) { [with_children(begin_node, statements: [body], rescue_clauses: [rescue_clause])] }
 
         let(:expected_text) { <<~TEXT }

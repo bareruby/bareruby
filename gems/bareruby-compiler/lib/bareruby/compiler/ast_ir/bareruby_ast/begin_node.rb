@@ -8,14 +8,12 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class BeginNode < NodeBase
-          def initialize(span:)
-            super
-            @sub_code_blocks = {
-              statements: SubCodeBlockTerminalNode.new(self, :statements),
-              rescue_clauses: SubCodeBlockTerminalNode.new(self, :rescue_clauses),
-              else_clause: SubCodeBlockTerminalNode.new(self, :else_clause),
-              ensure_clause: SubCodeBlockTerminalNode.new(self, :ensure_clause)
-            }
+          def initialize(span:, else_present:)
+            super(span:)
+            @sub_code_blocks[:statements] = SubCodeBlockTerminalNode.new(self, :statements)
+            @sub_code_blocks[:rescue_clauses] = SubCodeBlockTerminalNode.new(self, :rescue_clauses)
+            @sub_code_blocks[:else_clause] = SubCodeBlockTerminalNode.new(self, :else_clause) if else_present
+            @sub_code_blocks[:ensure_clause] = SubCodeBlockTerminalNode.new(self, :ensure_clause)
           end
 
           def statements = @sub_code_blocks[:statements]
