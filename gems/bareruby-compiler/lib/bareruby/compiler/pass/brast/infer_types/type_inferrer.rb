@@ -931,6 +931,7 @@ module BareRuby
 
               literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
               accepted = [(callee if parameters), *nil_path_rows].compact
+              raise_classes(accepted.flat_map { @raised.fetch(it, []) })
               return_types = accepted.map { callee_type(it, block_type, literal_type) }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
               return type unless break_type && !(callee in { kind: :builtin_def, name: :proc | :lambda })
@@ -955,6 +956,7 @@ module BareRuby
               mismatched = callee && !parameters
               @mismatched_callees << [new_instance, :callee] if mismatched
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
+              raise_classes(@raised.fetch(callee, [])) if parameters
               mismatched ? :never : instance_type
             end
 
@@ -971,6 +973,7 @@ module BareRuby
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
               members = proc_type?(proc_type) ? proc_members(non_nil_type(proc_type)) : []
               proc_call.callees = callees(members)
+              raise_classes(members.flat_map { @raised.fetch(it, []) })
               return unless proc_type?(proc_type)
 
               record_invocation(members, arguments)
@@ -1098,6 +1101,7 @@ module BareRuby
                 node.callee, parameters = resolve_call(node.exception_class, rows, message_arguments, nil)
                 @mismatched_callees << [node, :callee] if node.callee && !parameters
                 argument_types.keys.last.parameter = parameters.first if parameters && message_arguments.any?
+                raise_classes(@raised.fetch(node.callee, [])) if parameters
               end
               instance_name = class_of(non_nil_type(types.first)) if types.size == 1
               raise_classes(
@@ -1169,7 +1173,7 @@ module BareRuby
               type
             end
 
-            # rubocop:disable-next Metrics/AbcSize -- one method finds the method a yield is in, records the arguments in the literals that method was given and returns their type
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method finds the method a yield is in, records the arguments in the literals that method was given and returns their type
             def infer_yield(yield_node)
               argument_types = infer_arguments(yield_node)
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
@@ -1177,6 +1181,7 @@ module BareRuby
               method_definition = method_definition.parent until method_definition.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
               members = yielded_members(method_definition)
               yield_node.callees = callees(members)
+              raise_classes(members.flat_map { @raised.fetch(it, []) })
               return :never if @block_keys.fetch(method_definition, []).empty?
               return unless proc_type?(@block_types[method_definition])
 
@@ -1213,7 +1218,8 @@ module BareRuby
               bind_block_parameters(block, @invocations.fetch(block, []))
               variables.each { @current_types[it] = it.type }
               @deferred_blocks << block if deferred
-              body_type = infer_statements(block.body.after.body)
+              body_type, raised = collect_raised { infer_statements(block.body.after.body) }
+              widen_raised(block, raised.map(&:first))
               @deferred_blocks.pop if deferred
               widen(block.return_variable, body_type)
               end_tables = body_type == :never ? [] : [without_block_variables(@current_types, block)]

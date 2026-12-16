@@ -15491,5 +15491,413 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with exceptions from a yielded block, a called Proc, super, Class#new and the initialize of a raise" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize; end
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...)
+            Primitive.new_instance(...)
+          end
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class E1 < StandardError
+        end
+        class E2 < StandardError
+        end
+        class E3 < StandardError
+        end
+        class E4 < StandardError
+        end
+        class E5 < StandardError
+          def initialize = Primitive.raise_exception(E1)
+        end
+        class Base
+          def m = Primitive.raise_exception(E3)
+        end
+        class Sub < Base
+          def m = super
+        end
+        class Maker
+          def initialize = Primitive.raise_exception(E4)
+        end
+        def each_one = yield
+        def keep(&block) = block
+        c = true
+        begin
+          if c
+            each_one { Primitive.raise_exception(E1) }
+          elsif c
+            keep { Primitive.raise_exception(E2) }.call
+          elsif c
+            Sub.new.m
+          elsif c
+            Maker.new
+          else
+            Primitive.raise_exception(E5)
+          end
+        rescue E1 => e
+          e
+        rescue E2 => e
+          e
+        rescue E3 => e
+          e
+        rescue E4 => e
+          e
+        rescue E5 => e
+          e
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                          body
+                            method_definition #2 name=initialize kind=def forwarding=false return_variable=#3 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=E1
+                                    variable_definition #3 type=nil
+                            method_definition #4 name=initialize kind=def forwarding=false return_variable=#5 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=E2
+                                    variable_definition #5 type=nil
+                            method_definition #6 name=initialize kind=def forwarding=false return_variable=#7 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Sub
+                                    variable_definition #7 type=nil
+                            method_definition #8 name=initialize kind=def forwarding=false return_variable=#9 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=E3
+                                    variable_definition #9 type=nil
+                            method_definition #10 name=initialize kind=def forwarding=false return_variable=#11 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=E4
+                                    variable_definition #11 type=nil
+                    class @4
+                      constant_path
+                        constant_read name=Object qualified=false @4
+                      body
+                        scope @4
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @6
+                      constant_path
+                        constant_read name=Class qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=#<Class:Class>
+                          body
+                            method_definition #12 name=new kind=def forwarding=true return_variable=#13 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=#<Class:Sub>
+                                    variable_definition #13 type=Sub
+                                  body
+                                    new_instance forwarding=true callee=#6 @8
+                            method_definition #14 name=new kind=def forwarding=true return_variable=#15 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=#<Class:Maker>
+                                    variable_definition #15 type=Maker
+                                  body
+                                    new_instance forwarding=true callee=#25 @8
+                    class @11
+                      constant_path
+                        constant_read name=Proc qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=#<Class:Proc>
+                          body
+                            method_definition #16 name=call kind=def forwarding=true return_variable=#17 @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=Proc[() -> never]
+                                    variable_definition #17 type=never
+                                  body
+                                    proc_call forwarding=true callees=[#35] @12
+                    class @14
+                      constant_path
+                        constant_read name=Exception qualified=false @14
+                      body
+                        scope @14
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @16
+                      constant_path
+                        constant_read name=StandardError qualified=false @16
+                      body
+                        scope @16
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @18
+                      constant_path
+                        constant_read name=E1 qualified=false @18
+                      body
+                        scope @18
+                          variables
+                            variable_definition name=self type=#<Class:E1>
+                    class @20
+                      constant_path
+                        constant_read name=E2 qualified=false @20
+                      body
+                        scope @20
+                          variables
+                            variable_definition name=self type=#<Class:E2>
+                    class @22
+                      constant_path
+                        constant_read name=E3 qualified=false @22
+                      body
+                        scope @22
+                          variables
+                            variable_definition name=self type=#<Class:E3>
+                    class @24
+                      constant_path
+                        constant_read name=E4 qualified=false @24
+                      body
+                        scope @24
+                          variables
+                            variable_definition name=self type=#<Class:E4>
+                    class @26
+                      constant_path
+                        constant_read name=E5 qualified=false @26
+                      body
+                        scope @26
+                          variables
+                            variable_definition name=self type=#<Class:E5>
+                          body
+                            method_definition #18 name=initialize kind=def forwarding=false return_variable=#19 @27
+                              body
+                                scope @27
+                                  variables
+                                    variable_definition name=self type=E5
+                                    variable_definition #19 type=never
+                                  body
+                                    raise_exception forwarding=false exception_class=E1 callee=#2 @27
+                                      arguments
+                                        argument @27
+                                          value
+                                            constant_read name=E1 qualified=false type=#<Class:E1> owners=[:Object] @27
+                    class @29
+                      constant_path
+                        constant_read name=Base qualified=false @29
+                      body
+                        scope @29
+                          variables
+                            variable_definition name=self type=#<Class:Base>
+                          body
+                            method_definition #20 name=m kind=def forwarding=false return_variable=#21 @30
+                              body
+                                scope @30
+                                  variables
+                                    variable_definition name=self type=Sub
+                                    variable_definition #21 type=never
+                                  body
+                                    raise_exception forwarding=false exception_class=E3 callee=#8 @30
+                                      arguments
+                                        argument @30
+                                          value
+                                            constant_read name=E3 qualified=false type=#<Class:E3> owners=[:Object] @30
+                    class @32
+                      constant_path
+                        constant_read name=Sub qualified=false @32
+                      body
+                        scope @32
+                          variables
+                            variable_definition name=self type=#<Class:Sub>
+                          body
+                            method_definition #22 name=m kind=def forwarding=false return_variable=#23 @33
+                              block_parameter
+                                parameter variable=#24
+                              body
+                                scope @33
+                                  variables
+                                    variable_definition name=self type=Sub
+                                    variable_definition #23 type=never
+                                    variable_definition #24 type=nil
+                                  body
+                                    super forwarding=false callee=#20 @33
+                    class @35
+                      constant_path
+                        constant_read name=Maker qualified=false @35
+                      body
+                        scope @35
+                          variables
+                            variable_definition name=self type=#<Class:Maker>
+                          body
+                            method_definition #25 name=initialize kind=def forwarding=false return_variable=#26 @36
+                              body
+                                scope @36
+                                  variables
+                                    variable_definition name=self type=Maker
+                                    variable_definition #26 type=never
+                                  body
+                                    raise_exception forwarding=false exception_class=E4 callee=#10 @36
+                                      arguments
+                                        argument @36
+                                          value
+                                            constant_read name=E4 qualified=false type=#<Class:E4> owners=[:Object] @36
+                    method_definition #27 name=each_one kind=def forwarding=false return_variable=#28 @38
+                      block_parameter
+                        parameter variable=#29
+                      body
+                        scope @38
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #28 type=never
+                            variable_definition #29 type=Proc[() -> never]
+                          body
+                            yield block_parameter=#29 callees=[#33] @38
+                    method_definition #30 name=keep kind=def forwarding=false return_variable=#32 @39
+                      block_parameter
+                        parameter variable=#31 @39
+                      body
+                        scope @39
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #31 name=block type=Proc[() -> never]
+                            variable_definition #32 type=Proc[() -> never]
+                          body
+                            local_variable_read variable=#31 type=Proc[() -> never] @39
+                    write @40
+                      target
+                        local_variable_target variable=#1 @40
+                      value
+                        true @40
+                    begin @41
+                      statements
+                        if @42
+                          predicate
+                            local_variable_read variable=#1 type=Bool @42
+                          statements reachable=true
+                            call name=each_one safe_navigation=false forwarding=false attribute_write=false callee=#27 @43
+                              block
+                                block #33 trailing_comma=false return_variable=#34 @43
+                                  body
+                                    scope @43
+                                      variables
+                                        variable_definition #34 type=never
+                                      body
+                                        raise_exception forwarding=false exception_class=E1 callee=#2 @43
+                                          arguments
+                                            argument @43
+                                              value
+                                                constant_read name=E1 qualified=false type=#<Class:E1> owners=[:Object] @43
+                          subsequent reachable=true
+                            if @44
+                              predicate
+                                local_variable_read variable=#1 type=Bool @44
+                              statements reachable=true
+                                call name=call safe_navigation=false forwarding=false attribute_write=false callee=#16 @45
+                                  receiver
+                                    call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#30 @45
+                                      block
+                                        block #35 trailing_comma=false return_variable=#36 @45
+                                          body
+                                            scope @45
+                                              variables
+                                                variable_definition #36 type=never
+                                              body
+                                                raise_exception forwarding=false exception_class=E2 callee=#4 @45
+                                                  arguments
+                                                    argument @45
+                                                      value
+                                                        constant_read name=E2 qualified=false type=#<Class:E2> owners=[:Object] @45
+                              subsequent reachable=true
+                                if @46
+                                  predicate
+                                    local_variable_read variable=#1 type=Bool @46
+                                  statements reachable=true
+                                    call name=m safe_navigation=false forwarding=false attribute_write=false callee=#22 @47
+                                      receiver
+                                        call name=new safe_navigation=false forwarding=false attribute_write=false callee=#12 @47
+                                          receiver
+                                            constant_read name=Sub qualified=false type=#<Class:Sub> owners=[:Object] @47
+                                  subsequent reachable=true
+                                    if @48
+                                      predicate
+                                        local_variable_read variable=#1 type=Bool @48
+                                      statements reachable=true
+                                        call name=new safe_navigation=false forwarding=false attribute_write=false callee=#14 @49
+                                          receiver
+                                            constant_read name=Maker qualified=false type=#<Class:Maker> owners=[:Object] @49
+                                      subsequent reachable=true
+                                        raise_exception forwarding=false exception_class=E5 callee=#18 @51
+                                          arguments
+                                            argument @51
+                                              value
+                                                constant_read name=E5 qualified=false type=#<Class:E5> owners=[:Object] @51
+                      rescue_clauses
+                        rescue variable=#37 exception_class=E1 @53
+                          exceptions
+                            constant_read name=E1 qualified=false type=#<Class:E1> owners=[:Object] @53
+                          variables
+                            variable_definition #37 name=e type=E1
+                          statements reachable=true
+                            local_variable_read variable=#37 type=E1 @54
+                        rescue variable=#38 exception_class=E2 @55
+                          exceptions
+                            constant_read name=E2 qualified=false type=#<Class:E2> owners=[:Object] @55
+                          variables
+                            variable_definition #38 name=e type=E2
+                          statements reachable=true
+                            local_variable_read variable=#38 type=E2 @56
+                        rescue variable=#39 exception_class=E3 @57
+                          exceptions
+                            constant_read name=E3 qualified=false type=#<Class:E3> owners=[:Object] @57
+                          variables
+                            variable_definition #39 name=e type=E3
+                          statements reachable=true
+                            local_variable_read variable=#39 type=E3 @58
+                        rescue variable=#40 exception_class=E4 @59
+                          exceptions
+                            constant_read name=E4 qualified=false type=#<Class:E4> owners=[:Object] @59
+                          variables
+                            variable_definition #40 name=e type=E4
+                          statements reachable=true
+                            local_variable_read variable=#40 type=E4 @60
+                        rescue variable=#41 exception_class=E5 @61
+                          exceptions
+                            constant_read name=E5 qualified=false type=#<Class:E5> owners=[:Object] @61
+                          variables
+                            variable_definition #41 name=e type=E5
+                          statements reachable=true
+                            local_variable_read variable=#41 type=E5 @62
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
