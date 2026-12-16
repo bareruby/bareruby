@@ -45,6 +45,7 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
             def infer
               replace_int_names
+              separate_rescue_variables
               loop do
                 @changed = false
                 @inferred = {}.compare_by_identity
@@ -73,6 +74,51 @@ module BareRuby
                   variable.type = names.fetch(variable.type, variable.type)
                   variable = variable.after
                 end
+              end
+              nil
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method moves the definition of every exception variable into the rescue clauses that receive it
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method moves the definition of every exception variable into the rescue clauses that receive it
+            def separate_rescue_variables
+              nodes = []
+              pending = [@root]
+              until pending.empty?
+                node = pending.pop
+                nodes << node
+                node.sub_code_blocks.each_value do |terminal_node|
+                  child = terminal_node.after
+                  until child.terminal?
+                    pending << child
+                    child = child.after
+                  end
+                end
+              end
+              variables = nodes.grep(Compiler::ASTIR::BareRubyAST::RescueNode).filter_map(&:variable).uniq
+              variables.each do |variable|
+                references = nodes.select { |node| node.deconstruct_keys(nil).values.any? { it.equal?(variable) } }
+                clauses = {}.compare_by_identity
+                kept = false
+                references.each do |reference|
+                  clause = reference
+                  until clause.nil? ||
+                        (clause.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode) && clause.variable.equal?(variable))
+                    clause = clause.parent
+                  end
+                  kept ||= clause.nil?
+                  (clauses[clause] ||= []) << reference if clause
+                end
+                next if kept
+
+                clauses.each do |clause, clause_references|
+                  definition = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: variable.span,
+                                                                                        name: variable.name)
+                  clause.variables.insert_before(definition)
+                  copies = {}.compare_by_identity
+                  copies[variable] = definition
+                  clause_references.each { it.redirect_references(copies) }
+                end
+                variable.delete
               end
               nil
             end

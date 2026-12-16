@@ -14901,5 +14901,131 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a rescue clause that reads its exception only inside it" do
+      let(:source) { <<~RUBY }
+        begin
+          1
+        rescue => e
+          e
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+                    begin @1
+                      statements
+                        integer value=1 @2
+                      rescue_clauses
+                        rescue variable=#1 @3
+                          variables
+                            variable_definition #1 name=e
+                          statements
+                            local_variable_read variable=#1 @4
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with two rescue clauses that read the same exception variable only inside them" do
+      let(:source) { <<~RUBY }
+        begin
+          1
+        rescue A => e
+          e
+        rescue B => e
+          e
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+                    begin @1
+                      statements
+                        integer value=1 @2
+                      rescue_clauses
+                        rescue variable=#1 @3
+                          exceptions
+                            constant_read name=A qualified=false @3
+                          variables
+                            variable_definition #1 name=e
+                          statements
+                            local_variable_read variable=#1 @4
+                        rescue variable=#2 @5
+                          exceptions
+                            constant_read name=B qualified=false @5
+                          variables
+                            variable_definition #2 name=e
+                          statements
+                            local_variable_read variable=#2 @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a rescue clause inside a rescue clause that reads the outer exception" do
+      let(:source) { <<~RUBY }
+        begin
+          1
+        rescue => e
+          begin
+            2
+          rescue
+            e
+          end
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+                    begin @1
+                      statements
+                        integer value=1 @2
+                      rescue_clauses
+                        rescue variable=#1 @3
+                          variables
+                            variable_definition #1 name=e
+                          statements
+                            begin @4
+                              statements
+                                integer value=2 @5
+                              rescue_clauses
+                                rescue @6
+                                  statements
+                                    local_variable_read variable=#1 @7
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a rescue clause whose exception variable is read after the begin" do
+      let(:source) { <<~RUBY }
+        begin
+          1
+        rescue => e
+          e
+        end
+        e
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=e type=nil
+                  body
+                    begin @1
+                      statements
+                        integer value=1 @2
+                      rescue_clauses
+                        rescue variable=#1 @3
+                          statements
+                            local_variable_read variable=#1 @4
+                    local_variable_read variable=#1 type=nil @6
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
