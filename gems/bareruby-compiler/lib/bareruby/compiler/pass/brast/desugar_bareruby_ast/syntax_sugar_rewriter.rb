@@ -55,7 +55,7 @@ module BareRuby
             def rescue_modifier(node)
               case node
               in Compiler::ASTIR::BareRubyAST::RescueModifierNode[span:, expression:, rescue_expression:]
-                begin_node = Compiler::ASTIR::BareRubyAST::BeginNode.new(span:)
+                begin_node = Compiler::ASTIR::BareRubyAST::BeginNode.new(span:, else_present: false)
                 rescue_node = Compiler::ASTIR::BareRubyAST::RescueNode.new(span:, variable: nil)
                 move_chain(expression, begin_node.statements)
                 move_chain(rescue_expression, rescue_node.statements)

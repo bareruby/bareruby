@@ -336,7 +336,7 @@ module BareRuby
                   statements(prism_node).each { statements_node.body.insert_before(it) }
                   statements_node
                 in Prism::BeginNode[statements: begin_statements, rescue_clause:, else_clause:, ensure_clause:]
-                  begin_node = Compiler::ASTIR::BareRubyAST::BeginNode.new(span:)
+                  begin_node = Compiler::ASTIR::BareRubyAST::BeginNode.new(span:, else_present: !else_clause.nil?)
                   statements(begin_statements).each { begin_node.statements.insert_before(it) }
                   prism_rescue = rescue_clause
                   @jump_targets << begin_node
