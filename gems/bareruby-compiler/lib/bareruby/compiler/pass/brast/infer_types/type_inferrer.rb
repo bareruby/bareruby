@@ -40,6 +40,10 @@ module BareRuby
               @array_sites = {}
               @array_spans = []
               @array_element_types = {}
+              @raised = {}.compare_by_identity
+              @raising = []
+              @rescue_templates = {}.compare_by_identity
+              @rescue_copies = {}.compare_by_identity
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -142,7 +146,7 @@ module BareRuby
 
             def infer_program(program)
               scope = program.scope.after
-              with_current_types([scope.variables.after]) { infer_statements(scope.body) }
+              collect_raised { with_current_types([scope.variables.after]) { infer_statements(scope.body) } }
               nil
             end
 
@@ -443,6 +447,7 @@ module BareRuby
                 case_node = case_node.parent until case_node.is_a?(Compiler::ASTIR::BareRubyAST::CaseNode)
                 @subject_types[case_node]
               in Compiler::ASTIR::BareRubyAST::StatementsNode then infer_statements(node.body)
+              in Compiler::ASTIR::BareRubyAST::BeginNode then infer_begin(node)
               in Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode then infer_loop(node)
               in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode |
                  Compiler::ASTIR::BareRubyAST::ReturnNode
@@ -863,6 +868,7 @@ module BareRuby
               nil_path_rows = parameters ? place_nil_argument_paths(call, rows, value_type, positional_types) : []
               literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
               accepted = [(callee if parameters), (call.nil_callee if nil_parameters), *nil_path_rows].compact
+              raise_classes(accepted.flat_map { @raised.fetch(it, []) })
               mismatched = accepted.empty? && !(callee || call.nil_callee).nil?
               return_types = accepted.map { callee_type(it, block_type, literal_type) }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
@@ -971,6 +977,107 @@ module BareRuby
               invoked_type(members, arguments)
             end
 
+            def infer_begin(node)
+              _, raised = collect_raised { infer_statements(node.statements) }
+              infer_rescue_clauses(node, raised)
+              nil
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method matches every exception to the first clause that catches it and infers a copy of the clause for each class
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method matches every exception to the first clause that catches it and infers a copy of the clause for each class
+            def infer_rescue_clauses(node, raised)
+              copies = {}.compare_by_identity
+              @rescue_copies.each do |original, by_class|
+                by_class.each_value { copies[it] = true unless it.equal?(original) }
+              end
+              clauses = []
+              clause = node.rescue_clauses.after
+              until clause.terminal?
+                clauses << clause unless copies.key?(clause)
+                clause = clause.after
+              end
+              clauses.each { @rescue_templates[it] ||= it.duplicate }
+              caught = clauses.to_h { [it, []] }.compare_by_identity
+              raised.each do |class_name, table|
+                ancestor_names = ancestors(class_name)
+                catcher = clauses.find { |candidate| rescued_classes(candidate).any? { ancestor_names.include?(it) } }
+                next caught[catcher] << [class_name, table] if catcher
+
+                @raising.last << [class_name, table] unless @raising.empty?
+              end
+              entry = @current_types
+              types = []
+              tables = []
+              clauses.each do |original|
+                class_names = caught[original].map(&:first).uniq
+                if class_names.empty?
+                  original.statements.reachable = false
+                  rescued_classes(original)
+                  @current_types = entry.dup
+                  collect_raised { infer_statements(original.statements) }
+                  next
+                end
+
+                class_names.each do |class_name|
+                  copy = rescue_copy(original, class_name)
+                  copy.exception_class = class_name
+                  copy.statements.reachable = true
+                  rescued_classes(copy)
+                  @current_types = entry.dup
+                  if copy.variable
+                    @current_types[copy.variable] = class_name
+                    widen(copy.variable, class_name)
+                  end
+                  types << infer_statements(copy.statements)
+                  tables << @current_types
+                end
+              end
+              @current_types = entry
+              [types, tables]
+            end
+
+            def rescue_copy(rescue_node, class_name)
+              copies = @rescue_copies[rescue_node] ||= {}
+              return copies[class_name] if copies.key?(class_name)
+
+              copy = copies.empty? ? rescue_node : @rescue_templates[rescue_node].duplicate
+              copies.values.last.insert_after(copy) unless copies.empty?
+              copies[class_name] = copy
+            end
+
+            def rescued_classes(rescue_node)
+              class_names = []
+              exception = rescue_node.exceptions.after
+              until exception.terminal?
+                class_names << infer_node(exception).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                exception = exception.after
+              end
+              class_names.empty? ? [:StandardError] : class_names
+            end
+
+            def collect_raised
+              @raising << []
+              result = yield
+              [result, @raising.pop]
+            end
+
+            def raise_classes(classes)
+              return if @raising.empty?
+
+              classes.each { @raising.last << [it, @current_types.dup] }
+              nil
+            end
+
+            def widen_raised(owner, classes)
+              raised = @raised[owner] ||= []
+              added = classes.uniq - raised
+              return if added.empty?
+
+              raised.concat(added)
+              @changed = true
+              nil
+            end
+
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method picks the class a raise creates or raises by the types of its arguments and binds the message to initialize
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method picks the class a raise creates or raises by the types of its arguments and binds the message to initialize
             def infer_raise_exception(node)
@@ -992,6 +1099,14 @@ module BareRuby
                 @mismatched_callees << [node, :callee] if node.callee && !parameters
                 argument_types.keys.last.parameter = parameters.first if parameters && message_arguments.any?
               end
+              instance_name = class_of(non_nil_type(types.first)) if types.size == 1
+              raise_classes(
+                if node.exception_class then [node.exception_class]
+                elsif types.empty? then [:current]
+                elsif instance_name && ancestors(instance_name).include?(:Exception) then [instance_name]
+                else []
+                end
+              )
               :never
             end
 
@@ -1388,18 +1503,21 @@ module BareRuby
                   parameter = parameter.after
                 end
               end
-              with_current_types([scope.variables.after, *parameters.map(&:variable)]) do
-                parameters.each do |parameter|
-                  supplied = bound_types.any? { it.first.equal?(parameter.variable) }
-                  next if supplied || parameter.value.after.terminal?
+              _, raised = collect_raised do
+                with_current_types([scope.variables.after, *parameters.map(&:variable)]) do
+                  parameters.each do |parameter|
+                    supplied = bound_types.any? { it.first.equal?(parameter.variable) }
+                    next if supplied || parameter.value.after.terminal?
 
-                  type = infer_statements(parameter.value)
-                  value_type = type == :never ? :nil : type
-                  @current_types[parameter.variable] = value_type
-                  widen(parameter.variable, value_type)
+                    type = infer_statements(parameter.value)
+                    value_type = type == :never ? :nil : type
+                    @current_types[parameter.variable] = value_type
+                    widen(parameter.variable, value_type)
+                  end
+                  widen(method_definition.return_variable, infer_statements(scope.body))
                 end
-                widen(method_definition.return_variable, infer_statements(scope.body))
               end
+              widen_raised(method_definition, raised.map(&:first))
               nil
             end
 

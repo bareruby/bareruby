@@ -1728,7 +1728,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             integer value=1 @1
                           rescue_clauses
                             rescue @1
-                              statements
+                              statements reachable=false
                                 integer value=2 @1
       TEXT
 
@@ -14920,9 +14920,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       rescue_clauses
                         rescue variable=#1 @3
                           variables
-                            variable_definition #1 name=e
-                          statements
-                            local_variable_read variable=#1 @4
+                            variable_definition #1 name=e type=nil
+                          statements reachable=false
+                            local_variable_read variable=#1 type=nil @4
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -14948,18 +14948,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       rescue_clauses
                         rescue variable=#1 @3
                           exceptions
-                            constant_read name=A qualified=false @3
+                            constant_read name=A qualified=false owners=[] @3
                           variables
-                            variable_definition #1 name=e
-                          statements
-                            local_variable_read variable=#1 @4
+                            variable_definition #1 name=e type=nil
+                          statements reachable=false
+                            local_variable_read variable=#1 type=nil @4
                         rescue variable=#2 @5
                           exceptions
-                            constant_read name=B qualified=false @5
+                            constant_read name=B qualified=false owners=[] @5
                           variables
-                            variable_definition #2 name=e
-                          statements
-                            local_variable_read variable=#2 @6
+                            variable_definition #2 name=e type=nil
+                          statements reachable=false
+                            local_variable_read variable=#2 type=nil @6
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -14987,15 +14987,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                       rescue_clauses
                         rescue variable=#1 @3
                           variables
-                            variable_definition #1 name=e
-                          statements
+                            variable_definition #1 name=e type=nil
+                          statements reachable=false
                             begin @4
                               statements
                                 integer value=2 @5
                               rescue_clauses
                                 rescue @6
-                                  statements
-                                    local_variable_read variable=#1 @7
+                                  statements reachable=false
+                                    local_variable_read variable=#1 type=nil @7
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -15020,8 +15020,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         integer value=1 @2
                       rescue_clauses
                         rescue variable=#1 @3
-                          statements
-                            local_variable_read variable=#1 @4
+                          statements reachable=false
+                            local_variable_read variable=#1 type=nil @4
                     local_variable_read variable=#1 type=nil @6
       TEXT
 
@@ -15257,6 +15257,236 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                               receiver
                                 constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @30
                     call name=r5 safe_navigation=false forwarding=false attribute_write=false callee=#24 @31
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with exceptions from methods that rescue clauses catch in order and a clause no exception reaches" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize(message = nil) = nil
+        end
+        class StandardError < Exception
+        end
+        class ArgumentError < StandardError
+        end
+        class TypeError < StandardError
+        end
+        class Bar < StandardError
+        end
+        class Foo < Exception
+        end
+        def f = Primitive.raise_exception(ArgumentError)
+        def g = Primitive.raise_exception(TypeError)
+        def h = Primitive.raise_exception(Bar)
+        c = true
+        begin
+          if c
+            f
+          elsif c
+            g
+          else
+            h
+          end
+        rescue ArgumentError => e
+          e
+        rescue StandardError, Foo => e
+          e
+        rescue Foo
+          2
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        constant_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @5
+                      constant_path
+                        constant_read name=Exception qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                          body
+                            method_definition #2 name=initialize kind=def forwarding=false return_variable=#4 @6
+                              positional_parameters
+                                parameter variable=#3 @6
+                                  value
+                                    nil @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=ArgumentError
+                                    variable_definition #3 name=message type=nil
+                                    variable_definition #4 type=nil
+                                  body
+                                    nil @6
+                            method_definition #5 name=initialize kind=def forwarding=false return_variable=#7 @6
+                              positional_parameters
+                                parameter variable=#6 @6
+                                  value
+                                    nil @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=TypeError
+                                    variable_definition #6 name=message type=nil
+                                    variable_definition #7 type=nil
+                                  body
+                                    nil @6
+                            method_definition #8 name=initialize kind=def forwarding=false return_variable=#10 @6
+                              positional_parameters
+                                parameter variable=#9 @6
+                                  value
+                                    nil @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Bar
+                                    variable_definition #9 name=message type=nil
+                                    variable_definition #10 type=nil
+                                  body
+                                    nil @6
+                    class @8
+                      constant_path
+                        constant_read name=StandardError qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @10
+                      constant_path
+                        constant_read name=ArgumentError qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition name=self type=#<Class:ArgumentError>
+                    class @12
+                      constant_path
+                        constant_read name=TypeError qualified=false @12
+                      body
+                        scope @12
+                          variables
+                            variable_definition name=self type=#<Class:TypeError>
+                    class @14
+                      constant_path
+                        constant_read name=Bar qualified=false @14
+                      body
+                        scope @14
+                          variables
+                            variable_definition name=self type=#<Class:Bar>
+                    class @16
+                      constant_path
+                        constant_read name=Foo qualified=false @16
+                      body
+                        scope @16
+                          variables
+                            variable_definition name=self type=#<Class:Foo>
+                    method_definition #11 name=f kind=def forwarding=false return_variable=#12 @18
+                      body
+                        scope @18
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #12 type=never
+                          body
+                            raise_exception forwarding=false exception_class=ArgumentError callee=#2 @18
+                              arguments
+                                argument @18
+                                  value
+                                    constant_read name=ArgumentError qualified=false type=#<Class:ArgumentError> owners=[:Object] @18
+                    method_definition #13 name=g kind=def forwarding=false return_variable=#14 @19
+                      body
+                        scope @19
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #14 type=never
+                          body
+                            raise_exception forwarding=false exception_class=TypeError callee=#5 @19
+                              arguments
+                                argument @19
+                                  value
+                                    constant_read name=TypeError qualified=false type=#<Class:TypeError> owners=[:Object] @19
+                    method_definition #15 name=h kind=def forwarding=false return_variable=#16 @20
+                      body
+                        scope @20
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #16 type=never
+                          body
+                            raise_exception forwarding=false exception_class=Bar callee=#8 @20
+                              arguments
+                                argument @20
+                                  value
+                                    constant_read name=Bar qualified=false type=#<Class:Bar> owners=[:Object] @20
+                    write @21
+                      target
+                        local_variable_target variable=#1 @21
+                      value
+                        true @21
+                    begin @22
+                      statements
+                        if @23
+                          predicate
+                            local_variable_read variable=#1 type=Bool @23
+                          statements reachable=true
+                            call name=f safe_navigation=false forwarding=false attribute_write=false callee=#11 @24
+                          subsequent reachable=true
+                            if @25
+                              predicate
+                                local_variable_read variable=#1 type=Bool @25
+                              statements reachable=true
+                                call name=g safe_navigation=false forwarding=false attribute_write=false callee=#13 @26
+                              subsequent reachable=true
+                                call name=h safe_navigation=false forwarding=false attribute_write=false callee=#15 @28
+                      rescue_clauses
+                        rescue variable=#17 exception_class=ArgumentError @30
+                          exceptions
+                            constant_read name=ArgumentError qualified=false type=#<Class:ArgumentError> owners=[:Object] @30
+                          variables
+                            variable_definition #17 name=e type=ArgumentError
+                          statements reachable=true
+                            local_variable_read variable=#17 type=ArgumentError @31
+                        rescue variable=#18 exception_class=TypeError @32
+                          exceptions
+                            constant_read name=StandardError qualified=false type=#<Class:StandardError> owners=[:Object] @32
+                            constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @32
+                          variables
+                            variable_definition #18 name=e type=TypeError
+                          statements reachable=true
+                            local_variable_read variable=#18 type=TypeError @33
+                        rescue variable=#19 exception_class=Bar @32
+                          exceptions
+                            constant_read name=StandardError qualified=false type=#<Class:StandardError> owners=[:Object] @32
+                            constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @32
+                          variables
+                            variable_definition #19 name=e type=Bar
+                          statements reachable=true
+                            local_variable_read variable=#19 type=Bar @33
+                        rescue @34
+                          exceptions
+                            constant_read name=Foo qualified=false type=#<Class:Foo> owners=[:Object] @34
+                          statements reachable=false
+                            integer value=2 @35
       TEXT
 
       it { is_expected.to eq(expected_text) }
