@@ -392,14 +392,19 @@ module BareRuby
               result
             end
 
+            # rubocop:disable-next Metrics/MethodLength -- one loop infers the statements and keeps the exceptions of the statements no run reaches from the places outside
             def infer_statements(terminal)
+              depth = @raising.size
+              @raising << [] if terminal.reachable == false
               type = :nil
               statement = terminal.after
               until statement.terminal?
                 statement_type = infer_node(statement)
+                @raising << [] if statement_type == :never && type != :never
                 type = statement_type unless type == :never
                 statement = statement.after
               end
+              @raising.pop(@raising.size - depth)
               type
             end
 

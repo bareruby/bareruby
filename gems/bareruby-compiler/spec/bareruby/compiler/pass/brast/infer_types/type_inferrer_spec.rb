@@ -16273,5 +16273,149 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with exceptions from a statement after one that never ends and from a branch that is not reached" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class E1 < StandardError
+        end
+        class E2 < StandardError
+        end
+        def f = Primitive.raise_exception(E1)
+        def g = Primitive.raise_exception(E2)
+        begin
+          f
+          g
+        rescue E1 => e
+          e; nil
+        rescue E2 => e
+          e; nil
+        end
+        begin
+          if false
+            g
+          end
+        rescue E2 => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        constant_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @5
+                      constant_path
+                        constant_read name=Exception qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @7
+                      constant_path
+                        constant_read name=StandardError qualified=false @7
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @9
+                      constant_path
+                        constant_read name=E1 qualified=false @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=#<Class:E1>
+                    class @11
+                      constant_path
+                        constant_read name=E2 qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=#<Class:E2>
+                    method_definition #1 name=f kind=def forwarding=false return_variable=#2 @13
+                      body
+                        scope @13
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #2 type=never
+                          body
+                            raise_exception forwarding=false exception_class=E1 @13
+                              arguments
+                                argument @13
+                                  value
+                                    constant_read name=E1 qualified=false type=#<Class:E1> owners=[:Object] @13
+                    method_definition #3 name=g kind=def forwarding=false return_variable=#4 @14
+                      body
+                        scope @14
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #4 type=never
+                          body
+                            raise_exception forwarding=false exception_class=E2 @14
+                              arguments
+                                argument @14
+                                  value
+                                    constant_read name=E2 qualified=false type=#<Class:E2> owners=[:Object] @14
+                    begin @15
+                      statements
+                        call name=f safe_navigation=false forwarding=false attribute_write=false callee=#1 @16
+                        call name=g safe_navigation=false forwarding=false attribute_write=false callee=#3 @17
+                      rescue_clauses
+                        rescue variable=#5 exception_class=E1 @18
+                          exceptions
+                            constant_read name=E1 qualified=false type=#<Class:E1> owners=[:Object] @18
+                          variables
+                            variable_definition #5 name=e type=E1
+                          statements reachable=true
+                            local_variable_read variable=#5 type=E1 @19
+                            nil @19
+                        rescue variable=#6 @20
+                          exceptions
+                            constant_read name=E2 qualified=false type=#<Class:E2> owners=[:Object] @20
+                          variables
+                            variable_definition #6 name=e type=nil
+                          statements reachable=false
+                            local_variable_read variable=#6 type=nil @21
+                            nil @21
+                    begin @23
+                      statements
+                        if @24
+                          predicate
+                            false @24
+                          statements reachable=false
+                            call name=g safe_navigation=false forwarding=false attribute_write=false callee=#3 @25
+                      rescue_clauses
+                        rescue variable=#7 @27
+                          exceptions
+                            constant_read name=E2 qualified=false type=#<Class:E2> owners=[:Object] @27
+                          variables
+                            variable_definition #7 name=e type=nil
+                          statements reachable=false
+                            local_variable_read variable=#7 type=nil @28
+                            nil @28
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
