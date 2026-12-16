@@ -71,6 +71,17 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
   end
 
+  describe "RescueNode#duplicate" do
+    subject(:copy) { original.duplicate }
+
+    context "with the variable defined in the rescue clause" do
+      let(:e) { described_class::VariableDefinitionNode.new(span:, name: :e) }
+      let(:original) { with_children(described_class::RescueNode.new(span:, variable: e), variables: [e]) }
+
+      it { expect(copy.variable).to equal(copy.variables.after) }
+    end
+  end
+
   describe "#inspect_text" do
     subject { brast.inspect_text }
 
@@ -1155,6 +1166,33 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
                           rescue @1
                             exceptions
                               constant_read name=StandardError qualified=false @1
+                            statements
+                              integer value=1 @1
+        TEXT
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "with a variable defined in the rescue clause and the class the clause catches" do
+        let(:else_present) { false }
+        let(:e) { described_class::VariableDefinitionNode.new(span:, name: :e) }
+        let(:rescue_node) { described_class::RescueNode.new(span:, variable: e) }
+        let(:rescue_clause) { with_children(rescue_node, exceptions: [exception], variables: [e], statements: [one]) }
+        let(:statements) { [with_children(begin_node, statements: [body], rescue_clauses: [rescue_clause])] }
+
+        before { rescue_node.exception_class = :ArgumentError }
+
+        let(:expected_text) { <<~TEXT }
+          #{source_header}
+                      begin @1
+                        statements
+                          constant_read name=R qualified=false @1
+                        rescue_clauses
+                          rescue variable=#1 exception_class=ArgumentError @1
+                            exceptions
+                              constant_read name=StandardError qualified=false @1
+                            variables
+                              variable_definition #1 name=e @1
                             statements
                               integer value=1 @1
         TEXT
