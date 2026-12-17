@@ -630,6 +630,7 @@ module BareRuby
                 @subject_types[case_node]
               in Compiler::ASTIR::BareRubyAST::StatementsNode then infer_statements(node.body)
               in Compiler::ASTIR::BareRubyAST::BeginNode then infer_begin(node)
+              in Compiler::ASTIR::BareRubyAST::RetryNode then infer_retry(node)
               in Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode then infer_loop(node)
               in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode |
                  Compiler::ASTIR::BareRubyAST::ReturnNode
@@ -1187,7 +1188,9 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one method infers the protected body, the else clause and the rescue clauses and merges the types and the tables of the ways that end
+            # rubocop:disable-next Metrics/PerceivedComplexity -- retry returns to the body before ordinary exits run cleanup
             def infer_begin(node)
+              @current_types = merge_tables([@current_types, @loop_tables[node]]) if @loop_tables.key?(node)
               body_type, raised = collect_completions { infer_statements(node.statements) }
               normal_type = body_type
               outgoing = []
@@ -1200,12 +1203,25 @@ module BareRuby
                                       exception_class: nil, exception_origin: nil, handled: @handled.dup)
               outgoing.concat(infer_rescue_clauses(node, raised))
               outgoing << normal unless normal_type == :never
-              endings = outgoing.flat_map { infer_ensure(node, it) }
+              retries, exits = outgoing.partition { it.kind == :retry && it.target.equal?(node) }
+              retry_tables = retries.map do |retry_exit|
+                retry_exit.table.reject { |variable, _| inside?(variable, node) }
+              end
+              join_loop_table(node, retry_tables)
+              endings = exits.flat_map { infer_ensure(node, it) }
               normal_endings, transfers = endings.partition { it.kind == :normal }
               transfers.each { route_completion(it) }
               end_tables = normal_endings.map(&:table)
               @current_types = end_tables.empty? ? normal_table : merge_tables(end_tables)
               normal_endings.map(&:type).reduce(:never) { |type_name, other| least_upper_bound(type_name, other) }
+            end
+
+            def infer_retry(node)
+              completion = Completion.new(kind: :retry, source: node, target: node.target, type: nil,
+                                          table: @current_types.dup, exception_class: nil, exception_origin: nil,
+                                          handled: @handled.dup)
+              route_completion(completion)
+              :never
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- find the rescue that owns the cleanup before updating the pending exit

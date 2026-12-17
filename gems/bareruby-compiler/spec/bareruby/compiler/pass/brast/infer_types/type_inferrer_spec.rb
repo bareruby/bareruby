@@ -15393,7 +15393,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #4 name=b type=Int32
                             variable_definition #5 name=d type=Int32
                             variable_definition #6 name=g type=Int32
-                            variable_definition #7 name=f type=Int32?
+                            variable_definition #7 name=f type=Int32
                             variable_definition #8 name=h type=Int32
                             variable_definition #9 name=q type=Int32
                           statements reachable=false
@@ -15474,7 +15474,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     integer value=1 @31
                               subsequent reachable=true
                                 retry target=#2 @33
-                            local_variable_read variable=#7 type=Int32? @35
+                            local_variable_read variable=#7 type=Int32 @35
                             begin #11 @36
                               statements
                                 integer value=1 @37
@@ -15593,6 +15593,29 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       RUBY
 
       it { is_expected.to match(/local_variable_read variable=#\d+ type=Int32 @13/) }
+    end
+
+    context "with a retry that runs an inner ensure before the next trial" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class RetryError < Exception
+        end
+        count = nil
+        begin
+          count
+          Primitive.raise_exception(RetryError)
+        rescue RetryError
+          begin
+            retry
+          ensure
+            count = 1
+          end
+        end
+      RUBY
+
+      it { is_expected.to match(/local_variable_read variable=#\d+ type=Int32\? @12/) }
     end
 
     context "with locals a rescue clause writes on some ways that reach a read of them" do
