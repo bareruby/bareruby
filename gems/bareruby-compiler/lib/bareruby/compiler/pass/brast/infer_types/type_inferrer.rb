@@ -46,6 +46,8 @@ module BareRuby
               @rescue_templates = {}.compare_by_identity
               @rescue_copies = {}.compare_by_identity
               @handled = []
+              @transfers = { summaries: {}.compare_by_identity, origins: {}.compare_by_identity,
+                             blocks: {}.compare_by_identity }
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -57,6 +59,7 @@ module BareRuby
                 @changed = false
                 @inferred = {}.compare_by_identity
                 @mismatched_callees.clear
+                @transfers.fetch(:origins).clear
                 program = @root.programs.after
                 until program.terminal?
                   infer_program(program)
@@ -320,6 +323,9 @@ module BareRuby
               @rescue_copies.each_value do |copies|
                 copies.each_value { it.delete unless @inferred.key?(it) }
               end
+              @ensure_copies.each_value do |copies|
+                copies.each_value { it.delete unless @inferred.key?(it) }
+              end
               nil
             end
 
@@ -556,7 +562,49 @@ module BareRuby
               accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
               return :never if accepted.empty?
 
-              accepted.map { it.return_variable.type }.reduce { |left, right| least_upper_bound(left, right) }
+              type = accepted.map { it.return_variable.type }.reduce { |left, right| least_upper_bound(left, right) }
+              if type.nil?
+                waiting = Completion.new(kind: :pending, source: nil, target: nil, type: nil,
+                                         table: nil, exception_class: nil, exception_origin: nil, handled: nil)
+                route_completion(waiting)
+              end
+              type
+            end
+
+            def record_transfers(owner, completions)
+              transfers = completions.map do |completion|
+                visible = completion.table.reject { |variable, _| inside?(variable, owner) }
+                [completion.with(table: visible), @transfers.fetch(:origins).fetch(completion, [])]
+              end.uniq
+              summaries = @transfers.fetch(:summaries)
+              return if summaries.fetch(owner, []) == transfers
+
+              summaries[owner] = transfers
+              @changed = true
+              nil
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- a shared yield summary must be filtered at the call that supplied the block
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- retain the origin across forwarding and cleanup
+            def propagate_transfers(call, owner)
+              ast = Compiler::ASTIR::BareRubyAST
+              @transfers.fetch(:summaries).fetch(owner, []).each do |completion, origins|
+                # Keep the yielding method shared while selecting the paths of the supplied literal.
+                bindings, remaining = origins.partition { |method, _| method.equal?(owner) }
+                blocks = @transfers.fetch(:blocks).fetch(call, [])
+                next unless bindings.all? { |_, block| blocks.include?(block) }
+
+                if call.is_a?(ast::YieldNode) || (call.is_a?(ast::SuperNode) && call.block.after.terminal?)
+                  method = Enumerator.produce(call.parent, &:parent).find { it.is_a?(ast::MethodDefinitionNode) }
+                  remaining << [method, owner] if call.is_a?(ast::YieldNode)
+                  remaining.concat(bindings.map { |_, block| [method, block] }) if call.is_a?(ast::SuperNode)
+                end
+                table = @current_types.merge(completion.table)
+                propagated = completion.with(source: call, table:, handled: @handled.dup)
+                @transfers.fetch(:origins)[propagated] = remaining.uniq
+                route_completion(propagated)
+              end
+              nil
             end
 
             def record_invocation(members, arguments)
@@ -579,17 +627,33 @@ module BareRuby
               result
             end
 
-            # rubocop:disable-next Metrics/MethodLength -- one loop infers the statements and keeps the exceptions of the statements no run reaches from the places outside
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- keep provisional exits separate from confirmed dead code
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- infer the rest for node annotations without routing its exits
             def infer_statements(terminal)
               depth = @completions.size
               @completions << nil if terminal.reachable == false
               type = :nil
               statement = terminal.after
               until statement.terminal?
-                statement_type = infer_node(statement)
-                @completions << nil if statement_type == :never && type != :never
-                type = statement_type unless type == :never
+                collector = @completions.last || []
+                count = collector.size
+                type = infer_node(statement)
+                if collector.size > count && collector.drop(count).any? { it.kind == :pending }
+                  type = nil
+                  break
+                end
+                break if type == :never
+
                 statement = statement.after
+              end
+              unless statement.terminal?
+                # Confirmed dead jumps retain their type contributions. Provisional ones wait for the next round.
+                @completions << (type == :never ? nil : false)
+                statement = statement.after
+                until statement.terminal?
+                  infer_node(statement)
+                  statement = statement.after
+                end
               end
               @completions.pop(@completions.size - depth)
               type
@@ -1069,7 +1133,7 @@ module BareRuby
                   !parameter.terminal? && parameter.variable.name
                 end
                 retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
-                break_type = infer_block(block, deferred)
+                infer_block(block, deferred)
               end
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
@@ -1077,6 +1141,11 @@ module BareRuby
               literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
               accepted = [(callee if parameters), (call.nil_callee if nil_parameters), *nil_path_rows].compact
               raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: call)
+              @transfers.fetch(:blocks)[call] = proc_type?(block_type) ? proc_members(non_nil_type(block_type)) : []
+              _, transfers = collect_completions { accepted.each { propagate_transfers(call, it) } }
+              breaks, outgoing = transfers.partition { it.kind == :break && it.target.equal?(block) }
+              outgoing.each { route_completion(it) }
+              break_type = breaks.map(&:type).reduce { |left, right| least_upper_bound(left, right) }
               failures = []
               failures << failure_class(rows, callee, parameters) if value_type && value_type != :never
               failures << failure_class(nil_rows, call.nil_callee, nil_parameters) if nilable && !safe_navigation
@@ -1091,6 +1160,9 @@ module BareRuby
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
               type = :never if mismatched
               if break_type && !mismatched && !(callee in { kind: :builtin_def, name: :proc | :lambda })
+                tables = breaks.map(&:table)
+                tables << @current_types unless type == :never
+                @current_types = merge_tables(tables)
                 type = least_upper_bound(type, break_type)
               end
               type = (argument_types.values.last unless value_type == :never) if call.attribute_write && !mismatched
@@ -1139,7 +1211,7 @@ module BareRuby
                 named = parameter && !parameter.terminal? && parameter.variable.name
                 deferred = (callee in { kind: :builtin_def, name: :proc | :lambda }) || named
                 retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
-                break_type = infer_block(block, deferred)
+                infer_block(block, deferred)
               end
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
@@ -1149,11 +1221,20 @@ module BareRuby
               literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
               accepted = [(callee if parameters), *nil_path_rows].compact
               raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: super_node)
+              @transfers.fetch(:blocks)[super_node] =
+                proc_type?(block_type) ? proc_members(non_nil_type(block_type)) : []
+              _, transfers = collect_completions { accepted.each { propagate_transfers(super_node, it) } }
+              breaks, outgoing = transfers.partition { it.kind == :break && it.target.equal?(block) }
+              outgoing.each { route_completion(it) }
+              break_type = breaks.map(&:type).reduce { |left, right| least_upper_bound(left, right) }
               raise_classes([:TypeError], source: super_node) unless nil_path_rows.all?
               return_types = accepted.map { callee_type(it, block_type, literal_type) }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
               return type unless break_type && !(callee in { kind: :builtin_def, name: :proc | :lambda })
 
+              tables = breaks.map(&:table)
+              tables << @current_types unless type == :never
+              @current_types = merge_tables(tables)
               least_upper_bound(type, break_type)
             end
 
@@ -1174,7 +1255,10 @@ module BareRuby
               mismatched = callee && !parameters
               @mismatched_callees << [new_instance, :callee] if mismatched
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
-              raise_classes(@raised.fetch(callee, []), source: new_instance) if parameters
+              if parameters
+                raise_classes(@raised.fetch(callee, []), source: new_instance)
+                propagate_transfers(new_instance, callee)
+              end
               mismatched ? :never : instance_type
             end
 
@@ -1193,6 +1277,7 @@ module BareRuby
               proc_call.callees = callees(members)
               accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
               raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: proc_call)
+              accepted.each { propagate_transfers(proc_call, it) }
               raise_classes([:ArgumentError], source: proc_call) if accepted.any? && accepted.size < members.size
               return unless proc_type?(proc_type)
 
@@ -1205,18 +1290,21 @@ module BareRuby
             def infer_begin(node)
               @current_types = merge_tables([@current_types, @loop_tables[node]]) if @loop_tables.key?(node)
               body_type, raised = collect_completions { infer_statements(node.statements) }
-              normal_type = body_type
+              normal_type = raised.any? { it.kind == :pending } ? :never : body_type
               outgoing = []
               if node.else_clause
-                else_type, outgoing = collect_completions { infer_reachable(node.else_clause, body_type != :never) }
-                normal_type = else_type unless body_type == :never
+                else_type, outgoing = collect_completions { infer_reachable(node.else_clause, normal_type != :never) }
+                normal_type = else_type unless normal_type == :never
               end
               normal_table = @current_types
               normal = Completion.new(kind: :normal, source: node, target: nil, type: normal_type, table: normal_table,
                                       exception_class: nil, exception_origin: nil, handled: @handled.dup)
               outgoing.concat(infer_rescue_clauses(node, raised))
-              outgoing << normal unless normal_type == :never
-              retries, exits = outgoing.partition { it.kind == :retry && it.target.equal?(node) }
+              awaiting_result = normal_type.nil? && outgoing.any? { it.kind == :pending }
+              outgoing << normal unless normal_type == :never || awaiting_result
+              pending, leaving = outgoing.partition { it.kind == :pending }
+              pending.each { route_completion(it) }
+              retries, exits = leaving.partition { it.kind == :retry && it.target.equal?(node) }
               retry_tables = retries.map do |retry_exit|
                 retry_exit.table.reject { |variable, _| inside?(variable, node) }
               end
@@ -1226,6 +1314,8 @@ module BareRuby
               transfers.each { route_completion(it) }
               end_tables = normal_endings.map(&:table)
               @current_types = end_tables.empty? ? normal_table : merge_tables(end_tables)
+              return nil if normal_endings.empty? && (pending.any? || transfers.any? { it.kind == :pending })
+
               normal_endings.map(&:type).reduce(:never) { |type_name, other| least_upper_bound(type_name, other) }
             end
 
@@ -1251,6 +1341,7 @@ module BareRuby
 
               @ensure_templates[owner] ||= [chain.after.detach, chain]
               copy = ensure_copy(owner, completion)
+              @inferred[copy] = true
               @current_types = completion.table.dup
               handled = @handled
               @handled = completion.handled.dup
@@ -1258,7 +1349,11 @@ module BareRuby
               @handled << [owner.exception_class, false] if owner.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode)
               type, outgoing = collect_completions { infer_reachable(copy.statements, true) }
               @handled = handled
-              outgoing << completion.with(table: @current_types) unless type == :never
+              origins = @transfers.fetch(:origins)
+              settled = type != :never && outgoing.none? { it.kind == :pending }
+              outgoing << completion.with(table: @current_types) if settled
+              inherited = origins.fetch(completion, [])
+              outgoing.each { origins[it] = (origins.fetch(it, []) + inherited).uniq }
               outgoing
             end
 
@@ -1329,7 +1424,7 @@ module BareRuby
                   type, transfers = collect_completions { infer_statements(copy.statements) }
                   @handled.pop
                   outgoing.concat(transfers)
-                  next if type == :never
+                  next if type == :never || transfers.any? { it.kind == :pending }
 
                   outgoing << Completion.new(kind: :normal, source: copy, target: nil, type:, table: @current_types,
                                              exception_class: nil, exception_origin: nil, handled: @handled.dup)
@@ -1351,7 +1446,7 @@ module BareRuby
                 end
                 destination = @completions.rfind(&:itself) if ancestor.equal?(target)
               end
-              destination&.push(completion)
+              destination.push(completion) if destination.is_a?(Array)
               nil
             end
 
@@ -1530,6 +1625,7 @@ module BareRuby
               @mismatched_callees << [embedded, :nil_callee] if embedded.nil_callee && !nil_parameters
               accepted = [(embedded.callee if parameters), (embedded.nil_callee if nil_parameters)].compact
               raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: embedded)
+              accepted.each { propagate_transfers(embedded, it) }
               failures = []
               if value_type && value_type != :never
                 failures << (failure_class(rows, embedded.callee, parameters) unless string)
@@ -1550,6 +1646,7 @@ module BareRuby
               yield_node.callees = callees(members)
               accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
               raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: yield_node)
+              accepted.each { propagate_transfers(yield_node, it) }
               failures = [(:ArgumentError if accepted.size < members.size)]
               failures << :LocalJumpError if @block_types[method_definition]&.end_with?("?")
               raise_classes(failures.compact, source: yield_node) if accepted.any?
@@ -1595,9 +1692,14 @@ module BareRuby
               exceptions, transfers = exits.partition { it.kind == :exception }
               widen_raised(block, exceptions.map { [it.exception_class, it.exception_origin] })
               local, outgoing = transfers.partition { it.target.equal?(block) || it.target.equal?(block.body.after) }
-              outgoing.each { route_completion(it) }
               @deferred_blocks.pop if deferred
               breaks, following = local.partition { it.kind == :break && !lambda_literal?(block) }
+              transfers = (outgoing + breaks).reject { it.kind == :pending }.map do |completion|
+                filtered = completion.with(table: completion.table.reject { |variable, type| entry[variable] == type })
+                @transfers.fetch(:origins)[filtered] = @transfers.fetch(:origins).fetch(completion, [])
+                filtered
+              end
+              record_transfers(block, transfers)
               following.each { widen(block.return_variable, it.type) }
               widen(block.return_variable, body_type)
               end_tables = following.map { without_block_variables(it.table, block) }
@@ -1605,7 +1707,7 @@ module BareRuby
               join_loop_table(block, end_tables)
               break_tables = breaks.map { without_block_variables(it.table, block) }
               @current_types = merge_tables([entry, @loop_tables[block], *break_tables].compact)
-              breaks.map(&:type).reduce { |type_name, other| least_upper_bound(type_name, other) }
+              nil
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop walks every sub code block of the body outside nested methods and lambdas
@@ -1910,6 +2012,7 @@ module BareRuby
               returns.each { widen(method_definition.return_variable, it.type) }
               raises = exceptions.select { it.kind == :exception }.map { [it.exception_class, it.exception_origin] }
               widen_raised(method_definition, raises)
+              record_transfers(method_definition, exceptions.reject { %i[exception pending].include?(it.kind) })
               nil
             end
 

@@ -15671,6 +15671,55 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to match(/type=Int32 @26.*type=String @26/m) }
     end
 
+    context "with a block break replaced by a return in the yielding method's ensure" do
+      let(:source) { <<~RUBY }
+        #{prelude}def invoke
+          yield
+        ensure
+          return 1
+        end
+        value = invoke { break "pending" }
+        value
+      RUBY
+
+      it { is_expected.to match(/local_variable_read variable=#\d+ type=Int32 @11/) }
+    end
+
+    context "with a shared yielding method invoked by two different blocks that break" do
+      let(:source) { <<~RUBY }
+        #{prelude}def invoke = yield
+        def left
+          begin
+            invoke { break 1 }
+          ensure
+            0
+          end
+        end
+        def right
+          invoke { break 2 }
+        end
+        left
+        right
+      RUBY
+
+      it { is_expected.not_to include("ensure kind=break") }
+    end
+
+    context "with a block break through ensure before a method's normal return" do
+      let(:source) { <<~RUBY }
+        #{prelude}def invoke
+          yield
+          "unreachable"
+        ensure
+          0
+        end
+        value = invoke { break 1 }
+        value
+      RUBY
+
+      it { is_expected.to match(/local_variable_read variable=#\d+ type=Int32 @12/) }
+    end
+
     context "with locals a rescue clause writes on some ways that reach a read of them" do
       let(:source) { <<~RUBY }
         c = true
@@ -18817,7 +18866,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         scope @18
                           variables
                             variable_definition name=self type=Object
-                            variable_definition #17 type=Proc[() -> never]?
+                            variable_definition #17 type=Proc[() -> never]
                           body
                             call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#2 @18
                               block
