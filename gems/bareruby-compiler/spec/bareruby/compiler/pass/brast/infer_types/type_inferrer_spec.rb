@@ -15394,7 +15394,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #5 name=d type=Int32
                             variable_definition #6 name=g type=Int32
                             variable_definition #7 name=f type=Int32?
-                            variable_definition #8 name=h type=nil
+                            variable_definition #8 name=h type=Int32
                             variable_definition #9 name=q type=Int32
                           statements reachable=false
                             if @5
@@ -15475,18 +15475,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                               subsequent reachable=true
                                 retry target=#2 @33
                             local_variable_read variable=#7 type=Int32? @35
-                            begin @36
+                            begin #11 @36
                               statements
                                 integer value=1 @37
                               ensure_clause
-                                ensure @38
-                                  statements
+                                ensure kind=normal source=#11 @38
+                                  statements reachable=true
                                     write @39
                                       target
                                         local_variable_target variable=#8 @39
                                       value
                                         integer value=1 @39
-                            local_variable_read variable=#8 type=nil @41
+                            local_variable_read variable=#8 type=Int32 @41
                             if @42
                               predicate
                                 local_variable_read variable=#1 type=Bool @42
@@ -15502,6 +15502,29 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       TEXT
 
       it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an else value followed by an assignment in ensure" do
+      let(:source) { <<~RUBY }
+        value = begin
+          1
+        rescue
+          :rescued
+        else
+          "value"
+        ensure
+          count = 1
+        end
+        value
+        count
+      RUBY
+
+      let(:expected_reads) { <<~TEXT.gsub(/^/, " " * 12) }
+        local_variable_read variable=#1 type=String @10
+        local_variable_read variable=#2 type=Int32 @11
+      TEXT
+
+      it { is_expected.to include(expected_reads) }
     end
 
     context "with locals a rescue clause writes on some ways that reach a read of them" do

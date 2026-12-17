@@ -10,6 +10,8 @@ module BareRuby
           # TypeInferrer stays one class instead of one per kind of node, so it grows with each kind of node it infers.
           class TypeInferrer # rubocop:disable Metrics/ClassLength
             INT_WIDTH = 32
+            Completion = Data.define(:kind, :source, :target, :type, :table,
+                                     :exception_class, :exception_origin, :handled)
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method starts every table the inference keeps across the rounds and the loops
             def initialize(root, definitions)
@@ -42,6 +44,8 @@ module BareRuby
               @array_element_types = {}
               @raised = {}.compare_by_identity
               @raising = []
+              @ensure_templates = {}.compare_by_identity
+              @ensure_copies = {}.compare_by_identity
               @rescue_templates = {}.compare_by_identity
               @rescue_copies = {}.compare_by_identity
               @handled = []
@@ -1190,6 +1194,7 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one method infers the protected body, the else clause and the rescue clauses and merges the types and the tables of the ways that end
+            # rubocop:disable-next Metrics/PerceivedComplexity -- each exit remains separate until its ensure completes
             def infer_begin(node)
               body_type, raised = collect_raised { infer_statements(node.statements) }
               normal_type = body_type
@@ -1201,11 +1206,36 @@ module BareRuby
               normal_table = @current_types
               @current_types = normal_table.dup
               types, tables = infer_rescue_clauses(node, raised)
-              end_tables = []
-              end_tables << normal_table unless normal_type == :never
+              normal = Completion.new(kind: :normal, source: node, target: nil, type: normal_type, table: normal_table,
+                                      exception_class: nil, exception_origin: nil, handled: @handled.dup)
+              endings = infer_ensure(node, normal)
+              end_tables = endings.map(&:table)
               types.each_with_index { |type, index| end_tables << tables[index] unless type == :never }
               @current_types = end_tables.empty? ? normal_table : merge_tables(end_tables)
-              [normal_type, *types].reduce { |type_name, other| least_upper_bound(type_name, other) }
+              [*endings.map(&:type), *types].reduce(:never) { |type_name, other| least_upper_bound(type_name, other) }
+            end
+
+            # rubocop:disable-next Metrics/AbcSize -- the clause runs against its incoming local types before resuming the pending exit
+            def infer_ensure(node, completion)
+              return [] if completion.type == :never
+              return [completion] if node.ensure_clause.after.terminal?
+
+              @ensure_templates[node] ||= node.ensure_clause.after.detach
+              copy = ensure_copy(node, completion)
+              @current_types = completion.table.dup
+              copy.statements.reachable = true
+              type = infer_statements(copy.statements)
+              type == :never ? [] : [completion.with(table: @current_types)]
+            end
+
+            def ensure_copy(node, completion)
+              copies = @ensure_copies[node] ||= {}
+              template = @ensure_templates.fetch(node)
+              key = completion.to_h.values_at(:kind, :source, :target, :exception_class)
+              copies[key] ||= template.duplicate.tap do |copy|
+                copy.kind, copy.source, copy.target, copy.exception_class = key
+                node.ensure_clause.insert_before(copy)
+              end
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method matches every exception to the first clause that catches it and infers a copy of the clause for each class
