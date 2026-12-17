@@ -1388,6 +1388,14 @@ module BareRuby
               embedded.nil_callee, nil_parameters = resolve_call(:nil, nil_rows, [], nil)
               @mismatched_callees << [embedded, :callee] if embedded.callee && !parameters
               @mismatched_callees << [embedded, :nil_callee] if embedded.nil_callee && !nil_parameters
+              accepted = [(embedded.callee if parameters), (embedded.nil_callee if nil_parameters)].compact
+              raise_classes(accepted.flat_map { @raised.fetch(it, []) })
+              failures = []
+              if value_type && value_type != :never
+                failures << (failure_class(rows, embedded.callee, parameters) unless string)
+              end
+              failures << failure_class(nil_rows, embedded.nil_callee, nil_parameters) if type&.end_with?("?")
+              raise_classes(failures.compact.uniq) if failures.include?(nil)
               type
             end
 

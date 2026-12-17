@@ -18037,5 +18037,175 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with interpolations whose to_s raises, is missing on the value or is missing on every way" do
+      let(:source) { <<~'RUBY' }
+        class BasicObject
+          def initialize; end
+        end
+        class Object < BasicObject
+        end
+        class NilClass
+          def to_s = Primitive.raise_exception(Bar)
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class Bar < StandardError
+        end
+        class NameError < StandardError
+        end
+        class NoMethodError < NameError
+        end
+        c = true
+        y = c ? 1 : nil
+        begin
+          "#{y}"
+        rescue => e
+          e; nil
+        end
+        begin
+          "#{2}"
+        rescue => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                    variable_definition #2 name=y type=Int32?
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                          body
+                            method_definition #3 name=initialize kind=def forwarding=false return_variable=#4 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Bar
+                                    variable_definition #4 type=nil
+                    class @4
+                      constant_path
+                        constant_read name=Object qualified=false @4
+                      body
+                        scope @4
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @6
+                      constant_path
+                        constant_read name=NilClass qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=#<Class:NilClass>
+                          body
+                            method_definition #5 name=to_s kind=def forwarding=false return_variable=#6 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=nil
+                                    variable_definition #6 type=never
+                                  body
+                                    raise_exception forwarding=false exception_class=Bar callee=#3 @7
+                                      arguments
+                                        argument @7
+                                          value
+                                            constant_read name=Bar qualified=false type=#<Class:Bar> owners=[:Object] @7
+                    class @9
+                      constant_path
+                        constant_read name=Exception qualified=false @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @11
+                      constant_path
+                        constant_read name=StandardError qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @13
+                      constant_path
+                        constant_read name=Bar qualified=false @13
+                      body
+                        scope @13
+                          variables
+                            variable_definition name=self type=#<Class:Bar>
+                    class @15
+                      constant_path
+                        constant_read name=NameError qualified=false @15
+                      body
+                        scope @15
+                          variables
+                            variable_definition name=self type=#<Class:NameError>
+                    class @17
+                      constant_path
+                        constant_read name=NoMethodError qualified=false @17
+                      body
+                        scope @17
+                          variables
+                            variable_definition name=self type=#<Class:NoMethodError>
+                    write @19
+                      target
+                        local_variable_target variable=#1 @19
+                      value
+                        true @19
+                    write @20
+                      target
+                        local_variable_target variable=#2 @20
+                      value
+                        if @20
+                          predicate
+                            local_variable_read variable=#1 type=Bool @20
+                          statements reachable=true
+                            integer value=1 @20
+                          subsequent reachable=true
+                            nil @20
+                    begin @21
+                      statements
+                        interpolated_string @22
+                          parts
+                            embedded_statements type=Int32? nil_callee=#5 @22
+                              body
+                                local_variable_read variable=#2 type=Int32? @22
+                      rescue_clauses
+                        rescue variable=#7 exception_class=Bar @23
+                          variables
+                            variable_definition #7 name=e type=Bar
+                          statements reachable=true
+                            local_variable_read variable=#7 type=Bar @24
+                            nil @24
+                        rescue variable=#8 exception_class=NoMethodError @23
+                          variables
+                            variable_definition #8 name=e type=NoMethodError
+                          statements reachable=true
+                            local_variable_read variable=#8 type=NoMethodError @24
+                            nil @24
+                    begin @26
+                      statements
+                        interpolated_string @27
+                          parts
+                            embedded_statements type=Int32 @27
+                              body
+                                integer value=2 @27
+                      rescue_clauses
+                        rescue variable=#9 @28
+                          variables
+                            variable_definition #9 name=e type=nil
+                          statements reachable=false
+                            local_variable_read variable=#9 type=nil @29
+                            nil @29
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
