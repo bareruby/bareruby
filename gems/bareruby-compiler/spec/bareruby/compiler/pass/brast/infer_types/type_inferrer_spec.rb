@@ -15639,6 +15639,38 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.not_to include("rescue exception_class=PendingError") }
     end
 
+    context "with a local assigned in rescue whose type is used only by the corresponding ensure" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception; end
+        class FirstError < CleanupError
+          def code = 1
+        end
+        class SecondError < CleanupError
+          def code = "second"
+        end
+        def run(flag)
+          begin
+            if flag
+              Primitive.raise_exception(FirstError)
+            else
+              Primitive.raise_exception(SecondError)
+            end
+          rescue CleanupError => e
+            code = e.code
+            nil
+          ensure
+            code
+          end
+        end
+        run(true)
+      RUBY
+
+      it { is_expected.to match(/type=Int32 @26.*type=String @26/m) }
+    end
+
     context "with locals a rescue clause writes on some ways that reach a read of them" do
       let(:source) { <<~RUBY }
         c = true

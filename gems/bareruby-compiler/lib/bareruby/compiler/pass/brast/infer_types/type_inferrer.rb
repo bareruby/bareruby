@@ -157,12 +157,24 @@ module BareRuby
                 variables = node.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
                 variables.each { (references[it] ||= []) << node }
               end
+              retry_targets = nodes.grep(Compiler::ASTIR::BareRubyAST::RetryNode).map(&:target)
+              cleanup_bodies = nodes.grep(Compiler::ASTIR::BareRubyAST::BeginNode).reject do |body|
+                retry_targets.include?(body) ||
+                  body.rescue_clauses.after.terminal? || body.ensure_clause.after.terminal?
+              end
               nodes.grep(Compiler::ASTIR::BareRubyAST::ScopeNode).each do |scope|
                 variable = scope.variables.after
                 until variable.terminal?
                   following = variable.after
-                  targets = clause_targets(variable, references.fetch(variable, []))
-                  if targets&.keys&.all? { assigned_before_reads?(variable, it) }
+                  refs = references.fetch(variable, [])
+                  fallback, specialized = refs.partition do |reference|
+                    cleanup_bodies.any? { |body| inside?(reference, body.ensure_clause.after) }
+                  end
+                  targets = clause_targets(variable, specialized)
+                  fallback_covered = fallback.all? do |reference|
+                    targets&.keys&.any? { inside?(reference, it.parent.ensure_clause.after) }
+                  end
+                  if fallback_covered && targets&.keys&.all? { assigned_before_reads?(variable, it) }
                     targets.each do |clause, clause_references|
                       definition = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: variable.span,
                                                                                             name: variable.name)
@@ -171,7 +183,7 @@ module BareRuby
                       copies[variable] = definition
                       clause_references.each { it.redirect_references(copies) }
                     end
-                    variable.delete
+                    variable.delete if fallback.empty?
                   end
                   variable = following
                 end
@@ -192,7 +204,8 @@ module BareRuby
                   parent = node.parent
                   in_block ||= parent.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) ||
                                parent.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
-                  if parent.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode) && node.sub_code_block_name == :statements
+                  if parent.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode) &&
+                     %i[statements ensure_clauses].include?(node.sub_code_block_name)
                     chain << [parent, in_block]
                   end
                   node = parent
