@@ -15548,6 +15548,37 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to match(/local_variable_read variable=#\d+ type=Int32 @17/) }
     end
 
+    context "with two rescue classes read by the same ensure" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception; end
+        class FirstError < CleanupError
+          def cleanup = 1
+        end
+        class SecondError < CleanupError
+          def cleanup = "second"
+        end
+        def run(flag)
+          begin
+            if flag
+              Primitive.raise_exception(FirstError)
+            else
+              Primitive.raise_exception(SecondError)
+            end
+          rescue CleanupError => e
+            nil
+          ensure
+            e.cleanup
+          end
+        end
+        run(true)
+      RUBY
+
+      it { is_expected.to match(/call name=cleanup .*callee=#\d+ @25.*call name=cleanup .*callee=#\d+ @25/m) }
+    end
+
     context "with locals a rescue clause writes on some ways that reach a read of them" do
       let(:source) { <<~RUBY }
         c = true

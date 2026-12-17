@@ -110,6 +110,10 @@ module BareRuby
               until pending.empty?
                 node = pending.pop
                 nodes << node
+                if node.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode)
+                  cleanup = node.parent.ensure_clause.after
+                  node.ensure_clauses.insert_before(cleanup.duplicate) unless cleanup.terminal?
+                end
                 node.sub_code_blocks.each_value do |terminal_node|
                   child = terminal_node.after
                   until child.terminal?
@@ -122,17 +126,17 @@ module BareRuby
               variables.each do |variable|
                 references = nodes.select { |node| node.deconstruct_keys(nil).values.any? { it.equal?(variable) } }
                 clauses = {}.compare_by_identity
-                kept = false
+                outside = []
                 references.each do |reference|
                   clause = reference
                   until clause.nil? ||
                         (clause.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode) && clause.variable.equal?(variable))
                     clause = clause.parent
                   end
-                  kept ||= clause.nil?
-                  (clauses[clause] ||= []) << reference if clause
+                  clause ? (clauses[clause] ||= []) << reference : outside << reference
                 end
-                next if kept
+                direct = clauses.keys.map(&:parent).uniq
+                next unless outside.all? { |reference| direct.any? { inside?(reference, it.ensure_clause.after) } }
 
                 clauses.each do |clause, clause_references|
                   definition = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: variable.span,
@@ -142,7 +146,7 @@ module BareRuby
                   copies[variable] = definition
                   clause_references.each { it.redirect_references(copies) }
                 end
-                variable.delete
+                variable.delete if outside.empty?
               end
               separate_clause_variables(nodes)
             end
@@ -1215,12 +1219,20 @@ module BareRuby
               normal_endings.map(&:type).reduce(:never) { |type_name, other| least_upper_bound(type_name, other) }
             end
 
-            # rubocop:disable-next Metrics/AbcSize -- the clause runs against its incoming local types before resuming the pending exit
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- find the rescue that owns the cleanup before updating the pending exit
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- the pending exit and the local types must use the same copy
             def infer_ensure(node, completion)
-              return [completion] if node.ensure_clause.after.terminal?
+              rescue_clause = completion.source
+              until rescue_clause.nil? || rescue_clause.equal?(node) ||
+                    (rescue_clause.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode) && rescue_clause.parent.equal?(node))
+                rescue_clause = rescue_clause.parent
+              end
+              owner = rescue_clause || node
+              chain = owner.equal?(node) ? node.ensure_clause : owner.ensure_clauses
+              return [completion] if chain.after.terminal?
 
-              @ensure_templates[node] ||= node.ensure_clause.after.detach
-              copy = ensure_copy(node, completion)
+              @ensure_templates[owner] ||= [chain.after.detach, chain]
+              copy = ensure_copy(owner, completion)
               @current_types = completion.table.dup
               handled = @handled
               @handled = [*completion.handled, *completion.exception_class]
@@ -1232,11 +1244,11 @@ module BareRuby
 
             def ensure_copy(node, completion)
               copies = @ensure_copies[node] ||= {}
-              template = @ensure_templates.fetch(node)
+              template, chain = @ensure_templates.fetch(node)
               key = completion.to_h.values_at(:kind, :source, :target, :exception_class)
               copies[key] ||= template.duplicate.tap do |copy|
                 copy.kind, copy.source, copy.target, copy.exception_class = key
-                node.ensure_clause.insert_before(copy)
+                chain.insert_before(copy)
               end
             end
 
