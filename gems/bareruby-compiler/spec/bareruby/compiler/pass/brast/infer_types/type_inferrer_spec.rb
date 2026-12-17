@@ -15527,6 +15527,27 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to include(expected_reads) }
     end
 
+    context "with an uncaught exception passing through an inner ensure" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception
+        end
+        begin
+          begin
+            Primitive.raise_exception(CleanupError)
+          ensure
+            cleaned = 1
+          end
+        rescue CleanupError
+          cleaned
+        end
+      RUBY
+
+      it { is_expected.to match(/local_variable_read variable=#\d+ type=Int32 @17/) }
+    end
+
     context "with locals a rescue clause writes on some ways that reach a read of them" do
       let(:source) { <<~RUBY }
         c = true
