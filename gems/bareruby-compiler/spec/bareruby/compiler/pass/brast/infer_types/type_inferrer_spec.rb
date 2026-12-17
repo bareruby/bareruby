@@ -19234,5 +19234,143 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with an element write that may fall outside the array" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Array
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class IndexError < StandardError
+        end
+        class RangeError < StandardError
+        end
+        a = [1]
+        begin
+          a[0] = 2
+        rescue => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Array[Int32]
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        constant_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @5
+                      constant_path
+                        constant_read name=Array qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Array>
+                          body
+                            method_definition #2 name=[]= kind=def forwarding=false return_variable=#5 @6
+                              positional_parameters
+                                parameter variable=#3 @6
+                                parameter variable=#4 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Array[Int32]
+                                    variable_definition #3 name=index type=Int32
+                                    variable_definition #4 name=value type=Int32
+                                    variable_definition #5 type=Int32
+                                  body
+                                    primitive_call name=array_store @7
+                                      arguments
+                                        argument @7
+                                          value
+                                            local_variable_read variable=#3 type=Int32 @7
+                                        argument @7
+                                          value
+                                            local_variable_read variable=#4 type=Int32 @7
+                    class @10
+                      constant_path
+                        constant_read name=Exception qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @12
+                      constant_path
+                        constant_read name=StandardError qualified=false @12
+                      body
+                        scope @12
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @14
+                      constant_path
+                        constant_read name=IndexError qualified=false @14
+                      body
+                        scope @14
+                          variables
+                            variable_definition name=self type=#<Class:IndexError>
+                    class @16
+                      constant_path
+                        constant_read name=RangeError qualified=false @16
+                      body
+                        scope @16
+                          variables
+                            variable_definition name=self type=#<Class:RangeError>
+                    write @18
+                      target
+                        local_variable_target variable=#1 @18
+                      value
+                        array @18
+                          elements
+                            integer value=1 @18
+                    begin @19
+                      statements
+                        call name=[]= safe_navigation=false forwarding=false attribute_write=true callee=#2 @20
+                          receiver
+                            local_variable_read variable=#1 type=Array[Int32] @20
+                          arguments
+                            argument parameter=#3 @20
+                              value
+                                integer value=0 @20
+                            argument parameter=#4 @20
+                              value
+                                integer value=2 @20
+                      rescue_clauses
+                        rescue variable=#6 exception_class=IndexError @21
+                          variables
+                            variable_definition #6 name=e type=IndexError
+                          statements reachable=true
+                            local_variable_read variable=#6 type=IndexError @22
+                            nil @22
+                        rescue variable=#7 exception_class=RangeError @21
+                          variables
+                            variable_definition #7 name=e type=RangeError
+                          statements reachable=true
+                            local_variable_read variable=#7 type=RangeError @22
+                            nil @22
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

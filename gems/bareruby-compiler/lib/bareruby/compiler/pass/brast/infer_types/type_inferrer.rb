@@ -1382,6 +1382,7 @@ module BareRuby
 
               value_type = argument_types.values.last
               widen_array_elements(array_type, value_type == :never ? :nil : value_type) if array
+              raise_classes(%i[IndexError RangeError])
               value_type
             end
 
