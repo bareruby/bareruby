@@ -17410,5 +17410,177 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with native rows that declare the exceptions they raise, one of them chosen for a nil argument" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Integer
+          Primitive.native_def :read, function: :read_int, returns: Int, parameters: { self: Int, size: Int }, raises: [ReadError]
+          Primitive.native_def :read, function: :read_nil, returns: Int, parameters: { self: Int, size: nil }, raises: [Io::TimeoutError]
+          Primitive.native_def :peek, function: :peek, returns: Int, parameters: { self: Int }
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class ReadError < StandardError
+        end
+        module Io
+          class TimeoutError < StandardError
+          end
+        end
+        c = true
+        x = c ? 2 : nil
+        begin
+          1.peek
+          1.read(x)
+        rescue => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                    variable_definition #2 name=x type=Int32?
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        constant_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @5
+                      constant_path
+                        constant_read name=Integer qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #3 name=read kind=native_def function=read_int forwarding=false return_variable=#5 @6
+                              positional_parameters
+                                parameter variable=#4 @6
+                              raises
+                                constant_read name=ReadError qualified=false type=#<Class:ReadError> owners=[:Object] @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #4 name=size type=Int32
+                                    variable_definition #5 type=Int32
+                            method_definition #6 name=read kind=native_def function=read_nil forwarding=false return_variable=#8 @7
+                              positional_parameters
+                                parameter variable=#7 @7
+                              raises
+                                constant_read name=TimeoutError qualified=true type=#<Class:Io::TimeoutError> owners=[:Io] @7
+                                  receiver
+                                    constant_read name=Io qualified=false type=#<Class:Io> owners=[:Object] @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #7 name=size type=nil
+                                    variable_definition #8 type=Int32
+                            method_definition #9 name=peek kind=native_def function=peek forwarding=false return_variable=#10 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #10 type=Int32
+                    class @10
+                      constant_path
+                        constant_read name=Exception qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @12
+                      constant_path
+                        constant_read name=StandardError qualified=false @12
+                      body
+                        scope @12
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @14
+                      constant_path
+                        constant_read name=ReadError qualified=false @14
+                      body
+                        scope @14
+                          variables
+                            variable_definition name=self type=#<Class:ReadError>
+                    module @16
+                      constant_path
+                        constant_read name=Io qualified=false @16
+                      body
+                        scope @16
+                          variables
+                            variable_definition name=self type=#<Class:Io>
+                          body
+                            class @17
+                              constant_path
+                                constant_read name=TimeoutError qualified=false @17
+                              body
+                                scope @17
+                                  variables
+                                    variable_definition name=self type=#<Class:Io::TimeoutError>
+                    write @20
+                      target
+                        local_variable_target variable=#1 @20
+                      value
+                        true @20
+                    write @21
+                      target
+                        local_variable_target variable=#2 @21
+                      value
+                        if @21
+                          predicate
+                            local_variable_read variable=#1 type=Bool @21
+                          statements reachable=true
+                            integer value=2 @21
+                          subsequent reachable=true
+                            nil @21
+                    begin @22
+                      statements
+                        call name=peek safe_navigation=false forwarding=false attribute_write=false callee=#9 @23
+                          receiver
+                            integer value=1 @23
+                        call name=read safe_navigation=false forwarding=false attribute_write=false callee=#3 @24
+                          receiver
+                            integer value=1 @24
+                          arguments
+                            argument parameter=#4 @24
+                              value
+                                local_variable_read variable=#2 type=Int32? @24
+                          nil_argument_paths
+                            nil_argument_path nil_arguments=[0] callee=#6 @24
+                      rescue_clauses
+                        rescue variable=#11 exception_class=ReadError @25
+                          variables
+                            variable_definition #11 name=e type=ReadError
+                          statements reachable=true
+                            local_variable_read variable=#11 type=ReadError @26
+                            nil @26
+                        rescue variable=#12 exception_class=Io::TimeoutError @25
+                          variables
+                            variable_definition #12 name=e type=Io::TimeoutError
+                          statements reachable=true
+                            local_variable_read variable=#12 type=Io::TimeoutError @26
+                            nil @26
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

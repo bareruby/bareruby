@@ -50,6 +50,7 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
             def infer
               replace_int_names
+              collect_native_raises
               separate_rescue_variables
               loop do
                 @changed = false
@@ -78,6 +79,20 @@ module BareRuby
                 until variable.terminal?
                   variable.type = names.fetch(variable.type, variable.type)
                   variable = variable.after
+                end
+              end
+              nil
+            end
+
+            # rubocop:disable-next Metrics/AbcSize -- one loop resolves the constants of every native_def row in the table
+            def collect_native_raises
+              rows = @definitions.values.flat_map { it[:methods].values.flatten }.select { it.kind == :native_def }
+              rows.each do |row|
+                @raised[row] = []
+                constant = row.raises.after
+                until constant.terminal?
+                  @raised[row] << infer_node(constant).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                  constant = constant.after
                 end
               end
               nil
