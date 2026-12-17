@@ -1046,6 +1046,11 @@ module BareRuby
               literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
               accepted = [(callee if parameters), (call.nil_callee if nil_parameters), *nil_path_rows].compact
               raise_classes(accepted.flat_map { @raised.fetch(it, []) })
+              failures = []
+              failures << failure_class(rows, callee, parameters) if value_type && value_type != :never
+              failures << failure_class(nil_rows, call.nil_callee, nil_parameters) if nilable && !safe_navigation
+              failures << nil if safe_navigation && value_type != receiver_type
+              raise_classes(failures.compact.uniq) if failures.include?(nil)
               mismatched = accepted.empty? && !(callee || call.nil_callee).nil?
               return_types = accepted.map { callee_type(it, block_type, literal_type) }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
@@ -1260,6 +1265,13 @@ module BareRuby
                 exception = exception.after
               end
               class_names.empty? ? [:StandardError] : class_names
+            end
+
+            def failure_class(rows, callee, parameters)
+              if rows.nil? then :NoMethodError
+              elsif callee.nil? then :TypeError
+              elsif parameters.nil? then :ArgumentError
+              end
             end
 
             def collect_raised
