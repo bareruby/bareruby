@@ -1254,7 +1254,7 @@ module BareRuby
 
                 class_names.each do |class_name|
                   copy = rescue_copy(original, class_name)
-                  copy.exception_class = class_name
+                  copy.variable.type = nil if copy.statements.reachable == false && copy.variable&.parent.equal?(copy)
                   copy.statements.reachable = true
                   rescued_classes(copy)
                   @current_types = merge_tables(caught[original].select { it.first == class_name }.map(&:last))
@@ -1274,14 +1274,15 @@ module BareRuby
 
             def rescue_copy(rescue_node, class_name)
               copies = @rescue_copies[rescue_node] ||= {}
-              unless copies.key?(class_name)
+              copy = copies[class_name] ||= begin
                 copy = copies.empty? ? rescue_node : @rescue_templates[rescue_node].duplicate
                 copies.values.last.insert_after(copy) unless copies.empty?
                 @changed = true
-                copies[class_name] = copy
+                copy
               end
-              @inferred[copies[class_name]] = true
-              copies[class_name]
+              copy.exception_class = class_name
+              @inferred[copy] = true
+              copy
             end
 
             def rescued_classes(rescue_node)
