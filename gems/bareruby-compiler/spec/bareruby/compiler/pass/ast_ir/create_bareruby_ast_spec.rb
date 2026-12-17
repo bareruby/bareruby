@@ -1046,6 +1046,29 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a native method definition that declares the exceptions it raises" do
+      let(:source) { <<~RUBY }
+        Primitive.native_def :read, function: :read, returns: Int, parameters: {}, raises: [ReadError, Io::TimeoutError]
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    method_definition name=read kind=native_def function=read forwarding=false return_variable=#1 @1
+                      raises
+                        constant_read name=ReadError qualified=false @1
+                        constant_read name=TimeoutError qualified=true @1
+                          receiver
+                            constant_read name=Io qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self
+                            variable_definition #1 type=Int
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a built-in method definition" do
       let(:source) { <<~RUBY }
         Primitive.builtin_def :proc, returns: Proc, parameters: {}
