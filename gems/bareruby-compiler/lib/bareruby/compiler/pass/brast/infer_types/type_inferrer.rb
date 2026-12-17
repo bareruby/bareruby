@@ -1051,6 +1051,9 @@ module BareRuby
               failures << failure_class(nil_rows, call.nil_callee, nil_parameters) if nilable && !safe_navigation
               failures << nil if safe_navigation && value_type != receiver_type
               nil_path_rows.each { failures << (:TypeError unless it) }
+              if (callee in { kind: :builtin_def, name: :proc }) && block.is_a?(Compiler::ASTIR::BareRubyAST::BlockArgumentNode)
+                failures << (:ArgumentError if block_type&.end_with?("?"))
+              end
               raise_classes(failures.compact.uniq) if failures.include?(nil)
               mismatched = accepted.empty? && !(callee || call.nil_callee).nil?
               return_types = accepted.map { callee_type(it, block_type, literal_type) }
@@ -1145,7 +1148,7 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
-            # rubocop:disable-next Metrics/MethodLength -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
             def infer_proc_call(proc_call)
               scope = proc_call.parent
               until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
@@ -1157,7 +1160,9 @@ module BareRuby
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
               members = proc_type?(proc_type) ? proc_members(non_nil_type(proc_type)) : []
               proc_call.callees = callees(members)
-              raise_classes(members.flat_map { @raised.fetch(it, []) })
+              accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
+              raise_classes(accepted.flat_map { @raised.fetch(it, []) })
+              raise_classes([:ArgumentError]) if accepted.any? && accepted.size < members.size
               return unless proc_type?(proc_type)
 
               record_invocation(members, arguments)
@@ -1399,7 +1404,8 @@ module BareRuby
               type
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method finds the method a yield is in, records the arguments in the literals that method was given and returns their type
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the method a yield is in, records the arguments in the literals that method was given and returns their type
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the method a yield is in, records the arguments in the literals that method was given and returns their type
             def infer_yield(yield_node)
               argument_types = infer_arguments(yield_node)
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
@@ -1407,7 +1413,11 @@ module BareRuby
               method_definition = method_definition.parent until method_definition.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
               members = yielded_members(method_definition)
               yield_node.callees = callees(members)
-              raise_classes(members.flat_map { @raised.fetch(it, []) })
+              accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
+              raise_classes(accepted.flat_map { @raised.fetch(it, []) })
+              failures = [(:ArgumentError if accepted.size < members.size)]
+              failures << :LocalJumpError if @block_types[method_definition]&.end_with?("?")
+              raise_classes(failures.compact) if accepted.any?
               return :never if @block_keys.fetch(method_definition, []).empty?
               return unless proc_type?(@block_types[method_definition])
 
