@@ -82,6 +82,54 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
   end
 
+  describe "#to_tree" do
+    subject(:tree) { brast.to_tree }
+
+    it { expect(tree.fetch(:kind)).to eq(:root) }
+    it { expect(tree.fetch(:line)).to be_nil }
+    it { expect(tree.fetch(:fields)).to be_empty }
+    it { expect(tree.fetch(:blocks).fetch(:programs)).to eq({ reachable: nil, children: [] }) }
+
+    context "with two programs" do
+      before { with_children(brast.root, programs: [first_program, second_program]) }
+
+      let(:programs) { tree.dig(:blocks, :programs, :children) }
+
+      it { expect(programs.map { it.fetch(:id) }).to match([first_program.object_id, second_program.object_id]) }
+      it { expect(programs.first.fetch(:fields)).to eq({ path: "a.rb" }) }
+      it { expect(programs.first.fetch(:line)).to eq(span.start_line) }
+    end
+
+    context "with a begin expression" do
+      before { with_children(brast.root, programs: [program]) }
+
+      let(:program) { with_children(first_program, scope: [scope]) }
+      let(:scope) { with_children(described_class::ScopeNode.new(span:), body: [expression]) }
+      let(:expression) { described_class::BeginNode.new(span:, else_present:) }
+      let(:program_tree) { tree.dig(:blocks, :programs, :children, 0) }
+      let(:scope_tree) { program_tree.dig(:blocks, :scope, :children, 0) }
+      let(:begin_tree) { scope_tree.dig(:blocks, :body, :children, 0) }
+
+      context "without an else clause" do
+        let(:else_present) { false }
+
+        it { expect(begin_tree.fetch(:blocks)).not_to have_key(:else_clause) }
+        it { expect(begin_tree.fetch(:fields).fetch(:else_clause)).to be_nil }
+      end
+
+      context "with an empty unreachable else clause" do
+        before { expression.else_clause.reachable = false }
+
+        let(:else_present) { true }
+        let(:else_block) { begin_tree.fetch(:blocks).fetch(:else_clause) }
+
+        it { expect(else_block.fetch(:children)).to be_empty }
+        it { expect(else_block.fetch(:reachable)).to be(false) }
+        it { expect(begin_tree.fetch(:fields)).not_to have_key(:else_clause) }
+      end
+    end
+  end
+
   describe "#inspect_text" do
     subject { brast.inspect_text }
 
