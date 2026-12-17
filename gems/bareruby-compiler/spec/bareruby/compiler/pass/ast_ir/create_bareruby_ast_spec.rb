@@ -2017,7 +2017,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
                       else_clause
                         integer value=2 @6
                       ensure_clause
-                        integer value=3 @8
+                        ensure @7
+                          statements
+                            integer value=3 @8
       TEXT
 
       it { is_expected.to eq(expected_text) }
@@ -2075,11 +2077,28 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
           #{begin_text}
                         else_clause
                         ensure_clause
-                          integer value=3 @1
+                          ensure @1
+                            statements
+                              integer value=3 @1
         TEXT
 
         it { is_expected.to eq(expected_text) }
       end
+    end
+
+    context "with an empty ensure clause" do
+      let(:source) { "begin; 1; ensure; end" }
+
+      let(:expected_text) { <<~TEXT }
+        #{source_header}
+                    begin @1
+                      statements
+                        integer value=1 @1
+                      ensure_clause
+                        ensure @1
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
     end
 
     context "with an empty else clause in a method body" do

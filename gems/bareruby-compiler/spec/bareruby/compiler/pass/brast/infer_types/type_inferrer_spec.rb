@@ -15479,11 +15479,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                               statements
                                 integer value=1 @37
                               ensure_clause
-                                write @39
-                                  target
-                                    local_variable_target variable=#8 @39
-                                  value
-                                    integer value=1 @39
+                                ensure @38
+                                  statements
+                                    write @39
+                                      target
+                                        local_variable_target variable=#8 @39
+                                      value
+                                        integer value=1 @39
                             local_variable_read variable=#8 type=nil @41
                             if @42
                               predicate
