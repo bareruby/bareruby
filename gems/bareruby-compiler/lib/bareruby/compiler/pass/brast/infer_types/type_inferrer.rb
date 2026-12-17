@@ -1320,6 +1320,8 @@ module BareRuby
             def infer_raise_exception(node)
               argument_types = infer_arguments(node)
               types = argument_types.values
+              nilable = types.first&.end_with?("?")
+              types = [non_nil_type(types.first), *types.drop(1)] if nilable
               first_type = types.first.to_s
               class_name = first_type.delete_prefix("#<Class:").delete_suffix(">").to_sym
               message_types = types.drop(1)
@@ -1333,18 +1335,20 @@ module BareRuby
                 message_arguments = types.last == :String ? [[nil, :String]] : []
                 rows = lookup_method(node.exception_class, :initialize)
                 node.callee, parameters = resolve_call(node.exception_class, rows, message_arguments, nil)
-                @mismatched_callees << [node, :callee] if node.callee && !parameters
+                mismatched = node.callee && !parameters
+                @mismatched_callees << [node, :callee] if mismatched
                 argument_types.keys.last.parameter = parameters.first if parameters && message_arguments.any?
                 raise_classes(@raised.fetch(node.callee, [])) if parameters
               end
               instance_name = class_of(non_nil_type(types.first)) if types.size == 1
-              raise_classes(
+              classes =
                 if node.exception_class then [node.exception_class]
                 elsif types.empty? then [:current]
                 elsif instance_name && ancestors(instance_name).include?(:Exception) then [instance_name]
                 else []
                 end
-              )
+              classes = [] if mismatched
+              raise_classes(nilable && classes.any? ? [*classes, :TypeError] : classes)
               :never
             end
 
