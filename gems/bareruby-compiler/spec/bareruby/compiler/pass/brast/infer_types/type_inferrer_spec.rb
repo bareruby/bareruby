@@ -18498,5 +18498,243 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a return and a break that may run after their calls end and ones that run inside them" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize; end
+        end
+        class Object < BasicObject
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class LocalJumpError < StandardError
+        end
+        def keep(&b) = b
+        def each1 = yield
+        def f = proc { return nil }
+        begin
+          f.call
+        rescue LocalJumpError => e
+          e; nil
+        end
+        begin
+          keep { break nil }.call
+        rescue LocalJumpError => e
+          e; nil
+        end
+        begin
+          each1 { break nil }
+          -> { return nil }.call
+        rescue LocalJumpError => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                          body
+                            method_definition name=initialize kind=def forwarding=false return_variable=#1 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #1
+                    class @4
+                      constant_path
+                        constant_read name=Object qualified=false @4
+                      body
+                        scope @4
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #2 name=proc kind=builtin_def forwarding=false return_variable=#3 @5
+                              body
+                                scope @5
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #3 type=Proc
+                    class @7
+                      constant_path
+                        constant_read name=Proc qualified=false @7
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=#<Class:Proc>
+                          body
+                            method_definition #4 name=call kind=def forwarding=true return_variable=#5 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self type=Proc[() -> never]
+                                    variable_definition #5 type=never
+                                  body
+                                    proc_call forwarding=true callees=[#18] @8
+                            method_definition #6 name=call kind=def forwarding=true return_variable=#7 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self type=Proc[() -> never]
+                                    variable_definition #7 type=never
+                                  body
+                                    proc_call forwarding=true callees=[#21] @8
+                            method_definition #8 name=call kind=def forwarding=true return_variable=#9 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self type=Proc[() -> nil]
+                                    variable_definition #9 type=nil
+                                  body
+                                    proc_call forwarding=true callees=[#26] @8
+                    class @10
+                      constant_path
+                        constant_read name=Exception qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @12
+                      constant_path
+                        constant_read name=StandardError qualified=false @12
+                      body
+                        scope @12
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @14
+                      constant_path
+                        constant_read name=LocalJumpError qualified=false @14
+                      body
+                        scope @14
+                          variables
+                            variable_definition name=self type=#<Class:LocalJumpError>
+                    method_definition #10 name=keep kind=def forwarding=false return_variable=#12 @16
+                      block_parameter
+                        parameter variable=#11 @16
+                      body
+                        scope @16
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #11 name=b type=Proc[() -> never]
+                            variable_definition #12 type=Proc[() -> never]
+                          body
+                            local_variable_read variable=#11 type=Proc[() -> never] @16
+                    method_definition #13 name=each1 kind=def forwarding=false return_variable=#14 @17
+                      block_parameter
+                        parameter variable=#15
+                      body
+                        scope @17
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #14 type=never
+                            variable_definition #15 type=Proc[() -> never]
+                          body
+                            yield block_parameter=#15 callees=[#24] @17
+                    method_definition #16 name=f kind=def forwarding=false return_variable=#17 @18
+                      body
+                        scope @18
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #17 type=Proc[() -> never]?
+                          body
+                            call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#2 @18
+                              block
+                                block #18 trailing_comma=false return_variable=#19 @18
+                                  body
+                                    scope @18
+                                      variables
+                                        variable_definition #19 type=never
+                                      body
+                                        return target=#16 @18
+                                          value
+                                            nil @18
+                    begin @19
+                      statements
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#4 @20
+                          receiver
+                            call name=f safe_navigation=false forwarding=false attribute_write=false callee=#16 @20
+                      rescue_clauses
+                        rescue variable=#20 exception_class=LocalJumpError @21
+                          exceptions
+                            constant_read name=LocalJumpError qualified=false type=#<Class:LocalJumpError> owners=[:Object] @21
+                          variables
+                            variable_definition #20 name=e type=LocalJumpError
+                          statements reachable=true
+                            local_variable_read variable=#20 type=LocalJumpError @22
+                            nil @22
+                    begin @24
+                      statements
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#6 @25
+                          receiver
+                            call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#10 @25
+                              block
+                                block #21 trailing_comma=false return_variable=#22 @25
+                                  body
+                                    scope @25
+                                      variables
+                                        variable_definition #22 type=never
+                                      body
+                                        break target=#21 @25
+                                          value
+                                            nil @25
+                      rescue_clauses
+                        rescue variable=#23 exception_class=LocalJumpError @26
+                          exceptions
+                            constant_read name=LocalJumpError qualified=false type=#<Class:LocalJumpError> owners=[:Object] @26
+                          variables
+                            variable_definition #23 name=e type=LocalJumpError
+                          statements reachable=true
+                            local_variable_read variable=#23 type=LocalJumpError @27
+                            nil @27
+                    begin @29
+                      statements
+                        call name=each1 safe_navigation=false forwarding=false attribute_write=false callee=#13 @30
+                          block
+                            block #24 trailing_comma=false return_variable=#25 @30
+                              body
+                                scope @30
+                                  variables
+                                    variable_definition #25 type=never
+                                  body
+                                    break target=#24 @30
+                                      value
+                                        nil @30
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#8 @31
+                          receiver
+                            lambda #26 return_variable=#27 @31
+                              body
+                                scope @31
+                                  variables
+                                    variable_definition #27 type=nil
+                                  body
+                                    return target=#26 @31
+                                      value
+                                        nil @31
+                      rescue_clauses
+                        rescue variable=#28 @32
+                          exceptions
+                            constant_read name=LocalJumpError qualified=false type=#<Class:LocalJumpError> owners=[:Object] @32
+                          variables
+                            variable_definition #28 name=e type=nil
+                          statements reachable=false
+                            local_variable_read variable=#28 type=nil @33
+                            nil @33
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

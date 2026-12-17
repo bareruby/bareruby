@@ -850,6 +850,17 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of jump and the node it jumps to
             def infer_jump(node)
               type = infer_statements(node.value)
+              target = node.target
+              orphaned =
+                case node
+                in Compiler::ASTIR::BareRubyAST::ReturnNode if target
+                  @deferred_blocks.any? { inside?(node, it) && inside?(it, target) && !lambda_literal?(it) }
+                in Compiler::ASTIR::BareRubyAST::BreakNode if target.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
+                  @deferred_blocks.any? { it.equal?(target) } && !lambda_literal?(target) &&
+                  !(target.parent in { callee: { kind: :builtin_def, name: :proc } })
+                else false
+                end
+              raise_classes([:LocalJumpError]) if orphaned
               case [node, node.target]
               in [Compiler::ASTIR::BareRubyAST::ReturnNode,
                   Compiler::ASTIR::BareRubyAST::MethodDefinitionNode => target]
