@@ -18,7 +18,8 @@ module BareRuby
             @sub_code_blocks = {
               exceptions: SubCodeBlockTerminalNode.new(self, :exceptions),
               variables: SubCodeBlockTerminalNode.new(self, :variables),
-              statements: SubCodeBlockTerminalNode.new(self, :statements)
+              statements: SubCodeBlockTerminalNode.new(self, :statements),
+              ensure_clauses: SubCodeBlockTerminalNode.new(self, :ensure_clauses)
             }
           end
 
@@ -26,7 +27,11 @@ module BareRuby
           def variables = @sub_code_blocks[:variables]
           def statements = @sub_code_blocks[:statements]
 
-          def deconstruct_keys(_keys) = { span:, exceptions:, variables:, variable:, exception_class:, statements: }
+          def ensure_clauses = @sub_code_blocks[:ensure_clauses]
+
+          def deconstruct_keys(_keys)
+            { span:, exceptions:, variables:, variable:, exception_class:, statements:, ensure_clauses: }
+          end
 
           def redirect_references(copies)
             @variable = copies.fetch(@variable, @variable)

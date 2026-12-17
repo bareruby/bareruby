@@ -353,7 +353,11 @@ module BareRuby
                   end
                   @jump_targets.pop
                   statements(else_clause).each { begin_node.else_clause.insert_before(it) }
-                  statements(ensure_clause).each { begin_node.ensure_clause.insert_before(it) }
+                  if ensure_clause
+                    ensure_node = Compiler::ASTIR::BareRubyAST::EnsureNode.new(span: span(ensure_clause.location))
+                    statements(ensure_clause).each { ensure_node.statements.insert_before(it) }
+                    begin_node.ensure_clause.insert_before(ensure_node)
+                  end
                   begin_node
                 in Prism::RescueNode[exceptions:, reference:, statements: rescue_statements]
                   variable = (local_variable(reference.name, reference.depth) if reference)

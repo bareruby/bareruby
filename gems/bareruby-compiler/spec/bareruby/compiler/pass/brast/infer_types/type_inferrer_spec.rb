@@ -15393,8 +15393,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                             variable_definition #4 name=b type=Int32
                             variable_definition #5 name=d type=Int32
                             variable_definition #6 name=g type=Int32
-                            variable_definition #7 name=f type=Int32?
-                            variable_definition #8 name=h type=nil
+                            variable_definition #7 name=f type=Int32
+                            variable_definition #8 name=h type=Int32
                             variable_definition #9 name=q type=Int32
                           statements reachable=false
                             if @5
@@ -15474,17 +15474,19 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                                     integer value=1 @31
                               subsequent reachable=true
                                 retry target=#2 @33
-                            local_variable_read variable=#7 type=Int32? @35
-                            begin @36
+                            local_variable_read variable=#7 type=Int32 @35
+                            begin #11 @36
                               statements
                                 integer value=1 @37
                               ensure_clause
-                                write @39
-                                  target
-                                    local_variable_target variable=#8 @39
-                                  value
-                                    integer value=1 @39
-                            local_variable_read variable=#8 type=nil @41
+                                ensure kind=normal source=#11 @38
+                                  statements reachable=true
+                                    write @39
+                                      target
+                                        local_variable_target variable=#8 @39
+                                      value
+                                        integer value=1 @39
+                            local_variable_read variable=#8 type=Int32 @41
                             if @42
                               predicate
                                 local_variable_read variable=#1 type=Bool @42
@@ -15500,6 +15502,222 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       TEXT
 
       it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an else value followed by an assignment in ensure" do
+      let(:source) { <<~RUBY }
+        value = begin
+          1
+        rescue
+          :rescued
+        else
+          "value"
+        ensure
+          count = 1
+        end
+        value
+        count
+      RUBY
+
+      let(:expected_reads) { <<~TEXT.gsub(/^/, " " * 12) }
+        local_variable_read variable=#1 type=String @10
+        local_variable_read variable=#2 type=Int32 @11
+      TEXT
+
+      it { is_expected.to include(expected_reads) }
+    end
+
+    context "with an uncaught exception passing through an inner ensure" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception
+        end
+        begin
+          begin
+            Primitive.raise_exception(CleanupError)
+          ensure
+            cleaned = 1
+          end
+        rescue CleanupError
+          cleaned
+        end
+      RUBY
+
+      it { is_expected.to match(/local_variable_read variable=#\d+ type=Int32 @17/) }
+    end
+
+    context "with two rescue classes read by the same ensure" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception; end
+        class FirstError < CleanupError
+          def cleanup = 1
+        end
+        class SecondError < CleanupError
+          def cleanup = "second"
+        end
+        def run(flag)
+          begin
+            if flag
+              Primitive.raise_exception(FirstError)
+            else
+              Primitive.raise_exception(SecondError)
+            end
+          rescue CleanupError => e
+            nil
+          ensure
+            e.cleanup
+          end
+        end
+        run(true)
+      RUBY
+
+      it { is_expected.to match(/call name=cleanup .*callee=#\d+ @25.*call name=cleanup .*callee=#\d+ @25/m) }
+    end
+
+    context "with a return in ensure replacing the pending return" do
+      let(:source) { <<~RUBY }
+        #{prelude}def run
+          begin
+            return "pending"
+          ensure
+            return 1
+          end
+        end
+        value = run
+        value
+      RUBY
+
+      it { is_expected.to match(/local_variable_read variable=#\d+ type=Int32 @13/) }
+    end
+
+    context "with a retry that runs an inner ensure before the next trial" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class RetryError < Exception
+        end
+        count = nil
+        begin
+          count
+          Primitive.raise_exception(RetryError)
+        rescue RetryError
+          begin
+            retry
+          ensure
+            count = 1
+          end
+        end
+      RUBY
+
+      it { is_expected.to match(/local_variable_read variable=#\d+ type=Int32\? @12/) }
+    end
+
+    context "with a new exception in ensure while a different instance is pending" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class PendingError < Exception
+        end
+        begin
+          begin
+            Primitive.raise_exception(PendingError)
+          ensure
+            Primitive.raise_exception(PendingError)
+          end
+        rescue PendingError
+          :unreachable
+        end
+      RUBY
+
+      it { is_expected.not_to include("rescue exception_class=PendingError") }
+    end
+
+    context "with a local assigned in rescue whose type is used only by the corresponding ensure" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception; end
+        class FirstError < CleanupError
+          def code = 1
+        end
+        class SecondError < CleanupError
+          def code = "second"
+        end
+        def run(flag)
+          begin
+            if flag
+              Primitive.raise_exception(FirstError)
+            else
+              Primitive.raise_exception(SecondError)
+            end
+          rescue CleanupError => e
+            code = e.code
+            nil
+          ensure
+            code
+          end
+        end
+        run(true)
+      RUBY
+
+      it { is_expected.to match(/type=Int32 @26.*type=String @26/m) }
+    end
+
+    context "with a block break replaced by a return in the yielding method's ensure" do
+      let(:source) { <<~RUBY }
+        #{prelude}def invoke
+          yield
+        ensure
+          return 1
+        end
+        value = invoke { break "pending" }
+        value
+      RUBY
+
+      it { is_expected.to match(/local_variable_read variable=#\d+ type=Int32 @11/) }
+    end
+
+    context "with a shared yielding method invoked by two different blocks that break" do
+      let(:source) { <<~RUBY }
+        #{prelude}def invoke = yield
+        def left
+          begin
+            invoke { break 1 }
+          ensure
+            0
+          end
+        end
+        def right
+          invoke { break 2 }
+        end
+        left
+        right
+      RUBY
+
+      it { is_expected.not_to include("ensure kind=break") }
+    end
+
+    context "with a block break through ensure before a method's normal return" do
+      let(:source) { <<~RUBY }
+        #{prelude}def invoke
+          yield
+          "unreachable"
+        ensure
+          0
+        end
+        value = invoke { break 1 }
+        value
+      RUBY
+
+      it { is_expected.to match(/local_variable_read variable=#\d+ type=Int32 @12/) }
     end
 
     context "with locals a rescue clause writes on some ways that reach a read of them" do
@@ -18648,7 +18866,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                         scope @18
                           variables
                             variable_definition name=self type=Object
-                            variable_definition #17 type=Proc[() -> never]?
+                            variable_definition #17 type=Proc[() -> never]
                           body
                             call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#2 @18
                               block
