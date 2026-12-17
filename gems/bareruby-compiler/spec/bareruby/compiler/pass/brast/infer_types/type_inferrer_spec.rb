@@ -17854,5 +17854,188 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a native row that a call and a super choose for a value but not for a nil argument" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        module Adder
+          Primitive.native_def :add, function: :add, returns: Int, parameters: { self: Int, other: Int }
+        end
+        class Integer
+          include Adder
+          Primitive.native_def :plus, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+          def add(other) = super(other)
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class TypeError < StandardError
+        end
+        c = true
+        y = c ? 1 : nil
+        begin
+          1.plus(y)
+        rescue => e
+          e; nil
+        end
+        begin
+          1.add(y)
+        rescue => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                    variable_definition #2 name=y type=Int32?
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        constant_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    module @5
+                      constant_path
+                        constant_read name=Adder qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Adder>
+                          body
+                            method_definition #3 name=add kind=native_def function=add forwarding=false return_variable=#5 @6
+                              positional_parameters
+                                parameter variable=#4 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #4 name=other type=Int32
+                                    variable_definition #5 type=Int32
+                    class @8
+                      constant_path
+                        constant_read name=Integer qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #6 name=plus kind=native_def function=plus forwarding=false return_variable=#8 @10
+                              positional_parameters
+                                parameter variable=#7 @10
+                              body
+                                scope @10
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #7 name=other type=Int32
+                                    variable_definition #8 type=Int32
+                            method_definition #9 name=add kind=def forwarding=false return_variable=#11 @11
+                              positional_parameters
+                                parameter variable=#10 @11
+                              block_parameter
+                                parameter variable=#12
+                              body
+                                scope @11
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #10 name=other type=Int32?
+                                    variable_definition #11 type=Int32
+                                    variable_definition #12 type=nil
+                                  body
+                                    super forwarding=false callee=#3 @11
+                                      arguments
+                                        argument parameter=#4 @11
+                                          value
+                                            local_variable_read variable=#10 type=Int32? @11
+                                      nil_argument_paths
+                                        nil_argument_path nil_arguments=[0] @11
+                    class @13
+                      constant_path
+                        constant_read name=Exception qualified=false @13
+                      body
+                        scope @13
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @15
+                      constant_path
+                        constant_read name=StandardError qualified=false @15
+                      body
+                        scope @15
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @17
+                      constant_path
+                        constant_read name=TypeError qualified=false @17
+                      body
+                        scope @17
+                          variables
+                            variable_definition name=self type=#<Class:TypeError>
+                    write @19
+                      target
+                        local_variable_target variable=#1 @19
+                      value
+                        true @19
+                    write @20
+                      target
+                        local_variable_target variable=#2 @20
+                      value
+                        if @20
+                          predicate
+                            local_variable_read variable=#1 type=Bool @20
+                          statements reachable=true
+                            integer value=1 @20
+                          subsequent reachable=true
+                            nil @20
+                    begin @21
+                      statements
+                        call name=plus safe_navigation=false forwarding=false attribute_write=false callee=#6 @22
+                          receiver
+                            integer value=1 @22
+                          arguments
+                            argument parameter=#7 @22
+                              value
+                                local_variable_read variable=#2 type=Int32? @22
+                          nil_argument_paths
+                            nil_argument_path nil_arguments=[0] @22
+                      rescue_clauses
+                        rescue variable=#13 exception_class=TypeError @23
+                          variables
+                            variable_definition #13 name=e type=TypeError
+                          statements reachable=true
+                            local_variable_read variable=#13 type=TypeError @24
+                            nil @24
+                    begin @26
+                      statements
+                        call name=add safe_navigation=false forwarding=false attribute_write=false callee=#9 @27
+                          receiver
+                            integer value=1 @27
+                          arguments
+                            argument parameter=#10 @27
+                              value
+                                local_variable_read variable=#2 type=Int32? @27
+                      rescue_clauses
+                        rescue variable=#14 exception_class=TypeError @28
+                          variables
+                            variable_definition #14 name=e type=TypeError
+                          statements reachable=true
+                            local_variable_read variable=#14 type=TypeError @29
+                            nil @29
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

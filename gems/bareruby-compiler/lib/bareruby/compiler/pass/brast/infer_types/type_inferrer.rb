@@ -1050,6 +1050,7 @@ module BareRuby
               failures << failure_class(rows, callee, parameters) if value_type && value_type != :never
               failures << failure_class(nil_rows, call.nil_callee, nil_parameters) if nilable && !safe_navigation
               failures << nil if safe_navigation && value_type != receiver_type
+              nil_path_rows.each { failures << (:TypeError unless it) }
               raise_classes(failures.compact.uniq) if failures.include?(nil)
               mismatched = accepted.empty? && !(callee || call.nil_callee).nil?
               return_types = accepted.map { callee_type(it, block_type, literal_type) }
@@ -1114,6 +1115,7 @@ module BareRuby
               literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
               accepted = [(callee if parameters), *nil_path_rows].compact
               raise_classes(accepted.flat_map { @raised.fetch(it, []) })
+              raise_classes([:TypeError]) unless nil_path_rows.all?
               return_types = accepted.map { callee_type(it, block_type, literal_type) }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
               return type unless break_type && !(callee in { kind: :builtin_def, name: :proc | :lambda })
