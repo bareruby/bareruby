@@ -19077,6 +19077,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         rescue => e
           e; nil
         end
+        begin
+          Y &&= 2
+        rescue => e
+          e; nil
+        end
       RUBY
 
       let(:expected_text) { <<~TEXT }
@@ -19230,6 +19235,20 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
                           statements reachable=true
                             local_variable_read variable=#11 type=RuntimeError @41
                             nil @41
+                    begin @43
+                      statements
+                        and_write @44
+                          target
+                            constant_target name=Y qualified=false type=Int32 owners=[:Object] @44
+                          value reachable=true
+                            integer value=2 @44
+                      rescue_clauses
+                        rescue variable=#12 exception_class=NameError @45
+                          variables
+                            variable_definition #12 name=e type=NameError
+                          statements reachable=true
+                            local_variable_read variable=#12 type=NameError @46
+                            nil @46
       TEXT
 
       it { is_expected.to eq(expected_text) }
