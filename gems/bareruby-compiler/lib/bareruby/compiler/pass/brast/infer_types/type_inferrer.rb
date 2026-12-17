@@ -656,9 +656,12 @@ module BareRuby
               node.nil?
             end
 
+            # rubocop:disable-next Metrics/AbcSize -- one method finds the owners of a read and adds the error of reading before every owner is assigned
             def infer_constant_read(read)
               receiver_type = infer_statements(read.receiver) unless read.receiver.after.terminal?
               read.owners = constant_owners(read, receiver_type)
+              class_constant = @definitions.dig(read.owners.last, :constants, read.name) if read.owners.any?
+              raise_classes([:NameError]) if read.owners.any? && !class_constant
               read.type = constant_type(read.owners, read.name)
             end
 
@@ -738,6 +741,7 @@ module BareRuby
 
             def infer_class_variable_read(read)
               read.owners = class_variable_owners(read)
+              raise_classes([*(:NameError if read.owners.any?), *(:RuntimeError if read.owners.size > 1)])
               read.type = class_variable_type(read.owners, read.name)
             end
 
@@ -953,6 +957,7 @@ module BareRuby
                 base = lexical_classes(target).find { !it.start_with?("#<Class:") }
                 widen_class_variable(base, target.name, nil) if base
                 target.owners = class_variable_owners(target)
+                raise_classes([:RuntimeError]) if target.owners.size > 1
                 target.owners.each { widen_class_variable(it, target.name, type == :never ? :nil : type) }
                 target.type = class_variable_type(target.owners, target.name)
                 type
@@ -977,6 +982,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::ConstantTargetNode => target
                 receiver_type = infer_statements(target.receiver) unless target.receiver.after.terminal?
                 target.owners = constant_owners(target, receiver_type)
+                class_constant = @definitions.dig(target.owners.last, :constants, target.name) if target.owners.any?
+                raise_classes([:NameError]) if !or_write && target.owners.any? && !class_constant
                 current_type = constant_type(target.owners, target.name)
                 reachable = or_write || reachable_sides(current_type, write.target).first
                 value_type = skippable { infer_reachable(write.value, reachable) }
@@ -990,6 +997,8 @@ module BareRuby
                 base = lexical_classes(target).find { !it.start_with?("#<Class:") }
                 widen_class_variable(base, target.name, nil) if or_write && base
                 target.owners = class_variable_owners(target)
+                failures = [(:NameError if !or_write && target.owners.any?), (:RuntimeError if target.owners.size > 1)]
+                raise_classes(failures.compact)
                 current_type = class_variable_type(target.owners, target.name)
                 reachable = or_write || reachable_sides(current_type, write.target).first
                 value_type = skippable { infer_reachable(write.value, reachable) }

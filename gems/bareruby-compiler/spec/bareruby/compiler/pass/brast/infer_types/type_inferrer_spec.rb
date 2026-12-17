@@ -19032,5 +19032,207 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with reads of value constants, class constants and class variables of one and two owners" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class NameError < StandardError
+        end
+        class RuntimeError < StandardError
+        end
+        X = 1
+        class A
+          @@v = 1
+          def self.read = @@v
+        end
+        class B < A
+          @@v = 2
+          def self.read = @@v
+        end
+        begin
+          X
+          A
+        rescue => e
+          e; nil
+        end
+        begin
+          X &&= 2
+        rescue => e
+          e; nil
+        end
+        begin
+          A.read
+        rescue => e
+          e; nil
+        end
+        begin
+          B.read
+        rescue => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        constant_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @5
+                      constant_path
+                        constant_read name=Exception qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @7
+                      constant_path
+                        constant_read name=StandardError qualified=false @7
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @9
+                      constant_path
+                        constant_read name=NameError qualified=false @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=#<Class:NameError>
+                    class @11
+                      constant_path
+                        constant_read name=RuntimeError qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=#<Class:RuntimeError>
+                    write @13
+                      target
+                        constant_target name=X qualified=false type=Int32 @13
+                      value
+                        integer value=1 @13
+                    class @14
+                      constant_path
+                        constant_read name=A qualified=false @14
+                      body
+                        scope @14
+                          variables
+                            variable_definition #1 name=self type=#<Class:A>
+                          body
+                            write @15
+                              target
+                                class_variable_target name=@@v type=Int32 owners=[:A] @15
+                              value
+                                integer value=1 @15
+                            method_definition #2 name=read kind=def forwarding=false return_variable=#3 @16
+                              receiver
+                                local_variable_read variable=#1 @16
+                              body
+                                scope @16
+                                  variables
+                                    variable_definition name=self type=#<Class:A>
+                                    variable_definition #3 type=Int32
+                                  body
+                                    class_variable_read name=@@v type=Int32 owners=[:A] @16
+                    class @18
+                      constant_path
+                        constant_read name=B qualified=false @18
+                      body
+                        scope @18
+                          variables
+                            variable_definition #4 name=self type=#<Class:B>
+                          body
+                            write @19
+                              target
+                                class_variable_target name=@@v type=Int32 owners=[:B, :A] @19
+                              value
+                                integer value=2 @19
+                            method_definition #5 name=read kind=def forwarding=false return_variable=#6 @20
+                              receiver
+                                local_variable_read variable=#4 @20
+                              body
+                                scope @20
+                                  variables
+                                    variable_definition name=self type=#<Class:B>
+                                    variable_definition #6 type=Int32
+                                  body
+                                    class_variable_read name=@@v type=Int32 owners=[:B, :A] @20
+                    begin @22
+                      statements
+                        constant_read name=X qualified=false type=Int32 owners=[:Object] @23
+                        constant_read name=A qualified=false type=#<Class:A> owners=[:Object] @24
+                      rescue_clauses
+                        rescue variable=#7 exception_class=NameError @25
+                          variables
+                            variable_definition #7 name=e type=NameError
+                          statements reachable=true
+                            local_variable_read variable=#7 type=NameError @26
+                            nil @26
+                    begin @28
+                      statements
+                        and_write @29
+                          target
+                            constant_target name=X qualified=false type=Int32 owners=[:Object] @29
+                          value reachable=true
+                            integer value=2 @29
+                      rescue_clauses
+                        rescue variable=#8 exception_class=NameError @30
+                          variables
+                            variable_definition #8 name=e type=NameError
+                          statements reachable=true
+                            local_variable_read variable=#8 type=NameError @31
+                            nil @31
+                    begin @33
+                      statements
+                        call name=read safe_navigation=false forwarding=false attribute_write=false callee=#2 @34
+                          receiver
+                            constant_read name=A qualified=false type=#<Class:A> owners=[:Object] @34
+                      rescue_clauses
+                        rescue variable=#9 exception_class=NameError @35
+                          variables
+                            variable_definition #9 name=e type=NameError
+                          statements reachable=true
+                            local_variable_read variable=#9 type=NameError @36
+                            nil @36
+                    begin @38
+                      statements
+                        call name=read safe_navigation=false forwarding=false attribute_write=false callee=#5 @39
+                          receiver
+                            constant_read name=B qualified=false type=#<Class:B> owners=[:Object] @39
+                      rescue_clauses
+                        rescue variable=#10 exception_class=NameError @40
+                          variables
+                            variable_definition #10 name=e type=NameError
+                          statements reachable=true
+                            local_variable_read variable=#10 type=NameError @41
+                            nil @41
+                        rescue variable=#11 exception_class=RuntimeError @40
+                          variables
+                            variable_definition #11 name=e type=RuntimeError
+                          statements reachable=true
+                            local_variable_read variable=#11 type=RuntimeError @41
+                            nil @41
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
