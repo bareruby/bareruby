@@ -97,8 +97,17 @@ module BareRuby
 
         def node_tree(node)
           fields = node.deconstruct_keys(nil).except(:span).reject { |_, value| value.is_a?(SubCodeBlockTerminalNode) }
+          fields.transform_values! { field_value(it) }
           blocks = node.sub_code_blocks.transform_values { block_tree(it) }
           { id: node.object_id, kind: kind_name(node).to_sym, line: node.span&.start_line, fields:, blocks: }
+        end
+
+        def field_value(value)
+          case value
+          when NodeBase then value.object_id
+          when Array then value.map { field_value(it) }
+          else value
+          end
         end
 
         def block_tree(terminal)

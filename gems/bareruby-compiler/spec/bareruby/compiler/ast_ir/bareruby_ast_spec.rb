@@ -100,32 +100,54 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       it { expect(programs.first.fetch(:line)).to eq(span.start_line) }
     end
 
-    context "with a begin expression" do
+    context "with a program scope" do
       before { with_children(brast.root, programs: [program]) }
 
       let(:program) { with_children(first_program, scope: [scope]) }
-      let(:scope) { with_children(described_class::ScopeNode.new(span:), body: [expression]) }
-      let(:expression) { described_class::BeginNode.new(span:, else_present:) }
+      let(:scope) { with_children(described_class::ScopeNode.new(span:), variables:, body:) }
+      let(:variables) { [] }
       let(:program_tree) { tree.dig(:blocks, :programs, :children, 0) }
       let(:scope_tree) { program_tree.dig(:blocks, :scope, :children, 0) }
-      let(:begin_tree) { scope_tree.dig(:blocks, :body, :children, 0) }
+      let(:statements) { scope_tree.dig(:blocks, :body, :children) }
 
-      context "without an else clause" do
-        let(:else_present) { false }
+      context "with a begin expression" do
+        let(:body) { [expression] }
+        let(:expression) { described_class::BeginNode.new(span:, else_present:) }
+        let(:begin_tree) { statements.first }
 
-        it { expect(begin_tree.fetch(:blocks)).not_to have_key(:else_clause) }
-        it { expect(begin_tree.fetch(:fields).fetch(:else_clause)).to be_nil }
+        context "without an else clause" do
+          let(:else_present) { false }
+
+          it { expect(begin_tree.fetch(:blocks)).not_to have_key(:else_clause) }
+          it { expect(begin_tree.fetch(:fields).fetch(:else_clause)).to be_nil }
+        end
+
+        context "with an empty unreachable else clause" do
+          before { expression.else_clause.reachable = false }
+
+          let(:else_present) { true }
+          let(:else_block) { begin_tree.fetch(:blocks).fetch(:else_clause) }
+
+          it { expect(else_block.fetch(:children)).to be_empty }
+          it { expect(else_block.fetch(:reachable)).to be(false) }
+          it { expect(begin_tree.fetch(:fields)).not_to have_key(:else_clause) }
+        end
       end
 
-      context "with an empty unreachable else clause" do
-        before { expression.else_clause.reachable = false }
+      context "with a yield that can invoke either of two blocks" do
+        before { invocation.callees = [second_block, first_block] }
 
-        let(:else_present) { true }
-        let(:else_block) { begin_tree.fetch(:blocks).fetch(:else_clause) }
+        let(:definition) { described_class::VariableDefinitionNode.new(span:, name: nil) }
+        let(:variables) { [definition] }
+        let(:first_block) { described_class::BlockNode.new(span:, trailing_comma: false, return_variable: nil) }
+        let(:second_block) { described_class::BlockNode.new(span:, trailing_comma: false, return_variable: nil) }
+        let(:invocation) { described_class::YieldNode.new(span:, block_parameter: definition) }
+        let(:body) { [first_block, second_block, invocation] }
+        let(:fields) { statements.last.fetch(:fields) }
+        let(:parameter_id) { scope_tree.dig(:blocks, :variables, :children, 0).fetch(:id) }
 
-        it { expect(else_block.fetch(:children)).to be_empty }
-        it { expect(else_block.fetch(:reachable)).to be(false) }
-        it { expect(begin_tree.fetch(:fields)).not_to have_key(:else_clause) }
+        it { expect(fields.fetch(:block_parameter)).to eq(parameter_id) }
+        it { expect(fields.fetch(:callees)).to match([statements[1].fetch(:id), statements[0].fetch(:id)]) }
       end
     end
   end
