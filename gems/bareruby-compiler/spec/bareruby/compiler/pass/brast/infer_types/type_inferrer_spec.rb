@@ -17410,5 +17410,1967 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with native rows that declare the exceptions they raise, one of them chosen for a nil argument" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Integer
+          Primitive.native_def :read, function: :read_int, returns: Int, parameters: { self: Int, size: Int }, raises: [ReadError]
+          Primitive.native_def :read, function: :read_nil, returns: Int, parameters: { self: Int, size: nil }, raises: [Io::TimeoutError]
+          Primitive.native_def :peek, function: :peek, returns: Int, parameters: { self: Int }
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class ReadError < StandardError
+        end
+        module Io
+          class TimeoutError < StandardError
+          end
+        end
+        c = true
+        x = c ? 2 : nil
+        begin
+          1.peek
+          1.read(x)
+        rescue => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                    variable_definition #2 name=x type=Int32?
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        constant_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @5
+                      constant_path
+                        constant_read name=Integer qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #3 name=read kind=native_def function=read_int forwarding=false return_variable=#5 @6
+                              positional_parameters
+                                parameter variable=#4 @6
+                              raises
+                                constant_read name=ReadError qualified=false type=#<Class:ReadError> owners=[:Object] @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #4 name=size type=Int32
+                                    variable_definition #5 type=Int32
+                            method_definition #6 name=read kind=native_def function=read_nil forwarding=false return_variable=#8 @7
+                              positional_parameters
+                                parameter variable=#7 @7
+                              raises
+                                constant_read name=TimeoutError qualified=true type=#<Class:Io::TimeoutError> owners=[:Io] @7
+                                  receiver
+                                    constant_read name=Io qualified=false type=#<Class:Io> owners=[:Object] @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #7 name=size type=nil
+                                    variable_definition #8 type=Int32
+                            method_definition #9 name=peek kind=native_def function=peek forwarding=false return_variable=#10 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #10 type=Int32
+                    class @10
+                      constant_path
+                        constant_read name=Exception qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @12
+                      constant_path
+                        constant_read name=StandardError qualified=false @12
+                      body
+                        scope @12
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @14
+                      constant_path
+                        constant_read name=ReadError qualified=false @14
+                      body
+                        scope @14
+                          variables
+                            variable_definition name=self type=#<Class:ReadError>
+                    module @16
+                      constant_path
+                        constant_read name=Io qualified=false @16
+                      body
+                        scope @16
+                          variables
+                            variable_definition name=self type=#<Class:Io>
+                          body
+                            class @17
+                              constant_path
+                                constant_read name=TimeoutError qualified=false @17
+                              body
+                                scope @17
+                                  variables
+                                    variable_definition name=self type=#<Class:Io::TimeoutError>
+                    write @20
+                      target
+                        local_variable_target variable=#1 @20
+                      value
+                        true @20
+                    write @21
+                      target
+                        local_variable_target variable=#2 @21
+                      value
+                        if @21
+                          predicate
+                            local_variable_read variable=#1 type=Bool @21
+                          statements reachable=true
+                            integer value=2 @21
+                          subsequent reachable=true
+                            nil @21
+                    begin @22
+                      statements
+                        call name=peek safe_navigation=false forwarding=false attribute_write=false callee=#9 @23
+                          receiver
+                            integer value=1 @23
+                        call name=read safe_navigation=false forwarding=false attribute_write=false callee=#3 @24
+                          receiver
+                            integer value=1 @24
+                          arguments
+                            argument parameter=#4 @24
+                              value
+                                local_variable_read variable=#2 type=Int32? @24
+                          nil_argument_paths
+                            nil_argument_path nil_arguments=[0] callee=#6 @24
+                      rescue_clauses
+                        rescue variable=#11 exception_class=ReadError @25
+                          variables
+                            variable_definition #11 name=e type=ReadError
+                          statements reachable=true
+                            local_variable_read variable=#11 type=ReadError @26
+                            nil @26
+                        rescue variable=#12 exception_class=Io::TimeoutError @25
+                          variables
+                            variable_definition #12 name=e type=Io::TimeoutError
+                          statements reachable=true
+                            local_variable_read variable=#12 type=Io::TimeoutError @26
+                            nil @26
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with calls whose receiver paths fail for a nil, a missing row or the arguments" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class NilClass
+          def to_s = nil
+          def add(other) = other
+        end
+        class Integer
+          Primitive.native_def :add, function: :add, returns: Int, parameters: { self: Int, other: Int }
+          def bar = 1
+          def to_s(base) = base
+          def bad = 2
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class NameError < StandardError
+        end
+        class NoMethodError < NameError
+        end
+        class ArgumentError < StandardError
+        end
+        class TypeError < StandardError
+        end
+        c = true
+        y = c ? 1 : nil
+        begin
+          y.bar
+          y.to_s(2)
+          y.add(1.5)
+        rescue => e
+          e; nil
+        end
+        begin
+          y&.bad(1)
+        rescue => e
+          e; nil
+        end
+        begin
+          1.zap
+          y.zap
+        rescue => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                    variable_definition #2 name=y type=Int32?
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        constant_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @5
+                      constant_path
+                        constant_read name=NilClass qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:NilClass>
+                          body
+                            method_definition #3 name=to_s kind=def forwarding=false return_variable=#4 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #4
+                                  body
+                                    nil @6
+                            method_definition #5 name=add kind=def forwarding=false return_variable=#7 @7
+                              positional_parameters
+                                parameter variable=#6 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=nil
+                                    variable_definition #6 name=other type=Float
+                                    variable_definition #7 type=Float
+                                  body
+                                    local_variable_read variable=#6 type=Float @7
+                    class @9
+                      constant_path
+                        constant_read name=Integer qualified=false @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition name=add kind=native_def function=add forwarding=false return_variable=#9 @10
+                              positional_parameters
+                                parameter variable=#8 @10
+                              body
+                                scope @10
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #8 name=other type=Int32
+                                    variable_definition #9 type=Int32
+                            method_definition #10 name=bar kind=def forwarding=false return_variable=#11 @11
+                              body
+                                scope @11
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #11 type=Int32
+                                  body
+                                    integer value=1 @11
+                            method_definition #12 name=to_s kind=def forwarding=false return_variable=#14 @12
+                              positional_parameters
+                                parameter variable=#13 @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #13 name=base type=Int32
+                                    variable_definition #14 type=Int32
+                                  body
+                                    local_variable_read variable=#13 type=Int32 @12
+                            method_definition #15 name=bad kind=def forwarding=false return_variable=#16 @13
+                              body
+                                scope @13
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #16
+                                  body
+                                    integer value=2 @13
+                    class @15
+                      constant_path
+                        constant_read name=Exception qualified=false @15
+                      body
+                        scope @15
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @17
+                      constant_path
+                        constant_read name=StandardError qualified=false @17
+                      body
+                        scope @17
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @19
+                      constant_path
+                        constant_read name=NameError qualified=false @19
+                      body
+                        scope @19
+                          variables
+                            variable_definition name=self type=#<Class:NameError>
+                    class @21
+                      constant_path
+                        constant_read name=NoMethodError qualified=false @21
+                      body
+                        scope @21
+                          variables
+                            variable_definition name=self type=#<Class:NoMethodError>
+                    class @23
+                      constant_path
+                        constant_read name=ArgumentError qualified=false @23
+                      body
+                        scope @23
+                          variables
+                            variable_definition name=self type=#<Class:ArgumentError>
+                    class @25
+                      constant_path
+                        constant_read name=TypeError qualified=false @25
+                      body
+                        scope @25
+                          variables
+                            variable_definition name=self type=#<Class:TypeError>
+                    write @27
+                      target
+                        local_variable_target variable=#1 @27
+                      value
+                        true @27
+                    write @28
+                      target
+                        local_variable_target variable=#2 @28
+                      value
+                        if @28
+                          predicate
+                            local_variable_read variable=#1 type=Bool @28
+                          statements reachable=true
+                            integer value=1 @28
+                          subsequent reachable=true
+                            nil @28
+                    begin @29
+                      statements
+                        call name=bar safe_navigation=false forwarding=false attribute_write=false callee=#10 @30
+                          receiver
+                            local_variable_read variable=#2 type=Int32? @30
+                        call name=to_s safe_navigation=false forwarding=false attribute_write=false callee=#12 nil_callee=#3 @31
+                          receiver
+                            local_variable_read variable=#2 type=Int32? @31
+                          arguments
+                            argument parameter=#13 @31
+                              value
+                                integer value=2 @31
+                        call name=add safe_navigation=false forwarding=false attribute_write=false nil_callee=#5 @32
+                          receiver
+                            local_variable_read variable=#2 type=Int32? @32
+                          arguments
+                            argument @32
+                              value
+                                float value="1.5" @32
+                      rescue_clauses
+                        rescue variable=#17 exception_class=NoMethodError @33
+                          variables
+                            variable_definition #17 name=e type=NoMethodError
+                          statements reachable=true
+                            local_variable_read variable=#17 type=NoMethodError @34
+                            nil @34
+                        rescue variable=#18 exception_class=ArgumentError @33
+                          variables
+                            variable_definition #18 name=e type=ArgumentError
+                          statements reachable=true
+                            local_variable_read variable=#18 type=ArgumentError @34
+                            nil @34
+                        rescue variable=#19 exception_class=TypeError @33
+                          variables
+                            variable_definition #19 name=e type=TypeError
+                          statements reachable=true
+                            local_variable_read variable=#19 type=TypeError @34
+                            nil @34
+                    begin @36
+                      statements
+                        call name=bad safe_navigation=true forwarding=false attribute_write=false callee=#15 @37
+                          receiver
+                            local_variable_read variable=#2 type=Int32? @37
+                          arguments reachable=true
+                            argument @37
+                              value
+                                integer value=1 @37
+                      rescue_clauses
+                        rescue variable=#20 exception_class=ArgumentError @38
+                          variables
+                            variable_definition #20 name=e type=ArgumentError
+                          statements reachable=true
+                            local_variable_read variable=#20 type=ArgumentError @39
+                            nil @39
+                    begin @41
+                      statements
+                        call name=zap safe_navigation=false forwarding=false attribute_write=false @42
+                          receiver
+                            integer value=1 @42
+                        call name=zap safe_navigation=false forwarding=false attribute_write=false @43
+                          receiver
+                            local_variable_read variable=#2 type=Int32? @43
+                      rescue_clauses
+                        rescue variable=#21 @44
+                          variables
+                            variable_definition #21 name=e type=nil
+                          statements reachable=false
+                            local_variable_read variable=#21 type=nil @45
+                            nil @45
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a native row that a call and a super choose for a value but not for a nil argument" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        module Adder
+          Primitive.native_def :add, function: :add, returns: Int, parameters: { self: Int, other: Int }
+        end
+        class Integer
+          include Adder
+          Primitive.native_def :plus, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+          def add(other) = super(other)
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class TypeError < StandardError
+        end
+        c = true
+        y = c ? 1 : nil
+        begin
+          1.plus(y)
+        rescue => e
+          e; nil
+        end
+        begin
+          1.add(y)
+        rescue => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                    variable_definition #2 name=y type=Int32?
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        constant_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    module @5
+                      constant_path
+                        constant_read name=Adder qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Adder>
+                          body
+                            method_definition #3 name=add kind=native_def function=add forwarding=false return_variable=#5 @6
+                              positional_parameters
+                                parameter variable=#4 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #4 name=other type=Int32
+                                    variable_definition #5 type=Int32
+                    class @8
+                      constant_path
+                        constant_read name=Integer qualified=false @8
+                      body
+                        scope @8
+                          variables
+                            variable_definition name=self type=#<Class:Integer>
+                          body
+                            method_definition #6 name=plus kind=native_def function=plus forwarding=false return_variable=#8 @10
+                              positional_parameters
+                                parameter variable=#7 @10
+                              body
+                                scope @10
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #7 name=other type=Int32
+                                    variable_definition #8 type=Int32
+                            method_definition #9 name=add kind=def forwarding=false return_variable=#11 @11
+                              positional_parameters
+                                parameter variable=#10 @11
+                              block_parameter
+                                parameter variable=#12
+                              body
+                                scope @11
+                                  variables
+                                    variable_definition name=self type=Int32
+                                    variable_definition #10 name=other type=Int32?
+                                    variable_definition #11 type=Int32
+                                    variable_definition #12 type=nil
+                                  body
+                                    super forwarding=false callee=#3 @11
+                                      arguments
+                                        argument parameter=#4 @11
+                                          value
+                                            local_variable_read variable=#10 type=Int32? @11
+                                      nil_argument_paths
+                                        nil_argument_path nil_arguments=[0] @11
+                    class @13
+                      constant_path
+                        constant_read name=Exception qualified=false @13
+                      body
+                        scope @13
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @15
+                      constant_path
+                        constant_read name=StandardError qualified=false @15
+                      body
+                        scope @15
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @17
+                      constant_path
+                        constant_read name=TypeError qualified=false @17
+                      body
+                        scope @17
+                          variables
+                            variable_definition name=self type=#<Class:TypeError>
+                    write @19
+                      target
+                        local_variable_target variable=#1 @19
+                      value
+                        true @19
+                    write @20
+                      target
+                        local_variable_target variable=#2 @20
+                      value
+                        if @20
+                          predicate
+                            local_variable_read variable=#1 type=Bool @20
+                          statements reachable=true
+                            integer value=1 @20
+                          subsequent reachable=true
+                            nil @20
+                    begin @21
+                      statements
+                        call name=plus safe_navigation=false forwarding=false attribute_write=false callee=#6 @22
+                          receiver
+                            integer value=1 @22
+                          arguments
+                            argument parameter=#7 @22
+                              value
+                                local_variable_read variable=#2 type=Int32? @22
+                          nil_argument_paths
+                            nil_argument_path nil_arguments=[0] @22
+                      rescue_clauses
+                        rescue variable=#13 exception_class=TypeError @23
+                          variables
+                            variable_definition #13 name=e type=TypeError
+                          statements reachable=true
+                            local_variable_read variable=#13 type=TypeError @24
+                            nil @24
+                    begin @26
+                      statements
+                        call name=add safe_navigation=false forwarding=false attribute_write=false callee=#9 @27
+                          receiver
+                            integer value=1 @27
+                          arguments
+                            argument parameter=#10 @27
+                              value
+                                local_variable_read variable=#2 type=Int32? @27
+                      rescue_clauses
+                        rescue variable=#14 exception_class=TypeError @28
+                          variables
+                            variable_definition #14 name=e type=TypeError
+                          statements reachable=true
+                            local_variable_read variable=#14 type=TypeError @29
+                            nil @29
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with interpolations whose to_s raises, is missing on the value or is missing on every way" do
+      let(:source) { <<~'RUBY' }
+        class BasicObject
+          def initialize; end
+        end
+        class Object < BasicObject
+        end
+        class NilClass
+          def to_s = Primitive.raise_exception(Bar)
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class Bar < StandardError
+        end
+        class NameError < StandardError
+        end
+        class NoMethodError < NameError
+        end
+        c = true
+        y = c ? 1 : nil
+        begin
+          "#{y}"
+        rescue => e
+          e; nil
+        end
+        begin
+          "#{2}"
+        rescue => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                    variable_definition #2 name=y type=Int32?
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                          body
+                            method_definition #3 name=initialize kind=def forwarding=false return_variable=#4 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Bar
+                                    variable_definition #4 type=nil
+                    class @4
+                      constant_path
+                        constant_read name=Object qualified=false @4
+                      body
+                        scope @4
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @6
+                      constant_path
+                        constant_read name=NilClass qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=#<Class:NilClass>
+                          body
+                            method_definition #5 name=to_s kind=def forwarding=false return_variable=#6 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=nil
+                                    variable_definition #6 type=never
+                                  body
+                                    raise_exception forwarding=false exception_class=Bar callee=#3 @7
+                                      arguments
+                                        argument @7
+                                          value
+                                            constant_read name=Bar qualified=false type=#<Class:Bar> owners=[:Object] @7
+                    class @9
+                      constant_path
+                        constant_read name=Exception qualified=false @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @11
+                      constant_path
+                        constant_read name=StandardError qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @13
+                      constant_path
+                        constant_read name=Bar qualified=false @13
+                      body
+                        scope @13
+                          variables
+                            variable_definition name=self type=#<Class:Bar>
+                    class @15
+                      constant_path
+                        constant_read name=NameError qualified=false @15
+                      body
+                        scope @15
+                          variables
+                            variable_definition name=self type=#<Class:NameError>
+                    class @17
+                      constant_path
+                        constant_read name=NoMethodError qualified=false @17
+                      body
+                        scope @17
+                          variables
+                            variable_definition name=self type=#<Class:NoMethodError>
+                    write @19
+                      target
+                        local_variable_target variable=#1 @19
+                      value
+                        true @19
+                    write @20
+                      target
+                        local_variable_target variable=#2 @20
+                      value
+                        if @20
+                          predicate
+                            local_variable_read variable=#1 type=Bool @20
+                          statements reachable=true
+                            integer value=1 @20
+                          subsequent reachable=true
+                            nil @20
+                    begin @21
+                      statements
+                        interpolated_string @22
+                          parts
+                            embedded_statements type=Int32? nil_callee=#5 @22
+                              body
+                                local_variable_read variable=#2 type=Int32? @22
+                      rescue_clauses
+                        rescue variable=#7 exception_class=Bar @23
+                          variables
+                            variable_definition #7 name=e type=Bar
+                          statements reachable=true
+                            local_variable_read variable=#7 type=Bar @24
+                            nil @24
+                        rescue variable=#8 exception_class=NoMethodError @23
+                          variables
+                            variable_definition #8 name=e type=NoMethodError
+                          statements reachable=true
+                            local_variable_read variable=#8 type=NoMethodError @24
+                            nil @24
+                    begin @26
+                      statements
+                        interpolated_string @27
+                          parts
+                            embedded_statements type=Int32 @27
+                              body
+                                integer value=2 @27
+                      rescue_clauses
+                        rescue variable=#9 @28
+                          variables
+                            variable_definition #9 name=e type=nil
+                          statements reachable=false
+                            local_variable_read variable=#9 type=nil @29
+                            nil @29
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with Proc calls and a yield that a literal rejects or a nil block fails" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize; end
+        end
+        class Object < BasicObject
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class Bar < StandardError
+        end
+        class Baz < StandardError
+        end
+        class ArgumentError < StandardError
+        end
+        class LocalJumpError < StandardError
+        end
+        c = true
+        f = c ? ->(a, k: 1) { Primitive.raise_exception(Bar) } : ->(a, k:) { Primitive.raise_exception(Baz) }
+        begin
+          f.call(1)
+        rescue => e
+          e; nil
+        end
+        def y = yield(1)
+        g = c ? proc { |a| a } : nil
+        begin
+          y(&g)
+        rescue => e
+          e; nil
+        end
+        begin
+          proc(&g)
+        rescue => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                    variable_definition #2 name=f type=Proc[(Int32, k: Int32) -> never]
+                    variable_definition #3 name=g type=Proc[(Int32) -> Int32]?
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                          body
+                            method_definition #4 name=initialize kind=def forwarding=false return_variable=#5 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Bar
+                                    variable_definition #5 type=nil
+                            method_definition #6 name=initialize kind=def forwarding=false return_variable=#7 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self type=Baz
+                                    variable_definition #7 type=nil
+                    class @4
+                      constant_path
+                        constant_read name=Object qualified=false @4
+                      body
+                        scope @4
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #8 name=proc kind=builtin_def forwarding=false return_variable=#9 @5
+                              body
+                                scope @5
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #9 type=Proc
+                    class @7
+                      constant_path
+                        constant_read name=Proc qualified=false @7
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=#<Class:Proc>
+                          body
+                            method_definition #10 name=call kind=def forwarding=true return_variable=#11 @8
+                              positional_parameters
+                                parameter variable=#12
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self type=Proc[(Int32, k: Int32) -> never]
+                                    variable_definition #11 type=never
+                                    variable_definition #12 type=Int32
+                                  body
+                                    proc_call forwarding=true callees=[#13, #17] @8
+                                      arguments
+                                        argument @8
+                                          value
+                                            local_variable_read variable=#12 type=Int32 @8
+                    class @10
+                      constant_path
+                        constant_read name=Exception qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @12
+                      constant_path
+                        constant_read name=StandardError qualified=false @12
+                      body
+                        scope @12
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @14
+                      constant_path
+                        constant_read name=Bar qualified=false @14
+                      body
+                        scope @14
+                          variables
+                            variable_definition name=self type=#<Class:Bar>
+                    class @16
+                      constant_path
+                        constant_read name=Baz qualified=false @16
+                      body
+                        scope @16
+                          variables
+                            variable_definition name=self type=#<Class:Baz>
+                    class @18
+                      constant_path
+                        constant_read name=ArgumentError qualified=false @18
+                      body
+                        scope @18
+                          variables
+                            variable_definition name=self type=#<Class:ArgumentError>
+                    class @20
+                      constant_path
+                        constant_read name=LocalJumpError qualified=false @20
+                      body
+                        scope @20
+                          variables
+                            variable_definition name=self type=#<Class:LocalJumpError>
+                    write @22
+                      target
+                        local_variable_target variable=#1 @22
+                      value
+                        true @22
+                    write @23
+                      target
+                        local_variable_target variable=#2 @23
+                      value
+                        if @23
+                          predicate
+                            local_variable_read variable=#1 type=Bool @23
+                          statements reachable=true
+                            lambda #13 return_variable=#16 @23
+                              positional_parameters
+                                parameter variable=#14 @23
+                              keyword_parameters
+                                parameter variable=#15 @23
+                                  value
+                                    integer value=1 @23
+                              body
+                                scope @23
+                                  variables
+                                    variable_definition #14 name=a type=Int32
+                                    variable_definition #15 name=k type=Int32
+                                    variable_definition #16 type=never
+                                  body
+                                    raise_exception forwarding=false exception_class=Bar callee=#4 @23
+                                      arguments
+                                        argument @23
+                                          value
+                                            constant_read name=Bar qualified=false type=#<Class:Bar> owners=[:Object] @23
+                          subsequent reachable=true
+                            lambda #17 return_variable=#20 @23
+                              positional_parameters
+                                parameter variable=#18 @23
+                              keyword_parameters
+                                parameter variable=#19 @23
+                              body
+                                scope @23
+                                  variables
+                                    variable_definition #18 name=a
+                                    variable_definition #19 name=k
+                                    variable_definition #20 type=never
+                                  body
+                                    raise_exception forwarding=false exception_class=Baz callee=#6 @23
+                                      arguments
+                                        argument @23
+                                          value
+                                            constant_read name=Baz qualified=false type=#<Class:Baz> owners=[:Object] @23
+                    begin @24
+                      statements
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#10 @25
+                          receiver
+                            local_variable_read variable=#2 type=Proc[(Int32, k: Int32) -> never] @25
+                          arguments
+                            argument parameter=#12 @25
+                              value
+                                integer value=1 @25
+                      rescue_clauses
+                        rescue variable=#21 exception_class=Bar @26
+                          variables
+                            variable_definition #21 name=e type=Bar
+                          statements reachable=true
+                            local_variable_read variable=#21 type=Bar @27
+                            nil @27
+                        rescue variable=#22 exception_class=ArgumentError @26
+                          variables
+                            variable_definition #22 name=e type=ArgumentError
+                          statements reachable=true
+                            local_variable_read variable=#22 type=ArgumentError @27
+                            nil @27
+                    method_definition #23 name=y kind=def forwarding=false return_variable=#24 @29
+                      block_parameter
+                        parameter variable=#25
+                      body
+                        scope @29
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #24 type=Int32
+                            variable_definition #25 type=Proc[(Int32) -> Int32]?
+                          body
+                            yield block_parameter=#25 callees=[#26] @29
+                              arguments
+                                argument @29
+                                  value
+                                    integer value=1 @29
+                    write @30
+                      target
+                        local_variable_target variable=#3 @30
+                      value
+                        if @30
+                          predicate
+                            local_variable_read variable=#1 type=Bool @30
+                          statements reachable=true
+                            call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#8 @30
+                              block
+                                block #26 trailing_comma=false return_variable=#28 @30
+                                  positional_parameters
+                                    parameter variable=#27 @30
+                                  body
+                                    scope @30
+                                      variables
+                                        variable_definition #27 name=a type=Int32
+                                        variable_definition #28 type=Int32
+                                      body
+                                        local_variable_read variable=#27 type=Int32 @30
+                          subsequent reachable=true
+                            nil @30
+                    begin @31
+                      statements
+                        call name=y safe_navigation=false forwarding=false attribute_write=false callee=#23 @32
+                          block
+                            block_argument @32
+                              expression
+                                local_variable_read variable=#3 type=Proc[(Int32) -> Int32]? @32
+                      rescue_clauses
+                        rescue variable=#29 exception_class=LocalJumpError @33
+                          variables
+                            variable_definition #29 name=e type=LocalJumpError
+                          statements reachable=true
+                            local_variable_read variable=#29 type=LocalJumpError @34
+                            nil @34
+                    begin @36
+                      statements
+                        call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#8 @37
+                          block
+                            block_argument @37
+                              expression
+                                local_variable_read variable=#3 type=Proc[(Int32) -> Int32]? @37
+                      rescue_clauses
+                        rescue variable=#30 exception_class=ArgumentError @38
+                          variables
+                            variable_definition #30 name=e type=ArgumentError
+                          statements reachable=true
+                            local_variable_read variable=#30 type=ArgumentError @39
+                            nil @39
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a return and a break that may run after their calls end and ones that run inside them" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize; end
+        end
+        class Object < BasicObject
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class LocalJumpError < StandardError
+        end
+        def keep(&b) = b
+        def each1 = yield
+        def f = proc { return nil }
+        begin
+          f.call
+        rescue LocalJumpError => e
+          e; nil
+        end
+        begin
+          keep { break nil }.call
+        rescue LocalJumpError => e
+          e; nil
+        end
+        begin
+          each1 { break nil }
+          -> { return nil }.call
+        rescue LocalJumpError => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                          body
+                            method_definition name=initialize kind=def forwarding=false return_variable=#1 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #1
+                    class @4
+                      constant_path
+                        constant_read name=Object qualified=false @4
+                      body
+                        scope @4
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                          body
+                            method_definition #2 name=proc kind=builtin_def forwarding=false return_variable=#3 @5
+                              body
+                                scope @5
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #3 type=Proc
+                    class @7
+                      constant_path
+                        constant_read name=Proc qualified=false @7
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=#<Class:Proc>
+                          body
+                            method_definition #4 name=call kind=def forwarding=true return_variable=#5 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self type=Proc[() -> never]
+                                    variable_definition #5 type=never
+                                  body
+                                    proc_call forwarding=true callees=[#18] @8
+                            method_definition #6 name=call kind=def forwarding=true return_variable=#7 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self type=Proc[() -> never]
+                                    variable_definition #7 type=never
+                                  body
+                                    proc_call forwarding=true callees=[#21] @8
+                            method_definition #8 name=call kind=def forwarding=true return_variable=#9 @8
+                              body
+                                scope @8
+                                  variables
+                                    variable_definition name=self type=Proc[() -> nil]
+                                    variable_definition #9 type=nil
+                                  body
+                                    proc_call forwarding=true callees=[#26] @8
+                    class @10
+                      constant_path
+                        constant_read name=Exception qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @12
+                      constant_path
+                        constant_read name=StandardError qualified=false @12
+                      body
+                        scope @12
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @14
+                      constant_path
+                        constant_read name=LocalJumpError qualified=false @14
+                      body
+                        scope @14
+                          variables
+                            variable_definition name=self type=#<Class:LocalJumpError>
+                    method_definition #10 name=keep kind=def forwarding=false return_variable=#12 @16
+                      block_parameter
+                        parameter variable=#11 @16
+                      body
+                        scope @16
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #11 name=b type=Proc[() -> never]
+                            variable_definition #12 type=Proc[() -> never]
+                          body
+                            local_variable_read variable=#11 type=Proc[() -> never] @16
+                    method_definition #13 name=each1 kind=def forwarding=false return_variable=#14 @17
+                      block_parameter
+                        parameter variable=#15
+                      body
+                        scope @17
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #14 type=never
+                            variable_definition #15 type=Proc[() -> never]
+                          body
+                            yield block_parameter=#15 callees=[#24] @17
+                    method_definition #16 name=f kind=def forwarding=false return_variable=#17 @18
+                      body
+                        scope @18
+                          variables
+                            variable_definition name=self type=Object
+                            variable_definition #17 type=Proc[() -> never]?
+                          body
+                            call name=proc safe_navigation=false forwarding=false attribute_write=false callee=#2 @18
+                              block
+                                block #18 trailing_comma=false return_variable=#19 @18
+                                  body
+                                    scope @18
+                                      variables
+                                        variable_definition #19 type=never
+                                      body
+                                        return target=#16 @18
+                                          value
+                                            nil @18
+                    begin @19
+                      statements
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#4 @20
+                          receiver
+                            call name=f safe_navigation=false forwarding=false attribute_write=false callee=#16 @20
+                      rescue_clauses
+                        rescue variable=#20 exception_class=LocalJumpError @21
+                          exceptions
+                            constant_read name=LocalJumpError qualified=false type=#<Class:LocalJumpError> owners=[:Object] @21
+                          variables
+                            variable_definition #20 name=e type=LocalJumpError
+                          statements reachable=true
+                            local_variable_read variable=#20 type=LocalJumpError @22
+                            nil @22
+                    begin @24
+                      statements
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#6 @25
+                          receiver
+                            call name=keep safe_navigation=false forwarding=false attribute_write=false callee=#10 @25
+                              block
+                                block #21 trailing_comma=false return_variable=#22 @25
+                                  body
+                                    scope @25
+                                      variables
+                                        variable_definition #22 type=never
+                                      body
+                                        break target=#21 @25
+                                          value
+                                            nil @25
+                      rescue_clauses
+                        rescue variable=#23 exception_class=LocalJumpError @26
+                          exceptions
+                            constant_read name=LocalJumpError qualified=false type=#<Class:LocalJumpError> owners=[:Object] @26
+                          variables
+                            variable_definition #23 name=e type=LocalJumpError
+                          statements reachable=true
+                            local_variable_read variable=#23 type=LocalJumpError @27
+                            nil @27
+                    begin @29
+                      statements
+                        call name=each1 safe_navigation=false forwarding=false attribute_write=false callee=#13 @30
+                          block
+                            block #24 trailing_comma=false return_variable=#25 @30
+                              body
+                                scope @30
+                                  variables
+                                    variable_definition #25 type=never
+                                  body
+                                    break target=#24 @30
+                                      value
+                                        nil @30
+                        call name=call safe_navigation=false forwarding=false attribute_write=false callee=#8 @31
+                          receiver
+                            lambda #26 return_variable=#27 @31
+                              body
+                                scope @31
+                                  variables
+                                    variable_definition #27 type=nil
+                                  body
+                                    return target=#26 @31
+                                      value
+                                        nil @31
+                      rescue_clauses
+                        rescue variable=#28 @32
+                          exceptions
+                            constant_read name=LocalJumpError qualified=false type=#<Class:LocalJumpError> owners=[:Object] @32
+                          variables
+                            variable_definition #28 name=e type=nil
+                          statements reachable=false
+                            local_variable_read variable=#28 type=nil @33
+                            nil @33
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with raises of nilable values and of a class whose initialize rejects the message" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize; end
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...)
+            Primitive.new_instance(...)
+          end
+        end
+        class Exception
+          def initialize(message = nil) = nil
+        end
+        class StandardError < Exception
+        end
+        class E < StandardError
+        end
+        class Strict < StandardError
+          def initialize = nil
+        end
+        class RuntimeError < StandardError
+        end
+        class TypeError < StandardError
+        end
+        c = true
+        x = c ? E.new : nil
+        k = c ? E : nil
+        s = c ? "m" : nil
+        begin
+          Primitive.raise_exception(x)
+        rescue => e
+          e; nil
+        end
+        begin
+          Primitive.raise_exception(k)
+        rescue => e
+          e; nil
+        end
+        begin
+          Primitive.raise_exception(s)
+        rescue => e
+          e; nil
+        end
+        begin
+          Primitive.raise_exception(Strict, "m")
+        rescue => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=c type=Bool
+                    variable_definition #2 name=x type=E?
+                    variable_definition #3 name=k type=#<Class:E>?
+                    variable_definition #4 name=s type=String?
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                          body
+                            method_definition name=initialize kind=def forwarding=false return_variable=#5 @2
+                              body
+                                scope @2
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #5
+                    class @4
+                      constant_path
+                        constant_read name=Object qualified=false @4
+                      body
+                        scope @4
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @6
+                      constant_path
+                        constant_read name=Class qualified=false @6
+                      body
+                        scope @6
+                          variables
+                            variable_definition name=self type=#<Class:Class>
+                          body
+                            method_definition #6 name=new kind=def forwarding=true return_variable=#7 @7
+                              body
+                                scope @7
+                                  variables
+                                    variable_definition name=self type=#<Class:E>
+                                    variable_definition #7 type=E
+                                  body
+                                    new_instance forwarding=true callee=#8 @8
+                    class @11
+                      constant_path
+                        constant_read name=Exception qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                          body
+                            method_definition #8 name=initialize kind=def forwarding=false return_variable=#10 @12
+                              positional_parameters
+                                parameter variable=#9 @12
+                                  value
+                                    nil @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=E
+                                    variable_definition #9 name=message type=nil
+                                    variable_definition #10 type=nil
+                                  body
+                                    nil @12
+                            method_definition #11 name=initialize kind=def forwarding=false return_variable=#13 @12
+                              positional_parameters
+                                parameter variable=#12 @12
+                                  value
+                                    nil @12
+                              body
+                                scope @12
+                                  variables
+                                    variable_definition name=self type=RuntimeError
+                                    variable_definition #12 name=message type=String
+                                    variable_definition #13 type=nil
+                                  body
+                                    nil @12
+                    class @14
+                      constant_path
+                        constant_read name=StandardError qualified=false @14
+                      body
+                        scope @14
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @16
+                      constant_path
+                        constant_read name=E qualified=false @16
+                      body
+                        scope @16
+                          variables
+                            variable_definition name=self type=#<Class:E>
+                    class @18
+                      constant_path
+                        constant_read name=Strict qualified=false @18
+                      body
+                        scope @18
+                          variables
+                            variable_definition name=self type=#<Class:Strict>
+                          body
+                            method_definition #14 name=initialize kind=def forwarding=false return_variable=#15 @19
+                              body
+                                scope @19
+                                  variables
+                                    variable_definition name=self
+                                    variable_definition #15
+                                  body
+                                    nil @19
+                    class @21
+                      constant_path
+                        constant_read name=RuntimeError qualified=false @21
+                      body
+                        scope @21
+                          variables
+                            variable_definition name=self type=#<Class:RuntimeError>
+                    class @23
+                      constant_path
+                        constant_read name=TypeError qualified=false @23
+                      body
+                        scope @23
+                          variables
+                            variable_definition name=self type=#<Class:TypeError>
+                    write @25
+                      target
+                        local_variable_target variable=#1 @25
+                      value
+                        true @25
+                    write @26
+                      target
+                        local_variable_target variable=#2 @26
+                      value
+                        if @26
+                          predicate
+                            local_variable_read variable=#1 type=Bool @26
+                          statements reachable=true
+                            call name=new safe_navigation=false forwarding=false attribute_write=false callee=#6 @26
+                              receiver
+                                constant_read name=E qualified=false type=#<Class:E> owners=[:Object] @26
+                          subsequent reachable=true
+                            nil @26
+                    write @27
+                      target
+                        local_variable_target variable=#3 @27
+                      value
+                        if @27
+                          predicate
+                            local_variable_read variable=#1 type=Bool @27
+                          statements reachable=true
+                            constant_read name=E qualified=false type=#<Class:E> owners=[:Object] @27
+                          subsequent reachable=true
+                            nil @27
+                    write @28
+                      target
+                        local_variable_target variable=#4 @28
+                      value
+                        if @28
+                          predicate
+                            local_variable_read variable=#1 type=Bool @28
+                          statements reachable=true
+                            string value="m" @28
+                          subsequent reachable=true
+                            nil @28
+                    begin @29
+                      statements
+                        raise_exception forwarding=false @30
+                          arguments
+                            argument @30
+                              value
+                                local_variable_read variable=#2 type=E? @30
+                      rescue_clauses
+                        rescue variable=#16 exception_class=E @31
+                          variables
+                            variable_definition #16 name=e type=E
+                          statements reachable=true
+                            local_variable_read variable=#16 type=E @32
+                            nil @32
+                        rescue variable=#17 exception_class=TypeError @31
+                          variables
+                            variable_definition #17 name=e type=TypeError
+                          statements reachable=true
+                            local_variable_read variable=#17 type=TypeError @32
+                            nil @32
+                    begin @34
+                      statements
+                        raise_exception forwarding=false exception_class=E callee=#8 @35
+                          arguments
+                            argument @35
+                              value
+                                local_variable_read variable=#3 type=#<Class:E>? @35
+                      rescue_clauses
+                        rescue variable=#18 exception_class=E @36
+                          variables
+                            variable_definition #18 name=e type=E
+                          statements reachable=true
+                            local_variable_read variable=#18 type=E @37
+                            nil @37
+                        rescue variable=#19 exception_class=TypeError @36
+                          variables
+                            variable_definition #19 name=e type=TypeError
+                          statements reachable=true
+                            local_variable_read variable=#19 type=TypeError @37
+                            nil @37
+                    begin @39
+                      statements
+                        raise_exception forwarding=false exception_class=RuntimeError callee=#11 @40
+                          arguments
+                            argument parameter=#12 @40
+                              value
+                                local_variable_read variable=#4 type=String? @40
+                      rescue_clauses
+                        rescue variable=#20 exception_class=RuntimeError @41
+                          variables
+                            variable_definition #20 name=e type=RuntimeError
+                          statements reachable=true
+                            local_variable_read variable=#20 type=RuntimeError @42
+                            nil @42
+                        rescue variable=#21 exception_class=TypeError @41
+                          variables
+                            variable_definition #21 name=e type=TypeError
+                          statements reachable=true
+                            local_variable_read variable=#21 type=TypeError @42
+                            nil @42
+                    begin @44
+                      statements
+                        raise_exception forwarding=false exception_class=Strict callee=#14 @45
+                          arguments
+                            argument @45
+                              value
+                                constant_read name=Strict qualified=false type=#<Class:Strict> owners=[:Object] @45
+                            argument @45
+                              value
+                                string value="m" @45
+                      rescue_clauses
+                        rescue variable=#22 @46
+                          variables
+                            variable_definition #22 name=e type=nil
+                          statements reachable=false
+                            local_variable_read variable=#22 type=nil @47
+                            nil @47
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with reads of value constants, class constants and class variables of one and two owners" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class NameError < StandardError
+        end
+        class RuntimeError < StandardError
+        end
+        X = 1
+        class A
+          @@v = 1
+          def self.read = @@v
+        end
+        class B < A
+          @@v = 2
+          def self.read = @@v
+        end
+        begin
+          X
+          A
+        rescue => e
+          e; nil
+        end
+        begin
+          X &&= 2
+        rescue => e
+          e; nil
+        end
+        begin
+          A.read
+        rescue => e
+          e; nil
+        end
+        begin
+          B.read
+        rescue => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        constant_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @5
+                      constant_path
+                        constant_read name=Exception qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @7
+                      constant_path
+                        constant_read name=StandardError qualified=false @7
+                      body
+                        scope @7
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @9
+                      constant_path
+                        constant_read name=NameError qualified=false @9
+                      body
+                        scope @9
+                          variables
+                            variable_definition name=self type=#<Class:NameError>
+                    class @11
+                      constant_path
+                        constant_read name=RuntimeError qualified=false @11
+                      body
+                        scope @11
+                          variables
+                            variable_definition name=self type=#<Class:RuntimeError>
+                    write @13
+                      target
+                        constant_target name=X qualified=false type=Int32 @13
+                      value
+                        integer value=1 @13
+                    class @14
+                      constant_path
+                        constant_read name=A qualified=false @14
+                      body
+                        scope @14
+                          variables
+                            variable_definition #1 name=self type=#<Class:A>
+                          body
+                            write @15
+                              target
+                                class_variable_target name=@@v type=Int32 owners=[:A] @15
+                              value
+                                integer value=1 @15
+                            method_definition #2 name=read kind=def forwarding=false return_variable=#3 @16
+                              receiver
+                                local_variable_read variable=#1 @16
+                              body
+                                scope @16
+                                  variables
+                                    variable_definition name=self type=#<Class:A>
+                                    variable_definition #3 type=Int32
+                                  body
+                                    class_variable_read name=@@v type=Int32 owners=[:A] @16
+                    class @18
+                      constant_path
+                        constant_read name=B qualified=false @18
+                      body
+                        scope @18
+                          variables
+                            variable_definition #4 name=self type=#<Class:B>
+                          body
+                            write @19
+                              target
+                                class_variable_target name=@@v type=Int32 owners=[:B, :A] @19
+                              value
+                                integer value=2 @19
+                            method_definition #5 name=read kind=def forwarding=false return_variable=#6 @20
+                              receiver
+                                local_variable_read variable=#4 @20
+                              body
+                                scope @20
+                                  variables
+                                    variable_definition name=self type=#<Class:B>
+                                    variable_definition #6 type=Int32
+                                  body
+                                    class_variable_read name=@@v type=Int32 owners=[:B, :A] @20
+                    begin @22
+                      statements
+                        constant_read name=X qualified=false type=Int32 owners=[:Object] @23
+                        constant_read name=A qualified=false type=#<Class:A> owners=[:Object] @24
+                      rescue_clauses
+                        rescue variable=#7 exception_class=NameError @25
+                          variables
+                            variable_definition #7 name=e type=NameError
+                          statements reachable=true
+                            local_variable_read variable=#7 type=NameError @26
+                            nil @26
+                    begin @28
+                      statements
+                        and_write @29
+                          target
+                            constant_target name=X qualified=false type=Int32 owners=[:Object] @29
+                          value reachable=true
+                            integer value=2 @29
+                      rescue_clauses
+                        rescue variable=#8 exception_class=NameError @30
+                          variables
+                            variable_definition #8 name=e type=NameError
+                          statements reachable=true
+                            local_variable_read variable=#8 type=NameError @31
+                            nil @31
+                    begin @33
+                      statements
+                        call name=read safe_navigation=false forwarding=false attribute_write=false callee=#2 @34
+                          receiver
+                            constant_read name=A qualified=false type=#<Class:A> owners=[:Object] @34
+                      rescue_clauses
+                        rescue variable=#9 exception_class=NameError @35
+                          variables
+                            variable_definition #9 name=e type=NameError
+                          statements reachable=true
+                            local_variable_read variable=#9 type=NameError @36
+                            nil @36
+                    begin @38
+                      statements
+                        call name=read safe_navigation=false forwarding=false attribute_write=false callee=#5 @39
+                          receiver
+                            constant_read name=B qualified=false type=#<Class:B> owners=[:Object] @39
+                      rescue_clauses
+                        rescue variable=#10 exception_class=NameError @40
+                          variables
+                            variable_definition #10 name=e type=NameError
+                          statements reachable=true
+                            local_variable_read variable=#10 type=NameError @41
+                            nil @41
+                        rescue variable=#11 exception_class=RuntimeError @40
+                          variables
+                            variable_definition #11 name=e type=RuntimeError
+                          statements reachable=true
+                            local_variable_read variable=#11 type=RuntimeError @41
+                            nil @41
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with an element write that may fall outside the array" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Array
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class IndexError < StandardError
+        end
+        class RangeError < StandardError
+        end
+        a = [1]
+        begin
+          a[0] = 2
+        rescue => e
+          e; nil
+        end
+      RUBY
+
+      let(:expected_text) { <<~TEXT }
+        #{program_header}
+                    variable_definition #1 name=a type=Array[Int32]
+                  body
+                    class @1
+                      constant_path
+                        constant_read name=BasicObject qualified=false @1
+                      body
+                        scope @1
+                          variables
+                            variable_definition name=self type=#<Class:BasicObject>
+                    class @3
+                      constant_path
+                        constant_read name=Object qualified=false @3
+                      body
+                        scope @3
+                          variables
+                            variable_definition name=self type=#<Class:Object>
+                    class @5
+                      constant_path
+                        constant_read name=Array qualified=false @5
+                      body
+                        scope @5
+                          variables
+                            variable_definition name=self type=#<Class:Array>
+                          body
+                            method_definition #2 name=[]= kind=def forwarding=false return_variable=#5 @6
+                              positional_parameters
+                                parameter variable=#3 @6
+                                parameter variable=#4 @6
+                              body
+                                scope @6
+                                  variables
+                                    variable_definition name=self type=Array[Int32]
+                                    variable_definition #3 name=index type=Int32
+                                    variable_definition #4 name=value type=Int32
+                                    variable_definition #5 type=Int32
+                                  body
+                                    primitive_call name=array_store @7
+                                      arguments
+                                        argument @7
+                                          value
+                                            local_variable_read variable=#3 type=Int32 @7
+                                        argument @7
+                                          value
+                                            local_variable_read variable=#4 type=Int32 @7
+                    class @10
+                      constant_path
+                        constant_read name=Exception qualified=false @10
+                      body
+                        scope @10
+                          variables
+                            variable_definition name=self type=#<Class:Exception>
+                    class @12
+                      constant_path
+                        constant_read name=StandardError qualified=false @12
+                      body
+                        scope @12
+                          variables
+                            variable_definition name=self type=#<Class:StandardError>
+                    class @14
+                      constant_path
+                        constant_read name=IndexError qualified=false @14
+                      body
+                        scope @14
+                          variables
+                            variable_definition name=self type=#<Class:IndexError>
+                    class @16
+                      constant_path
+                        constant_read name=RangeError qualified=false @16
+                      body
+                        scope @16
+                          variables
+                            variable_definition name=self type=#<Class:RangeError>
+                    write @18
+                      target
+                        local_variable_target variable=#1 @18
+                      value
+                        array @18
+                          elements
+                            integer value=1 @18
+                    begin @19
+                      statements
+                        call name=[]= safe_navigation=false forwarding=false attribute_write=true callee=#2 @20
+                          receiver
+                            local_variable_read variable=#1 type=Array[Int32] @20
+                          arguments
+                            argument parameter=#3 @20
+                              value
+                                integer value=0 @20
+                            argument parameter=#4 @20
+                              value
+                                integer value=2 @20
+                      rescue_clauses
+                        rescue variable=#6 exception_class=IndexError @21
+                          variables
+                            variable_definition #6 name=e type=IndexError
+                          statements reachable=true
+                            local_variable_read variable=#6 type=IndexError @22
+                            nil @22
+                        rescue variable=#7 exception_class=RangeError @21
+                          variables
+                            variable_definition #7 name=e type=RangeError
+                          statements reachable=true
+                            local_variable_read variable=#7 type=RangeError @22
+                            nil @22
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end

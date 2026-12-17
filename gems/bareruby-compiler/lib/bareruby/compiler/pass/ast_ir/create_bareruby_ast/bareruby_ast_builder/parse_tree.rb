@@ -169,6 +169,7 @@ module BareRuby
                     span:, name:, kind:, function:, forwarding: false, return_variable:
                   )
                   parameter_nodes.each { definition.positional_parameters.insert_before(it) }
+                  option_values[:raises]&.elements&.each { definition.raises.insert_before(node(it)) }
                   definition.body.insert_before(scope)
                   definition
                 in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name: :new_instance, arguments:]

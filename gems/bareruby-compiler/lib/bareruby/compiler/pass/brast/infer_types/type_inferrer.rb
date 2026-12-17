@@ -50,6 +50,7 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
             def infer
               replace_int_names
+              collect_native_raises
               separate_rescue_variables
               loop do
                 @changed = false
@@ -78,6 +79,20 @@ module BareRuby
                 until variable.terminal?
                   variable.type = names.fetch(variable.type, variable.type)
                   variable = variable.after
+                end
+              end
+              nil
+            end
+
+            # rubocop:disable-next Metrics/AbcSize -- one loop resolves the constants of every native_def row in the table
+            def collect_native_raises
+              rows = @definitions.values.flat_map { it[:methods].values.flatten }.select { it.kind == :native_def }
+              rows.each do |row|
+                @raised[row] = []
+                constant = row.raises.after
+                until constant.terminal?
+                  @raised[row] << infer_node(constant).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                  constant = constant.after
                 end
               end
               nil
@@ -641,9 +656,12 @@ module BareRuby
               node.nil?
             end
 
+            # rubocop:disable-next Metrics/AbcSize -- one method finds the owners of a read and adds the error of reading before every owner is assigned
             def infer_constant_read(read)
               receiver_type = infer_statements(read.receiver) unless read.receiver.after.terminal?
               read.owners = constant_owners(read, receiver_type)
+              class_constant = @definitions.dig(read.owners.last, :constants, read.name) if read.owners.any?
+              raise_classes([:NameError]) if read.owners.any? && !class_constant
               read.type = constant_type(read.owners, read.name)
             end
 
@@ -723,6 +741,7 @@ module BareRuby
 
             def infer_class_variable_read(read)
               read.owners = class_variable_owners(read)
+              raise_classes([*(:NameError if read.owners.any?), *(:RuntimeError if read.owners.size > 1)])
               read.type = class_variable_type(read.owners, read.name)
             end
 
@@ -835,6 +854,17 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of jump and the node it jumps to
             def infer_jump(node)
               type = infer_statements(node.value)
+              target = node.target
+              orphaned =
+                case node
+                in Compiler::ASTIR::BareRubyAST::ReturnNode if target
+                  @deferred_blocks.any? { inside?(node, it) && inside?(it, target) && !lambda_literal?(it) }
+                in Compiler::ASTIR::BareRubyAST::BreakNode if target.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
+                  @deferred_blocks.any? { it.equal?(target) } && !lambda_literal?(target) &&
+                  !(target.parent in { callee: { kind: :builtin_def, name: :proc } })
+                else false
+                end
+              raise_classes([:LocalJumpError]) if orphaned
               case [node, node.target]
               in [Compiler::ASTIR::BareRubyAST::ReturnNode,
                   Compiler::ASTIR::BareRubyAST::MethodDefinitionNode => target]
@@ -927,6 +957,7 @@ module BareRuby
                 base = lexical_classes(target).find { !it.start_with?("#<Class:") }
                 widen_class_variable(base, target.name, nil) if base
                 target.owners = class_variable_owners(target)
+                raise_classes([:RuntimeError]) if target.owners.size > 1
                 target.owners.each { widen_class_variable(it, target.name, type == :never ? :nil : type) }
                 target.type = class_variable_type(target.owners, target.name)
                 type
@@ -951,6 +982,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::ConstantTargetNode => target
                 receiver_type = infer_statements(target.receiver) unless target.receiver.after.terminal?
                 target.owners = constant_owners(target, receiver_type)
+                class_constant = @definitions.dig(target.owners.last, :constants, target.name) if target.owners.any?
+                raise_classes([:NameError]) if !or_write && target.owners.any? && !class_constant
                 current_type = constant_type(target.owners, target.name)
                 reachable = or_write || reachable_sides(current_type, write.target).first
                 value_type = skippable { infer_reachable(write.value, reachable) }
@@ -964,6 +997,8 @@ module BareRuby
                 base = lexical_classes(target).find { !it.start_with?("#<Class:") }
                 widen_class_variable(base, target.name, nil) if or_write && base
                 target.owners = class_variable_owners(target)
+                failures = [(:NameError if !or_write && target.owners.any?), (:RuntimeError if target.owners.size > 1)]
+                raise_classes(failures.compact)
                 current_type = class_variable_type(target.owners, target.name)
                 reachable = or_write || reachable_sides(current_type, write.target).first
                 value_type = skippable { infer_reachable(write.value, reachable) }
@@ -1031,6 +1066,15 @@ module BareRuby
               literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
               accepted = [(callee if parameters), (call.nil_callee if nil_parameters), *nil_path_rows].compact
               raise_classes(accepted.flat_map { @raised.fetch(it, []) })
+              failures = []
+              failures << failure_class(rows, callee, parameters) if value_type && value_type != :never
+              failures << failure_class(nil_rows, call.nil_callee, nil_parameters) if nilable && !safe_navigation
+              failures << nil if safe_navigation && value_type != receiver_type
+              nil_path_rows.each { failures << (:TypeError unless it) }
+              if (callee in { kind: :builtin_def, name: :proc }) && block.is_a?(Compiler::ASTIR::BareRubyAST::BlockArgumentNode)
+                failures << (:ArgumentError if block_type&.end_with?("?"))
+              end
+              raise_classes(failures.compact.uniq) if failures.include?(nil)
               mismatched = accepted.empty? && !(callee || call.nil_callee).nil?
               return_types = accepted.map { callee_type(it, block_type, literal_type) }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
@@ -1094,6 +1138,7 @@ module BareRuby
               literal_type = (block_type if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode))
               accepted = [(callee if parameters), *nil_path_rows].compact
               raise_classes(accepted.flat_map { @raised.fetch(it, []) })
+              raise_classes([:TypeError]) unless nil_path_rows.all?
               return_types = accepted.map { callee_type(it, block_type, literal_type) }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
               return type unless break_type && !(callee in { kind: :builtin_def, name: :proc | :lambda })
@@ -1123,7 +1168,7 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
-            # rubocop:disable-next Metrics/MethodLength -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type
             def infer_proc_call(proc_call)
               scope = proc_call.parent
               until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
@@ -1135,7 +1180,9 @@ module BareRuby
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
               members = proc_type?(proc_type) ? proc_members(non_nil_type(proc_type)) : []
               proc_call.callees = callees(members)
-              raise_classes(members.flat_map { @raised.fetch(it, []) })
+              accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
+              raise_classes(accepted.flat_map { @raised.fetch(it, []) })
+              raise_classes([:ArgumentError]) if accepted.any? && accepted.size < members.size
               return unless proc_type?(proc_type)
 
               record_invocation(members, arguments)
@@ -1247,6 +1294,13 @@ module BareRuby
               class_names.empty? ? [:StandardError] : class_names
             end
 
+            def failure_class(rows, callee, parameters)
+              if rows.nil? then :NoMethodError
+              elsif callee.nil? then :TypeError
+              elsif parameters.nil? then :ArgumentError
+              end
+            end
+
             def collect_raised
               @raising << []
               result = yield
@@ -1275,6 +1329,8 @@ module BareRuby
             def infer_raise_exception(node)
               argument_types = infer_arguments(node)
               types = argument_types.values
+              nilable = types.first&.end_with?("?")
+              types = [non_nil_type(types.first), *types.drop(1)] if nilable
               first_type = types.first.to_s
               class_name = first_type.delete_prefix("#<Class:").delete_suffix(">").to_sym
               message_types = types.drop(1)
@@ -1288,18 +1344,20 @@ module BareRuby
                 message_arguments = types.last == :String ? [[nil, :String]] : []
                 rows = lookup_method(node.exception_class, :initialize)
                 node.callee, parameters = resolve_call(node.exception_class, rows, message_arguments, nil)
-                @mismatched_callees << [node, :callee] if node.callee && !parameters
+                mismatched = node.callee && !parameters
+                @mismatched_callees << [node, :callee] if mismatched
                 argument_types.keys.last.parameter = parameters.first if parameters && message_arguments.any?
                 raise_classes(@raised.fetch(node.callee, [])) if parameters
               end
               instance_name = class_of(non_nil_type(types.first)) if types.size == 1
-              raise_classes(
+              classes =
                 if node.exception_class then [node.exception_class]
                 elsif types.empty? then [:current]
                 elsif instance_name && ancestors(instance_name).include?(:Exception) then [instance_name]
                 else []
                 end
-              )
+              classes = [] if mismatched
+              raise_classes(nilable && classes.any? ? [*classes, :TypeError] : classes)
               :never
             end
 
@@ -1324,6 +1382,7 @@ module BareRuby
 
               value_type = argument_types.values.last
               widen_array_elements(array_type, value_type == :never ? :nil : value_type) if array
+              raise_classes(%i[IndexError RangeError])
               value_type
             end
 
@@ -1359,10 +1418,19 @@ module BareRuby
               embedded.nil_callee, nil_parameters = resolve_call(:nil, nil_rows, [], nil)
               @mismatched_callees << [embedded, :callee] if embedded.callee && !parameters
               @mismatched_callees << [embedded, :nil_callee] if embedded.nil_callee && !nil_parameters
+              accepted = [(embedded.callee if parameters), (embedded.nil_callee if nil_parameters)].compact
+              raise_classes(accepted.flat_map { @raised.fetch(it, []) })
+              failures = []
+              if value_type && value_type != :never
+                failures << (failure_class(rows, embedded.callee, parameters) unless string)
+              end
+              failures << failure_class(nil_rows, embedded.nil_callee, nil_parameters) if type&.end_with?("?")
+              raise_classes(failures.compact.uniq) if failures.include?(nil)
               type
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method finds the method a yield is in, records the arguments in the literals that method was given and returns their type
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the method a yield is in, records the arguments in the literals that method was given and returns their type
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the method a yield is in, records the arguments in the literals that method was given and returns their type
             def infer_yield(yield_node)
               argument_types = infer_arguments(yield_node)
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
@@ -1370,7 +1438,11 @@ module BareRuby
               method_definition = method_definition.parent until method_definition.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
               members = yielded_members(method_definition)
               yield_node.callees = callees(members)
-              raise_classes(members.flat_map { @raised.fetch(it, []) })
+              accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
+              raise_classes(accepted.flat_map { @raised.fetch(it, []) })
+              failures = [(:ArgumentError if accepted.size < members.size)]
+              failures << :LocalJumpError if @block_types[method_definition]&.end_with?("?")
+              raise_classes(failures.compact) if accepted.any?
               return :never if @block_keys.fetch(method_definition, []).empty?
               return unless proc_type?(@block_types[method_definition])
 
