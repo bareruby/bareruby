@@ -15618,6 +15618,27 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to match(/local_variable_read variable=#\d+ type=Int32\? @12/) }
     end
 
+    context "with a new exception in ensure while a different instance is pending" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class PendingError < Exception
+        end
+        begin
+          begin
+            Primitive.raise_exception(PendingError)
+          ensure
+            Primitive.raise_exception(PendingError)
+          end
+        rescue PendingError
+          :unreachable
+        end
+      RUBY
+
+      it { is_expected.not_to include("rescue exception_class=PendingError") }
+    end
+
     context "with locals a rescue clause writes on some ways that reach a read of them" do
       let(:source) { <<~RUBY }
         c = true

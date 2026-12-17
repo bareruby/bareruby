@@ -85,14 +85,15 @@ module BareRuby
               nil
             end
 
-            # rubocop:disable-next Metrics/AbcSize -- one loop resolves the constants of every native_def row in the table
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- resolve each row before recording the exception provenance
             def collect_native_raises
               rows = @definitions.values.flat_map { it[:methods].values.flatten }.select { it.kind == :native_def }
               rows.each do |row|
                 @raised[row] = []
                 constant = row.raises.after
                 until constant.terminal?
-                  @raised[row] << infer_node(constant).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                  exception_class = infer_node(constant).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                  @raised[row] << [exception_class, :unknown]
                   constant = constant.after
                 end
               end
@@ -321,7 +322,6 @@ module BareRuby
 
             def infer_program(program)
               scope = program.scope.after
-              @handled = [:RuntimeError]
               collect_completions { with_current_types([scope.variables.after]) { infer_statements(scope.body) } }
               @handled = []
               nil
@@ -1240,7 +1240,9 @@ module BareRuby
               copy = ensure_copy(owner, completion)
               @current_types = completion.table.dup
               handled = @handled
-              @handled = [*completion.handled, *completion.exception_class]
+              @handled = completion.handled.dup
+              @handled << [completion.exception_class, true] if completion.kind == :exception
+              @handled << [owner.exception_class, false] if owner.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode)
               type, outgoing = collect_completions { infer_reachable(copy.statements, true) }
               @handled = handled
               outgoing << completion.with(table: @current_types) unless type == :never
@@ -1310,7 +1312,7 @@ module BareRuby
                     @current_types[copy.variable] = class_name
                     widen(copy.variable, class_name)
                   end
-                  @handled << class_name
+                  @handled << [class_name, true]
                   type, transfers = collect_completions { infer_statements(copy.statements) }
                   @handled.pop
                   outgoing.concat(transfers)
@@ -1376,12 +1378,25 @@ module BareRuby
               [result, @completions.pop]
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- an exception cannot be routed until panic and re-raise are distinguished
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- keep the current exception and the active handling period separate
             def raise_classes(classes, source:)
               return unless @completions.last
 
-              classes.each do |exception_class|
-                origin = exception_class == :current ? :current : :unknown
-                exception_class = @handled.fetch(-1, :current) if origin == :current
+              classes.each do |exception_class, origin|
+                origin ||= :new
+                if origin == :current && exception_class == :current
+                  current = @handled.rassoc(true)&.first
+                  exception_class = current || :current
+                  origin = :new if current.nil? && @handled.any?
+                end
+                if @handled.any?
+                  next if origin == :new
+                  next if origin == :unknown && @handled.none? do |handled_class, _|
+                    [exception_class, :current].include?(handled_class)
+                  end
+                end
+
                 completion = Completion.new(kind: :exception, source:, target: nil, type: nil,
                                             table: @current_types.dup, exception_class:,
                                             exception_origin: origin, handled: @handled.dup)
@@ -1433,7 +1448,13 @@ module BareRuby
                 else []
                 end
               classes = [] if mismatched
-              raise_classes(nilable && classes.any? ? [*classes, :TypeError] : classes, source: node)
+              origin = if node.exception_class then :new
+                       elsif types.empty? then :current
+                       else :unknown
+                       end
+              exceptions = classes.map { [it, origin] }
+              exceptions << %i[TypeError new] if nilable && classes.any?
+              raise_classes(exceptions, source: node)
               :never
             end
 
@@ -1559,7 +1580,7 @@ module BareRuby
               body_type, exits = collect_completions { infer_statements(block.body.after.body) }
               @handled = handled
               exceptions, transfers = exits.partition { it.kind == :exception }
-              widen_raised(block, exceptions.map(&:exception_class))
+              widen_raised(block, exceptions.map { [it.exception_class, it.exception_origin] })
               local, outgoing = transfers.partition { it.target.equal?(block) || it.target.equal?(block.body.after) }
               outgoing.each { route_completion(it) }
               @deferred_blocks.pop if deferred
@@ -1874,7 +1895,8 @@ module BareRuby
               @handled = handled
               returns, exceptions = raised.partition { it.kind == :return && it.target.equal?(method_definition) }
               returns.each { widen(method_definition.return_variable, it.type) }
-              widen_raised(method_definition, exceptions.filter_map(&:exception_class))
+              raises = exceptions.select { it.kind == :exception }.map { [it.exception_class, it.exception_origin] }
+              widen_raised(method_definition, raises)
               nil
             end
 
