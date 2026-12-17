@@ -15579,6 +15579,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { is_expected.to match(/call name=cleanup .*callee=#\d+ @25.*call name=cleanup .*callee=#\d+ @25/m) }
     end
 
+    context "with a return in ensure replacing the pending return" do
+      let(:source) { <<~RUBY }
+        #{prelude}def run
+          begin
+            return "pending"
+          ensure
+            return 1
+          end
+        end
+        value = run
+        value
+      RUBY
+
+      it { is_expected.to match(/local_variable_read variable=#\d+ type=Int32 @13/) }
+    end
+
     context "with locals a rescue clause writes on some ways that reach a read of them" do
       let(:source) { <<~RUBY }
         c = true
