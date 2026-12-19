@@ -437,6 +437,24 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(statements.fetch(3)[:kind]).to eq(:call) }
     end
 
+    context "with a call that passes a block with two parameters to a method that yields one argument" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield(1)
+        m { |x, y| 2 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block with a trailing comma to a method that yields one argument" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield(1)
+        m { |x,| 2 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
     context "with a call that passes a block with a parameter" do
       let(:source) { <<~RUBY }
         #{prelude}def m = yield(1)
