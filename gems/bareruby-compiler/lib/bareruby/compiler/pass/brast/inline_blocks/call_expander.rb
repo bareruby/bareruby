@@ -211,22 +211,32 @@ module BareRuby
             end
 
             def update_references(statements, replacements)
-              update_callees
-              update_ensures(statements, [[@call, statements], *replacements])
+              removed = [@call.block.after, *all_nodes(@call.block.after)].select { literal?(it) }
+              update_callees(removed)
+              update_ensures(statements, [[@call, statements], *replacements], removed)
             end
 
-            def update_callees
-              removed = [@call.block.after, *all_nodes(@call.block.after)].select { literal?(it) }
+            def update_callees(removed)
               callers.each { |node| node.callees = node.callees.flat_map { callees_for(it, removed) } }
             end
 
-            def update_ensures(statements, replacements)
+            def update_ensures(statements, replacements, removed)
               ensures = [root, statements].flat_map { all_nodes(it) }.grep(Compiler::ASTIR::BareRubyAST::EnsureNode)
               ensures.each do |ensure_node|
-                replaced, statements = replacements.find { |node, _| node.equal?(ensure_node.source) }
-                ensure_node.source = statements if replaced
+                replaced, body = replacements.find { |node, _| node.equal?(ensure_node.source) }
+                ensure_node.source = body if replaced
+                copy_ensure(ensure_node, removed) if removed.include?(ensure_node.target)
               end
               nil
+            end
+
+            def copy_ensure(ensure_node, removed)
+              callees_for(ensure_node.target, removed).reverse_each do |literal|
+                copy = ensure_node.duplicate
+                copy.target = literal
+                ensure_node.insert_after(copy)
+              end
+              ensure_node.delete
             end
 
             def callers

@@ -735,5 +735,36 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         expect(ensure_node[:fields].fetch(:source)).to eql(block_body.fetch(:id))
       end
     end
+
+    context "with an expanded block that passes a block that breaks through an ensure of an unexpanded method" do
+      let(:source) { <<~RUBY }
+        #{prelude}def held
+          @h = 1
+          begin
+            yield
+          ensure
+            5
+          end
+        end
+        def two
+          yield
+          yield
+        end
+        two { held { break 4 } }
+      RUBY
+
+      let(:held_begin) { children(children(statements.fetch(2), :body).fetch(0), :body).fetch(1) }
+      let(:held_yield) { children(held_begin, :statements).fetch(0) }
+      let(:held_ensures) { children(held_begin, :ensure_clause) }
+      let(:block_bodies) { children(statements.fetch(4), :body).drop(1) }
+      let(:held_blocks) { block_bodies.map { children(children(it, :body).fetch(0), :block).fetch(0) } }
+
+      it do
+        expect(held_ensures.map { it[:fields].fetch(:kind) }).to eq(%i[break break])
+        expect(held_ensures.map { it[:fields].fetch(:source) }).to all(eql(held_yield.fetch(:id)))
+        expect(held_ensures.map { it[:fields].fetch(:target) }).to eql(held_blocks.map { it.fetch(:id) })
+        expect(held_ensures.map { children(it, :statements).map { it[:fields].fetch(:value) } }).to eq([[5], [5]])
+      end
+    end
   end
 end
