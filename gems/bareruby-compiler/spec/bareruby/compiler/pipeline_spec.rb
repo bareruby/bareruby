@@ -281,5 +281,18 @@ RSpec.describe BareRuby::Compiler::Pipeline do
         expect(populated_blocks(integer_node2)).to be_empty
       end
     end
+
+    context "with a program that passes a block to a method that yields" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def m = yield
+        m { 1 }
+      RUBY
+
+      it { expect(statements.map { it[:kind] }).to eq(%i[class class method_definition statements]) }
+    end
   end
 end
