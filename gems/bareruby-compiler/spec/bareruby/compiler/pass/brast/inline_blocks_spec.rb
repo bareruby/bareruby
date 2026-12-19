@@ -416,5 +416,95 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
 
       it { expect(statements.fetch(4)[:kind]).to eq(:call) }
     end
+
+    context "with a call that passes a block with a parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield(1)
+        m { |x| 1 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with calls that pass a block that reads a local variable outside it and a block that does not" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        m { 1 }
+        x = 1
+        m { x }
+      RUBY
+
+      let(:yield_node) { children(children(statements.fetch(2), :body).fetch(0), :body).fetch(0) }
+      let(:remaining_call) { statements.fetch(5) }
+
+      it do
+        expect(statements.map { it[:kind] }).to eq(%i[class class method_definition statements write call])
+        expect(yield_node[:fields].fetch(:callees)).to eql([children(remaining_call, :block).fetch(0).fetch(:id)])
+      end
+    end
+
+    context "with a call that passes a block that reads self" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        m { self }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block that assigns a local variable" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        m { y = 1 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block that breaks" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        m { break 1 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block that goes to its next run" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        m { next 1 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call in a method that passes a block that returns from the method" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        def c
+          m { return 1 }
+          2
+        end
+        c
+      RUBY
+
+      let(:method_scope) { children(statements.fetch(3), :body).fetch(0) }
+
+      it { expect(children(method_scope, :body).fetch(0)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block that breaks a loop in it" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        m do
+          while true
+            break
+          end
+        end
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:statements) }
+    end
   end
 end

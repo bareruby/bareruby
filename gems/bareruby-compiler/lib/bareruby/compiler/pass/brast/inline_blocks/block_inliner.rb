@@ -8,7 +8,9 @@ module BareRuby
     module Pass
       module BRAST
         class InlineBlocks
-          class BlockInliner
+          # BlockInliner stays one class because the conditions of a call read the callees that the traversal
+          # is expanding around that call.
+          class BlockInliner # rubocop:disable Metrics/ClassLength
             SELF_READERS = [
               Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
               Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode,
@@ -47,8 +49,32 @@ module BareRuby
                 safe_navigation: false
               ]
 
-              node.block.after.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node) &&
-                callee_expandable?(node.callee)
+              block = node.block.after
+              block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node) &&
+                callee_expandable?(node.callee) && block_expandable?(block)
+            end
+
+            def block_expandable?(block)
+              parameters = [block.positional_parameters, block.keyword_parameters, block.block_parameter]
+              return false unless parameters.all? { it.after.terminal? }
+
+              body_nodes(block.body.after.body, false).none? { |node, _| leaves?(node, block) }
+            end
+
+            def leaves?(node, block)
+              case node
+              when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode,
+                   Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode then true
+              when Compiler::ASTIR::BareRubyAST::BreakNode, Compiler::ASTIR::BareRubyAST::NextNode,
+                   Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::RetryNode
+                !inside?(node.target, block.body.after)
+              else false
+              end
+            end
+
+            def inside?(node, ancestor)
+              node = node.parent until node.nil? || node.equal?(ancestor)
+              !node.nil?
             end
 
             def callee_expandable?(definition)
@@ -110,9 +136,7 @@ module BareRuby
             end
 
             def recursive?(call)
-              definition = call.parent
-              definition = definition.parent until definition.nil? || definition.equal?(call.callee)
-              !definition.nil? || @expanding.any? { it.equal?(call.callee) }
+              inside?(call, call.callee) || @expanding.any? { it.equal?(call.callee) }
             end
 
             def expand(call)
