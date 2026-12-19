@@ -766,5 +766,41 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         expect(held_ensures.map { children(it, :statements).map { it[:fields].fetch(:value) } }).to eq([[5], [5]])
       end
     end
+
+    context "with expanded calls to a method whose copy other blocks that break and return share" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m
+          begin
+            yield
+          ensure
+            1
+          end
+        end
+        def c(t)
+          m { 7 }
+          m do
+            return 5 if t
+            6
+          end
+        end
+        t = true
+        m { 2 }
+        m do
+          break 3 if t
+          4
+        end
+        c(t)
+      RUBY
+
+      let(:c_scope) { children(statements.fetch(3), :body).fetch(0) }
+      let(:inlined_calls) { [statements.fetch(5), children(c_scope, :body).fetch(0)] }
+      let(:begin_nodes) { inlined_calls.map { children(it, :body).fetch(1) } }
+      let(:ensure_kinds) { begin_nodes.map { |node| children(node, :ensure_clause).map { it[:fields].fetch(:kind) } } }
+
+      it do
+        expect(inlined_calls.map { it[:kind] }).to all(eq(:statements))
+        expect(ensure_kinds).to eq([%i[normal], %i[normal]])
+      end
+    end
   end
 end

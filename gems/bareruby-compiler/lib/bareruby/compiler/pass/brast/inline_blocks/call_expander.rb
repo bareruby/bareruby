@@ -222,12 +222,28 @@ module BareRuby
 
             def update_ensures(statements, replacements, removed)
               ensures = [root, statements].flat_map { all_nodes(it) }.grep(Compiler::ASTIR::BareRubyAST::EnsureNode)
-              ensures.each do |ensure_node|
-                replaced, body = replacements.find { |node, _| node.equal?(ensure_node.source) }
-                ensure_node.source = body if replaced
-                copy_ensure(ensure_node, removed) if removed.include?(ensure_node.target)
-              end
+              ensures.each { update_ensure(it, replacements, removed) }
               nil
+            end
+
+            def update_ensure(ensure_node, replacements, removed)
+              replaced, body = replacements.find { |node, _| node.equal?(ensure_node.source) }
+              return ensure_node.delete if foreign?(ensure_node, replaced)
+
+              ensure_node.source = body if replaced
+              copy_ensure(ensure_node, removed) if removed.include?(ensure_node.target)
+            end
+
+            def foreign?(ensure_node, replaced)
+              return false unless replaced.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode)
+
+              case ensure_node.kind
+              when :break then !ensure_node.target.equal?(@call.block.after)
+              when :return
+                returns = all_nodes(@call.block.after).grep(Compiler::ASTIR::BareRubyAST::ReturnNode)
+                returns.none? { it.target.equal?(ensure_node.target) }
+              else false
+              end
             end
 
             def copy_ensure(ensure_node, removed)
