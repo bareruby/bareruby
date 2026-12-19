@@ -124,25 +124,32 @@ module BareRuby
 
             def block_body(yield_node)
               block = copied_block
+              pairs = argument_parameters(yield_node, block)
+              bound = pairs.filter_map(&:last)
+              bindings = [*pairs.flat_map { argument_statements(*it) }, *parameter_writes(block, bound)]
               statements = new_statements
-              bindings = [*argument_statements(yield_node, block), *parameter_writes(yield_node, block)]
               [*bindings, *block_statements(block)].each { |statement| statements.body.insert_before(statement) }
               move_block_variables(block)
               statements
             end
 
-            def argument_statements(yield_node, block)
-              parameters = nodes(block.positional_parameters)
-              nodes(yield_node.arguments).each_with_index.flat_map do |argument, index|
-                values = detach_chain(argument.value)
-                parameters[index] ? [write(parameters[index].variable, values)] : values
+            def argument_parameters(yield_node, block)
+              positional = nodes(block.positional_parameters)
+              keywords = nodes(block.keyword_parameters)
+              nodes(yield_node.arguments).map do |argument|
+                [argument, argument.name ? keywords.find { it.variable.name == argument.name } : positional.shift]
               end
             end
 
-            def parameter_writes(yield_node, block)
-              count = nodes(yield_node.arguments).count { it.name.nil? }
-              parameters = [*nodes(block.positional_parameters).drop(count), *nodes(block.block_parameter)]
-              parameters.map { write(it.variable, parameter_values(it)) }
+            def argument_statements(argument, parameter)
+              values = detach_chain(argument.value)
+              parameter ? [write(parameter.variable, values)] : values
+            end
+
+            def parameter_writes(block, bound)
+              terminals = [block.positional_parameters, block.keyword_parameters, block.block_parameter]
+              missing = terminals.flat_map { nodes(it) }.reject { |parameter| bound.any? { it.equal?(parameter) } }
+              missing.map { write(it.variable, parameter_values(it)) }
             end
 
             def parameter_values(parameter)

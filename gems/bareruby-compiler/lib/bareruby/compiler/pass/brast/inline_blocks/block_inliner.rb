@@ -55,7 +55,6 @@ module BareRuby
             end
 
             def block_expandable?(block, definition)
-              return false unless block.keyword_parameters.after.terminal?
               return false unless yields(definition).all? { binds?(block, it) }
 
               body_nodes(block.body.after.body, false).none? { |node, _| leaves?(node, block) }

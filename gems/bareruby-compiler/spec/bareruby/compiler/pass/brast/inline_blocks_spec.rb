@@ -503,6 +503,28 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with a call that passes a block with keyword parameters to a method that yields a keyword argument" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield(1, k: 2)
+        m { |x, j: x, k:| 3 }
+      RUBY
+
+      let(:inlined) { statements.fetch(3) }
+      let(:block_statements) { children(children(inlined, :body).fetch(1), :body) }
+      let(:writes) { block_statements.first(3) }
+      let(:values) { writes.map { children(it, :value).fetch(0) } }
+      let(:inlined_definitions) { variable_definitions.drop(1) }
+
+      it do
+        expect(block_statements.map { it[:kind] }).to eq(%i[write write write integer])
+        expect(writes.map { children(it, :target).fetch(0)[:fields].fetch(:variable) })
+          .to eql(inlined_definitions.values_at(1, 3, 2).map { it.fetch(:id) })
+        expect(values.map { it[:kind] }).to eq(%i[integer integer local_variable_read])
+        expect(values.fetch(2)[:fields].fetch(:variable)).to eql(inlined_definitions.fetch(1).fetch(:id))
+        expect(inlined_definitions.map { it[:fields].fetch(:name) }).to eq(%i[self x j k])
+      end
+    end
+
     context "with calls that pass a block that reads a local variable outside it and a block that does not" do
       let(:source) { <<~RUBY }
         #{prelude}def m = yield
