@@ -7,7 +7,9 @@ module BareRuby
     module Pass
       module BRAST
         class InlineBlocks
-          class CallExpander
+          # CallExpander stays one class because every step of one expansion reads and writes the same call
+          # and the same copy of its callee.
+          class CallExpander # rubocop:disable Metrics/ClassLength
             def initialize(call)
               @call = call
               @definition = call.callee.duplicate
@@ -18,7 +20,7 @@ module BareRuby
             def expand
               replace_yields
               statements = new_statements
-              statements.body.insert_before(write(callee_scope.variables.after, receiver_values))
+              entry_writes.each { statements.body.insert_before(it) }
               move_chain(callee_scope.body, statements.body)
               move_variables
               forget_block
@@ -39,6 +41,26 @@ module BareRuby
               values.each { write.value.insert_before(it) }
               write
             end
+
+            def entry_writes
+              receiver_write = write(callee_scope.variables.after, receiver_values)
+              arguments = detach_chain(@call.arguments)
+              argument_writes = arguments.map { write(duplicated(it.parameter), detach_chain(it.value)) }
+              [receiver_write, *argument_writes, *default_writes(argument_writes)]
+            end
+
+            def duplicated(variable)
+              index = nodes(@call.callee.body.after.variables).index { it.equal?(variable) }
+              nodes(callee_scope.variables).fetch(index)
+            end
+
+            def default_writes(argument_writes)
+              passed = argument_writes.map { it.target.after.variable }
+              parameters.reject { |parameter| passed.include?(parameter.variable) }
+                        .map { write(it.variable, detach_chain(it.value)) }
+            end
+
+            def parameters = nodes(@definition.positional_parameters) + nodes(@definition.keyword_parameters)
 
             def receiver_values
               return [read(enclosing_self)] if @call.receiver.after.terminal?
@@ -62,18 +84,23 @@ module BareRuby
             end
 
             def replace_yields
-              yields(callee_scope.body).each { it.replace(block_body) }
+              yields(callee_scope.body).each { it.replace(block_body(it)) }
               nil
             end
 
-            def block_body
+            def block_body(yield_node)
               statements = new_statements
-              move_chain(@call.block.after.duplicate.body.after.body, statements.body)
-              return statements unless statements.body.after.terminal?
-
-              statements.body.insert_before(Compiler::ASTIR::BareRubyAST::NilNode.new(span: @call.span))
+              nodes(yield_node.arguments).each { move_chain(it.value, statements.body) }
+              block_statements.each { statements.body.insert_before(it) }
               statements
             end
+
+            def block_statements
+              statements = detach_chain(@call.block.after.duplicate.body.after.body)
+              statements.empty? ? [nil_node] : statements
+            end
+
+            def nil_node = Compiler::ASTIR::BareRubyAST::NilNode.new(span: @call.span)
 
             def move_variables
               unused = unused_variables
@@ -95,29 +122,24 @@ module BareRuby
             end
 
             def yields(terminal)
+              nodes(terminal).flat_map do |node|
+                inner = node.deconstruct_keys(nil).values
+                            .grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode).flat_map { yields(it) }
+                node.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode) ? [node, *inner] : inner
+              end
+            end
+
+            def nodes(terminal)
               nodes = []
-              each_child(terminal) do |child|
-                nodes << child if child.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode)
-                child.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode)
-                     .each { nodes.concat(yields(it)) }
+              node = terminal.after
+              until node.terminal?
+                nodes << node
+                node = node.after
               end
               nodes
             end
 
-            def each_child(terminal)
-              child = terminal.after
-              until child.terminal?
-                following = child.after
-                yield child
-                child = following
-              end
-            end
-
-            def detach_chain(terminal)
-              nodes = []
-              each_child(terminal) { nodes << it.detach }
-              nodes
-            end
+            def detach_chain(terminal) = nodes(terminal).map(&:detach)
 
             def move_chain(from_terminal, to_terminal)
               detach_chain(from_terminal).each { to_terminal.insert_before(it) }

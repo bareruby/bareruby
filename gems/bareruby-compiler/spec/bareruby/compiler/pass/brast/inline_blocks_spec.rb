@@ -81,5 +81,53 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         expect(inlined_self_definition[:fields].fetch(:type)).to eq(:Object)
       end
     end
+
+    context "with a call that passes a receiver, arguments and a block to a method with default values" do
+      let(:source) { <<~RUBY }
+        #{prelude}def r = self
+        def m(a, b = 2, j: 3, k: 4)
+          yield(a)
+        end
+        r.m(5, j: 6) { 7 }
+      RUBY
+
+      let(:inlined) { statements.fetch(4) }
+      let(:writes) { children(inlined, :body).first(5) }
+      let(:targets) { writes.map { children(it, :target).fetch(0) } }
+      let(:values) { writes.map { children(it, :value).fetch(0) } }
+      let(:block_body) { children(inlined, :body).fetch(5) }
+      let(:argument_read) { children(block_body, :body).fetch(0) }
+      let(:integer_node) { children(block_body, :body).fetch(1) }
+      let(:inlined_definitions) { variable_definitions.drop(1) }
+
+      it do
+        expect(children(inlined, :body).size).to eq(6)
+        expect(writes.map { it[:kind] }).to all(eq(:write))
+        expect(targets.map { it[:fields].fetch(:variable) })
+          .to eql(inlined_definitions.values_at(0, 1, 3, 2, 4).map { it.fetch(:id) })
+        expect(values.map { it[:kind] }).to eq(%i[call integer integer integer integer])
+        expect(values.fetch(0)[:fields].fetch(:name)).to eq(:r)
+        expect(values.drop(1).map { it[:fields].fetch(:value) }).to eq([5, 6, 2, 4])
+
+        expect(children(block_body, :body).size).to eq(2)
+        expect(argument_read[:kind]).to eq(:local_variable_read)
+        expect(argument_read[:fields].fetch(:variable)).to eql(inlined_definitions.fetch(1).fetch(:id))
+        expect(integer_node[:fields].fetch(:value)).to eq(7)
+
+        expect(inlined_definitions.map { it[:fields].fetch(:name) }).to eq(%i[self a b j k])
+      end
+    end
+
+    context "with a call that passes an empty block to a method that yields an argument" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield(1)
+        m {}
+      RUBY
+
+      let(:inlined) { statements.fetch(3) }
+      let(:block_body) { children(inlined, :body).fetch(1) }
+
+      it { expect(children(block_body, :body).map { it[:kind] }).to eq(%i[integer nil]) }
+    end
   end
 end
