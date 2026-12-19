@@ -419,29 +419,145 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(statements.fetch(4)[:kind]).to eq(:call) }
     end
 
-    context "with a call that passes a block with a parameter" do
+    context "with a call that passes a block to a method that yields a keyword argument the block does not take" do
       let(:source) { <<~RUBY }
-        #{prelude}def m = yield(1)
-        m { |x| 1 }
+        #{prelude}def m = yield(1, k: 2)
+        m { |x| 3 }
       RUBY
 
       it { expect(statements.fetch(3)[:kind]).to eq(:call) }
     end
 
-    context "with calls that pass a block that reads a local variable outside it and a block that does not" do
+    context "with a call that passes a block to a method that yields without a keyword the block requires" do
       let(:source) { <<~RUBY }
-        #{prelude}def m = yield
-        m { 1 }
-        x = 1
-        m { x }
+        #{prelude}def m = yield(1)
+        m { |x, k:| 3 }
       RUBY
 
-      let(:yield_node) { children(children(statements.fetch(2), :body).fetch(0), :body).fetch(0) }
-      let(:remaining_call) { statements.fetch(5) }
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block with two parameters to a method that yields one argument" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield(1)
+        m { |x, y| 2 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block with a trailing comma to a method that yields one argument" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield(1)
+        m { |x,| 2 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block with parameters to a method that yields as many arguments or more" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m
+          yield(1, 2, 3)
+          yield(4, 5)
+        end
+        m { |x, y| 6 }
+      RUBY
+
+      let(:inlined) { statements.fetch(3) }
+      let(:block_bodies) { children(inlined, :body).drop(1) }
+      let(:block_statements) { block_bodies.map { children(it, :body) } }
+      let(:writes) { block_statements.flat_map { it.first(2) } }
+      let(:inlined_definitions) { variable_definitions.drop(1) }
 
       it do
-        expect(statements.map { it[:kind] }).to eq(%i[class class method_definition statements write call])
-        expect(yield_node[:fields].fetch(:callees)).to eql([children(remaining_call, :block).fetch(0).fetch(:id)])
+        expect(block_statements.map { |body| body.map { it[:kind] } })
+          .to eq([%i[write write integer integer], %i[write write integer]])
+        expect(writes.map { children(it, :target).fetch(0)[:fields].fetch(:variable) })
+          .to eql(inlined_definitions.drop(1).map { it.fetch(:id) })
+        expect(writes.map { children(it, :value).fetch(0)[:fields].fetch(:value) }).to eq([1, 2, 4, 5])
+        expect(block_statements.map { |body| body.drop(2).map { it[:fields].fetch(:value) } }).to eq([[3, 6], [6]])
+        expect(inlined_definitions.map { it[:fields].fetch(:name) }).to eq(%i[self x y x y])
+      end
+    end
+
+    context "with a call that passes a block with more parameters than a method yields arguments" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield(1, 2)
+        m { |x, y, w, z = x, &b| 3 }
+      RUBY
+
+      let(:inlined) { statements.fetch(3) }
+      let(:block_statements) { children(children(inlined, :body).fetch(1), :body) }
+      let(:writes) { block_statements.first(5) }
+      let(:values) { writes.map { children(it, :value).fetch(0) } }
+      let(:inlined_definitions) { variable_definitions.drop(1) }
+
+      it do
+        expect(block_statements.map { it[:kind] }).to eq(%i[write write write write write integer])
+        expect(writes.map { children(it, :target).fetch(0)[:fields].fetch(:variable) })
+          .to eql(inlined_definitions.drop(1).map { it.fetch(:id) })
+        expect(values.map { it[:kind] }).to eq(%i[integer integer nil local_variable_read nil])
+        expect(values.fetch(3)[:fields].fetch(:variable)).to eql(inlined_definitions.fetch(1).fetch(:id))
+        expect(inlined_definitions.map { it[:fields].fetch(:name) }).to eq(%i[self x y w z b])
+      end
+    end
+
+    context "with a call that passes a block with keyword parameters to a method that yields a keyword argument" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield(1, k: 2)
+        m { |x, j: x, k:| 3 }
+      RUBY
+
+      let(:inlined) { statements.fetch(3) }
+      let(:block_statements) { children(children(inlined, :body).fetch(1), :body) }
+      let(:writes) { block_statements.first(3) }
+      let(:values) { writes.map { children(it, :value).fetch(0) } }
+      let(:inlined_definitions) { variable_definitions.drop(1) }
+
+      it do
+        expect(block_statements.map { it[:kind] }).to eq(%i[write write write integer])
+        expect(writes.map { children(it, :target).fetch(0)[:fields].fetch(:variable) })
+          .to eql(inlined_definitions.values_at(1, 3, 2).map { it.fetch(:id) })
+        expect(values.map { it[:kind] }).to eq(%i[integer integer local_variable_read])
+        expect(values.fetch(2)[:fields].fetch(:variable)).to eql(inlined_definitions.fetch(1).fetch(:id))
+        expect(inlined_definitions.map { it[:fields].fetch(:name) }).to eq(%i[self x j k])
+      end
+    end
+
+    context "with a call that passes a block with a parameter named as a local variable outside it" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+        end
+        def pair(a)
+          yield(a, a + 1, 0, 9)
+          yield(a, 2)
+        end
+        x = 10
+        sum = 0
+        pair(1) { |x, y, z = x| t = y + z; sum = sum + t }
+      RUBY
+
+      let(:inlined) { statements.fetch(6) }
+      let(:block_statements) { children(inlined, :body).drop(2).map { children(it, :body) } }
+      let(:first_writes) { block_statements.fetch(0).values_at(0, 1, 2, 4, 5) }
+      let(:second_writes) { block_statements.fetch(1) }
+      let(:second_default) { children(second_writes.fetch(2), :value).fetch(0) }
+      let(:sum_reads) { block_statements.map { children(children(it.last, :value).fetch(0), :receiver).fetch(0) } }
+
+      it do
+        expect(block_statements.map { |body| body.map { it[:kind] } })
+          .to eq([%i[write write write integer write write], %i[write write write write write]])
+        expect(first_writes.map { children(it, :target).fetch(0)[:fields].fetch(:variable) })
+          .to eql(variable_definitions.values_at(5, 6, 7, 8, 2).map { it.fetch(:id) })
+        expect(second_writes.map { children(it, :target).fetch(0)[:fields].fetch(:variable) })
+          .to eql(variable_definitions.values_at(9, 10, 11, 12, 2).map { it.fetch(:id) })
+        expect(second_default[:fields].fetch(:variable)).to eql(variable_definitions.fetch(9).fetch(:id))
+        expect(sum_reads.map { it[:fields].fetch(:variable) }).to all(eql(variable_definitions.fetch(2).fetch(:id)))
+
+        expect(variable_definitions.map { it[:fields].fetch(:name) })
+          .to eq(%i[self x sum self a x y z t x y z t])
       end
     end
 
@@ -451,16 +567,41 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         m { self }
       RUBY
 
-      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+      let(:block_body) { children(statements.fetch(3), :body).fetch(1) }
+      let(:self_read) { children(block_body, :body).fetch(0) }
+
+      it { expect(self_read[:fields].fetch(:variable)).to eql(self_definition.fetch(:id)) }
     end
 
-    context "with a call that passes a block that assigns a local variable" do
+    context "with a call that passes a block that may read a local variable of its own unassigned" do
       let(:source) { <<~RUBY }
-        #{prelude}def m = yield
-        m { y = 1 }
+        #{prelude}def m = yield(1)
+        m do |x|
+          u = x
+          t = u if u
+          t
+        end
       RUBY
 
-      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+      let(:inlined) { statements.fetch(3) }
+      let(:block_statements) { children(children(inlined, :body).fetch(1), :body) }
+      let(:nil_write) { block_statements.fetch(1) }
+      let(:u_write) { block_statements.fetch(2) }
+      let(:t_read) { block_statements.fetch(4) }
+      let(:inlined_definitions) { variable_definitions.drop(1) }
+
+      it do
+        expect(block_statements.map { it[:kind] }).to eq(%i[write write write if local_variable_read])
+        expect(children(nil_write, :target).fetch(0)[:fields].fetch(:variable))
+          .to eql(inlined_definitions.fetch(3).fetch(:id))
+        expect(children(nil_write, :value).map { it[:kind] }).to eq(%i[nil])
+        expect(children(u_write, :value).fetch(0)[:fields].fetch(:variable))
+          .to eql(inlined_definitions.fetch(1).fetch(:id))
+        expect(t_read[:fields].fetch(:variable)).to eql(inlined_definitions.fetch(3).fetch(:id))
+
+        expect(inlined_definitions.map { it[:fields].fetch(:name) }).to eq(%i[self x u t])
+        expect(inlined_definitions.map { it[:fields].fetch(:type) }).to eq(%i[Object Int32 Int32 Int32?])
+      end
     end
 
     context "with a call that passes a block that breaks" do
