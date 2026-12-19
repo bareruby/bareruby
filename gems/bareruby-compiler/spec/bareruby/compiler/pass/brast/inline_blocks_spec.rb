@@ -172,5 +172,36 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         expect(inlined_definitions.map { it[:fields].fetch(:type) }).to eq(%i[Object Int32 Int32 Int32?])
       end
     end
+
+    context "with a call that passes a block to a method that calls a method of its receiver without writing it" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          def g = 1
+          def m
+            g
+            yield
+          end
+        end
+        m { g }
+      RUBY
+
+      let(:inlined) { statements.fetch(3) }
+      let(:callee_call) { children(inlined, :body).fetch(1) }
+      let(:callee_receiver) { children(callee_call, :receiver).fetch(0) }
+      let(:block_body) { children(inlined, :body).fetch(2) }
+      let(:block_call) { children(block_body, :body).fetch(0) }
+
+      it do
+        expect(callee_call[:kind]).to eq(:call)
+        expect(children(callee_call, :receiver).size).to eq(1)
+        expect(callee_receiver[:kind]).to eq(:local_variable_read)
+        expect(callee_receiver[:line]).to eql(12)
+        expect(callee_receiver[:fields].fetch(:variable)).to eql(variable_definitions.fetch(1).fetch(:id))
+        expect(callee_receiver[:fields].fetch(:type)).to eq(:Object)
+
+        expect(block_call[:kind]).to eq(:call)
+        expect(children(block_call, :receiver)).to be_empty
+      end
+    end
   end
 end

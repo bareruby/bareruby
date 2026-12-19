@@ -18,6 +18,7 @@ module BareRuby
             end
 
             def expand
+              write_receivers
               replace_yields
               statements = new_statements
               entry_writes.each { statements.body.insert_before(it) }
@@ -79,17 +80,30 @@ module BareRuby
 
             def enclosing_self
               scope = @call.parent
-              until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
+              until self_scope?(scope)
                 scope = scope.parent
                 scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
               end
               scope.variables.after
             end
 
+            def self_scope?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (node.variables.after in { name: :self })
+            end
+
             def read(variable)
               read = Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span: @call.span, variable:)
               read.type = variable.type
               read
+            end
+
+            def write_receivers
+              descendants(callee_scope.body).each do |node|
+                next unless node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && node.receiver.after.terminal?
+
+                node.receiver.insert_before(read(callee_scope.variables.after))
+              end
+              nil
             end
 
             def replace_yields
@@ -125,17 +139,23 @@ module BareRuby
 
             def forget_block
               block = @call.block.after
-              yields(@call.callee.body).each do |yield_node|
+              yields(@call.callee.body.after.body).each do |yield_node|
                 yield_node.callees = yield_node.callees.reject { it.equal?(block) }
               end
             end
 
-            def yields(terminal)
-              nodes(terminal).flat_map do |node|
-                inner = node.deconstruct_keys(nil).values
-                            .grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode).flat_map { yields(it) }
-                node.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode) ? [node, *inner] : inner
+            def yields(terminal) = descendants(terminal).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
+
+            def descendants(terminal)
+              found = []
+              nodes(terminal).each do |node|
+                next if self_scope?(node)
+
+                found << node
+                terminals = node.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode)
+                terminals.each { found.concat(descendants(it)) }
               end
+              found
             end
 
             def nodes(terminal)
