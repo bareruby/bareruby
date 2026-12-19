@@ -81,8 +81,6 @@ module BareRuby
 
             def leaves?(node, block)
               case node
-              when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode,
-                   Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode then !inside?(node.variable, block)
               when Compiler::ASTIR::BareRubyAST::BreakNode, Compiler::ASTIR::BareRubyAST::NextNode,
                    Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::RetryNode
                 !inside?(node.target, block.body.after)

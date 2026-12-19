@@ -525,20 +525,39 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
-    context "with calls that pass a block that reads a local variable outside it and a block that does not" do
+    context "with a call that passes a block with a parameter named as a local variable outside it" do
       let(:source) { <<~RUBY }
-        #{prelude}def m = yield
-        m { 1 }
-        x = 1
-        m { x }
+        #{prelude}class Integer
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+        end
+        def pair(a)
+          yield(a, a + 1, 0, 9)
+          yield(a, 2)
+        end
+        x = 10
+        sum = 0
+        pair(1) { |x, y, z = x| t = y + z; sum = sum + t }
       RUBY
 
-      let(:yield_node) { children(children(statements.fetch(2), :body).fetch(0), :body).fetch(0) }
-      let(:remaining_call) { statements.fetch(5) }
+      let(:inlined) { statements.fetch(6) }
+      let(:block_statements) { children(inlined, :body).drop(2).map { children(it, :body) } }
+      let(:first_writes) { block_statements.fetch(0).values_at(0, 1, 2, 4, 5) }
+      let(:second_writes) { block_statements.fetch(1) }
+      let(:second_default) { children(second_writes.fetch(2), :value).fetch(0) }
+      let(:sum_reads) { block_statements.map { children(children(it.last, :value).fetch(0), :receiver).fetch(0) } }
 
       it do
-        expect(statements.map { it[:kind] }).to eq(%i[class class method_definition statements write call])
-        expect(yield_node[:fields].fetch(:callees)).to eql([children(remaining_call, :block).fetch(0).fetch(:id)])
+        expect(block_statements.map { |body| body.map { it[:kind] } })
+          .to eq([%i[write write write integer write write], %i[write write write write write]])
+        expect(first_writes.map { children(it, :target).fetch(0)[:fields].fetch(:variable) })
+          .to eql(variable_definitions.values_at(5, 6, 7, 8, 2).map { it.fetch(:id) })
+        expect(second_writes.map { children(it, :target).fetch(0)[:fields].fetch(:variable) })
+          .to eql(variable_definitions.values_at(9, 10, 11, 12, 2).map { it.fetch(:id) })
+        expect(second_default[:fields].fetch(:variable)).to eql(variable_definitions.fetch(9).fetch(:id))
+        expect(sum_reads.map { it[:fields].fetch(:variable) }).to all(eql(variable_definitions.fetch(2).fetch(:id)))
+
+        expect(variable_definitions.map { it[:fields].fetch(:name) })
+          .to eq(%i[self x sum self a x y z t x y z t])
       end
     end
 
@@ -548,7 +567,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         m { self }
       RUBY
 
-      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+      let(:block_body) { children(statements.fetch(3), :body).fetch(1) }
+      let(:self_read) { children(block_body, :body).fetch(0) }
+
+      it { expect(self_read[:fields].fetch(:variable)).to eql(self_definition.fetch(:id)) }
     end
 
     context "with a call that passes a block that may read a local variable of its own unassigned" do
