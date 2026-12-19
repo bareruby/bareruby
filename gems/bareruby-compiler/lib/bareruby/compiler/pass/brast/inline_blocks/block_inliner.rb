@@ -55,7 +55,7 @@ module BareRuby
             end
 
             def block_expandable?(block, definition)
-              return false unless [block.keyword_parameters, block.block_parameter].all? { it.after.terminal? }
+              return false unless block.keyword_parameters.after.terminal?
               return false unless yields(definition).all? { binds?(block, it) }
 
               body_nodes(block.body.after.body, false).none? { |node, _| leaves?(node, block) }
@@ -67,8 +67,7 @@ module BareRuby
 
             def binds?(block, yield_node)
               arguments = nodes(yield_node.arguments)
-              accepts?(block, arguments.filter_map(&:name)) && !spreads?(block, arguments) &&
-                arguments.count { it.name.nil? } >= nodes(block.positional_parameters).size
+              accepts?(block, arguments.filter_map(&:name)) && !spreads?(block, arguments)
             end
 
             def accepts?(block, names)

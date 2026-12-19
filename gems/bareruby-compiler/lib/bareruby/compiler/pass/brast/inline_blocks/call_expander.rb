@@ -125,9 +125,8 @@ module BareRuby
             def block_body(yield_node)
               block = copied_block
               statements = new_statements
-              [*argument_statements(yield_node, block), *block_statements(block)].each do |statement|
-                statements.body.insert_before(statement)
-              end
+              bindings = [*argument_statements(yield_node, block), *parameter_writes(yield_node, block)]
+              [*bindings, *block_statements(block)].each { |statement| statements.body.insert_before(statement) }
               move_block_variables(block)
               statements
             end
@@ -138,6 +137,17 @@ module BareRuby
                 values = detach_chain(argument.value)
                 parameters[index] ? [write(parameters[index].variable, values)] : values
               end
+            end
+
+            def parameter_writes(yield_node, block)
+              count = nodes(yield_node.arguments).count { it.name.nil? }
+              parameters = [*nodes(block.positional_parameters).drop(count), *nodes(block.block_parameter)]
+              parameters.map { write(it.variable, parameter_values(it)) }
+            end
+
+            def parameter_values(parameter)
+              values = detach_chain(parameter.value)
+              values.empty? ? [nil_node] : values
             end
 
             def block_statements(block)
