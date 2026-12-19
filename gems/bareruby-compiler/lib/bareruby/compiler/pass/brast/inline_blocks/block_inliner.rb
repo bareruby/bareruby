@@ -34,9 +34,13 @@ module BareRuby
             end
 
             def expandable?(node)
-              (node in Compiler::ASTIR::BareRubyAST::CallNode[
-                callee: Compiler::ASTIR::BareRubyAST::MethodDefinitionNode[kind: :def]
-              ]) && node.block.after.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node)
+              return false unless node in Compiler::ASTIR::BareRubyAST::CallNode[
+                callee: Compiler::ASTIR::BareRubyAST::MethodDefinitionNode[kind: :def],
+                nil_callee: nil,
+                safe_navigation: false
+              ]
+
+              node.block.after.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node)
             end
 
             def recursive?(call)

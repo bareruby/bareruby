@@ -241,5 +241,52 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         expect(children(inlined, :body).map { it[:kind] }).to eq(%i[write call statements])
       end
     end
+
+    context "with a call that passes a block with &" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        m(&nil)
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that the compiler defines" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        proc { 1 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a receiver that may be nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          def m = yield
+        end
+        class NilClass
+          def m = yield
+        end
+        def v(t) = t ? 1 : nil
+        v(true).m { 2 }
+      RUBY
+
+      it { expect(statements.fetch(5)[:kind]).to eq(:call) }
+    end
+
+    context "with a safe navigation call that passes a block" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          def m = yield
+        end
+        def v(t) = t ? 1 : nil
+        v(true)&.m { 2 }
+      RUBY
+
+      it { expect(statements.fetch(4)[:kind]).to eq(:call) }
+    end
   end
 end
