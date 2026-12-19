@@ -9,6 +9,14 @@ module BareRuby
       module BRAST
         class InlineBlocks
           class BlockInliner
+            SELF_READERS = [
+              Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
+              Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode,
+              Compiler::ASTIR::BareRubyAST::SuperNode,
+              Compiler::ASTIR::BareRubyAST::NewInstanceNode,
+              Compiler::ASTIR::BareRubyAST::ProcCallNode
+            ].freeze
+
             def initialize(root)
               @root = root
               @expanding = []
@@ -22,8 +30,7 @@ module BareRuby
             private
 
             def inline_children(node)
-              terminals = node.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode)
-              terminals.each do |terminal|
+              terminals(node).each do |terminal|
                 child = terminal.after
                 until child.terminal?
                   child = expandable?(child) ? expand(child) : inline_children(child)
@@ -40,7 +47,66 @@ module BareRuby
                 safe_navigation: false
               ]
 
-              node.block.after.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node)
+              node.block.after.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node) &&
+                callee_expandable?(node.callee)
+            end
+
+            def callee_expandable?(definition)
+              parameter = definition.block_parameter.after
+              return false if definition.forwarding || !(parameter.terminal? || parameter.variable.name.nil?)
+
+              body_nodes(definition.body.after.body, false).none? do |node, in_block|
+                stops?(node, definition, in_block)
+              end
+            end
+
+            def body_nodes(terminal, in_block)
+              found = []
+              nodes(terminal).each do |node|
+                next if self_scope?(node)
+
+                found << [node, in_block]
+                inner = in_block || node.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) ||
+                        node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
+                terminals(node).each { found.concat(body_nodes(it, inner)) }
+              end
+              found
+            end
+
+            def stops?(node, definition, in_block)
+              case node
+              when Compiler::ASTIR::BareRubyAST::ReturnNode then node.target.equal?(definition)
+              when Compiler::ASTIR::BareRubyAST::YieldNode then in_block
+              else reads_self?(node)
+              end
+            end
+
+            def reads_self?(node)
+              case node
+              when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode
+                %i[array_element array_store].include?(node.name)
+              when Compiler::ASTIR::BareRubyAST::CallNode
+                node.name == :block_given? && node.receiver.after.terminal?
+              else SELF_READERS.any? { node.is_a?(it) }
+              end
+            end
+
+            def self_scope?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (node.variables.after in { name: :self })
+            end
+
+            def terminals(node)
+              node.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode)
+            end
+
+            def nodes(terminal)
+              nodes = []
+              node = terminal.after
+              until node.terminal?
+                nodes << node
+                node = node.after
+              end
+              nodes
             end
 
             def recursive?(call)

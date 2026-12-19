@@ -288,5 +288,133 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
 
       it { expect(statements.fetch(4)[:kind]).to eq(:call) }
     end
+    context "with a call that passes a block to a method that names its block parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(&b) = yield
+        m { 1 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that forwards its arguments" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(...) = yield
+        m { 1 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that returns with return" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m
+          yield
+          return 1
+        end
+        m { 1 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that writes an instance variable" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m
+          @a = 1
+          yield
+        end
+        m { 1 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that calls super" do
+      let(:source) { <<~RUBY }
+        #{prelude}class BasicObject
+          def m = 1
+        end
+        class Object
+          def m
+            super
+            yield
+          end
+        end
+        m { 1 }
+      RUBY
+
+      it { expect(statements.fetch(4)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that creates an instance of its receiver" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          def self.make
+            Primitive.new_instance
+            yield
+          end
+        end
+        Object.make { 1 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that calls its receiver as a Proc" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def run
+            Primitive.proc_call
+            yield
+          end
+        end
+        proc { 1 }.run { 2 }
+      RUBY
+
+      it { expect(statements.fetch(4)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that reads an element of its receiver" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Array
+          def first_each
+            Primitive.array_element(0)
+            yield
+          end
+        end
+        [1].first_each { 2 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that asks whether a block is given" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :block_given?, returns: Bool, parameters: {}
+        end
+        def m
+          block_given?
+          yield
+        end
+        m { 1 }
+      RUBY
+
+      it { expect(statements.fetch(4)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that yields in a block that it does not expand" do
+      let(:source) { <<~RUBY }
+        #{prelude}def keep(&b) = b
+        def m = keep { yield }
+        m { 1 }
+      RUBY
+
+      it { expect(statements.fetch(4)[:kind]).to eq(:call) }
+    end
   end
 end
