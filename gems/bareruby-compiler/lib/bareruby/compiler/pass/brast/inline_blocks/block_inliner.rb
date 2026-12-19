@@ -51,14 +51,34 @@ module BareRuby
 
               block = node.block.after
               block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node) &&
-                callee_expandable?(node.callee) && block_expandable?(block)
+                callee_expandable?(node.callee) && block_expandable?(block, node.callee)
             end
 
-            def block_expandable?(block)
-              parameters = [block.positional_parameters, block.keyword_parameters, block.block_parameter]
-              return false unless parameters.all? { it.after.terminal? }
+            def block_expandable?(block, definition)
+              return false unless [block.keyword_parameters, block.block_parameter].all? { it.after.terminal? }
+              return false unless yields(definition).all? { binds?(block, it) }
 
               body_nodes(block.body.after.body, false).none? { |node, _| leaves?(node, block) }
+            end
+
+            def yields(definition)
+              body_nodes(definition.body.after.body, false).map(&:first).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
+            end
+
+            def binds?(block, yield_node)
+              arguments = nodes(yield_node.arguments)
+              accepts?(block, arguments.filter_map(&:name)) && !spreads?(block, arguments) &&
+                arguments.count { it.name.nil? } >= nodes(block.positional_parameters).size
+            end
+
+            def accepts?(block, names)
+              required = nodes(block.keyword_parameters).to_h { [it.variable.name, it.value.after.terminal?] }
+              (names - required.keys).empty? && required.all? { |name, needed| !needed || names.include?(name) }
+            end
+
+            def spreads?(block, arguments)
+              arguments.size == 1 && arguments.first.name.nil? &&
+                (nodes(block.positional_parameters).size >= 2 || block.trailing_comma)
             end
 
             def leaves?(node, block)

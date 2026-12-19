@@ -21,11 +21,12 @@ module BareRuby
             def expand
               restore_callees
               write_receivers
+              writes = entry_writes
+              move_variables
               replace_yields
               statements = new_statements
-              entry_writes.each { statements.body.insert_before(it) }
+              writes.each { statements.body.insert_before(it) }
               move_chain(callee_scope.body, statements.body)
-              move_variables
               update_callees
               statements
             end
@@ -122,15 +123,32 @@ module BareRuby
             end
 
             def block_body(yield_node)
+              block = copied_block
               statements = new_statements
-              nodes(yield_node.arguments).each { move_chain(it.value, statements.body) }
-              block_statements.each { statements.body.insert_before(it) }
+              [*argument_statements(yield_node, block), *block_statements(block)].each do |statement|
+                statements.body.insert_before(statement)
+              end
+              move_block_variables(block)
               statements
             end
 
-            def block_statements
-              statements = detach_chain(copied_block.body.after.body)
+            def argument_statements(yield_node, block)
+              parameters = nodes(block.positional_parameters)
+              nodes(yield_node.arguments).each_with_index.flat_map do |argument, index|
+                values = detach_chain(argument.value)
+                parameters[index] ? [write(parameters[index].variable, values)] : values
+              end
+            end
+
+            def block_statements(block)
+              statements = detach_chain(block.body.after.body)
               statements.empty? ? [nil_node] : statements
+            end
+
+            def move_block_variables(block)
+              detach_chain(block.body.after.variables).each do |variable|
+                @scope.variables.insert_before(variable) unless variable.equal?(block.return_variable)
+              end
             end
 
             def copied_block

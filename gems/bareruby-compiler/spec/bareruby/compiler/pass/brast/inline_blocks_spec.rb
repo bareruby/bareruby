@@ -455,13 +455,30 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(statements.fetch(3)[:kind]).to eq(:call) }
     end
 
-    context "with a call that passes a block with a parameter" do
+    context "with a call that passes a block with parameters to a method that yields as many arguments or more" do
       let(:source) { <<~RUBY }
-        #{prelude}def m = yield(1)
-        m { |x| 1 }
+        #{prelude}def m
+          yield(1, 2, 3)
+          yield(4, 5)
+        end
+        m { |x, y| 6 }
       RUBY
 
-      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+      let(:inlined) { statements.fetch(3) }
+      let(:block_bodies) { children(inlined, :body).drop(1) }
+      let(:block_statements) { block_bodies.map { children(it, :body) } }
+      let(:writes) { block_statements.flat_map { it.first(2) } }
+      let(:inlined_definitions) { variable_definitions.drop(1) }
+
+      it do
+        expect(block_statements.map { |body| body.map { it[:kind] } })
+          .to eq([%i[write write integer integer], %i[write write integer]])
+        expect(writes.map { children(it, :target).fetch(0)[:fields].fetch(:variable) })
+          .to eql(inlined_definitions.drop(1).map { it.fetch(:id) })
+        expect(writes.map { children(it, :value).fetch(0)[:fields].fetch(:value) }).to eq([1, 2, 4, 5])
+        expect(block_statements.map { |body| body.drop(2).map { it[:fields].fetch(:value) } }).to eq([[3, 6], [6]])
+        expect(inlined_definitions.map { it[:fields].fetch(:name) }).to eq(%i[self x y x y])
+      end
     end
 
     context "with calls that pass a block that reads a local variable outside it and a block that does not" do
