@@ -18,6 +18,7 @@ module BareRuby
             end
 
             def expand
+              restore_callees
               write_receivers
               replace_yields
               statements = new_statements
@@ -95,6 +96,14 @@ module BareRuby
               read = Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span: @call.span, variable:)
               read.type = variable.type
               read
+            end
+
+            def restore_callees
+              descendants(callee_scope.body).grep(Compiler::ASTIR::BareRubyAST::CallNode).each do |call|
+                call.callee = @call.callee if call.callee.equal?(@definition)
+                call.nil_callee = @call.callee if call.nil_callee.equal?(@definition)
+              end
+              nil
             end
 
             def write_receivers

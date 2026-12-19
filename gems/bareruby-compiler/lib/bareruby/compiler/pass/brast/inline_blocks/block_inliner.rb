@@ -11,6 +11,7 @@ module BareRuby
           class BlockInliner
             def initialize(root)
               @root = root
+              @expanding = []
             end
 
             def inline
@@ -25,22 +26,32 @@ module BareRuby
               terminals.each do |terminal|
                 child = terminal.after
                 until child.terminal?
-                  child = expand(child) if expandable?(child)
-                  inline_children(child)
+                  child = expandable?(child) ? expand(child) : inline_children(child)
                   child = child.after
                 end
               end
+              node
             end
 
             def expandable?(node)
               (node in Compiler::ASTIR::BareRubyAST::CallNode[
                 callee: Compiler::ASTIR::BareRubyAST::MethodDefinitionNode[kind: :def]
-              ]) && node.block.after.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
+              ]) && node.block.after.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node)
+            end
+
+            def recursive?(call)
+              definition = call.parent
+              definition = definition.parent until definition.nil? || definition.equal?(call.callee)
+              !definition.nil? || @expanding.any? { it.equal?(call.callee) }
             end
 
             def expand(call)
+              callee = call.callee
               statements = CallExpander.new(call).expand
               call.replace(statements)
+              @expanding.push(callee)
+              inline_children(statements)
+              @expanding.pop
               statements
             end
           end

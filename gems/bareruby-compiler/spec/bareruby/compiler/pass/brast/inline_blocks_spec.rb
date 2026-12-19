@@ -203,5 +203,43 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         expect(children(block_call, :receiver)).to be_empty
       end
     end
+
+    context "with a call that passes a block that calls another method with a block" do
+      let(:source) { <<~RUBY }
+        #{prelude}def outer = yield
+        def inner = yield
+        outer { inner { 1 } }
+      RUBY
+
+      let(:inlined) { statements.fetch(4) }
+      let(:outer_block_body) { children(inlined, :body).fetch(1) }
+      let(:inner_inlined) { children(outer_block_body, :body).fetch(0) }
+      let(:inner_block_body) { children(inner_inlined, :body).fetch(1) }
+
+      it do
+        expect(children(inlined, :body).map { it[:kind] }).to eq(%i[write statements])
+        expect(children(outer_block_body, :body).map { it[:kind] }).to eq(%i[statements])
+        expect(children(inner_inlined, :body).map { it[:kind] }).to eq(%i[write statements])
+        expect(children(inner_block_body, :body).map { it[:kind] }).to eq(%i[integer])
+      end
+    end
+
+    context "with a call that passes a block to a method that calls itself with a block" do
+      let(:source) { <<~RUBY }
+        #{prelude}def r
+          r { 1 }
+          yield
+        end
+        r { 2 }
+      RUBY
+
+      let(:method_scope) { children(statements.fetch(2), :body).fetch(0) }
+      let(:inlined) { statements.fetch(3) }
+
+      it do
+        expect(children(method_scope, :body).map { it[:kind] }).to eq(%i[call yield])
+        expect(children(inlined, :body).map { it[:kind] }).to eq(%i[write call statements])
+      end
+    end
   end
 end
