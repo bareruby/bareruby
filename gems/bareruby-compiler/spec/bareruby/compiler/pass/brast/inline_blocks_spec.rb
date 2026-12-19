@@ -129,5 +129,48 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
 
       it { expect(children(block_body, :body).map { it[:kind] }).to eq(%i[integer nil]) }
     end
+
+    context "with a call that passes a block to a method that yields in a loop and may read a local unassigned" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          Primitive.native_def :<, function: :lt_int, returns: Bool, parameters: { other: Int }
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+        end
+        def m(n)
+          i = 0
+          while i < n
+            yield
+            s = i
+            i += 1
+          end
+          s
+        end
+        m(3) { 7 }
+      RUBY
+
+      let(:inlined) { statements.fetch(4) }
+      let(:inlined_statements) { children(inlined, :body) }
+      let(:nil_write) { inlined_statements.fetch(2) }
+      let(:while_node) { inlined_statements.fetch(4) }
+      let(:block_body) { children(while_node, :statements).fetch(0) }
+      let(:s_read) { inlined_statements.fetch(5) }
+      let(:inlined_definitions) { variable_definitions.drop(1) }
+
+      it do
+        expect(inlined_statements.map { it[:kind] }).to eq(%i[write write write write while local_variable_read])
+        expect(children(nil_write, :target).fetch(0)[:fields].fetch(:variable))
+          .to eql(inlined_definitions.fetch(3).fetch(:id))
+        expect(children(nil_write, :value).map { it[:kind] }).to eq(%i[nil])
+        expect(children(inlined_statements.fetch(3), :target).fetch(0)[:fields].fetch(:variable))
+          .to eql(inlined_definitions.fetch(2).fetch(:id))
+
+        expect(block_body[:kind]).to eq(:statements)
+        expect(children(block_body, :body).map { it[:kind] }).to eq(%i[integer])
+        expect(s_read[:fields].fetch(:variable)).to eql(inlined_definitions.fetch(3).fetch(:id))
+
+        expect(inlined_definitions.map { it[:fields].fetch(:name) }).to eq(%i[self n i s])
+        expect(inlined_definitions.map { it[:fields].fetch(:type) }).to eq(%i[Object Int32 Int32 Int32?])
+      end
+    end
   end
 end

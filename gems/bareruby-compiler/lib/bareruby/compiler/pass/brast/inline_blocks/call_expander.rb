@@ -46,7 +46,7 @@ module BareRuby
               receiver_write = write(callee_scope.variables.after, receiver_values)
               arguments = detach_chain(@call.arguments)
               argument_writes = arguments.map { write(duplicated(it.parameter), detach_chain(it.value)) }
-              [receiver_write, *argument_writes, *default_writes(argument_writes)]
+              [receiver_write, *argument_writes, *default_writes(argument_writes), *nil_writes]
             end
 
             def duplicated(variable)
@@ -61,6 +61,15 @@ module BareRuby
             end
 
             def parameters = nodes(@definition.positional_parameters) + nodes(@definition.keyword_parameters)
+
+            def nil_writes
+              locals.select { it.type == :nil || it.type.end_with?("?") }.map { write(it, [nil_node]) }
+            end
+
+            def locals
+              bound = [callee_scope.variables.after, *parameters.map(&:variable), *unused_variables]
+              nodes(callee_scope.variables).reject { bound.include?(it) }
+            end
 
             def receiver_values
               return [read(enclosing_self)] if @call.receiver.after.terminal?
