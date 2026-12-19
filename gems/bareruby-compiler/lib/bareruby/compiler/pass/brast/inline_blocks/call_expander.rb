@@ -27,7 +27,7 @@ module BareRuby
               statements = new_statements
               writes.each { statements.body.insert_before(it) }
               move_chain(callee_scope.body, statements.body)
-              update_callees
+              update_references(statements)
               statements
             end
 
@@ -207,9 +207,21 @@ module BareRuby
               node.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) || node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
             end
 
+            def update_references(statements)
+              update_callees
+              update_ensures(statements)
+            end
+
             def update_callees
               removed = [@call.block.after, *all_nodes(@call.block.after)].select { literal?(it) }
               callers.each { |node| node.callees = node.callees.flat_map { callees_for(it, removed) } }
+            end
+
+            def update_ensures(statements)
+              all_nodes(root).grep(Compiler::ASTIR::BareRubyAST::EnsureNode).each do |ensure_node|
+                ensure_node.source = statements if ensure_node.source.equal?(@call)
+              end
+              nil
             end
 
             def callers

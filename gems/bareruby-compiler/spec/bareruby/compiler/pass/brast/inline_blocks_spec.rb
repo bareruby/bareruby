@@ -679,5 +679,32 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         expect(held_yield[:fields].fetch(:callees)).to eql(held_calls.map { children(it, :block).fetch(0).fetch(:id) })
       end
     end
+
+    context "with an expanded call that raises through an ensure around it" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception
+        end
+        def f = Primitive.raise_exception(CleanupError)
+        def m = yield
+        begin
+          m { f }
+        ensure
+          1
+        end
+      RUBY
+
+      let(:begin_node) { statements.fetch(6) }
+      let(:inlined) { children(begin_node, :statements).fetch(0) }
+      let(:ensure_node) { children(begin_node, :ensure_clause).fetch(0) }
+
+      it do
+        expect(inlined[:kind]).to eq(:statements)
+        expect(ensure_node[:fields].fetch(:kind)).to eq(:exception)
+        expect(ensure_node[:fields].fetch(:source)).to eql(inlined.fetch(:id))
+      end
+    end
   end
 end
