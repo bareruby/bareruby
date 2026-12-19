@@ -1,0 +1,231 @@
+# frozen_string_literal: true
+
+require_relative "../../../ast_ir/bareruby_ast"
+
+module BareRuby
+  module Compiler
+    module Pass
+      module BRAST
+        class InlineBlocks
+          # CallExpander stays one class because every step of one expansion reads and writes the same call
+          # and the same copy of its callee.
+          class CallExpander # rubocop:disable Metrics/ClassLength
+            def initialize(call)
+              @call = call
+              @definition = call.callee.duplicate
+              @copies = literal_pairs(call.callee, @definition)
+              @scope = call.parent
+              @scope = @scope.parent until @scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
+            end
+
+            def expand
+              restore_callees
+              write_receivers
+              replace_yields
+              statements = new_statements
+              entry_writes.each { statements.body.insert_before(it) }
+              move_chain(callee_scope.body, statements.body)
+              move_variables
+              update_callees
+              statements
+            end
+
+            private
+
+            def callee_scope = @definition.body.after
+
+            def new_statements = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span: @call.span)
+
+            def write(variable, values)
+              write = Compiler::ASTIR::BareRubyAST::WriteNode.new(span: @call.span)
+              write.target.insert_before(
+                Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode.new(span: @call.span, variable:)
+              )
+              values.each { write.value.insert_before(it) }
+              write
+            end
+
+            def entry_writes
+              receiver_write = write(callee_scope.variables.after, receiver_values)
+              arguments = detach_chain(@call.arguments)
+              argument_writes = arguments.map { write(duplicated(it.parameter), detach_chain(it.value)) }
+              [receiver_write, *argument_writes, *default_writes(argument_writes), *nil_writes]
+            end
+
+            def duplicated(variable)
+              index = nodes(@call.callee.body.after.variables).index { it.equal?(variable) }
+              nodes(callee_scope.variables).fetch(index)
+            end
+
+            def default_writes(argument_writes)
+              passed = argument_writes.map { it.target.after.variable }
+              parameters.reject { |parameter| passed.include?(parameter.variable) }
+                        .map { write(it.variable, detach_chain(it.value)) }
+            end
+
+            def parameters = nodes(@definition.positional_parameters) + nodes(@definition.keyword_parameters)
+
+            def nil_writes
+              locals.select { it.type == :nil || it.type.end_with?("?") }.map { write(it, [nil_node]) }
+            end
+
+            def locals
+              bound = [callee_scope.variables.after, *parameters.map(&:variable), *unused_variables]
+              nodes(callee_scope.variables).reject { bound.include?(it) }
+            end
+
+            def receiver_values
+              return [read(enclosing_self)] if @call.receiver.after.terminal?
+
+              detach_chain(@call.receiver)
+            end
+
+            def enclosing_self
+              scope = @call.parent
+              until self_scope?(scope)
+                scope = scope.parent
+                scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              end
+              scope.variables.after
+            end
+
+            def self_scope?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (node.variables.after in { name: :self })
+            end
+
+            def read(variable)
+              read = Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span: @call.span, variable:)
+              read.type = variable.type
+              read
+            end
+
+            def restore_callees
+              descendants(callee_scope.body).grep(Compiler::ASTIR::BareRubyAST::CallNode).each do |call|
+                call.callee = @call.callee if call.callee.equal?(@definition)
+                call.nil_callee = @call.callee if call.nil_callee.equal?(@definition)
+              end
+              nil
+            end
+
+            def write_receivers
+              descendants(callee_scope.body).each do |node|
+                next unless node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && node.receiver.after.terminal?
+
+                node.receiver.insert_before(read(callee_scope.variables.after))
+              end
+              nil
+            end
+
+            def replace_yields
+              yields(callee_scope.body).each { it.replace(block_body(it)) }
+              nil
+            end
+
+            def block_body(yield_node)
+              statements = new_statements
+              nodes(yield_node.arguments).each { move_chain(it.value, statements.body) }
+              block_statements.each { statements.body.insert_before(it) }
+              statements
+            end
+
+            def block_statements
+              statements = detach_chain(copied_block.body.after.body)
+              statements.empty? ? [nil_node] : statements
+            end
+
+            def copied_block
+              copy = @call.block.after.duplicate
+              @copies.concat(literal_pairs(@call.block.after.body.after, copy.body.after))
+              copy
+            end
+
+            def nil_node = Compiler::ASTIR::BareRubyAST::NilNode.new(span: @call.span)
+
+            def move_variables
+              unused = unused_variables
+              detach_chain(callee_scope.variables).each do |variable|
+                @scope.variables.insert_before(variable) unless unused.any? { it.equal?(variable) }
+              end
+            end
+
+            def unused_variables
+              parameter = @definition.block_parameter.after
+              parameter.terminal? ? [@definition.return_variable] : [@definition.return_variable, parameter.variable]
+            end
+
+            def literal_pairs(original, copy)
+              pairs = literal?(original) ? [[original, copy]] : []
+              terminals(original).zip(terminals(copy)).each do |original_terminal, copy_terminal|
+                nodes(original_terminal).zip(nodes(copy_terminal)).each { pairs.concat(literal_pairs(*it)) }
+              end
+              pairs
+            end
+
+            def literal?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) || node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
+            end
+
+            def update_callees
+              removed = [@call.block.after, *all_nodes(@call.block.after)].select { literal?(it) }
+              callers.each { |node| node.callees = node.callees.flat_map { callees_for(it, removed) } }
+            end
+
+            def callers
+              all_nodes(root).select do |node|
+                (node.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode) ||
+                  node.is_a?(Compiler::ASTIR::BareRubyAST::ProcCallNode)) && node.callees
+              end
+            end
+
+            def callees_for(literal, removed)
+              copies = @copies.select { |original, _| original.equal?(literal) }.map(&:last)
+              removed.include?(literal) ? copies : [literal, *copies]
+            end
+
+            def root
+              node = @call
+              node = node.parent until node.parent.nil?
+              node
+            end
+
+            def all_nodes(node) = terminals(node).flat_map { nodes(it) }.flat_map { [it, *all_nodes(it)] }
+
+            def terminals(node)
+              node.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode)
+            end
+
+            def yields(terminal) = descendants(terminal).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
+
+            def descendants(terminal)
+              found = []
+              nodes(terminal).each do |node|
+                next if self_scope?(node)
+
+                found << node
+                terminals(node).each { found.concat(descendants(it)) }
+              end
+              found
+            end
+
+            def nodes(terminal)
+              nodes = []
+              node = terminal.after
+              until node.terminal?
+                nodes << node
+                node = node.after
+              end
+              nodes
+            end
+
+            def detach_chain(terminal) = nodes(terminal).map(&:detach)
+
+            def move_chain(from_terminal, to_terminal)
+              detach_chain(from_terminal).each { to_terminal.insert_before(it) }
+              nil
+            end
+          end
+        end
+      end
+    end
+  end
+end
