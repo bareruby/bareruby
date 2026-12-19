@@ -419,6 +419,24 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(statements.fetch(4)[:kind]).to eq(:call) }
     end
 
+    context "with a call that passes a block to a method that yields a keyword argument the block does not take" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield(1, k: 2)
+        m { |x| 3 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that yields without a keyword the block requires" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield(1)
+        m { |x, k:| 3 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
     context "with a call that passes a block with a parameter" do
       let(:source) { <<~RUBY }
         #{prelude}def m = yield(1)
