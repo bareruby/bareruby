@@ -679,5 +679,128 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         expect(held_yield[:fields].fetch(:callees)).to eql(held_calls.map { children(it, :block).fetch(0).fetch(:id) })
       end
     end
+
+    context "with an expanded call that raises through an ensure around it" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception
+        end
+        def f = Primitive.raise_exception(CleanupError)
+        def m = yield
+        begin
+          m { f }
+        ensure
+          1
+        end
+      RUBY
+
+      let(:begin_node) { statements.fetch(6) }
+      let(:inlined) { children(begin_node, :statements).fetch(0) }
+      let(:ensure_node) { children(begin_node, :ensure_clause).fetch(0) }
+
+      it do
+        expect(inlined[:kind]).to eq(:statements)
+        expect(ensure_node[:fields].fetch(:kind)).to eq(:exception)
+        expect(ensure_node[:fields].fetch(:source)).to eql(inlined.fetch(:id))
+      end
+    end
+
+    context "with a call that passes a block that raises through an ensure around the yield" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception
+        end
+        def f = Primitive.raise_exception(CleanupError)
+        def n
+          begin
+            yield
+          ensure
+            1
+          end
+        end
+        n { f }
+      RUBY
+
+      let(:begin_node) { children(statements.fetch(6), :body).fetch(1) }
+      let(:block_body) { children(begin_node, :statements).fetch(0) }
+      let(:ensure_node) { children(begin_node, :ensure_clause).fetch(0) }
+
+      it do
+        expect(block_body[:kind]).to eq(:statements)
+        expect(ensure_node[:fields].fetch(:kind)).to eq(:exception)
+        expect(ensure_node[:fields].fetch(:source)).to eql(block_body.fetch(:id))
+      end
+    end
+
+    context "with an expanded block that passes a block that breaks through an ensure of an unexpanded method" do
+      let(:source) { <<~RUBY }
+        #{prelude}def held
+          @h = 1
+          begin
+            yield
+          ensure
+            5
+          end
+        end
+        def two
+          yield
+          yield
+        end
+        two { held { break 4 } }
+      RUBY
+
+      let(:held_begin) { children(children(statements.fetch(2), :body).fetch(0), :body).fetch(1) }
+      let(:held_yield) { children(held_begin, :statements).fetch(0) }
+      let(:held_ensures) { children(held_begin, :ensure_clause) }
+      let(:block_bodies) { children(statements.fetch(4), :body).drop(1) }
+      let(:held_blocks) { block_bodies.map { children(children(it, :body).fetch(0), :block).fetch(0) } }
+
+      it do
+        expect(held_ensures.map { it[:fields].fetch(:kind) }).to eq(%i[break break])
+        expect(held_ensures.map { it[:fields].fetch(:source) }).to all(eql(held_yield.fetch(:id)))
+        expect(held_ensures.map { it[:fields].fetch(:target) }).to eql(held_blocks.map { it.fetch(:id) })
+        expect(held_ensures.map { children(it, :statements).map { it[:fields].fetch(:value) } }).to eq([[5], [5]])
+      end
+    end
+
+    context "with expanded calls to a method whose copy other blocks that break and return share" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m
+          begin
+            yield
+          ensure
+            1
+          end
+        end
+        def c(t)
+          m { 7 }
+          m do
+            return 5 if t
+            6
+          end
+        end
+        t = true
+        m { 2 }
+        m do
+          break 3 if t
+          4
+        end
+        c(t)
+      RUBY
+
+      let(:c_scope) { children(statements.fetch(3), :body).fetch(0) }
+      let(:inlined_calls) { [statements.fetch(5), children(c_scope, :body).fetch(0)] }
+      let(:begin_nodes) { inlined_calls.map { children(it, :body).fetch(1) } }
+      let(:ensure_kinds) { begin_nodes.map { |node| children(node, :ensure_clause).map { it[:fields].fetch(:kind) } } }
+
+      it do
+        expect(inlined_calls.map { it[:kind] }).to all(eq(:statements))
+        expect(ensure_kinds).to eq([%i[normal], %i[normal]])
+      end
+    end
   end
 end

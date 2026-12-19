@@ -23,11 +23,11 @@ module BareRuby
               write_receivers
               writes = entry_writes
               move_variables
-              replace_yields
+              replacements = replace_yields
               statements = new_statements
               writes.each { statements.body.insert_before(it) }
               move_chain(callee_scope.body, statements.body)
-              update_callees
+              update_references(statements, replacements)
               statements
             end
 
@@ -118,8 +118,11 @@ module BareRuby
             end
 
             def replace_yields
-              yields(callee_scope.body).each { it.replace(block_body(it)) }
-              nil
+              yields(callee_scope.body).map do |yield_node|
+                body = block_body(yield_node)
+                yield_node.replace(body)
+                [yield_node, body]
+              end
             end
 
             def block_body(yield_node)
@@ -207,9 +210,49 @@ module BareRuby
               node.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) || node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
             end
 
-            def update_callees
+            def update_references(statements, replacements)
               removed = [@call.block.after, *all_nodes(@call.block.after)].select { literal?(it) }
+              update_callees(removed)
+              update_ensures(statements, [[@call, statements], *replacements], removed)
+            end
+
+            def update_callees(removed)
               callers.each { |node| node.callees = node.callees.flat_map { callees_for(it, removed) } }
+            end
+
+            def update_ensures(statements, replacements, removed)
+              ensures = [root, statements].flat_map { all_nodes(it) }.grep(Compiler::ASTIR::BareRubyAST::EnsureNode)
+              ensures.each { update_ensure(it, replacements, removed) }
+              nil
+            end
+
+            def update_ensure(ensure_node, replacements, removed)
+              replaced, body = replacements.find { |node, _| node.equal?(ensure_node.source) }
+              return ensure_node.delete if foreign?(ensure_node, replaced)
+
+              ensure_node.source = body if replaced
+              copy_ensure(ensure_node, removed) if removed.include?(ensure_node.target)
+            end
+
+            def foreign?(ensure_node, replaced)
+              return false unless replaced.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode)
+
+              case ensure_node.kind
+              when :break then !ensure_node.target.equal?(@call.block.after)
+              when :return
+                returns = all_nodes(@call.block.after).grep(Compiler::ASTIR::BareRubyAST::ReturnNode)
+                returns.none? { it.target.equal?(ensure_node.target) }
+              else false
+              end
+            end
+
+            def copy_ensure(ensure_node, removed)
+              callees_for(ensure_node.target, removed).reverse_each do |literal|
+                copy = ensure_node.duplicate
+                copy.target = literal
+                ensure_node.insert_after(copy)
+              end
+              ensure_node.delete
             end
 
             def callers
