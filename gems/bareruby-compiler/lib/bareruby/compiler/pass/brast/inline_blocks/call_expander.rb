@@ -50,7 +50,7 @@ module BareRuby
               receiver_write = write(callee_scope.variables.after, receiver_values)
               arguments = detach_chain(@call.arguments)
               argument_writes = arguments.map { write(duplicated(it.parameter), detach_chain(it.value)) }
-              [receiver_write, *argument_writes, *default_writes(argument_writes), *nil_writes]
+              [receiver_write, *argument_writes, *default_writes(argument_writes), *nil_writes(locals)]
             end
 
             def duplicated(variable)
@@ -66,8 +66,8 @@ module BareRuby
 
             def parameters = nodes(@definition.positional_parameters) + nodes(@definition.keyword_parameters)
 
-            def nil_writes
-              locals.select { it.type == :nil || it.type.end_with?("?") }.map { write(it, [nil_node]) }
+            def nil_writes(variables)
+              variables.select { it.type == :nil || it.type.end_with?("?") }.map { write(it, [nil_node]) }
             end
 
             def locals
@@ -127,8 +127,9 @@ module BareRuby
               pairs = argument_parameters(yield_node, block)
               bound = pairs.filter_map(&:last)
               bindings = [*pairs.flat_map { argument_statements(*it) }, *parameter_writes(block, bound)]
+              nils = nil_writes(block_locals(block))
               statements = new_statements
-              [*bindings, *block_statements(block)].each { |statement| statements.body.insert_before(statement) }
+              [*bindings, *nils, *block_statements(block)].each { |statement| statements.body.insert_before(statement) }
               move_block_variables(block)
               statements
             end
@@ -150,6 +151,12 @@ module BareRuby
               terminals = [block.positional_parameters, block.keyword_parameters, block.block_parameter]
               missing = terminals.flat_map { nodes(it) }.reject { |parameter| bound.any? { it.equal?(parameter) } }
               missing.map { write(it.variable, parameter_values(it)) }
+            end
+
+            def block_locals(block)
+              terminals = [block.positional_parameters, block.keyword_parameters, block.block_parameter]
+              bound = [block.return_variable, *terminals.flat_map { nodes(it) }.map(&:variable)]
+              nodes(block.body.after.variables).reject { bound.include?(it) }
             end
 
             def parameter_values(parameter)

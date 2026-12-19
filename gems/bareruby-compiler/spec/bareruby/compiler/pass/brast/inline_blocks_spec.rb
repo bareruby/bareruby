@@ -551,13 +551,35 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(statements.fetch(3)[:kind]).to eq(:call) }
     end
 
-    context "with a call that passes a block that assigns a local variable" do
+    context "with a call that passes a block that may read a local variable of its own unassigned" do
       let(:source) { <<~RUBY }
-        #{prelude}def m = yield
-        m { y = 1 }
+        #{prelude}def m = yield(1)
+        m do |x|
+          u = x
+          t = u if u
+          t
+        end
       RUBY
 
-      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+      let(:inlined) { statements.fetch(3) }
+      let(:block_statements) { children(children(inlined, :body).fetch(1), :body) }
+      let(:nil_write) { block_statements.fetch(1) }
+      let(:u_write) { block_statements.fetch(2) }
+      let(:t_read) { block_statements.fetch(4) }
+      let(:inlined_definitions) { variable_definitions.drop(1) }
+
+      it do
+        expect(block_statements.map { it[:kind] }).to eq(%i[write write write if local_variable_read])
+        expect(children(nil_write, :target).fetch(0)[:fields].fetch(:variable))
+          .to eql(inlined_definitions.fetch(3).fetch(:id))
+        expect(children(nil_write, :value).map { it[:kind] }).to eq(%i[nil])
+        expect(children(u_write, :value).fetch(0)[:fields].fetch(:variable))
+          .to eql(inlined_definitions.fetch(1).fetch(:id))
+        expect(t_read[:fields].fetch(:variable)).to eql(inlined_definitions.fetch(3).fetch(:id))
+
+        expect(inlined_definitions.map { it[:fields].fetch(:name) }).to eq(%i[self x u t])
+        expect(inlined_definitions.map { it[:fields].fetch(:type) }).to eq(%i[Object Int32 Int32 Int32?])
+      end
     end
 
     context "with a call that passes a block that breaks" do
