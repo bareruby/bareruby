@@ -215,8 +215,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       let(:outer_block_body) { children(inlined, :body).fetch(1) }
       let(:inner_inlined) { children(outer_block_body, :body).fetch(0) }
       let(:inner_block_body) { children(inner_inlined, :body).fetch(1) }
+      let(:inner_yield) { children(children(statements.fetch(3), :body).fetch(0), :body).fetch(0) }
 
       it do
+        expect(inner_yield[:fields].fetch(:callees)).to be_empty
         expect(children(inlined, :body).map { it[:kind] }).to eq(%i[write statements])
         expect(children(outer_block_body, :body).map { it[:kind] }).to eq(%i[statements])
         expect(children(inner_inlined, :body).map { it[:kind] }).to eq(%i[write statements])
@@ -505,6 +507,36 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       RUBY
 
       it { expect(statements.fetch(3)[:kind]).to eq(:statements) }
+    end
+    context "with expanded bodies that copy blocks passed to a method that is not expanded" do
+      let(:source) { <<~RUBY }
+        #{prelude}def held
+          @h = 1
+          yield
+        end
+        def twice
+          held { 2 }
+          yield
+        end
+        twice { 3 }
+        def two
+          yield
+          yield
+        end
+        two { held { 4 } }
+      RUBY
+
+      let(:held_yield) { children(children(statements.fetch(2), :body).fetch(0), :body).fetch(1) }
+      let(:twice_call) { children(children(statements.fetch(3), :body).fetch(0), :body).fetch(0) }
+      let(:copied_twice_call) { children(statements.fetch(4), :body).fetch(1) }
+      let(:two_block_bodies) { children(statements.fetch(6), :body).drop(1) }
+      let(:copied_two_calls) { two_block_bodies.map { children(it, :body).fetch(0) } }
+      let(:held_calls) { [twice_call, copied_twice_call, *copied_two_calls] }
+
+      it do
+        expect(held_calls.map { it[:kind] }).to all(eq(:call))
+        expect(held_yield[:fields].fetch(:callees)).to eql(held_calls.map { children(it, :block).fetch(0).fetch(:id) })
+      end
     end
   end
 end

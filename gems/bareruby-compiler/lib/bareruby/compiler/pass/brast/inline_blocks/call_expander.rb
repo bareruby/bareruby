@@ -13,6 +13,7 @@ module BareRuby
             def initialize(call)
               @call = call
               @definition = call.callee.duplicate
+              @copies = literal_pairs(call.callee, @definition)
               @scope = call.parent
               @scope = @scope.parent until @scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
             end
@@ -25,7 +26,7 @@ module BareRuby
               entry_writes.each { statements.body.insert_before(it) }
               move_chain(callee_scope.body, statements.body)
               move_variables
-              forget_block
+              update_callees
               statements
             end
 
@@ -128,8 +129,14 @@ module BareRuby
             end
 
             def block_statements
-              statements = detach_chain(@call.block.after.duplicate.body.after.body)
+              statements = detach_chain(copied_block.body.after.body)
               statements.empty? ? [nil_node] : statements
+            end
+
+            def copied_block
+              copy = @call.block.after.duplicate
+              @copies.concat(literal_pairs(@call.block.after.body.after, copy.body.after))
+              copy
             end
 
             def nil_node = Compiler::ASTIR::BareRubyAST::NilNode.new(span: @call.span)
@@ -146,11 +153,45 @@ module BareRuby
               parameter.terminal? ? [@definition.return_variable] : [@definition.return_variable, parameter.variable]
             end
 
-            def forget_block
-              block = @call.block.after
-              yields(@call.callee.body.after.body).each do |yield_node|
-                yield_node.callees = yield_node.callees.reject { it.equal?(block) }
+            def literal_pairs(original, copy)
+              pairs = literal?(original) ? [[original, copy]] : []
+              terminals(original).zip(terminals(copy)).each do |original_terminal, copy_terminal|
+                nodes(original_terminal).zip(nodes(copy_terminal)).each { pairs.concat(literal_pairs(*it)) }
               end
+              pairs
+            end
+
+            def literal?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) || node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
+            end
+
+            def update_callees
+              removed = [@call.block.after, *all_nodes(@call.block.after)].select { literal?(it) }
+              callers.each { |node| node.callees = node.callees.flat_map { callees_for(it, removed) } }
+            end
+
+            def callers
+              all_nodes(root).select do |node|
+                (node.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode) ||
+                  node.is_a?(Compiler::ASTIR::BareRubyAST::ProcCallNode)) && node.callees
+              end
+            end
+
+            def callees_for(literal, removed)
+              copies = @copies.select { |original, _| original.equal?(literal) }.map(&:last)
+              removed.include?(literal) ? copies : [literal, *copies]
+            end
+
+            def root
+              node = @call
+              node = node.parent until node.parent.nil?
+              node
+            end
+
+            def all_nodes(node) = terminals(node).flat_map { nodes(it) }.flat_map { [it, *all_nodes(it)] }
+
+            def terminals(node)
+              node.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode)
             end
 
             def yields(terminal) = descendants(terminal).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
@@ -161,8 +202,7 @@ module BareRuby
                 next if self_scope?(node)
 
                 found << node
-                terminals = node.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode)
-                terminals.each { found.concat(descendants(it)) }
+                terminals(node).each { found.concat(descendants(it)) }
               end
               found
             end
