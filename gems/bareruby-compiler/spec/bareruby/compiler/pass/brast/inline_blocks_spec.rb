@@ -706,5 +706,34 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         expect(ensure_node[:fields].fetch(:source)).to eql(inlined.fetch(:id))
       end
     end
+
+    context "with a call that passes a block that raises through an ensure around the yield" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception
+        end
+        def f = Primitive.raise_exception(CleanupError)
+        def n
+          begin
+            yield
+          ensure
+            1
+          end
+        end
+        n { f }
+      RUBY
+
+      let(:begin_node) { children(statements.fetch(6), :body).fetch(1) }
+      let(:block_body) { children(begin_node, :statements).fetch(0) }
+      let(:ensure_node) { children(begin_node, :ensure_clause).fetch(0) }
+
+      it do
+        expect(block_body[:kind]).to eq(:statements)
+        expect(ensure_node[:fields].fetch(:kind)).to eq(:exception)
+        expect(ensure_node[:fields].fetch(:source)).to eql(block_body.fetch(:id))
+      end
+    end
   end
 end

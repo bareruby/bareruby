@@ -23,11 +23,11 @@ module BareRuby
               write_receivers
               writes = entry_writes
               move_variables
-              replace_yields
+              replacements = replace_yields
               statements = new_statements
               writes.each { statements.body.insert_before(it) }
               move_chain(callee_scope.body, statements.body)
-              update_references(statements)
+              update_references(statements, replacements)
               statements
             end
 
@@ -118,8 +118,11 @@ module BareRuby
             end
 
             def replace_yields
-              yields(callee_scope.body).each { it.replace(block_body(it)) }
-              nil
+              yields(callee_scope.body).map do |yield_node|
+                body = block_body(yield_node)
+                yield_node.replace(body)
+                [yield_node, body]
+              end
             end
 
             def block_body(yield_node)
@@ -207,9 +210,9 @@ module BareRuby
               node.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) || node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
             end
 
-            def update_references(statements)
+            def update_references(statements, replacements)
               update_callees
-              update_ensures(statements)
+              update_ensures(statements, [[@call, statements], *replacements])
             end
 
             def update_callees
@@ -217,9 +220,11 @@ module BareRuby
               callers.each { |node| node.callees = node.callees.flat_map { callees_for(it, removed) } }
             end
 
-            def update_ensures(statements)
-              all_nodes(root).grep(Compiler::ASTIR::BareRubyAST::EnsureNode).each do |ensure_node|
-                ensure_node.source = statements if ensure_node.source.equal?(@call)
+            def update_ensures(statements, replacements)
+              ensures = [root, statements].flat_map { all_nodes(it) }.grep(Compiler::ASTIR::BareRubyAST::EnsureNode)
+              ensures.each do |ensure_node|
+                replaced, statements = replacements.find { |node, _| node.equal?(ensure_node.source) }
+                ensure_node.source = statements if replaced
               end
               nil
             end
