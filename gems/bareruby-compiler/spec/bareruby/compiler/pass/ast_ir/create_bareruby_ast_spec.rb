@@ -6095,6 +6095,52 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       end
     end
 
+    context "with a retry in a block in a rescue clause" do
+      let(:source) { <<~RUBY }
+        begin
+        rescue
+          [1].each { retry }
+        end
+      RUBY
+
+      it { expect { tree }.to raise_error(BareRuby::Compiler::Error, "main.rb:3: Invalid retry") }
+    end
+
+    context "with a retry in a rescue clause in a block in a rescue clause" do
+      let(:source) { <<~RUBY }
+        begin
+        rescue
+          [1].each do
+            begin
+            rescue
+              retry
+            end
+          end
+        end
+      RUBY
+
+      let(:inner_begin_node) { nodes_of_kind(tree, :begin).fetch(1) }
+      let(:retry_node) { nodes_of_kind(tree, :retry).fetch(0) }
+
+      it { expect(retry_node[:fields].fetch(:target)).to eql(inner_begin_node.fetch(:id)) }
+    end
+
+    context "with a retry in a while loop in a rescue clause" do
+      let(:source) { <<~RUBY }
+        begin
+        rescue
+          while true
+            retry
+          end
+        end
+      RUBY
+
+      let(:begin_node) { statements.fetch(0) }
+      let(:retry_node) { nodes_of_kind(tree, :retry).fetch(0) }
+
+      it { expect(retry_node[:fields].fetch(:target)).to eql(begin_node.fetch(:id)) }
+    end
+
     context "with a begin expression that rescues an exception" do
       let(:source) { "begin; 1; rescue; 2; #{ending}end" }
 

@@ -337,6 +337,12 @@ module BareRuby
                   return_node
                 in Prism::RetryNode
                   target = jump_target(prism_node)
+                  crossed = @jump_targets.reverse.take_while { !it.equal?(target) }
+                  invalid = crossed.any? do |crossed_node|
+                    crossed_node in Compiler::ASTIR::BareRubyAST::BlockNode
+                  end
+                  raise Compiler::Error, "#{@path}:#{span.start_line}: Invalid retry" if invalid
+
                   Compiler::ASTIR::BareRubyAST::RetryNode.new(span:, target:)
                 in Prism::ParenthesesNode | Prism::BeginNode[rescue_clause: nil, ensure_clause: nil]
                   statements_node = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span:)
