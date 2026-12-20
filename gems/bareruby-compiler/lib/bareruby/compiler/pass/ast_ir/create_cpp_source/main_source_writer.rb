@@ -86,6 +86,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::NilNode then nil
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then read(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
+              in Compiler::ASTIR::BareRubyAST::ClassNode then chain(node.body.after.body) => []
               end
             end
 
