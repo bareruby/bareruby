@@ -130,5 +130,50 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with assignments that use the value of another assignment" do
+      let(:source) { <<~RUBY }
+        a = 1
+        h = (a = 4)
+        f = nil
+        g = (f = 5)
+        k = (f = nil)
+        f = (a = 6)
+        m = 1
+        m = (f = nil)
+        b = nil
+        c = (b = true)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        int main() {
+          {
+            int32_t a_1{};
+            int32_t h_2{};
+            BareRuby::Nilable<int32_t> f_3{};
+            int32_t g_4{};
+            BareRuby::Nilable<int32_t> m_5{};
+            uint8_t b_6{2};
+            bool c_7{};
+            a_1 = 1;
+            h_2 = (a_1 = 4);
+            f_3 = BareRuby::Nilable<int32_t>{};
+            g_4 = (f_3 = BareRuby::Nilable<int32_t>{true, 5}).value;
+            f_3 = BareRuby::Nilable<int32_t>{};
+            f_3 = BareRuby::Nilable<int32_t>{true, (a_1 = 6)};
+            m_5 = BareRuby::Nilable<int32_t>{true, 1};
+            m_5 = ((f_3 = BareRuby::Nilable<int32_t>{}), BareRuby::Nilable<int32_t>{});
+            b_6 = 2;
+            c_7 = ((b_6 = static_cast<uint8_t>(true)) == 1);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end

@@ -92,20 +92,37 @@ module BareRuby
             end
 
             def write(node)
-              storage_type = node.target.after.variable.type
+              variable = node.target.after.variable
               value = node.value.after
-              return expression(value) if storage_type == :nil
+              return expression(value) if variable.type == :nil
 
-              "#{@names.fetch(node.target.after.variable)} = " \
-                "#{convert(expression(value), expression_type(value), storage_type)}"
+              written = value.is_a?(Compiler::ASTIR::BareRubyAST::WriteNode)
+              value_code = written ? write_value(value) : expression(value)
+              "#{@names.fetch(variable)} = #{convert(value_code, expression_type(value), variable.type)}"
+            end
+
+            def write_value(node)
+              code = write(node)
+              storage_type = node.target.after.variable.type
+              value_type = expression_type(node)
+              return code if storage_type == :nil
+              return "(#{code})" unless nilable?(storage_type) && !nilable?(value_type) && value_type != :nil
+              return "((#{code}) == 1)" if storage_type == :Bool?
+
+              "(#{code}).value"
             end
 
             def convert(code, from_type, to_type)
               return code unless nilable?(to_type) && !nilable?(from_type)
-              return (to_type == :Bool? ? "2" : "#{cpp_type(to_type)}{}") if from_type == :nil
+              return nil_value(code, to_type) if from_type == :nil
               return "static_cast<uint8_t>(#{code})" if to_type == :Bool?
 
               "#{cpp_type(to_type)}{true, #{code}}"
+            end
+
+            def nil_value(code, type)
+              value = type == :Bool? ? "2" : "#{cpp_type(type)}{}"
+              code ? "(#{code}, #{value})" : value
             end
           end
         end
