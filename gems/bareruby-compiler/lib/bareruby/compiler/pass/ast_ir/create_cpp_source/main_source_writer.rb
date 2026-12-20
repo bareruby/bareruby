@@ -108,6 +108,7 @@ module BareRuby
             def statement_lines(node, destination, indent)
               case node
               in Compiler::ASTIR::BareRubyAST::IfNode then if_lines(node, destination, indent)
+              in Compiler::ASTIR::BareRubyAST::CaseNode then case_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::WriteNode[target:, value:] if destination.nil? && branching_write?(node)
                 variable = target.after.variable
                 body_lines(value, variable.type == :nil ? nil : [:write, variable], indent)
@@ -118,7 +119,7 @@ module BareRuby
             end
 
             def branching?(terminal)
-              terminal.before.is_a?(Compiler::ASTIR::BareRubyAST::IfNode)
+              terminal.before in Compiler::ASTIR::BareRubyAST::IfNode | Compiler::ASTIR::BareRubyAST::CaseNode
             end
 
             def branching_write?(node)
@@ -154,6 +155,15 @@ module BareRuby
                         destination, indent)
             end
 
+            def case_lines(node, destination, indent)
+              arms = chain(node.conditions).map { |when_node| [-> { when_condition(when_node) }, when_node.statements] }
+              arm_lines(arms, node.else_clause, destination, indent)
+            end
+
+            def when_condition(when_node)
+              chain(when_node.conditions).map { condition_code(it) }.join(" || ")
+            end
+
             def arm_lines(arms, otherwise, destination, indent)
               lines = arms.each_with_index.flat_map do |(condition, terminal), index|
                 ["#{indent}#{"} else " unless index.zero?}if (#{condition.call}) {",
@@ -169,10 +179,12 @@ module BareRuby
               *statements, last = chain(terminal)
               return "false" unless last
 
-              code = truth_code(value_code(last), expression_type(last), pure?(last))
+              code = condition_code(last)
               prefix = statements.filter_map { expression(it) }
               prefix.empty? ? code : "(#{[*prefix, code].join(", ")})"
             end
+
+            def condition_code(node) = truth_code(value_code(node), expression_type(node), pure?(node))
 
             def truth_code(code, type, pure)
               return code if type == :Bool
@@ -186,6 +198,13 @@ module BareRuby
             def if_expression(node)
               "(#{predicate_code(node.predicate)} ? #{branch_value(node.statements, node.type)} : " \
                 "#{branch_value(node.subsequent, node.type)})"
+            end
+
+            def case_expression(node)
+              arms = chain(node.conditions).map { [when_condition(it), branch_value(it.statements, node.type)] }
+              arms.reverse.reduce(branch_value(node.else_clause, node.type)) do |otherwise, (condition, value)|
+                "(#{condition} ? #{value} : #{otherwise})"
+              end
             end
 
             def branch_value(terminal, type)
@@ -236,7 +255,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::FloatNode then :Float
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
-              in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode | Compiler::ASTIR::BareRubyAST::IfNode
+              in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode | Compiler::ASTIR::BareRubyAST::IfNode | Compiler::ASTIR::BareRubyAST::CaseNode
                 node.type
               in Compiler::ASTIR::BareRubyAST::WriteNode then expression_type(node.value.after)
               in Compiler::ASTIR::BareRubyAST::CallNode then node.callee.return_variable.type
@@ -244,7 +263,7 @@ module BareRuby
               end
             end
 
-            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case writes every kind of expression
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case writes every kind of expression
             def expression(node)
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode then node.value.to_s
@@ -257,6 +276,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
               in Compiler::ASTIR::BareRubyAST::ReturnNode then return_statement(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_expression(node)
+              in Compiler::ASTIR::BareRubyAST::CaseNode then case_expression(node)
               in Compiler::ASTIR::BareRubyAST::ClassNode then chain(node.body.after.body) => []
               end
             end
