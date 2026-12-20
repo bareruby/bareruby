@@ -619,7 +619,52 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         m { next 1 }
       RUBY
 
-      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+      let(:inlined) { statements.fetch(3) }
+      let(:block_body) { children(inlined, :body).fetch(1) }
+      let(:next_node) { children(block_body, :body).fetch(0) }
+
+      it do
+        expect(next_node[:kind]).to eq(:next)
+        expect(next_node[:fields].fetch(:target)).to eql(block_body.fetch(:id))
+        expect(children(next_node, :value).map { it[:fields].fetch(:value) }).to eq([1])
+      end
+    end
+
+    context "with a call that passes a block that goes to its next run through an ensure from yields in a loop" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          Primitive.native_def :<, function: :lt_int, returns: Bool, parameters: { other: Int }
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+        end
+        def m
+          i = 0
+          while i < 2
+            yield
+            yield
+            i += 1
+          end
+        end
+        m do
+          begin
+            next 1
+          ensure
+            6
+          end
+        end
+      RUBY
+
+      let(:inlined) { statements.fetch(4) }
+      let(:while_node) { nodes_of_kind(inlined, :while).fetch(0) }
+      let(:block_bodies) { children(while_node, :statements).first(2) }
+      let(:next_targets) { block_bodies.map { nodes_of_kind(it, :next).fetch(0)[:fields].fetch(:target) } }
+      let(:ensures) { block_bodies.map { nodes_of_kind(it, :ensure) } }
+
+      it do
+        expect(block_bodies.map { it[:kind] }).to eq(%i[statements statements])
+        expect(next_targets).to eql(block_bodies.map { it.fetch(:id) })
+        expect(ensures.map { |nodes| nodes.map { it[:fields].values_at(:kind, :target) } })
+          .to eql(block_bodies.map { [[:next, it.fetch(:id)]] })
+      end
     end
 
     context "with a call in a method that passes a block that returns from the method" do

@@ -81,8 +81,8 @@ module BareRuby
 
             def leaves?(node, block)
               case node
-              when Compiler::ASTIR::BareRubyAST::BreakNode, Compiler::ASTIR::BareRubyAST::NextNode,
-                   Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::RetryNode
+              when Compiler::ASTIR::BareRubyAST::BreakNode, Compiler::ASTIR::BareRubyAST::ReturnNode,
+                   Compiler::ASTIR::BareRubyAST::RetryNode
                 !inside?(node.target, block.body.after)
               else false
               end

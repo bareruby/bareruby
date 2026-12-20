@@ -127,14 +127,26 @@ module BareRuby
 
             def block_body(yield_node)
               block = copied_block
+              body = new_statements
+              retarget_jumps(block, body)
               pairs = argument_parameters(yield_node, block)
               bound = pairs.filter_map(&:last)
               bindings = [*pairs.flat_map { argument_statements(*it) }, *parameter_writes(block, bound)]
               nils = nil_writes(block_locals(block))
-              statements = new_statements
-              [*bindings, *nils, *block_statements(block)].each { |statement| statements.body.insert_before(statement) }
+              [*bindings, *nils, *block_statements(block)].each { |statement| body.body.insert_before(statement) }
               move_block_variables(block)
-              statements
+              body
+            end
+
+            def retarget_jumps(block, body)
+              all_nodes(block).each do |node|
+                case node
+                in Compiler::ASTIR::BareRubyAST::NextNode | Compiler::ASTIR::BareRubyAST::EnsureNode[kind: :next]
+                  node.target = body if node.target.equal?(block)
+                else nil
+                end
+              end
+              nil
             end
 
             def argument_parameters(yield_node, block)
