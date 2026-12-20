@@ -108,8 +108,21 @@ module BareRuby
             def statement_lines(node, destination, indent)
               case node
               in Compiler::ASTIR::BareRubyAST::IfNode then if_lines(node, destination, indent)
+              in Compiler::ASTIR::BareRubyAST::WriteNode[target:, value:] if destination.nil? && branching_write?(node)
+                variable = target.after.variable
+                body_lines(value, variable.type == :nil ? nil : [:write, variable], indent)
+              in Compiler::ASTIR::BareRubyAST::ReturnNode[value:] if branching?(value)
+                body_lines(value, [:return, node.target.return_variable.type], indent)
               else delivery_lines(node, destination, indent)
               end
+            end
+
+            def branching?(terminal)
+              terminal.before.is_a?(Compiler::ASTIR::BareRubyAST::IfNode)
+            end
+
+            def branching_write?(node)
+              node.target.after.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode) && branching?(node.value)
             end
 
             def delivery_lines(node, destination, indent)
