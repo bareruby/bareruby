@@ -10,7 +10,7 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::IfNode, Compiler::ASTIR::BareRubyAST::CaseNode,
               Compiler::ASTIR::BareRubyAST::AndNode, Compiler::ASTIR::BareRubyAST::OrNode
             ].freeze
-            Logical = Data.define(:and_node, :prefix, :left, :type, :right)
+            Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
 
             def initialize(root)
               @root = root
@@ -243,6 +243,8 @@ module BareRuby
               lines = parts.prefix.flat_map { statement_lines(it, nil, indent) }
               return [*lines, *one_way_lines(parts, destination, indent)] if one_way?(parts)
 
+              held, parts = held_left(parts, indent)
+              lines.concat(held)
               condition, value = logical_condition(parts, !destination.nil?)
               return [*lines, *guard_lines(parts, condition, indent)] if destination.nil?
 
@@ -252,7 +254,16 @@ module BareRuby
             def logical_parts(node)
               *prefix, left = chain(node.left)
               type = left ? expression_type(left) : :nil
-              Logical.new(node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode), prefix, left, type, node.right)
+              and_node = node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode)
+              Logical.new(and_node, prefix, left, type, node.right, nil, left.nil? || pure?(left))
+            end
+
+            # A left side that returns runs as statements before the if, which then tests what they left.
+            def held_left(parts, indent)
+              return [[], parts] unless parts.left && returns?(parts.left)
+
+              lines, code = lowered(parts.left, indent)
+              [lines, parts.with(code:, pure: branch?(parts.left))]
             end
 
             def one_way_lines(parts, destination, indent)
@@ -261,8 +272,8 @@ module BareRuby
             end
 
             def logical_condition(parts, value_used)
-              left_code, value = left_value(parts.left, parts.type, value_used && value_needed?(parts))
-              [truth_code(left_code, parts.type, parts.left.nil? || pure?(parts.left)), value]
+              left_code, value = left_value(parts, value_used && value_needed?(parts))
+              [truth_code(left_code, parts.type, parts.pure), value]
             end
 
             def guard_lines(parts, condition, indent)
@@ -305,11 +316,11 @@ module BareRuby
               parts.and_node ? parts.type == :Bool? : !%i[Bool Bool?].include?(parts.type)
             end
 
-            def left_value(left, type, needed)
-              code = left && value_code(left)
-              return [code, code] unless needed && !pure?(left)
+            def left_value(parts, needed)
+              code = parts.code || (parts.left && value_code(parts.left))
+              return [code, code] unless needed && !parts.pure
 
-              name = temporary(left, type, "left")
+              name = temporary(parts.left, parts.type, "left")
               ["#{name} = #{code}", name]
             end
 
