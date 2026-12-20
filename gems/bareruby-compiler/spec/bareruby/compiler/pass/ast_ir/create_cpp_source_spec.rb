@@ -1087,5 +1087,96 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+    context "with a case, an && and an || that return in an argument and an if that returns in an argument of nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def take(n) = n
+        def flag(b) = b
+        def drop(v) = nil
+        def pick(c) = take(case when c then return 1 else 2 end)
+        def deny(c) = flag(c && (return false))
+        def allow(c, d) = flag(c || (return d))
+        def skip(c) = drop(c ? (return) : nil)
+        pick(true)
+        deny(true)
+        allow(true, false)
+        skip(true)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t take_1(BareRuby::aot::Object*, int32_t);
+        bool flag_2(BareRuby::aot::Object*, bool);
+        void drop_3(BareRuby::aot::Object*);
+        int32_t pick_4(BareRuby::aot::Object*, bool);
+        bool deny_5(BareRuby::aot::Object*, bool);
+        bool allow_6(BareRuby::aot::Object*, bool, bool);
+        void skip_7(BareRuby::aot::Object*, bool);
+        int32_t take_1(BareRuby::aot::Object* self_8, int32_t n_9) {
+          return n_9;
+        }
+        bool flag_2(BareRuby::aot::Object* self_10, bool b_11) {
+          return b_11;
+        }
+        void drop_3(BareRuby::aot::Object* self_12) {
+        }
+        int32_t pick_4(BareRuby::aot::Object* self_13, bool c_14) {
+          int32_t arg_15{};
+          if (c_14) {
+            return 1;
+          } else {
+            arg_15 = 2;
+          }
+          return BareRuby::aot::take_1(self_13, arg_15);
+        }
+        bool deny_5(BareRuby::aot::Object* self_16, bool c_17) {
+          bool arg_18{};
+          if (c_17) {
+            return false;
+          } else {
+            arg_18 = false;
+          }
+          return BareRuby::aot::flag_2(self_16, arg_18);
+        }
+        bool allow_6(BareRuby::aot::Object* self_19, bool c_20, bool d_21) {
+          bool arg_22{};
+          if (c_20) {
+            arg_22 = true;
+          } else {
+            return d_21;
+          }
+          return BareRuby::aot::flag_2(self_19, arg_22);
+        }
+        void skip_7(BareRuby::aot::Object* self_23, bool c_24) {
+          if (c_24) {
+            return;
+          } else {
+          }
+          BareRuby::aot::drop_3(self_23);
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_25{&main_object};
+            BareRuby::aot::pick_4(self_25, true);
+            BareRuby::aot::deny_5(self_25, true);
+            BareRuby::aot::allow_6(self_25, true, false);
+            BareRuby::aot::skip_7(self_25, true);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end
