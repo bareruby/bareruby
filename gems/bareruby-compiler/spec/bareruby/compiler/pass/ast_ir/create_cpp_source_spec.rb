@@ -502,5 +502,61 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+    context "with ifs whose values are discarded, with an elsif and a return in a branch" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def check(c)
+          return 1 if c
+          if c then 2 elsif c then 3 else 4 end
+          5
+        end
+        t = true
+        x = check(t)
+        if t then x = 6 end
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t check_1(BareRuby::aot::Object*, bool);
+        int32_t check_1(BareRuby::aot::Object* self_2, bool c_3) {
+          if (c_3) {
+            return 1;
+          }
+          if (c_3) {
+            2;
+          } else if (c_3) {
+            3;
+          } else {
+            4;
+          }
+          return 5;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_4{&main_object};
+            bool t_5{};
+            int32_t x_6{};
+            t_5 = true;
+            x_6 = BareRuby::aot::check_1(self_4, t_5);
+            if (t_5) {
+              x_6 = 6;
+            }
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end

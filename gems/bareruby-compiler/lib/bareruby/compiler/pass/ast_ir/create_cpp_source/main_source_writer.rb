@@ -83,16 +83,8 @@ module BareRuby
             end
 
             def function_body_lines(method)
-              *statements, last = chain(method.body.after.body)
-              codes = statements.map { expression(it) }
-              codes << return_code(last, method.return_variable.type) if last
-              codes.compact.map { "  #{it};" }
-            end
-
-            def return_code(node, type)
-              return expression(node) if type == :nil || node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode)
-
-              "return #{convert(value_code(node), expression_type(node), type)}"
+              type = method.return_variable.type
+              body_lines(method.body.after.body, type == :nil ? nil : [:return, type], "  ")
             end
 
             def program_lines(program)
@@ -100,8 +92,77 @@ module BareRuby
               @self_variable = self_variable(scope)
               @temporaries = []
               declarations = declaration_lines(chain(scope.variables), "    ")
-              statements = chain(scope.body).map { expression(it) }.compact.map { "    #{it};" }
+              statements = body_lines(scope.body, nil, "    ")
               ["  {", *declarations, *@temporaries.map { "    #{it}" }, *statements, "  }"]
+            end
+
+            # Branches take the destination of their value instead of becoming a conditional expression,
+            # since a C++ conditional expression cannot hold a return statement.
+            def body_lines(terminal, destination, indent)
+              *statements, last = chain(terminal)
+              return value_lines(nil, :nil, destination, indent) unless last
+
+              [*statements.flat_map { statement_lines(it, nil, indent) }, *statement_lines(last, destination, indent)]
+            end
+
+            def statement_lines(node, destination, indent)
+              case node
+              in Compiler::ASTIR::BareRubyAST::IfNode then if_lines(node, destination, indent)
+              else delivery_lines(node, destination, indent)
+              end
+            end
+
+            def delivery_lines(node, destination, indent)
+              if destination.nil? || node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode)
+                return [expression(node)].compact.map { "#{indent}#{it};" }
+              end
+
+              value_lines(value_code(node), expression_type(node), destination, indent)
+            end
+
+            def value_lines(code, type, destination, indent)
+              line = case destination
+                     in nil then code
+                     in [:write, variable] then "#{@names.fetch(variable)} = #{convert(code, type, variable.type)}"
+                     in [:return, :nil] then "return #{code}".rstrip
+                     in [:return, return_type] then "return #{convert(code, type, return_type)}"
+                     end
+              [line].compact.map { "#{indent}#{it};" }
+            end
+
+            def if_lines(node, destination, indent)
+              arms = [[node.predicate, node.statements]]
+              otherwise = node.subsequent
+              while chain(otherwise) in [Compiler::ASTIR::BareRubyAST::IfNode => elsif_node]
+                arms << [elsif_node.predicate, elsif_node.statements]
+                otherwise = elsif_node.subsequent
+              end
+              arm_lines(arms.map { |predicate, terminal| [-> { predicate_code(predicate) }, terminal] }, otherwise,
+                        destination, indent)
+            end
+
+            def arm_lines(arms, otherwise, destination, indent)
+              lines = arms.each_with_index.flat_map do |(condition, terminal), index|
+                ["#{indent}#{"} else " unless index.zero?}if (#{condition.call}) {",
+                 *body_lines(terminal, destination, "#{indent}  ")]
+              end
+              unless destination.nil? && chain(otherwise).empty?
+                lines.push("#{indent}} else {", *body_lines(otherwise, destination, "#{indent}  "))
+              end
+              lines << "#{indent}}"
+            end
+
+            def predicate_code(terminal)
+              *statements, last = chain(terminal)
+              return "false" unless last
+
+              code = truth_code(value_code(last), expression_type(last))
+              prefix = statements.filter_map { expression(it) }
+              prefix.empty? ? code : "(#{[*prefix, code].join(", ")})"
+            end
+
+            def truth_code(code, type)
+              code if type == :Bool
             end
 
             def name_variables(variables) = variables.each { @names[it] = "#{it.name}_#{@names.size + 1}" }
