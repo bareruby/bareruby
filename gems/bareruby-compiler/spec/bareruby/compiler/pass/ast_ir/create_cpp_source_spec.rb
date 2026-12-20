@@ -25,8 +25,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         #include <cstdint>
         #include "nilable.hpp"
 
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
         int main() {
+          BareRuby::aot::Object main_object{};
           {
+            BareRuby::aot::Object* self_1{&main_object};
           }
         }
       CPP
@@ -62,20 +68,26 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         #include <cstdint>
         #include "nilable.hpp"
 
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
         int main() {
+          BareRuby::aot::Object main_object{};
           {
-            int32_t a_1{};
-            float b_2{};
-            bool c_3{};
-            bool d_4{};
-            int32_t e_5{};
-            int64_t f_6{};
-            a_1 = 1;
-            b_2 = 2.5f;
-            c_3 = true;
-            d_4 = false;
-            e_5 = a_1;
-            f_6 = 3000000000;
+            BareRuby::aot::Object* self_1{&main_object};
+            int32_t a_2{};
+            float b_3{};
+            bool c_4{};
+            bool d_5{};
+            int32_t e_6{};
+            int64_t f_7{};
+            a_2 = 1;
+            b_3 = 2.5f;
+            c_4 = true;
+            d_5 = false;
+            e_6 = a_2;
+            f_7 = 3000000000;
           }
         }
       CPP
@@ -104,25 +116,31 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         #include <cstdint>
         #include "nilable.hpp"
 
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
         int main() {
+          BareRuby::aot::Object main_object{};
           {
-            BareRuby::Nilable<int32_t> f_1{};
-            int32_t g_2{};
-            BareRuby::Nilable<float> h_3{};
-            float i_4{};
-            uint8_t m_5{2};
-            bool n_6{};
-            f_1 = BareRuby::Nilable<int32_t>{};
-            f_1 = BareRuby::Nilable<int32_t>{true, 3};
-            g_2 = f_1.value;
-            f_1 = BareRuby::Nilable<int32_t>{};
-            h_3 = BareRuby::Nilable<float>{};
-            h_3 = BareRuby::Nilable<float>{true, 1.5f};
-            i_4 = h_3.value;
-            m_5 = 2;
-            m_5 = static_cast<uint8_t>(false);
-            n_6 = (m_5 == 1);
-            m_5 = static_cast<uint8_t>(true);
+            BareRuby::aot::Object* self_1{&main_object};
+            BareRuby::Nilable<int32_t> f_2{};
+            int32_t g_3{};
+            BareRuby::Nilable<float> h_4{};
+            float i_5{};
+            uint8_t m_6{2};
+            bool n_7{};
+            f_2 = BareRuby::Nilable<int32_t>{};
+            f_2 = BareRuby::Nilable<int32_t>{true, 3};
+            g_3 = f_2.value;
+            f_2 = BareRuby::Nilable<int32_t>{};
+            h_4 = BareRuby::Nilable<float>{};
+            h_4 = BareRuby::Nilable<float>{true, 1.5f};
+            i_5 = h_4.value;
+            m_6 = 2;
+            m_6 = static_cast<uint8_t>(false);
+            n_7 = (m_6 == 1);
+            m_6 = static_cast<uint8_t>(true);
           }
         }
       CPP
@@ -149,25 +167,31 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         #include <cstdint>
         #include "nilable.hpp"
 
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
         int main() {
+          BareRuby::aot::Object main_object{};
           {
-            int32_t a_1{};
-            int32_t h_2{};
-            BareRuby::Nilable<int32_t> f_3{};
-            int32_t g_4{};
-            BareRuby::Nilable<int32_t> m_5{};
-            uint8_t b_6{2};
-            bool c_7{};
-            a_1 = 1;
-            h_2 = (a_1 = 4);
-            f_3 = BareRuby::Nilable<int32_t>{};
-            g_4 = (f_3 = BareRuby::Nilable<int32_t>{true, 5}).value;
-            f_3 = BareRuby::Nilable<int32_t>{};
-            f_3 = BareRuby::Nilable<int32_t>{true, (a_1 = 6)};
-            m_5 = BareRuby::Nilable<int32_t>{true, 1};
-            m_5 = ((f_3 = BareRuby::Nilable<int32_t>{}), BareRuby::Nilable<int32_t>{});
-            b_6 = 2;
-            c_7 = ((b_6 = static_cast<uint8_t>(true)) == 1);
+            BareRuby::aot::Object* self_1{&main_object};
+            int32_t a_2{};
+            int32_t h_3{};
+            BareRuby::Nilable<int32_t> f_4{};
+            int32_t g_5{};
+            BareRuby::Nilable<int32_t> m_6{};
+            uint8_t b_7{2};
+            bool c_8{};
+            a_2 = 1;
+            h_3 = (a_2 = 4);
+            f_4 = BareRuby::Nilable<int32_t>{};
+            g_5 = (f_4 = BareRuby::Nilable<int32_t>{true, 5}).value;
+            f_4 = BareRuby::Nilable<int32_t>{};
+            f_4 = BareRuby::Nilable<int32_t>{true, (a_2 = 6)};
+            m_6 = BareRuby::Nilable<int32_t>{true, 1};
+            m_6 = ((f_4 = BareRuby::Nilable<int32_t>{}), BareRuby::Nilable<int32_t>{});
+            b_7 = 2;
+            c_8 = ((b_7 = static_cast<uint8_t>(true)) == 1);
           }
         }
       CPP

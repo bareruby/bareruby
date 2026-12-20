@@ -24,13 +24,19 @@ RSpec.describe BareRuby::Compiler::Pipeline do
         #include <cstdint>
         #include "nilable.hpp"
 
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
         int main() {
+          BareRuby::aot::Object main_object{};
           {
-            BareRuby::Nilable<int32_t> x_1{};
-            int32_t y_2{};
-            x_1 = BareRuby::Nilable<int32_t>{};
-            x_1 = BareRuby::Nilable<int32_t>{true, 1};
-            y_2 = x_1.value;
+            BareRuby::aot::Object* self_1{&main_object};
+            BareRuby::Nilable<int32_t> x_2{};
+            int32_t y_3{};
+            x_2 = BareRuby::Nilable<int32_t>{};
+            x_2 = BareRuby::Nilable<int32_t>{true, 1};
+            y_3 = x_2.value;
           }
         }
       CPP

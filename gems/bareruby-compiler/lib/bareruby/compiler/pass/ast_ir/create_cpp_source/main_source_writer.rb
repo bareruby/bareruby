@@ -5,14 +5,16 @@ module BareRuby
     module Pass
       module ASTIR
         class CreateCppSource
-          class MainSourceWriter
+          class MainSourceWriter # rubocop:disable Metrics/ClassLength -- one class writes every kind of node into main.cpp
             def initialize(root)
               @root = root
               @names = {}.compare_by_identity
             end
 
             def source
-              lines = ["#include <cstdint>", "#include \"nilable.hpp\"", "", "int main() {"]
+              lines = ["#include <cstdint>", "#include \"nilable.hpp\"", ""]
+              lines.push("namespace BareRuby::aot {", "struct Object {};", "}", "")
+              lines.push("int main() {", "  BareRuby::aot::Object main_object{};")
               chain(@root.programs).each { lines.concat(program_lines(it)) }
               lines << "}"
               "#{lines.join("\n")}\n"
@@ -38,13 +40,20 @@ module BareRuby
             end
 
             def declaration_lines(scope)
-              variables = chain(scope.variables).reject { it.name == :self || it.type == :nil }
+              variables = chain(scope.variables).reject { it.type == :nil }
               variables.each { @names[it] = "#{it.name}_#{@names.size + 1}" }
-              variables.map { "    #{cpp_type(it.type)} #{@names[it]}{#{"2" if it.type == :Bool?}};" }
+              variables.map { "    #{cpp_type(it.type)} #{@names[it]}{#{initial_value(it)}};" }
+            end
+
+            def initial_value(variable)
+              return "&main_object" if variable.name == :self
+
+              "2" if variable.type == :Bool?
             end
 
             def cpp_type(type)
               case type
+              in :Object then "BareRuby::aot::Object*"
               in :Float then "float"
               in :Bool then "bool"
               in :Bool? then "uint8_t"
