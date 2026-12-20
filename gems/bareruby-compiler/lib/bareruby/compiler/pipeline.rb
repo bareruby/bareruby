@@ -13,7 +13,8 @@ module BareRuby
         Pass::ASTIR::CreateBareRubyAST,
         Pass::BRAST::DesugarBareRubyAST,
         Pass::BRAST::InferTypes,
-        Pass::BRAST::InlineBlocks
+        Pass::BRAST::InlineBlocks,
+        Pass::ASTIR::CreateCppSource
       ].freeze
 
       attr_reader :result
