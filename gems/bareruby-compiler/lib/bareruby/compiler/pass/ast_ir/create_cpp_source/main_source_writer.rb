@@ -481,12 +481,15 @@ module BareRuby
             end
 
             def convert(code, from_type, to_type)
+              return "static_cast<#{cpp_type(to_type)}>(#{code})" if widened_nilable?(from_type, to_type)
               return code unless nilable?(to_type) && !nilable?(from_type)
               return nil_value(code, to_type) if from_type == :nil
               return "static_cast<uint8_t>(#{code})" if to_type == :Bool?
 
               "#{cpp_type(to_type)}{true, #{code}}"
             end
+
+            def widened_nilable?(from_type, to_type) = nilable?(from_type) && nilable?(to_type) && from_type != to_type
 
             def nil_value(code, type)
               value = type == :Bool? ? "2" : "#{cpp_type(type)}{}"

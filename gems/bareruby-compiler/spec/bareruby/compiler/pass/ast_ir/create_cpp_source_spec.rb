@@ -44,6 +44,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         struct Nilable {
           bool present;
           T value;
+          template <typename U>
+          explicit operator Nilable<U>() const { return {present, value}; }
         };
         }
       CPP
@@ -958,6 +960,61 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             e_18 = BareRuby::aot::take_3(self_10, 4);
             1;
             w_19 = 2.5f;
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with ifs that merge a 32-bit integer that may be nil with a 64-bit integer" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def maybe(c) = c ? 1 : nil
+        def take(n) = n
+        t = true
+        l = t ? maybe(t) : 3_000_000_000
+        k = take(t ? maybe(t) : 3_000_000_000)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        BareRuby::Nilable<int32_t> maybe_1(BareRuby::aot::Object*, bool);
+        BareRuby::Nilable<int64_t> take_2(BareRuby::aot::Object*, BareRuby::Nilable<int64_t>);
+        BareRuby::Nilable<int32_t> maybe_1(BareRuby::aot::Object* self_3, bool c_4) {
+          if (c_4) {
+            return BareRuby::Nilable<int32_t>{true, 1};
+          } else {
+            return BareRuby::Nilable<int32_t>{};
+          }
+        }
+        BareRuby::Nilable<int64_t> take_2(BareRuby::aot::Object* self_5, BareRuby::Nilable<int64_t> n_6) {
+          return n_6;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_7{&main_object};
+            bool t_8{};
+            BareRuby::Nilable<int64_t> l_9{};
+            BareRuby::Nilable<int64_t> k_10{};
+            t_8 = true;
+            if (t_8) {
+              l_9 = static_cast<BareRuby::Nilable<int64_t>>(BareRuby::aot::maybe_1(self_7, t_8));
+            } else {
+              l_9 = BareRuby::Nilable<int64_t>{true, 3000000000};
+            }
+            k_10 = BareRuby::aot::take_2(self_7, (t_8 ? static_cast<BareRuby::Nilable<int64_t>>(BareRuby::aot::maybe_1(self_7, t_8)) : BareRuby::Nilable<int64_t>{true, 3000000000}));
           }
         }
       CPP
