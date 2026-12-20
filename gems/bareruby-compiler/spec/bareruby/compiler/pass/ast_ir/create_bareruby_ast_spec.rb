@@ -6117,6 +6117,19 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       it { expect { tree }.to raise_error(BareRuby::Compiler::Error, "main.rb:3: Invalid retry") }
     end
 
+    context "with a retry in a for loop in a rescue clause" do
+      let(:source) { <<~RUBY }
+        begin
+        rescue
+          for i in [1]
+            retry
+          end
+        end
+      RUBY
+
+      it { expect { tree }.to raise_error(BareRuby::Compiler::Error, "main.rb:4: Invalid retry") }
+    end
+
     context "with a retry in a rescue clause in a block in a rescue clause" do
       let(:source) { <<~RUBY }
         begin
