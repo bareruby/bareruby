@@ -169,13 +169,24 @@ module BareRuby
               *statements, last = chain(terminal)
               return "false" unless last
 
-              code = truth_code(value_code(last), expression_type(last))
+              code = truth_code(value_code(last), expression_type(last), pure?(last))
               prefix = statements.filter_map { expression(it) }
               prefix.empty? ? code : "(#{[*prefix, code].join(", ")})"
             end
 
-            def truth_code(code, type)
-              code if type == :Bool
+            def truth_code(code, type, pure)
+              return code if type == :Bool
+              return "#{operand(code)} == 1" if type == :Bool?
+              return "#{operand(code)}.present" if nilable?(type)
+
+              constant = (type != :nil).to_s
+              code.nil? || pure ? constant : "(#{code}, #{constant})"
+            end
+
+            def operand(code) = code.match?(/\A\w+\z/) ? code : "(#{code})"
+
+            def pure?(node)
+              constant?(node) || node.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode)
             end
 
             def name_variables(variables) = variables.each { @names[it] = "#{it.name}_#{@names.size + 1}" }
