@@ -54,11 +54,7 @@ module BareRuby
                 callee_expandable?(node.callee) && block_expandable?(block, node.callee)
             end
 
-            def block_expandable?(block, definition)
-              return false unless yields(definition).all? { binds?(block, it) }
-
-              body_nodes(block.body.after.body, false).none? { |node, _| leaves?(node, block) }
-            end
+            def block_expandable?(block, definition) = yields(definition).all? { binds?(block, it) }
 
             def yields(definition)
               body_nodes(definition.body.after.body, false).map(&:first).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
@@ -77,14 +73,6 @@ module BareRuby
             def spreads?(block, arguments)
               arguments.size == 1 && arguments.first.name.nil? &&
                 (nodes(block.positional_parameters).size >= 2 || block.trailing_comma)
-            end
-
-            def leaves?(node, block)
-              case node
-              when Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::RetryNode
-                !inside?(node.target, block.body.after)
-              else false
-              end
             end
 
             def inside?(node, ancestor)

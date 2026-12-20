@@ -732,9 +732,16 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         c
       RUBY
 
-      let(:method_scope) { children(statements.fetch(3), :body).fetch(0) }
+      let(:method_definition) { statements.fetch(3) }
+      let(:method_scope) { children(method_definition, :body).fetch(0) }
+      let(:inlined) { children(method_scope, :body).fetch(0) }
+      let(:return_node) { nodes_of_kind(inlined, :return).fetch(0) }
 
-      it { expect(children(method_scope, :body).fetch(0)[:kind]).to eq(:call) }
+      it do
+        expect(inlined[:kind]).to eq(:statements)
+        expect(return_node[:fields].fetch(:target)).to eql(method_definition.fetch(:id))
+        expect(children(return_node, :value).map { it[:fields].fetch(:value) }).to eq([1])
+      end
     end
 
     context "with a call that passes a block that breaks a loop in it" do
