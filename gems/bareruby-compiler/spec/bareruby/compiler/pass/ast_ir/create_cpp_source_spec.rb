@@ -25,8 +25,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         #include <cstdint>
         #include "nilable.hpp"
 
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
         int main() {
+          BareRuby::aot::Object main_object{};
           {
+            BareRuby::aot::Object* self_1{&main_object};
           }
         }
       CPP
@@ -62,20 +68,26 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         #include <cstdint>
         #include "nilable.hpp"
 
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
         int main() {
+          BareRuby::aot::Object main_object{};
           {
-            int32_t a_1{};
-            float b_2{};
-            bool c_3{};
-            bool d_4{};
-            int32_t e_5{};
-            int64_t f_6{};
-            a_1 = 1;
-            b_2 = 2.5f;
-            c_3 = true;
-            d_4 = false;
-            e_5 = a_1;
-            f_6 = 3000000000;
+            BareRuby::aot::Object* self_1{&main_object};
+            int32_t a_2{};
+            float b_3{};
+            bool c_4{};
+            bool d_5{};
+            int32_t e_6{};
+            int64_t f_7{};
+            a_2 = 1;
+            b_3 = 2.5f;
+            c_4 = true;
+            d_5 = false;
+            e_6 = a_2;
+            f_7 = 3000000000;
           }
         }
       CPP
@@ -104,25 +116,31 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         #include <cstdint>
         #include "nilable.hpp"
 
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
         int main() {
+          BareRuby::aot::Object main_object{};
           {
-            BareRuby::Nilable<int32_t> f_1{};
-            int32_t g_2{};
-            BareRuby::Nilable<float> h_3{};
-            float i_4{};
-            uint8_t m_5{2};
-            bool n_6{};
-            f_1 = BareRuby::Nilable<int32_t>{};
-            f_1 = BareRuby::Nilable<int32_t>{true, 3};
-            g_2 = f_1.value;
-            f_1 = BareRuby::Nilable<int32_t>{};
-            h_3 = BareRuby::Nilable<float>{};
-            h_3 = BareRuby::Nilable<float>{true, 1.5f};
-            i_4 = h_3.value;
-            m_5 = 2;
-            m_5 = static_cast<uint8_t>(false);
-            n_6 = (m_5 == 1);
-            m_5 = static_cast<uint8_t>(true);
+            BareRuby::aot::Object* self_1{&main_object};
+            BareRuby::Nilable<int32_t> f_2{};
+            int32_t g_3{};
+            BareRuby::Nilable<float> h_4{};
+            float i_5{};
+            uint8_t m_6{2};
+            bool n_7{};
+            f_2 = BareRuby::Nilable<int32_t>{};
+            f_2 = BareRuby::Nilable<int32_t>{true, 3};
+            g_3 = f_2.value;
+            f_2 = BareRuby::Nilable<int32_t>{};
+            h_4 = BareRuby::Nilable<float>{};
+            h_4 = BareRuby::Nilable<float>{true, 1.5f};
+            i_5 = h_4.value;
+            m_6 = 2;
+            m_6 = static_cast<uint8_t>(false);
+            n_7 = (m_6 == 1);
+            m_6 = static_cast<uint8_t>(true);
           }
         }
       CPP
@@ -149,25 +167,334 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         #include <cstdint>
         #include "nilable.hpp"
 
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
         int main() {
+          BareRuby::aot::Object main_object{};
           {
-            int32_t a_1{};
-            int32_t h_2{};
-            BareRuby::Nilable<int32_t> f_3{};
-            int32_t g_4{};
-            BareRuby::Nilable<int32_t> m_5{};
-            uint8_t b_6{2};
-            bool c_7{};
-            a_1 = 1;
-            h_2 = (a_1 = 4);
-            f_3 = BareRuby::Nilable<int32_t>{};
-            g_4 = (f_3 = BareRuby::Nilable<int32_t>{true, 5}).value;
-            f_3 = BareRuby::Nilable<int32_t>{};
-            f_3 = BareRuby::Nilable<int32_t>{true, (a_1 = 6)};
-            m_5 = BareRuby::Nilable<int32_t>{true, 1};
-            m_5 = ((f_3 = BareRuby::Nilable<int32_t>{}), BareRuby::Nilable<int32_t>{});
-            b_6 = 2;
-            c_7 = ((b_6 = static_cast<uint8_t>(true)) == 1);
+            BareRuby::aot::Object* self_1{&main_object};
+            int32_t a_2{};
+            int32_t h_3{};
+            BareRuby::Nilable<int32_t> f_4{};
+            int32_t g_5{};
+            BareRuby::Nilable<int32_t> m_6{};
+            uint8_t b_7{2};
+            bool c_8{};
+            a_2 = 1;
+            h_3 = (a_2 = 4);
+            f_4 = BareRuby::Nilable<int32_t>{};
+            g_5 = (f_4 = BareRuby::Nilable<int32_t>{true, 5}).value;
+            f_4 = BareRuby::Nilable<int32_t>{};
+            f_4 = BareRuby::Nilable<int32_t>{true, (a_2 = 6)};
+            m_6 = BareRuby::Nilable<int32_t>{true, 1};
+            m_6 = ((f_4 = BareRuby::Nilable<int32_t>{}), BareRuby::Nilable<int32_t>{});
+            b_7 = 2;
+            c_8 = ((b_7 = static_cast<uint8_t>(true)) == 1);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with the definitions of BasicObject and Object" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_1{&main_object};
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with methods that take positional arguments and return the value of the last statement" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def pick(a, b) = b
+        def me = self
+        def none
+        end
+        def keep(a)
+          b = a
+          b
+        end
+        x = pick(1, 2.5)
+        y = me
+        none
+        z = keep(true)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        float pick_1(BareRuby::aot::Object*, int32_t, float);
+        BareRuby::aot::Object* me_2(BareRuby::aot::Object*);
+        void none_3(BareRuby::aot::Object*);
+        bool keep_4(BareRuby::aot::Object*, bool);
+        float pick_1(BareRuby::aot::Object* self_5, int32_t a_6, float b_7) {
+          return b_7;
+        }
+        BareRuby::aot::Object* me_2(BareRuby::aot::Object* self_8) {
+          return self_8;
+        }
+        void none_3(BareRuby::aot::Object* self_9) {
+        }
+        bool keep_4(BareRuby::aot::Object* self_10, bool a_11) {
+          bool b_12{};
+          b_12 = a_11;
+          return b_12;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_13{&main_object};
+            float x_14{};
+            BareRuby::aot::Object* y_15{};
+            bool z_16{};
+            x_14 = BareRuby::aot::pick_1(self_13, 1, 2.5f);
+            y_15 = BareRuby::aot::me_2(self_13);
+            BareRuby::aot::none_3(self_13);
+            z_16 = BareRuby::aot::keep_4(self_13, true);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with a method that two type tuples specialize and that calls a method defined after it" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def outer(a) = inner(a)
+        def inner(x) = x
+        p = outer(1)
+        q = outer(2.5)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t outer_1(BareRuby::aot::Object*, int32_t);
+        float outer_2(BareRuby::aot::Object*, float);
+        int32_t inner_3(BareRuby::aot::Object*, int32_t);
+        float inner_4(BareRuby::aot::Object*, float);
+        int32_t outer_1(BareRuby::aot::Object* self_5, int32_t a_6) {
+          return BareRuby::aot::inner_3(self_5, a_6);
+        }
+        float outer_2(BareRuby::aot::Object* self_7, float a_8) {
+          return BareRuby::aot::inner_4(self_7, a_8);
+        }
+        int32_t inner_3(BareRuby::aot::Object* self_9, int32_t x_10) {
+          return x_10;
+        }
+        float inner_4(BareRuby::aot::Object* self_11, float x_12) {
+          return x_12;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_13{&main_object};
+            int32_t p_14{};
+            float q_15{};
+            p_14 = BareRuby::aot::outer_1(self_13, 1);
+            q_15 = BareRuby::aot::outer_2(self_13, 2.5f);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with methods that return with and without a value" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def ret(a)
+          return a
+        end
+        def ret0
+          return
+        end
+        s = ret(1.5)
+        t = ret0
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        float ret_1(BareRuby::aot::Object*, float);
+        void ret0_2(BareRuby::aot::Object*);
+        float ret_1(BareRuby::aot::Object* self_3, float a_4) {
+          return a_4;
+        }
+        void ret0_2(BareRuby::aot::Object* self_5) {
+          return;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_6{&main_object};
+            float s_7{};
+            s_7 = BareRuby::aot::ret_1(self_6, 1.5f);
+            BareRuby::aot::ret0_2(self_6);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with calls that write self as the receiver" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def me = self
+        def call_me = self.me
+        y = self.me
+        z = call_me
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        BareRuby::aot::Object* me_1(BareRuby::aot::Object*);
+        BareRuby::aot::Object* call_me_2(BareRuby::aot::Object*);
+        BareRuby::aot::Object* me_1(BareRuby::aot::Object* self_3) {
+          return self_3;
+        }
+        BareRuby::aot::Object* call_me_2(BareRuby::aot::Object* self_4) {
+          return BareRuby::aot::me_1(self_4);
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_5{&main_object};
+            BareRuby::aot::Object* y_6{};
+            BareRuby::aot::Object* z_7{};
+            y_6 = BareRuby::aot::me_1(self_5);
+            z_7 = BareRuby::aot::call_me_2(self_5);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with calls whose receiver and arguments are evaluated in the order they are written" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def pick(a, b) = b
+        def none
+        end
+        def take(n) = 1
+        def both(a, b) = pick(a, b)
+        a = 1
+        x = pick(a, b = 2.5)
+        y = pick(1, pick(2, 3.5))
+        z = take(none)
+        v = both(a, 2.5)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        float pick_1(BareRuby::aot::Object*, int32_t, float);
+        void none_2(BareRuby::aot::Object*);
+        int32_t take_3(BareRuby::aot::Object*);
+        float both_4(BareRuby::aot::Object*, int32_t, float);
+        float pick_1(BareRuby::aot::Object* self_5, int32_t a_6, float b_7) {
+          return b_7;
+        }
+        void none_2(BareRuby::aot::Object* self_8) {
+        }
+        int32_t take_3(BareRuby::aot::Object* self_9) {
+          return 1;
+        }
+        float both_4(BareRuby::aot::Object* self_10, int32_t a_11, float b_12) {
+          int32_t arg_13{};
+          float arg_14{};
+          return (arg_13 = a_11, arg_14 = b_12, BareRuby::aot::pick_1(self_10, arg_13, arg_14));
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_15{&main_object};
+            int32_t a_16{};
+            float x_17{};
+            float b_18{};
+            float y_19{};
+            int32_t z_20{};
+            float v_21{};
+            int32_t arg_22{};
+            float arg_23{};
+            a_16 = 1;
+            x_17 = (arg_22 = a_16, arg_23 = (b_18 = 2.5f), BareRuby::aot::pick_1(self_15, arg_22, arg_23));
+            y_19 = BareRuby::aot::pick_1(self_15, 1, BareRuby::aot::pick_1(self_15, 2, 3.5f));
+            z_20 = (BareRuby::aot::none_2(self_15), BareRuby::aot::take_3(self_15));
+            v_21 = BareRuby::aot::both_4(self_15, a_16, 2.5f);
           }
         }
       CPP
