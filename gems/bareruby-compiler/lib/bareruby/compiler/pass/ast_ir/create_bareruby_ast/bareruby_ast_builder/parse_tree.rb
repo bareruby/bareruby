@@ -340,7 +340,7 @@ module BareRuby
                   crossed = @jump_targets.reverse.take_while { !it.equal?(target) }
                   invalid = crossed.any? do |crossed_node|
                     crossed_node in Compiler::ASTIR::BareRubyAST::BlockNode | Compiler::ASTIR::BareRubyAST::LambdaNode |
-                                    Compiler::ASTIR::BareRubyAST::ForNode
+                                    Compiler::ASTIR::BareRubyAST::ForNode | Compiler::ASTIR::BareRubyAST::EnsureNode
                   end
                   raise Compiler::Error, "#{@path}:#{span.start_line}: Invalid retry" if invalid
 
@@ -362,7 +362,9 @@ module BareRuby
                   statements(else_clause).each { begin_node.else_clause.insert_before(it) }
                   if ensure_clause
                     ensure_node = Compiler::ASTIR::BareRubyAST::EnsureNode.new(span: span(ensure_clause.location))
+                    @jump_targets << ensure_node
                     statements(ensure_clause).each { ensure_node.statements.insert_before(it) }
+                    @jump_targets.pop
                     begin_node.ensure_clause.insert_before(ensure_node)
                   end
                   begin_node

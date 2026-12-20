@@ -6130,6 +6130,20 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       it { expect { tree }.to raise_error(BareRuby::Compiler::Error, "main.rb:4: Invalid retry") }
     end
 
+    context "with a retry in an ensure clause in a rescue clause" do
+      let(:source) { <<~RUBY }
+        begin
+        rescue
+          begin
+          ensure
+            retry
+          end
+        end
+      RUBY
+
+      it { expect { tree }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: Invalid retry") }
+    end
+
     context "with a retry in a rescue clause in a block in a rescue clause" do
       let(:source) { <<~RUBY }
         begin
@@ -6155,6 +6169,25 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         rescue
           while true
             retry
+          end
+        end
+      RUBY
+
+      let(:begin_node) { statements.fetch(0) }
+      let(:retry_node) { nodes_of_kind(tree, :retry).fetch(0) }
+
+      it { expect(retry_node[:fields].fetch(:target)).to eql(begin_node.fetch(:id)) }
+    end
+
+    context "with a retry in an else clause in a rescue clause" do
+      let(:source) { <<~RUBY }
+        begin
+        rescue
+          begin
+          rescue
+          else
+            retry
+          ensure
           end
         end
       RUBY
