@@ -8,7 +8,7 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class BreakNode < NodeBase
-          attr_reader :target
+          attr_accessor :target
 
           def initialize(span:, target:)
             super(span:)
