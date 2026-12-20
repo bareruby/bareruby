@@ -165,34 +165,75 @@ module BareRuby
             end
 
             def if_lines(node, destination, indent)
-              arms = [[node.predicate, node.statements]]
+              arms = [if_arm(node)]
               otherwise = node.subsequent
               while chain(otherwise) in [Compiler::ASTIR::BareRubyAST::IfNode => elsif_node]
-                arms << [elsif_node.predicate, elsif_node.statements]
+                arms << if_arm(elsif_node)
                 otherwise = elsif_node.subsequent
               end
-              arm_lines(arms.map { |predicate, terminal| [-> { predicate_code(predicate) }, terminal] }, otherwise,
-                        destination, indent)
+              arm_lines(arms, otherwise, destination, indent)
+            end
+
+            def if_arm(node)
+              [->(indent) { predicate_parts(node.predicate, indent) }, returns_in?(node.predicate), node.statements]
             end
 
             def case_lines(node, destination, indent)
-              arms = chain(node.conditions).map { |when_node| [-> { when_condition(when_node) }, when_node.statements] }
-              arm_lines(arms, node.else_clause, destination, indent)
+              arm_lines(chain(node.conditions).map { when_arm(it) }, node.else_clause, destination, indent)
+            end
+
+            def when_arm(when_node)
+              [->(indent) { when_parts(when_node, indent) }, returns_in?(when_node.conditions), when_node.statements]
             end
 
             def when_condition(when_node)
               chain(when_node.conditions).map { condition_code(it) }.join(" || ")
             end
 
+            # Ruby tries the conditions after the first true one no more, so a later condition that returns
+            # runs only while the ones before it were false.
+            def when_parts(when_node, indent)
+              first, *rest = chain(when_node.conditions)
+              lines, code = condition_parts(first, indent)
+              return [lines, [code, *rest.map { condition_code(it) }].join(" || ")] unless rest.any? { returns?(it) }
+
+              match = temporary(when_node, :Bool, "match")
+              lines << "#{indent}#{match} = #{code};"
+              rest.each do |condition|
+                held, test = condition_parts(condition, "#{indent}  ")
+                lines.push("#{indent}if (!#{match}) {", *held, "#{indent}  #{match} = #{test};", "#{indent}}")
+              end
+              [lines, match]
+            end
+
+            # An elsif or a when whose condition returns is nested in the else of the arms before it,
+            # since its condition must not run before theirs turn out false.
             def arm_lines(arms, otherwise, destination, indent)
-              lines = arms.each_with_index.flat_map do |(condition, terminal), index|
-                ["#{indent}#{"} else " unless index.zero?}if (#{condition.call}) {",
-                 *body_lines(terminal, destination, "#{indent}  ")]
-              end
-              unless destination.nil? && chain(otherwise).empty?
-                lines.push("#{indent}} else {", *body_lines(otherwise, destination, "#{indent}  "))
-              end
-              lines << "#{indent}}"
+              split = (1...arms.size).find { arms[it][1] } || arms.size
+              lines = arm_heads(arms.first(split), destination, indent)
+              return [*lines, *nested_arm_lines(arms.drop(split), otherwise, destination, indent)] if split < arms.size
+
+              [*lines, *otherwise_lines(otherwise, destination, indent)]
+            end
+
+            def arm_heads(arms, destination, indent)
+              arms.each_with_index.flat_map { |arm, index| arm_head_lines(arm, index, destination, indent) }
+            end
+
+            def otherwise_lines(otherwise, destination, indent)
+              return ["#{indent}}"] if destination.nil? && chain(otherwise).empty?
+
+              ["#{indent}} else {", *body_lines(otherwise, destination, "#{indent}  "), "#{indent}}"]
+            end
+
+            def arm_head_lines((condition, _returning, terminal), index, destination, indent)
+              prelude, code = condition.call(indent)
+              [*prelude, "#{indent}#{"} else " unless index.zero?}if (#{code}) {",
+               *body_lines(terminal, destination, "#{indent}  ")]
+            end
+
+            def nested_arm_lines(arms, otherwise, destination, indent)
+              ["#{indent}} else {", *arm_lines(arms, otherwise, destination, "#{indent}  "), "#{indent}}"]
             end
 
             # A one-way && or || runs its sides in sequence instead of in an if,
@@ -298,6 +339,22 @@ module BareRuby
               code = condition_code(last)
               prefix = statements.filter_map { expression(it) }
               prefix.empty? ? code : "(#{[*prefix, code].join(", ")})"
+            end
+
+            def predicate_parts(terminal, indent)
+              *statements, last = chain(terminal)
+              return [[], predicate_code(terminal)] unless returns_in?(terminal)
+
+              lines = statements.flat_map { statement_lines(it, nil, indent) }
+              held, code = condition_parts(last, indent)
+              [[*lines, *held], code]
+            end
+
+            def condition_parts(node, indent)
+              return [[], condition_code(node)] unless returns?(node)
+
+              lines, code = lowered(node, indent)
+              [lines, truth_code(code, expression_type(node), pure?(node) || branch?(node))]
             end
 
             def condition_code(node) = truth_code(value_code(node), expression_type(node), pure?(node))
@@ -448,9 +505,17 @@ module BareRuby
               return [[], value_code(node)] unless returns?(node)
 
               case node
+              in _ if branch?(node) then lowered_branch(node, indent)
               in Compiler::ASTIR::BareRubyAST::CallNode then lowered_call(node, indent)
               in Compiler::ASTIR::BareRubyAST::WriteNode then [write_lines(node, indent), written_value(node)]
               end
+            end
+
+            def lowered_branch(node, indent)
+              return [branch_lines(node, nil, indent), nil] if node.type == :nil
+
+              name = temporary(node, node.type, "value")
+              [branch_lines(node, [:assign, name, node.type], indent), name]
             end
 
             def write_lines(node, indent)
@@ -493,6 +558,8 @@ module BareRuby
               name = temporary(value, type)
               [name, statement_lines(value, [:assign, name, type], indent)]
             end
+
+            def returns_in?(terminal) = chain(terminal).any? { returns?(it) }
 
             def returns?(node)
               return true if node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode)
