@@ -1,0 +1,36 @@
+# frozen_string_literal: true
+
+require_relative "create_cpp_source/main_source_writer"
+
+module BareRuby
+  module Compiler
+    module Pass
+      module ASTIR
+        class CreateCppSource
+          NILABLE_HEADER = <<~CPP
+            #pragma once
+            namespace BareRuby {
+            template <typename T>
+            struct Nilable {
+              bool present;
+              T value;
+            };
+            }
+          CPP
+
+          attr_reader :result
+
+          def initialize(bareruby_ast)
+            @bareruby_ast = bareruby_ast
+          end
+
+          def run
+            @result = { "main.cpp" => MainSourceWriter.new(@bareruby_ast.root).source, "nilable.hpp" => NILABLE_HEADER }
+
+            self
+          end
+        end
+      end
+    end
+  end
+end
