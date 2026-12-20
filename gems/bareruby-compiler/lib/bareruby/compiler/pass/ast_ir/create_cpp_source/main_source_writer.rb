@@ -69,9 +69,12 @@ module BareRuby
 
             def function_lines(method)
               @self_variable = self_variable(method.body.after)
+              @temporaries = []
               parameters = name_variables(parameter_variables(method)).map { "#{cpp_type(it.type)} #{@names[it]}" }
-              header = "#{function_header(method, parameters)} {"
-              [header, *declaration_lines(local_variables(method), "  "), *function_body_lines(method), "}"]
+              declarations = declaration_lines(local_variables(method), "  ")
+              statements = function_body_lines(method)
+              temporaries = @temporaries.map { "  #{it}" }
+              ["#{function_header(method, parameters)} {", *declarations, *temporaries, *statements, "}"]
             end
 
             def local_variables(method)
@@ -95,9 +98,10 @@ module BareRuby
             def program_lines(program)
               scope = program.scope.after
               @self_variable = self_variable(scope)
+              @temporaries = []
               declarations = declaration_lines(chain(scope.variables), "    ")
               statements = chain(scope.body).map { expression(it) }.compact.map { "    #{it};" }
-              ["  {", *declarations, *statements, "  }"]
+              ["  {", *declarations, *@temporaries.map { "    #{it}" }, *statements, "  }"]
             end
 
             def name_variables(variables) = variables.each { @names[it] = "#{it.name}_#{@names.size + 1}" }
@@ -190,15 +194,47 @@ module BareRuby
             end
 
             def call(node)
-              receiver = node.receiver.after
-              receiver_code = receiver.terminal? ? @names.fetch(@self_variable) : expression(receiver)
-              arguments = chain(node.arguments).reject { it.parameter.type == :nil }.map { argument_code(it) }
-              "BareRuby::aot::#{@names.fetch(node.callee)}(#{[receiver_code, *arguments].join(", ")})"
+              codes, evaluations = operand_codes(call_operands(node))
+              codes.unshift(@names.fetch(@self_variable)) if node.receiver.after.terminal?
+              call_code = "BareRuby::aot::#{@names.fetch(node.callee)}(#{codes.join(", ")})"
+              evaluations.empty? ? call_code : "(#{[*evaluations, call_code].join(", ")})"
             end
 
-            def argument_code(argument)
-              value = argument.value.after
-              convert(value_code(value), expression_type(value), argument.parameter.type)
+            def call_operands(node)
+              receiver = node.receiver.after
+              operands = chain(node.arguments).map { [it.value.after, it.parameter.type] }
+              receiver.terminal? ? operands : [[receiver, expression_type(receiver)], *operands]
+            end
+
+            def operand_codes(operands)
+              ordered = operands.count { |value, _type| !constant?(value) } >= 2
+              pairs = operands.map { |value, type| operand_code(value, type, ordered) }
+              [pairs.filter_map(&:first), pairs.filter_map(&:last)]
+            end
+
+            def operand_code(value, type, ordered)
+              code = convert(value_code(value), expression_type(value), type)
+              return [nil, code] if type == :nil
+              return [code, nil] unless ordered && !constant?(value)
+
+              name = temporary(value, type)
+              [name, "#{name} = #{code}"]
+            end
+
+            def constant?(node)
+              case node
+              in Compiler::ASTIR::BareRubyAST::IntegerNode | Compiler::ASTIR::BareRubyAST::FloatNode |
+                 Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode |
+                 Compiler::ASTIR::BareRubyAST::NilNode then true
+              in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then node.variable.name == :self
+              else false
+              end
+            end
+
+            def temporary(value, type)
+              @names[value] = "arg_#{@names.size + 1}"
+              @temporaries << "#{cpp_type(type)} #{@names[value]}{};"
+              @names[value]
             end
 
             def write_value(node)
