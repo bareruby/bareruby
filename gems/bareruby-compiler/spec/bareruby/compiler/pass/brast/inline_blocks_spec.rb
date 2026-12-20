@@ -610,7 +610,62 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         m { break 1 }
       RUBY
 
-      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+      let(:inlined) { statements.fetch(3) }
+      let(:block_body) { children(inlined, :body).fetch(1) }
+      let(:break_node) { children(block_body, :body).fetch(0) }
+
+      it do
+        expect(break_node[:kind]).to eq(:break)
+        expect(break_node[:fields].fetch(:target)).to eql(inlined.fetch(:id))
+        expect(children(break_node, :value).map { it[:fields].fetch(:value) }).to eq([1])
+      end
+    end
+
+    context "with a call that passes a block that breaks through ensures from yields in a loop" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          Primitive.native_def :<, function: :lt_int, returns: Bool, parameters: { other: Int }
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+        end
+        def m(t)
+          i = 0
+          while i < 2
+            begin
+              yield
+              yield
+            ensure
+              5
+            end
+            i += 1
+          end
+        end
+        t = true
+        m(t) do
+          begin
+            break 1 if t
+          ensure
+            6
+          end
+        end
+      RUBY
+
+      let(:inlined) { statements.fetch(5) }
+      let(:while_node) { nodes_of_kind(inlined, :while).fetch(0) }
+      let(:callee_begin) { children(while_node, :statements).fetch(0) }
+      let(:block_bodies) { children(callee_begin, :statements) }
+      let(:break_targets) { block_bodies.map { nodes_of_kind(it, :break).fetch(0)[:fields].fetch(:target) } }
+      let(:block_ensures) { block_bodies.map { nodes_of_kind(it, :ensure) } }
+      let(:callee_ensures) { children(callee_begin, :ensure_clause) }
+      let(:callee_breaks) { callee_ensures.select { it[:fields].fetch(:kind) == :break } }
+
+      it do
+        expect(block_bodies.map { it[:kind] }).to eq(%i[statements statements])
+        expect(break_targets).to eql([inlined.fetch(:id)] * 2)
+        expect(block_ensures.map { |nodes| nodes.map { it[:fields].fetch(:kind) } }).to eq([%i[break normal]] * 2)
+        expect(block_ensures.map { it.fetch(0)[:fields].fetch(:target) }).to eql([inlined.fetch(:id)] * 2)
+        expect(callee_breaks.map { it[:fields].fetch(:source) }).to eql(block_bodies.map { it.fetch(:id) })
+        expect(callee_breaks.map { it[:fields].fetch(:target) }).to eql([inlined.fetch(:id)] * 2)
+      end
     end
 
     context "with a call that passes a block that goes to its next run" do
@@ -619,7 +674,76 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         m { next 1 }
       RUBY
 
-      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+      let(:inlined) { statements.fetch(3) }
+      let(:block_body) { children(inlined, :body).fetch(1) }
+      let(:next_node) { children(block_body, :body).fetch(0) }
+
+      it do
+        expect(next_node[:kind]).to eq(:next)
+        expect(next_node[:fields].fetch(:target)).to eql(block_body.fetch(:id))
+        expect(children(next_node, :value).map { it[:fields].fetch(:value) }).to eq([1])
+      end
+    end
+
+    context "with a call that passes a block that goes to its next run through an ensure from yields in a loop" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          Primitive.native_def :<, function: :lt_int, returns: Bool, parameters: { other: Int }
+          Primitive.native_def :+, function: :add_int, returns: Int, parameters: { other: Int }
+        end
+        def m
+          i = 0
+          while i < 2
+            yield
+            yield
+            i += 1
+          end
+        end
+        m do
+          begin
+            next 1
+          ensure
+            6
+          end
+        end
+      RUBY
+
+      let(:inlined) { statements.fetch(4) }
+      let(:while_node) { nodes_of_kind(inlined, :while).fetch(0) }
+      let(:block_bodies) { children(while_node, :statements).first(2) }
+      let(:next_targets) { block_bodies.map { nodes_of_kind(it, :next).fetch(0)[:fields].fetch(:target) } }
+      let(:ensures) { block_bodies.map { nodes_of_kind(it, :ensure) } }
+
+      it do
+        expect(block_bodies.map { it[:kind] }).to eq(%i[statements statements])
+        expect(next_targets).to eql(block_bodies.map { it.fetch(:id) })
+        expect(ensures.map { |nodes| nodes.map { it[:fields].values_at(:kind, :target) } })
+          .to eql(block_bodies.map { [[:next, it.fetch(:id)]] })
+      end
+    end
+
+    context "with a call that passes a block that breaks an inner expanded call and goes to its next run" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        def n = yield
+        m do
+          n { break 1 }
+          next 2
+        end
+      RUBY
+
+      let(:outer) { statements.fetch(4) }
+      let(:outer_block_body) { children(outer, :body).fetch(1) }
+      let(:inner) { children(outer_block_body, :body).fetch(0) }
+      let(:inner_break) { nodes_of_kind(inner, :break).fetch(0) }
+      let(:outer_next) { children(outer_block_body, :body).fetch(1) }
+
+      it do
+        expect(inner[:kind]).to eq(:statements)
+        expect(inner_break[:fields].fetch(:target)).to eql(inner.fetch(:id))
+        expect(outer_next[:kind]).to eq(:next)
+        expect(outer_next[:fields].fetch(:target)).to eql(outer_block_body.fetch(:id))
+      end
     end
 
     context "with a call in a method that passes a block that returns from the method" do
@@ -632,9 +756,16 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         c
       RUBY
 
-      let(:method_scope) { children(statements.fetch(3), :body).fetch(0) }
+      let(:method_definition) { statements.fetch(3) }
+      let(:method_scope) { children(method_definition, :body).fetch(0) }
+      let(:inlined) { children(method_scope, :body).fetch(0) }
+      let(:return_node) { nodes_of_kind(inlined, :return).fetch(0) }
 
-      it { expect(children(method_scope, :body).fetch(0)[:kind]).to eq(:call) }
+      it do
+        expect(inlined[:kind]).to eq(:statements)
+        expect(return_node[:fields].fetch(:target)).to eql(method_definition.fetch(:id))
+        expect(children(return_node, :value).map { it[:fields].fetch(:value) }).to eq([1])
+      end
     end
 
     context "with a call that passes a block that breaks a loop in it" do

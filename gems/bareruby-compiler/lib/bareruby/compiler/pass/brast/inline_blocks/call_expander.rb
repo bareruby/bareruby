@@ -23,8 +23,8 @@ module BareRuby
               write_receivers
               writes = entry_writes
               move_variables
-              replacements = replace_yields
               statements = new_statements
+              replacements = replace_yields(statements)
               writes.each { statements.body.insert_before(it) }
               move_chain(callee_scope.body, statements.body)
               update_references(statements, replacements)
@@ -117,24 +117,38 @@ module BareRuby
               nil
             end
 
-            def replace_yields
+            def replace_yields(statements)
               yields(callee_scope.body).map do |yield_node|
-                body = block_body(yield_node)
+                body = block_body(yield_node, statements)
                 yield_node.replace(body)
                 [yield_node, body]
               end
             end
 
-            def block_body(yield_node)
+            def block_body(yield_node, statements)
               block = copied_block
+              body = new_statements
+              retarget_jumps(block, body, statements)
               pairs = argument_parameters(yield_node, block)
               bound = pairs.filter_map(&:last)
               bindings = [*pairs.flat_map { argument_statements(*it) }, *parameter_writes(block, bound)]
               nils = nil_writes(block_locals(block))
-              statements = new_statements
-              [*bindings, *nils, *block_statements(block)].each { |statement| statements.body.insert_before(statement) }
+              [*bindings, *nils, *block_statements(block)].each { |statement| body.body.insert_before(statement) }
               move_block_variables(block)
-              statements
+              body
+            end
+
+            def retarget_jumps(block, body, statements)
+              all_nodes(block).each do |node|
+                case node
+                in Compiler::ASTIR::BareRubyAST::NextNode | Compiler::ASTIR::BareRubyAST::EnsureNode[kind: :next]
+                  node.target = body if node.target.equal?(block)
+                in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::EnsureNode[kind: :break]
+                  node.target = statements if node.target.equal?(block)
+                else nil
+                end
+              end
+              nil
             end
 
             def argument_parameters(yield_node, block)
@@ -222,16 +236,20 @@ module BareRuby
 
             def update_ensures(statements, replacements, removed)
               ensures = [root, statements].flat_map { all_nodes(it) }.grep(Compiler::ASTIR::BareRubyAST::EnsureNode)
-              ensures.each { update_ensure(it, replacements, removed) }
+              ensures.each { update_ensure(it, replacements, removed, statements) }
               nil
             end
 
-            def update_ensure(ensure_node, replacements, removed)
+            def update_ensure(ensure_node, replacements, removed, statements)
               replaced, body = replacements.find { |node, _| node.equal?(ensure_node.source) }
               return ensure_node.delete if foreign?(ensure_node, replaced)
 
               ensure_node.source = body if replaced
-              copy_ensure(ensure_node, removed) if removed.include?(ensure_node.target)
+              if ensure_node.target.equal?(@call.block.after)
+                ensure_node.target = statements
+              elsif removed.include?(ensure_node.target)
+                copy_ensure(ensure_node, removed)
+              end
             end
 
             def foreign?(ensure_node, replaced)
