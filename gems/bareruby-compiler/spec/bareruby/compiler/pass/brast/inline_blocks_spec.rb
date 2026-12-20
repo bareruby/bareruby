@@ -722,6 +722,30 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with a call that passes a block that breaks an inner expanded call and goes to its next run" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        def n = yield
+        m do
+          n { break 1 }
+          next 2
+        end
+      RUBY
+
+      let(:outer) { statements.fetch(4) }
+      let(:outer_block_body) { children(outer, :body).fetch(1) }
+      let(:inner) { children(outer_block_body, :body).fetch(0) }
+      let(:inner_break) { nodes_of_kind(inner, :break).fetch(0) }
+      let(:outer_next) { children(outer_block_body, :body).fetch(1) }
+
+      it do
+        expect(inner[:kind]).to eq(:statements)
+        expect(inner_break[:fields].fetch(:target)).to eql(inner.fetch(:id))
+        expect(outer_next[:kind]).to eq(:next)
+        expect(outer_next[:fields].fetch(:target)).to eql(outer_block_body.fetch(:id))
+      end
+    end
+
     context "with a call in a method that passes a block that returns from the method" do
       let(:source) { <<~RUBY }
         #{prelude}def m = yield
