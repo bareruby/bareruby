@@ -6,6 +6,12 @@ module BareRuby
       module ASTIR
         class CreateCppSource
           class MainSourceWriter # rubocop:disable Metrics/ClassLength -- one class writes every kind of node into main.cpp
+            BRANCHES = [
+              Compiler::ASTIR::BareRubyAST::IfNode, Compiler::ASTIR::BareRubyAST::CaseNode,
+              Compiler::ASTIR::BareRubyAST::AndNode, Compiler::ASTIR::BareRubyAST::OrNode
+            ].freeze
+            Logical = Data.define(:and_node, :prefix, :left, :type, :right)
+
             def initialize(root)
               @root = root
               @names = {}.compare_by_identity
@@ -83,16 +89,8 @@ module BareRuby
             end
 
             def function_body_lines(method)
-              *statements, last = chain(method.body.after.body)
-              codes = statements.map { expression(it) }
-              codes << return_code(last, method.return_variable.type) if last
-              codes.compact.map { "  #{it};" }
-            end
-
-            def return_code(node, type)
-              return expression(node) if type == :nil || node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode)
-
-              "return #{convert(value_code(node), expression_type(node), type)}"
+              type = method.return_variable.type
+              body_lines(method.body.after.body, type == :nil ? nil : [:return, type], "  ")
             end
 
             def program_lines(program)
@@ -100,8 +98,236 @@ module BareRuby
               @self_variable = self_variable(scope)
               @temporaries = []
               declarations = declaration_lines(chain(scope.variables), "    ")
-              statements = chain(scope.body).map { expression(it) }.compact.map { "    #{it};" }
+              statements = body_lines(scope.body, nil, "    ")
               ["  {", *declarations, *@temporaries.map { "    #{it}" }, *statements, "  }"]
+            end
+
+            # Branches take the destination of their value instead of becoming a conditional expression,
+            # since a C++ conditional expression cannot hold a return statement.
+            def body_lines(terminal, destination, indent)
+              *statements, last = chain(terminal)
+              return value_lines(nil, :nil, destination, indent) unless last
+
+              [*statements.flat_map { statement_lines(it, nil, indent) }, *statement_lines(last, destination, indent)]
+            end
+
+            def statement_lines(node, destination, indent)
+              return branch_lines(node, destination, indent) if branch?(node)
+
+              case node
+              in Compiler::ASTIR::BareRubyAST::WriteNode[target:, value:] if destination.nil? && branching_write?(node)
+                variable = target.after.variable
+                body_lines(value, variable.type == :nil ? nil : [:write, variable], indent)
+              in Compiler::ASTIR::BareRubyAST::ReturnNode[value:] if branching?(value)
+                body_lines(value, [:return, node.target.return_variable.type], indent)
+              else delivery_lines(node, destination, indent)
+              end
+            end
+
+            def branch_lines(node, destination, indent)
+              case node
+              in Compiler::ASTIR::BareRubyAST::IfNode then if_lines(node, destination, indent)
+              in Compiler::ASTIR::BareRubyAST::CaseNode then case_lines(node, destination, indent)
+              else logical_lines(node, destination, indent)
+              end
+            end
+
+            def branch?(node) = BRANCHES.any? { node.is_a?(it) }
+
+            def branching?(terminal) = branch?(terminal.before)
+
+            def branching_write?(node)
+              node.target.after.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode) && branching?(node.value)
+            end
+
+            def delivery_lines(node, destination, indent)
+              if destination.nil? || node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode)
+                return [expression(node)].compact.map { "#{indent}#{it};" }
+              end
+
+              value_lines(value_code(node), expression_type(node), destination, indent)
+            end
+
+            def value_lines(code, type, destination, indent)
+              line = case destination
+                     in nil then code
+                     in [:write, variable] then "#{@names.fetch(variable)} = #{convert(code, type, variable.type)}"
+                     in [:return, :nil] then "return #{code}".rstrip
+                     in [:return, return_type] then "return #{convert(code, type, return_type)}"
+                     end
+              [line].compact.map { "#{indent}#{it};" }
+            end
+
+            def if_lines(node, destination, indent)
+              arms = [[node.predicate, node.statements]]
+              otherwise = node.subsequent
+              while chain(otherwise) in [Compiler::ASTIR::BareRubyAST::IfNode => elsif_node]
+                arms << [elsif_node.predicate, elsif_node.statements]
+                otherwise = elsif_node.subsequent
+              end
+              arm_lines(arms.map { |predicate, terminal| [-> { predicate_code(predicate) }, terminal] }, otherwise,
+                        destination, indent)
+            end
+
+            def case_lines(node, destination, indent)
+              arms = chain(node.conditions).map { |when_node| [-> { when_condition(when_node) }, when_node.statements] }
+              arm_lines(arms, node.else_clause, destination, indent)
+            end
+
+            def when_condition(when_node)
+              chain(when_node.conditions).map { condition_code(it) }.join(" || ")
+            end
+
+            def arm_lines(arms, otherwise, destination, indent)
+              lines = arms.each_with_index.flat_map do |(condition, terminal), index|
+                ["#{indent}#{"} else " unless index.zero?}if (#{condition.call}) {",
+                 *body_lines(terminal, destination, "#{indent}  ")]
+              end
+              unless destination.nil? && chain(otherwise).empty?
+                lines.push("#{indent}} else {", *body_lines(otherwise, destination, "#{indent}  "))
+              end
+              lines << "#{indent}}"
+            end
+
+            # A one-way && or || runs its sides in sequence instead of in an if,
+            # since its other way has no value to write.
+            def logical_lines(node, destination, indent)
+              parts = logical_parts(node)
+              lines = parts.prefix.flat_map { statement_lines(it, nil, indent) }
+              return [*lines, *one_way_lines(parts, destination, indent)] if one_way?(parts)
+
+              condition, value = logical_condition(parts, !destination.nil?)
+              return [*lines, *guard_lines(parts, condition, indent)] if destination.nil?
+
+              [*lines, *logical_branch_lines(parts, [condition, value], destination, indent)]
+            end
+
+            def logical_parts(node)
+              *prefix, left = chain(node.left)
+              type = left ? expression_type(left) : :nil
+              Logical.new(node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode), prefix, left, type, node.right)
+            end
+
+            def one_way_lines(parts, destination, indent)
+              left_lines = parts.left ? statement_lines(parts.left, nil, indent) : []
+              [*left_lines, *body_lines(parts.right, destination, indent)]
+            end
+
+            def logical_condition(parts, value_used)
+              left_code, value = left_value(parts.left, parts.type, value_used && value_needed?(parts))
+              [truth_code(left_code, parts.type, parts.left.nil? || pure?(parts.left)), value]
+            end
+
+            def guard_lines(parts, condition, indent)
+              condition = "!(#{condition})" unless parts.and_node
+              ["#{indent}if (#{condition}) {", *body_lines(parts.right, nil, "#{indent}  "), "#{indent}}"]
+            end
+
+            def logical_branch_lines(parts, (condition, value), destination, indent)
+              other = value_lines(*other_value(parts, value), destination, "#{indent}  ")
+              right = body_lines(parts.right, destination, "#{indent}  ")
+              first, second = parts.and_node ? [right, other] : [other, right]
+              ["#{indent}if (#{condition}) {", *first, "#{indent}} else {", *second, "#{indent}}"]
+            end
+
+            def logical_expression(node)
+              parts = logical_parts(node)
+              right = branch_value(parts.right, node.type)
+              values = one_way?(parts) ? [one_way_left(parts), right] : [choice_expression(parts, right, node.type)]
+              codes = [*parts.prefix.filter_map { expression(it) }, *values.compact]
+              codes.one? ? codes.first : "(#{codes.join(", ")})"
+            end
+
+            def one_way_left(parts) = (value_code(parts.left) if parts.left && !pure?(parts.left))
+
+            def choice_expression(parts, right, type)
+              condition, value = logical_condition(parts, true)
+              other = typed_value(*other_value(parts, value), type)
+              "(#{condition} ? #{parts.and_node ? right : other} : #{parts.and_node ? other : right})"
+            end
+
+            def other_value(parts, value)
+              parts.and_node ? falsy_value(value, parts.type) : truthy_value(value, parts.type)
+            end
+
+            def one_way?(parts) = parts.and_node ? never_false?(parts.type) : parts.type == :nil
+
+            def never_false?(type) = !%i[Bool Bool? nil].include?(type) && !nilable?(type)
+
+            def value_needed?(parts)
+              parts.and_node ? parts.type == :Bool? : !%i[Bool Bool?].include?(parts.type)
+            end
+
+            def left_value(left, type, needed)
+              code = left && value_code(left)
+              return [code, code] unless needed && !pure?(left)
+
+              name = temporary(left, type, "left")
+              ["#{name} = #{code}", name]
+            end
+
+            def falsy_value(value, type)
+              case type
+              in :Bool then ["false", :Bool]
+              in :Bool? then [value, :Bool?]
+              else [nil, :nil]
+              end
+            end
+
+            def truthy_value(value, type)
+              return ["true", :Bool] if %i[Bool Bool?].include?(type)
+              return ["#{operand(value)}.value", type.to_s.delete_suffix("?").to_sym] if nilable?(type)
+
+              [value, type]
+            end
+
+            def typed_value(code, type, target)
+              target == :nil ? "static_cast<void>(#{code || 0})" : convert(code, type, target)
+            end
+
+            def predicate_code(terminal)
+              *statements, last = chain(terminal)
+              return "false" unless last
+
+              code = condition_code(last)
+              prefix = statements.filter_map { expression(it) }
+              prefix.empty? ? code : "(#{[*prefix, code].join(", ")})"
+            end
+
+            def condition_code(node) = truth_code(value_code(node), expression_type(node), pure?(node))
+
+            def truth_code(code, type, pure)
+              return code if type == :Bool
+              return "#{operand(code)} == 1" if type == :Bool?
+              return "#{operand(code)}.present" if nilable?(type)
+
+              constant = (type != :nil).to_s
+              code.nil? || pure ? constant : "(#{code}, #{constant})"
+            end
+
+            def if_expression(node)
+              "(#{predicate_code(node.predicate)} ? #{branch_value(node.statements, node.type)} : " \
+                "#{branch_value(node.subsequent, node.type)})"
+            end
+
+            def case_expression(node)
+              arms = chain(node.conditions).map { [when_condition(it), branch_value(it.statements, node.type)] }
+              arms.reverse.reduce(branch_value(node.else_clause, node.type)) do |otherwise, (condition, value)|
+                "(#{condition} ? #{value} : #{otherwise})"
+              end
+            end
+
+            def branch_value(terminal, type)
+              *statements, last = chain(terminal)
+              code = last ? typed_value(value_code(last), expression_type(last), type) : typed_value(nil, :nil, type)
+              codes = [*statements.filter_map { expression(it) }, code]
+              codes.one? ? code : "(#{codes.join(", ")})"
+            end
+
+            def operand(code) = code.match?(/\A\w+\z/) ? code : "(#{code})"
+
+            def pure?(node)
+              constant?(node) || node.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode)
             end
 
             def name_variables(variables) = variables.each { @names[it] = "#{it.name}_#{@names.size + 1}" }
@@ -131,21 +357,23 @@ module BareRuby
 
             def nilable?(type) = type.end_with?("?")
 
-            # rubocop:disable-next Metrics/CyclomaticComplexity -- one case gives the type of every kind of expression
+            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case gives the type of every kind of expression
             def expression_type(node)
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode then node.value.bit_length < 32 ? :Int32 : :Int64
               in Compiler::ASTIR::BareRubyAST::FloatNode then :Float
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
-              in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then node.type
+              in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode | Compiler::ASTIR::BareRubyAST::IfNode |
+                 Compiler::ASTIR::BareRubyAST::CaseNode | Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
+                node.type
               in Compiler::ASTIR::BareRubyAST::WriteNode then expression_type(node.value.after)
               in Compiler::ASTIR::BareRubyAST::CallNode then node.callee.return_variable.type
               in Compiler::ASTIR::BareRubyAST::ReturnNode then :never
               end
             end
 
-            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case writes every kind of expression
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case writes every kind of expression
             def expression(node)
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode then node.value.to_s
@@ -157,6 +385,10 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
               in Compiler::ASTIR::BareRubyAST::ReturnNode then return_statement(node)
+              in Compiler::ASTIR::BareRubyAST::IfNode then if_expression(node)
+              in Compiler::ASTIR::BareRubyAST::CaseNode then case_expression(node)
+              in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
+                logical_expression(node)
               in Compiler::ASTIR::BareRubyAST::ClassNode then chain(node.body.after.body) => []
               end
             end
@@ -231,8 +463,8 @@ module BareRuby
               end
             end
 
-            def temporary(value, type)
-              @names[value] = "arg_#{@names.size + 1}"
+            def temporary(value, type, prefix = "arg")
+              @names[value] = "#{prefix}_#{@names.size + 1}"
               @temporaries << "#{cpp_type(type)} #{@names[value]}{};"
               @names[value]
             end
@@ -249,12 +481,15 @@ module BareRuby
             end
 
             def convert(code, from_type, to_type)
+              return "static_cast<#{cpp_type(to_type)}>(#{code})" if widened_nilable?(from_type, to_type)
               return code unless nilable?(to_type) && !nilable?(from_type)
               return nil_value(code, to_type) if from_type == :nil
               return "static_cast<uint8_t>(#{code})" if to_type == :Bool?
 
               "#{cpp_type(to_type)}{true, #{code}}"
             end
+
+            def widened_nilable?(from_type, to_type) = nilable?(from_type) && nilable?(to_type) && from_type != to_type
 
             def nil_value(code, type)
               value = type == :Bool? ? "2" : "#{cpp_type(type)}{}"

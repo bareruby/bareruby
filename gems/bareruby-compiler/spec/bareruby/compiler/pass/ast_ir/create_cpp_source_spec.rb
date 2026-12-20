@@ -44,6 +44,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         struct Nilable {
           bool present;
           T value;
+          template <typename U>
+          explicit operator Nilable<U>() const { return {present, value}; }
         };
         }
       CPP
@@ -495,6 +497,524 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             y_19 = BareRuby::aot::pick_1(self_15, 1, BareRuby::aot::pick_1(self_15, 2, 3.5f));
             z_20 = (BareRuby::aot::none_2(self_15), BareRuby::aot::take_3(self_15));
             v_21 = BareRuby::aot::both_4(self_15, a_16, 2.5f);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+    context "with ifs whose values are discarded, with an elsif and a return in a branch" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def check(c)
+          return 1 if c
+          if c then 2 elsif c then 3 else 4 end
+          5
+        end
+        t = true
+        x = check(t)
+        if t then x = 6 end
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t check_1(BareRuby::aot::Object*, bool);
+        int32_t check_1(BareRuby::aot::Object* self_2, bool c_3) {
+          if (c_3) {
+            return 1;
+          }
+          if (c_3) {
+            2;
+          } else if (c_3) {
+            3;
+          } else {
+            4;
+          }
+          return 5;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_4{&main_object};
+            bool t_5{};
+            int32_t x_6{};
+            t_5 = true;
+            x_6 = BareRuby::aot::check_1(self_4, t_5);
+            if (t_5) {
+              x_6 = 6;
+            }
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with ifs whose values a local variable, a return and the last statement of a method take" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def pick(c) = c ? 1 : nil
+        def grade(c)
+          x = if c then return 1 else 2 end
+          return (c ? x : 3)
+        end
+        t = true
+        a = if t then 1 end
+        b = if t then 2.5 else 3.5 end
+        n = pick(t)
+        g = grade(t)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        BareRuby::Nilable<int32_t> pick_1(BareRuby::aot::Object*, bool);
+        int32_t grade_2(BareRuby::aot::Object*, bool);
+        BareRuby::Nilable<int32_t> pick_1(BareRuby::aot::Object* self_3, bool c_4) {
+          if (c_4) {
+            return BareRuby::Nilable<int32_t>{true, 1};
+          } else {
+            return BareRuby::Nilable<int32_t>{};
+          }
+        }
+        int32_t grade_2(BareRuby::aot::Object* self_5, bool c_6) {
+          int32_t x_7{};
+          if (c_6) {
+            return 1;
+          } else {
+            x_7 = 2;
+          }
+          if (c_6) {
+            return x_7;
+          } else {
+            return 3;
+          }
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_8{&main_object};
+            bool t_9{};
+            BareRuby::Nilable<int32_t> a_10{};
+            float b_11{};
+            BareRuby::Nilable<int32_t> n_12{};
+            int32_t g_13{};
+            t_9 = true;
+            if (t_9) {
+              a_10 = BareRuby::Nilable<int32_t>{true, 1};
+            } else {
+              a_10 = BareRuby::Nilable<int32_t>{};
+            }
+            if (t_9) {
+              b_11 = 2.5f;
+            } else {
+              b_11 = 3.5f;
+            }
+            n_12 = BareRuby::aot::pick_1(self_8, t_9);
+            g_13 = BareRuby::aot::grade_2(self_8, t_9);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with ifs whose conditions are Bool?, an integer that may be nil, nil, integers and two statements" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def maybe(c) = c ? 1 : nil
+        def tri(c) = c ? true : nil
+        def none = nil
+        def one = 1
+        t = true
+        x = 0
+        m = maybe(t)
+        z = nil
+        if tri(t) then x = 1 end
+        if m then x = 2 end
+        if z then x = 3 end
+        if none then x = 4 end
+        if 1 then x = 5 end
+        if one then x = 6 end
+        if (one; tri(t)) then x = 7 end
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        BareRuby::Nilable<int32_t> maybe_1(BareRuby::aot::Object*, bool);
+        uint8_t tri_2(BareRuby::aot::Object*, bool);
+        void none_3(BareRuby::aot::Object*);
+        int32_t one_4(BareRuby::aot::Object*);
+        BareRuby::Nilable<int32_t> maybe_1(BareRuby::aot::Object* self_5, bool c_6) {
+          if (c_6) {
+            return BareRuby::Nilable<int32_t>{true, 1};
+          } else {
+            return BareRuby::Nilable<int32_t>{};
+          }
+        }
+        uint8_t tri_2(BareRuby::aot::Object* self_7, bool c_8) {
+          if (c_8) {
+            return static_cast<uint8_t>(true);
+          } else {
+            return 2;
+          }
+        }
+        void none_3(BareRuby::aot::Object* self_9) {
+        }
+        int32_t one_4(BareRuby::aot::Object* self_10) {
+          return 1;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_11{&main_object};
+            bool t_12{};
+            int32_t x_13{};
+            BareRuby::Nilable<int32_t> m_14{};
+            t_12 = true;
+            x_13 = 0;
+            m_14 = BareRuby::aot::maybe_1(self_11, t_12);
+            if ((BareRuby::aot::tri_2(self_11, t_12)) == 1) {
+              x_13 = 1;
+            }
+            if (m_14.present) {
+              x_13 = 2;
+            }
+            if (false) {
+              x_13 = 3;
+            }
+            if ((BareRuby::aot::none_3(self_11), false)) {
+              x_13 = 4;
+            }
+            if (true) {
+              x_13 = 5;
+            }
+            if ((BareRuby::aot::one_4(self_11), true)) {
+              x_13 = 6;
+            }
+            if ((BareRuby::aot::one_4(self_11), (BareRuby::aot::tri_2(self_11, t_12)) == 1)) {
+              x_13 = 7;
+            }
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with ifs whose values an argument and the value of an assignment take" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def take(n) = n
+        def check(c) = c ? 1 : 2
+        def none = nil
+        def drop(v) = nil
+        t = true
+        a = take(t ? check(t) : nil)
+        b = (c = if t then 1 end)
+        d = take(if t then none; 2 end)
+        drop(t ? none : nil)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        BareRuby::Nilable<int32_t> take_1(BareRuby::aot::Object*, BareRuby::Nilable<int32_t>);
+        int32_t check_2(BareRuby::aot::Object*, bool);
+        void none_3(BareRuby::aot::Object*);
+        void drop_4(BareRuby::aot::Object*);
+        BareRuby::Nilable<int32_t> take_1(BareRuby::aot::Object* self_5, BareRuby::Nilable<int32_t> n_6) {
+          return n_6;
+        }
+        int32_t check_2(BareRuby::aot::Object* self_7, bool c_8) {
+          if (c_8) {
+            return 1;
+          } else {
+            return 2;
+          }
+        }
+        void none_3(BareRuby::aot::Object* self_9) {
+        }
+        void drop_4(BareRuby::aot::Object* self_10) {
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_11{&main_object};
+            bool t_12{};
+            BareRuby::Nilable<int32_t> a_13{};
+            BareRuby::Nilable<int32_t> b_14{};
+            BareRuby::Nilable<int32_t> c_15{};
+            BareRuby::Nilable<int32_t> d_16{};
+            t_12 = true;
+            a_13 = BareRuby::aot::take_1(self_11, (t_12 ? BareRuby::Nilable<int32_t>{true, BareRuby::aot::check_2(self_11, t_12)} : BareRuby::Nilable<int32_t>{}));
+            b_14 = (c_15 = (t_12 ? BareRuby::Nilable<int32_t>{true, 1} : BareRuby::Nilable<int32_t>{}));
+            d_16 = BareRuby::aot::take_1(self_11, (t_12 ? (BareRuby::aot::none_3(self_11), BareRuby::Nilable<int32_t>{true, 2}) : BareRuby::Nilable<int32_t>{}));
+            ((t_12 ? static_cast<void>(BareRuby::aot::none_3(self_11)) : static_cast<void>(0)), BareRuby::aot::drop_4(self_11));
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with cases without a value whose values are discarded, assigned and passed" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def flag = true
+        def take(n) = n
+        t = true
+        w = case
+            when t, flag then 1
+            when flag then nil
+            end
+        case
+        when t then w = 2
+        else w = 3
+        end
+        v = take(case when t then 4 when flag then 5 end)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        bool flag_1(BareRuby::aot::Object*);
+        BareRuby::Nilable<int32_t> take_2(BareRuby::aot::Object*, BareRuby::Nilable<int32_t>);
+        bool flag_1(BareRuby::aot::Object* self_3) {
+          return true;
+        }
+        BareRuby::Nilable<int32_t> take_2(BareRuby::aot::Object* self_4, BareRuby::Nilable<int32_t> n_5) {
+          return n_5;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_6{&main_object};
+            bool t_7{};
+            BareRuby::Nilable<int32_t> w_8{};
+            BareRuby::Nilable<int32_t> v_9{};
+            t_7 = true;
+            if (t_7 || BareRuby::aot::flag_1(self_6)) {
+              w_8 = BareRuby::Nilable<int32_t>{true, 1};
+            } else if (BareRuby::aot::flag_1(self_6)) {
+              w_8 = BareRuby::Nilable<int32_t>{};
+            } else {
+              w_8 = BareRuby::Nilable<int32_t>{};
+            }
+            if (t_7) {
+              w_8 = BareRuby::Nilable<int32_t>{true, 2};
+            } else {
+              w_8 = BareRuby::Nilable<int32_t>{true, 3};
+            }
+            v_9 = BareRuby::aot::take_2(self_6, (t_7 ? BareRuby::Nilable<int32_t>{true, 4} : (BareRuby::aot::flag_1(self_6) ? BareRuby::Nilable<int32_t>{true, 5} : BareRuby::Nilable<int32_t>{})));
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with && and || whose values are discarded, assigned and passed and logical assignments" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def maybe(c) = c ? 1 : nil
+        def tri(c) = c ? true : nil
+        def take(n) = n
+        t = true
+        y = maybe(t) || 5
+        z = maybe(t) && 2.5
+        b = tri(t) && t
+        t && (b = nil)
+        t || (b = nil)
+        v = maybe(t)
+        v ||= 3
+        a = take(maybe(t) || 8)
+        u = take(v || 9)
+        e = take(nil || 4)
+        w = 1 && 2.5
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        BareRuby::Nilable<int32_t> maybe_1(BareRuby::aot::Object*, bool);
+        uint8_t tri_2(BareRuby::aot::Object*, bool);
+        int32_t take_3(BareRuby::aot::Object*, int32_t);
+        BareRuby::Nilable<int32_t> maybe_1(BareRuby::aot::Object* self_4, bool c_5) {
+          if (c_5) {
+            return BareRuby::Nilable<int32_t>{true, 1};
+          } else {
+            return BareRuby::Nilable<int32_t>{};
+          }
+        }
+        uint8_t tri_2(BareRuby::aot::Object* self_6, bool c_7) {
+          if (c_7) {
+            return static_cast<uint8_t>(true);
+          } else {
+            return 2;
+          }
+        }
+        int32_t take_3(BareRuby::aot::Object* self_8, int32_t n_9) {
+          return n_9;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_10{&main_object};
+            bool t_11{};
+            int32_t y_12{};
+            BareRuby::Nilable<float> z_13{};
+            uint8_t b_14{2};
+            BareRuby::Nilable<int32_t> v_15{};
+            int32_t a_16{};
+            int32_t u_17{};
+            int32_t e_18{};
+            float w_19{};
+            BareRuby::Nilable<int32_t> left_20{};
+            uint8_t left_21{};
+            BareRuby::Nilable<int32_t> left_22{};
+            t_11 = true;
+            if ((left_20 = BareRuby::aot::maybe_1(self_10, t_11)).present) {
+              y_12 = left_20.value;
+            } else {
+              y_12 = 5;
+            }
+            if ((BareRuby::aot::maybe_1(self_10, t_11)).present) {
+              z_13 = BareRuby::Nilable<float>{true, 2.5f};
+            } else {
+              z_13 = BareRuby::Nilable<float>{};
+            }
+            if ((left_21 = BareRuby::aot::tri_2(self_10, t_11)) == 1) {
+              b_14 = static_cast<uint8_t>(t_11);
+            } else {
+              b_14 = left_21;
+            }
+            if (t_11) {
+              b_14 = 2;
+            }
+            if (!(t_11)) {
+              b_14 = 2;
+            }
+            v_15 = BareRuby::aot::maybe_1(self_10, t_11);
+            if (!(v_15.present)) {
+              v_15 = BareRuby::Nilable<int32_t>{true, 3};
+            }
+            a_16 = BareRuby::aot::take_3(self_10, ((left_22 = BareRuby::aot::maybe_1(self_10, t_11)).present ? left_22.value : 8));
+            u_17 = BareRuby::aot::take_3(self_10, (v_15.present ? v_15.value : 9));
+            e_18 = BareRuby::aot::take_3(self_10, 4);
+            1;
+            w_19 = 2.5f;
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with ifs that merge a 32-bit integer that may be nil with a 64-bit integer" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def maybe(c) = c ? 1 : nil
+        def take(n) = n
+        t = true
+        l = t ? maybe(t) : 3_000_000_000
+        k = take(t ? maybe(t) : 3_000_000_000)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        BareRuby::Nilable<int32_t> maybe_1(BareRuby::aot::Object*, bool);
+        BareRuby::Nilable<int64_t> take_2(BareRuby::aot::Object*, BareRuby::Nilable<int64_t>);
+        BareRuby::Nilable<int32_t> maybe_1(BareRuby::aot::Object* self_3, bool c_4) {
+          if (c_4) {
+            return BareRuby::Nilable<int32_t>{true, 1};
+          } else {
+            return BareRuby::Nilable<int32_t>{};
+          }
+        }
+        BareRuby::Nilable<int64_t> take_2(BareRuby::aot::Object* self_5, BareRuby::Nilable<int64_t> n_6) {
+          return n_6;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_7{&main_object};
+            bool t_8{};
+            BareRuby::Nilable<int64_t> l_9{};
+            BareRuby::Nilable<int64_t> k_10{};
+            t_8 = true;
+            if (t_8) {
+              l_9 = static_cast<BareRuby::Nilable<int64_t>>(BareRuby::aot::maybe_1(self_7, t_8));
+            } else {
+              l_9 = BareRuby::Nilable<int64_t>{true, 3000000000};
+            }
+            k_10 = BareRuby::aot::take_2(self_7, (t_8 ? static_cast<BareRuby::Nilable<int64_t>>(BareRuby::aot::maybe_1(self_7, t_8)) : BareRuby::Nilable<int64_t>{true, 3000000000}));
           }
         }
       CPP

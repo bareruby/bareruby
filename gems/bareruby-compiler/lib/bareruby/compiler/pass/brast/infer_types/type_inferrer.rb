@@ -697,10 +697,10 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then infer_primitive_call(node)
               in Compiler::ASTIR::BareRubyAST::YieldNode then infer_yield(node)
               in Compiler::ASTIR::BareRubyAST::LambdaNode then infer_lambda(node)
-              in Compiler::ASTIR::BareRubyAST::IfNode then infer_if(node)
+              in Compiler::ASTIR::BareRubyAST::IfNode then node.type = infer_if(node)
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
-                infer_short_circuit(node)
-              in Compiler::ASTIR::BareRubyAST::CaseNode then infer_case(node)
+                node.type = infer_short_circuit(node)
+              in Compiler::ASTIR::BareRubyAST::CaseNode then node.type = infer_case(node)
               in Compiler::ASTIR::BareRubyAST::CaseSubjectNode
                 case_node = node.parent
                 case_node = case_node.parent until case_node.is_a?(Compiler::ASTIR::BareRubyAST::CaseNode)

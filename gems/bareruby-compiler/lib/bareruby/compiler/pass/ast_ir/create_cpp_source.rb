@@ -14,6 +14,8 @@ module BareRuby
             struct Nilable {
               bool present;
               T value;
+              template <typename U>
+              explicit operator Nilable<U>() const { return {present, value}; }
             };
             }
           CPP
