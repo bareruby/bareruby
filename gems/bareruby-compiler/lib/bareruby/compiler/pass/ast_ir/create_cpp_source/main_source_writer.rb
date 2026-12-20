@@ -141,6 +141,10 @@ module BareRuby
             end
 
             def delivery_lines(node, destination, indent)
+              if !node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode) && returns?(node)
+                lines, code = lowered(node, indent)
+                return [*lines, *value_lines(code, expression_type(node), destination, indent)]
+              end
               if destination.nil? || node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode)
                 return [expression(node)].compact.map { "#{indent}#{it};" }
               end
@@ -152,6 +156,7 @@ module BareRuby
               line = case destination
                      in nil then code
                      in [:write, variable] then "#{@names.fetch(variable)} = #{convert(code, type, variable.type)}"
+                     in [:assign, name, target_type] then "#{name} = #{convert(code, type, target_type)}"
                      in [:return, :nil] then "return #{code}".rstrip
                      in [:return, return_type] then "return #{convert(code, type, return_type)}"
                      end
@@ -427,9 +432,59 @@ module BareRuby
 
             def call(node)
               codes, evaluations = operand_codes(call_operands(node))
-              codes.unshift(@names.fetch(@self_variable)) if node.receiver.after.terminal?
-              call_code = "BareRuby::aot::#{@names.fetch(node.callee)}(#{codes.join(", ")})"
-              evaluations.empty? ? call_code : "(#{[*evaluations, call_code].join(", ")})"
+              call_code(node, codes, evaluations)
+            end
+
+            def call_code(node, codes, evaluations)
+              codes = [@names.fetch(@self_variable), *codes] if node.receiver.after.terminal?
+              code = "BareRuby::aot::#{@names.fetch(node.callee)}(#{codes.join(", ")})"
+              evaluations.empty? ? code : "(#{[*evaluations, code].join(", ")})"
+            end
+
+            # A C++ expression cannot hold a return statement, so an expression that returns is written as
+            # the statements that run before it and the expression that reads what they left.
+            def lowered(node, indent)
+              return [[], value_code(node)] unless returns?(node)
+
+              case node
+              in Compiler::ASTIR::BareRubyAST::CallNode then lowered_call(node, indent)
+              end
+            end
+
+            # The operands before the last one that returns are held in temporaries, so a branch that writes
+            # a local variable after one of them is read does not change the value passed.
+            def lowered_call(node, indent)
+              operands = call_operands(node)
+              last = operands.rindex { |value, _type| returns?(value) }
+              lines, codes = held_operands(operands.first(last + 1), indent)
+              rest, evaluations = operand_codes(operands.drop(last + 1))
+              [lines, call_code(node, [*codes, *rest], evaluations)]
+            end
+
+            def held_operands(operands, indent)
+              lines = []
+              codes = []
+              operands.each do |value, type|
+                code, held = held_operand(value, type, indent)
+                lines.concat(held)
+                codes << code unless type == :nil
+              end
+              [lines, codes]
+            end
+
+            def held_operand(value, type, indent)
+              return [nil, statement_lines(value, nil, indent)] if type == :nil
+              return [convert(value_code(value), expression_type(value), type), []] if constant?(value)
+
+              name = temporary(value, type)
+              [name, statement_lines(value, [:assign, name, type], indent)]
+            end
+
+            def returns?(node)
+              return true if node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode)
+              return false if node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+
+              node.sub_code_blocks.each_value.any? { |terminal| chain(terminal).any? { returns?(it) } }
             end
 
             def call_operands(node)
