@@ -115,7 +115,7 @@ module BareRuby
               return branch_lines(node, destination, indent) if branch?(node)
 
               case node
-              in Compiler::ASTIR::BareRubyAST::WriteNode[target:, value:] if destination.nil? && branching_write?(node)
+              in Compiler::ASTIR::BareRubyAST::WriteNode[target:, value:] if destination.nil? && statement_write?(node)
                 variable = target.after.variable
                 body_lines(value, variable.type == :nil ? nil : [:write, variable], indent)
               in Compiler::ASTIR::BareRubyAST::ReturnNode[value:] if branching?(value)
@@ -136,8 +136,9 @@ module BareRuby
 
             def branching?(terminal) = branch?(terminal.before)
 
-            def branching_write?(node)
-              node.target.after.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode) && branching?(node.value)
+            def statement_write?(node)
+              node.target.after.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode) &&
+                (branching?(node.value) || returns?(node))
             end
 
             def delivery_lines(node, destination, indent)
@@ -448,7 +449,20 @@ module BareRuby
 
               case node
               in Compiler::ASTIR::BareRubyAST::CallNode then lowered_call(node, indent)
+              in Compiler::ASTIR::BareRubyAST::WriteNode then [write_lines(node, indent), written_value(node)]
               end
+            end
+
+            def write_lines(node, indent)
+              variable = node.target.after.variable
+              body_lines(node.value, variable.type == :nil ? nil : [:write, variable], indent)
+            end
+
+            def written_value(node)
+              variable = node.target.after.variable
+              return nil if variable.type == :nil
+
+              stored_value(@names.fetch(variable), variable.type, expression_type(node))
             end
 
             # The operands before the last one that returns are held in temporaries, so a branch that writes
@@ -527,12 +541,17 @@ module BareRuby
             def write_value(node)
               code = write(node)
               storage_type = node.target.after.variable.type
-              value_type = expression_type(node)
               return code if storage_type == :nil
-              return "(#{code})" unless nilable?(storage_type) && !nilable?(value_type) && value_type != :nil
-              return "((#{code}) == 1)" if storage_type == :Bool?
 
-              "(#{code}).value"
+              stored_value("(#{code})", storage_type, expression_type(node))
+            end
+
+            # Ruby gives the assigned value, so a variable that may be nil gives back the value it was given.
+            def stored_value(code, storage_type, value_type)
+              return code unless nilable?(storage_type) && !nilable?(value_type) && value_type != :nil
+              return "(#{code} == 1)" if storage_type == :Bool?
+
+              "#{code}.value"
             end
 
             def convert(code, from_type, to_type)
