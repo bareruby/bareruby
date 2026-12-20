@@ -118,7 +118,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::WriteNode[target:, value:] if destination.nil? && statement_write?(node)
                 variable = target.after.variable
                 body_lines(value, variable.type == :nil ? nil : [:write, variable], indent)
-              in Compiler::ASTIR::BareRubyAST::ReturnNode[value:] if branching?(value)
+              in Compiler::ASTIR::BareRubyAST::ReturnNode[value:] if branching?(value) || returns_in?(value)
                 body_lines(value, [:return, node.target.return_variable.type], indent)
               else delivery_lines(node, destination, indent)
               end
