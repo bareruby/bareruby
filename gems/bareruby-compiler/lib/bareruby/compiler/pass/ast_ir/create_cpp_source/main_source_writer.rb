@@ -87,7 +87,7 @@ module BareRuby
             end
 
             def return_code(node, type)
-              return expression(node) if type == :nil
+              return expression(node) if type == :nil || node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode)
 
               "return #{convert(value_code(node), expression_type(node), type)}"
             end
@@ -137,6 +137,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then node.type
               in Compiler::ASTIR::BareRubyAST::WriteNode then expression_type(node.value.after)
               in Compiler::ASTIR::BareRubyAST::CallNode then node.callee.return_variable.type
+              in Compiler::ASTIR::BareRubyAST::ReturnNode then :never
               end
             end
 
@@ -151,6 +152,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then read(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
+              in Compiler::ASTIR::BareRubyAST::ReturnNode then return_statement(node)
               in Compiler::ASTIR::BareRubyAST::ClassNode then chain(node.body.after.body) => []
               end
             end
@@ -176,6 +178,15 @@ module BareRuby
 
             def value_code(node)
               node.is_a?(Compiler::ASTIR::BareRubyAST::WriteNode) ? write_value(node) : expression(node)
+            end
+
+            def return_statement(node)
+              value = node.value.after
+              type = node.target.return_variable.type
+              code = value_code(value) unless value.terminal?
+              return "return #{code}".rstrip if type == :nil
+
+              "return #{convert(code, value.terminal? ? :nil : expression_type(value), type)}"
             end
 
             def call(node)
