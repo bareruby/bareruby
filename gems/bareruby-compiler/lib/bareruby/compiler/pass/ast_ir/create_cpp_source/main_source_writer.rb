@@ -183,6 +183,19 @@ module BareRuby
               code.nil? || pure ? constant : "(#{code}, #{constant})"
             end
 
+            def if_expression(node)
+              "(#{predicate_code(node.predicate)} ? #{branch_value(node.statements, node.type)} : " \
+                "#{branch_value(node.subsequent, node.type)})"
+            end
+
+            def branch_value(terminal, type)
+              *statements, last = chain(terminal)
+              code = last ? convert(value_code(last), expression_type(last), type) : convert(nil, :nil, type)
+              code = "static_cast<void>(#{code || 0})" if type == :nil
+              codes = [*statements.filter_map { expression(it) }, code]
+              codes.one? ? code : "(#{codes.join(", ")})"
+            end
+
             def operand(code) = code.match?(/\A\w+\z/) ? code : "(#{code})"
 
             def pure?(node)
@@ -216,14 +229,15 @@ module BareRuby
 
             def nilable?(type) = type.end_with?("?")
 
-            # rubocop:disable-next Metrics/CyclomaticComplexity -- one case gives the type of every kind of expression
+            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case gives the type of every kind of expression
             def expression_type(node)
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode then node.value.bit_length < 32 ? :Int32 : :Int64
               in Compiler::ASTIR::BareRubyAST::FloatNode then :Float
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
-              in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then node.type
+              in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode | Compiler::ASTIR::BareRubyAST::IfNode
+                node.type
               in Compiler::ASTIR::BareRubyAST::WriteNode then expression_type(node.value.after)
               in Compiler::ASTIR::BareRubyAST::CallNode then node.callee.return_variable.type
               in Compiler::ASTIR::BareRubyAST::ReturnNode then :never
@@ -242,6 +256,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
               in Compiler::ASTIR::BareRubyAST::ReturnNode then return_statement(node)
+              in Compiler::ASTIR::BareRubyAST::IfNode then if_expression(node)
               in Compiler::ASTIR::BareRubyAST::ClassNode then chain(node.body.after.body) => []
               end
             end
