@@ -9,7 +9,7 @@ module BareRuby
       class BareRubyAST
         class CallNode < NodeBase
           attr_reader :name, :safe_navigation, :forwarding, :attribute_write
-          attr_accessor :callee, :nil_callee, :region
+          attr_accessor :callee, :nil_callee, :region, :type
 
           # The sub code blocks stay one literal per line as in the other node classes.
           # rubocop:disable-next Metrics/MethodLength
@@ -22,6 +22,7 @@ module BareRuby
             @callee = nil
             @nil_callee = nil
             @region = nil
+            @type = nil
             @sub_code_blocks = {
               receiver: SubCodeBlockTerminalNode.new(self, :receiver),
               arguments: SubCodeBlockTerminalNode.new(self, :arguments),
@@ -37,7 +38,7 @@ module BareRuby
 
           def deconstruct_keys(_keys)
             { span:, receiver:, name:, arguments:, block:, nil_argument_paths:, safe_navigation:, forwarding:,
-              attribute_write:, callee:, nil_callee:, region: }
+              attribute_write:, callee:, nil_callee:, region:, type: }
           end
 
           def redirect_references(copies)
