@@ -2378,7 +2378,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node[:kind]).to eq(:statements)
         expect(statements_node[:line]).to eql(6)
-        expect(statements_node[:fields].compact).to be_empty
+        expect(statements_node[:fields].compact.size).to eq(1)
+        expect(statements_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(statements_node).keys).to contain_exactly(:body)
         expect(statements_node[:blocks][:body][:reachable]).to be_nil
         expect(children(statements_node, :body).size).to eq(1)
@@ -6598,7 +6599,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node[:kind]).to eq(:statements)
         expect(statements_node[:line]).to eql(6)
-        expect(statements_node[:fields].compact).to be_empty
+        expect(statements_node[:fields].compact.size).to eq(1)
+        expect(statements_node[:fields].fetch(:type)).to eq(:"Array[Int32]?")
         expect(populated_blocks(statements_node).keys).to contain_exactly(:body)
         expect(statements_node[:blocks][:body][:reachable]).to be_nil
         expect(children(statements_node, :body).size).to eq(1)
@@ -13540,7 +13542,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node[:kind]).to eq(:statements)
         expect(statements_node[:line]).to eql(13)
-        expect(statements_node[:fields].compact).to be_empty
+        expect(statements_node[:fields].compact.size).to eq(1)
+        expect(statements_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(statements_node).keys).to contain_exactly(:body)
         expect(children(statements_node, :body).size).to eq(2)
 
@@ -14018,7 +14021,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node[:kind]).to eq(:statements)
         expect(statements_node[:line]).to eql(9)
-        expect(statements_node[:fields].compact).to be_empty
+        expect(statements_node[:fields].compact.size).to eq(1)
+        expect(statements_node[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(statements_node).keys).to contain_exactly(:body)
         expect(children(statements_node, :body).size).to eq(2)
 
@@ -14479,7 +14483,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node[:kind]).to eq(:statements)
         expect(statements_node[:line]).to eql(9)
-        expect(statements_node[:fields].compact).to be_empty
+        expect(statements_node[:fields].compact.size).to eq(1)
+        expect(statements_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(statements_node).keys).to contain_exactly(:body)
         expect(children(statements_node, :body).size).to eq(3)
 
@@ -14990,7 +14995,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node[:kind]).to eq(:statements)
         expect(statements_node[:line]).to eql(11)
-        expect(statements_node[:fields].compact).to be_empty
+        expect(statements_node[:fields].compact.size).to eq(1)
+        expect(statements_node[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(statements_node).keys).to contain_exactly(:body)
         expect(children(statements_node, :body).size).to eq(2)
 
@@ -15081,7 +15087,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node2[:kind]).to eq(:statements)
         expect(statements_node2[:line]).to eql(12)
-        expect(statements_node2[:fields].compact).to be_empty
+        expect(statements_node2[:fields].compact.size).to eq(1)
+        expect(statements_node2[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(statements_node2).keys).to contain_exactly(:body)
         expect(children(statements_node2, :body).size).to eq(3)
 
@@ -16827,8 +16834,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(2)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:Float?)
         expect(populated_blocks(while_node).keys).to contain_exactly(:predicate, :statements)
         expect(while_node[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node, :predicate).size).to eq(1)
@@ -16873,8 +16881,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(until_node[:kind]).to eq(:until)
         expect(until_node[:line]).to eql(3)
-        expect(until_node[:fields].compact.size).to eq(1)
+        expect(until_node[:fields].compact.size).to eq(2)
         expect(until_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(until_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(until_node).keys).to contain_exactly(:predicate, :statements)
         expect(until_node[:blocks][:predicate][:reachable]).to be_nil
         expect(children(until_node, :predicate).size).to eq(1)
@@ -16896,8 +16905,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node2[:kind]).to eq(:while)
         expect(while_node2[:line]).to eql(4)
-        expect(while_node2[:fields].compact.size).to eq(1)
+        expect(while_node2[:fields].compact.size).to eq(2)
         expect(while_node2[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node2[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node2).keys).to contain_exactly(:predicate, :statements)
         expect(while_node2[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node2, :predicate).size).to eq(1)
@@ -17923,7 +17933,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node[:kind]).to eq(:statements)
         expect(statements_node[:line]).to eql(9)
-        expect(statements_node[:fields].compact).to be_empty
+        expect(statements_node[:fields].compact.size).to eq(1)
+        expect(statements_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(statements_node).keys).to contain_exactly(:body)
         expect(children(statements_node, :body).size).to eq(3)
 
@@ -18487,7 +18498,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node[:kind]).to eq(:statements)
         expect(statements_node[:line]).to eql(11)
-        expect(statements_node[:fields].compact).to be_empty
+        expect(statements_node[:fields].compact.size).to eq(1)
+        expect(statements_node[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(statements_node).keys).to contain_exactly(:body)
         expect(children(statements_node, :body).size).to eq(2)
 
@@ -18592,7 +18604,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node2[:kind]).to eq(:statements)
         expect(statements_node2[:line]).to eql(12)
-        expect(statements_node2[:fields].compact).to be_empty
+        expect(statements_node2[:fields].compact.size).to eq(1)
+        expect(statements_node2[:fields].fetch(:type)).to eq(:Float?)
         expect(populated_blocks(statements_node2).keys).to contain_exactly(:body)
         expect(children(statements_node2, :body).size).to eq(2)
 
@@ -18697,7 +18710,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node3[:kind]).to eq(:statements)
         expect(statements_node3[:line]).to eql(13)
-        expect(statements_node3[:fields].compact).to be_empty
+        expect(statements_node3[:fields].compact.size).to eq(1)
+        expect(statements_node3[:fields].fetch(:type)).to eq(:Int64)
         expect(populated_blocks(statements_node3).keys).to contain_exactly(:body)
         expect(children(statements_node3, :body).size).to eq(3)
 
@@ -20199,7 +20213,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node[:kind]).to eq(:statements)
         expect(statements_node[:line]).to eql(11)
-        expect(statements_node[:fields].compact).to be_empty
+        expect(statements_node[:fields].compact.size).to eq(1)
+        expect(statements_node[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(statements_node).keys).to contain_exactly(:body)
         expect(children(statements_node, :body).size).to eq(2)
 
@@ -20315,7 +20330,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node2[:kind]).to eq(:statements)
         expect(statements_node2[:line]).to eql(12)
-        expect(statements_node2[:fields].compact).to be_empty
+        expect(statements_node2[:fields].compact.size).to eq(1)
+        expect(statements_node2[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(statements_node2).keys).to contain_exactly(:body)
         expect(children(statements_node2, :body).size).to eq(2)
 
@@ -20973,8 +20989,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(8)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node).keys).to contain_exactly(:predicate, :statements)
         expect(while_node[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node, :predicate).size).to eq(1)
@@ -22290,7 +22307,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node[:kind]).to eq(:statements)
         expect(statements_node[:line]).to eql(3)
-        expect(statements_node[:fields].compact).to be_empty
+        expect(statements_node[:fields].compact.size).to eq(1)
+        expect(statements_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(statements_node).keys).to contain_exactly(:body)
         expect(statements_node[:blocks][:body][:reachable]).to be_nil
         expect(children(statements_node, :body).size).to eq(1)
@@ -22536,8 +22554,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node3[:kind]).to eq(:while)
         expect(while_node3[:line]).to eql(3)
-        expect(while_node3[:fields].compact.size).to eq(1)
+        expect(while_node3[:fields].compact.size).to eq(2)
         expect(while_node3[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node3[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node3).keys).to contain_exactly(:predicate, :statements)
         expect(while_node3[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node3, :predicate).size).to eq(1)
@@ -22638,8 +22657,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(9)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node).keys).to contain_exactly(:predicate, :statements)
         expect(while_node[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node, :predicate).size).to eq(1)
@@ -22725,8 +22745,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node2[:kind]).to eq(:while)
         expect(while_node2[:line]).to eql(15)
-        expect(while_node2[:fields].compact.size).to eq(1)
+        expect(while_node2[:fields].compact.size).to eq(2)
         expect(while_node2[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node2[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node2).keys).to contain_exactly(:predicate, :statements)
         expect(while_node2[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node2, :predicate).size).to eq(1)
@@ -22914,8 +22935,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(3)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node).keys).to contain_exactly(:predicate, :statements)
         expect(while_node[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node, :predicate).size).to eq(1)
@@ -24025,8 +24047,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(7)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node).keys).to contain_exactly(:predicate, :statements)
         expect(while_node[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node, :predicate).size).to eq(1)
@@ -24062,7 +24085,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(statements_node[:kind]).to eq(:statements)
         expect(statements_node[:line]).to eql(8)
-        expect(statements_node[:fields].compact).to be_empty
+        expect(statements_node[:fields].compact.size).to eq(1)
+        expect(statements_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(statements_node).keys).to contain_exactly(:body)
         expect(statements_node[:blocks][:body][:reachable]).to be_nil
         expect(children(statements_node, :body).size).to eq(2)
@@ -24866,8 +24890,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(8)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node).keys).to contain_exactly(:predicate, :statements)
         expect(while_node[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node, :predicate).size).to eq(1)
@@ -25202,8 +25227,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(3)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:Float?)
         expect(populated_blocks(while_node).keys).to contain_exactly(:predicate, :statements)
         expect(while_node[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node, :predicate).size).to eq(1)
@@ -25358,8 +25384,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(2)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node).keys).to contain_exactly(:predicate, :statements)
         expect(while_node[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node, :predicate).size).to eq(1)
@@ -25749,8 +25776,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(2)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node).keys).to contain_exactly(:statements)
         expect(while_node[:blocks][:statements][:reachable]).to be(false)
         expect(children(while_node, :statements).size).to eq(1)
@@ -30826,8 +30854,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(12)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node).keys).to contain_exactly(:statements, :predicate)
         expect(while_node[:blocks][:statements][:reachable]).to be(true)
         expect(children(while_node, :statements).size).to eq(2)
@@ -32394,8 +32423,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(11)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node).keys).to contain_exactly(:statements, :predicate)
         expect(while_node[:blocks][:statements][:reachable]).to be(true)
         expect(children(while_node, :statements).size).to eq(2)
@@ -33010,8 +33040,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(11)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node).keys).to contain_exactly(:statements, :predicate)
         expect(while_node[:blocks][:statements][:reachable]).to be(true)
         expect(children(while_node, :statements).size).to eq(2)
@@ -33820,8 +33851,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(11)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node).keys).to contain_exactly(:statements, :predicate)
         expect(while_node[:blocks][:statements][:reachable]).to be(true)
         expect(children(while_node, :statements).size).to eq(2)
@@ -34020,8 +34052,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node2[:kind]).to eq(:while)
         expect(while_node2[:line]).to eql(11)
-        expect(while_node2[:fields].compact.size).to eq(1)
+        expect(while_node2[:fields].compact.size).to eq(2)
         expect(while_node2[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node2[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node2).keys).to contain_exactly(:statements, :predicate)
         expect(while_node2[:blocks][:statements][:reachable]).to be(true)
         expect(children(while_node2, :statements).size).to eq(2)
@@ -47265,8 +47298,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(7)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node).keys).to contain_exactly(:predicate, :statements)
         expect(while_node[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node, :predicate).size).to eq(1)
@@ -66775,8 +66809,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(22)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node).keys).to contain_exactly(:predicate, :statements)
         expect(while_node[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node, :predicate).size).to eq(1)
@@ -67645,8 +67680,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node[:kind]).to eq(:while)
         expect(while_node[:line]).to eql(13)
-        expect(while_node[:fields].compact.size).to eq(1)
+        expect(while_node[:fields].compact.size).to eq(2)
         expect(while_node[:fields].fetch(:begin_modifier)).to be(false)
+        expect(while_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node).keys).to contain_exactly(:predicate, :statements)
         expect(while_node[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node, :predicate).size).to eq(1)
@@ -67827,8 +67863,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(while_node2[:kind]).to eq(:while)
         expect(while_node2[:line]).to eql(25)
-        expect(while_node2[:fields].compact.size).to eq(1)
+        expect(while_node2[:fields].compact.size).to eq(2)
         expect(while_node2[:fields].fetch(:begin_modifier)).to be(true)
+        expect(while_node2[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(while_node2).keys).to contain_exactly(:predicate, :statements)
         expect(while_node2[:blocks][:predicate][:reachable]).to be_nil
         expect(children(while_node2, :predicate).size).to eq(1)
