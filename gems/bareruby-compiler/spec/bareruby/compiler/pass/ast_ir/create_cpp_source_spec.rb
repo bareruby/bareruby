@@ -2073,5 +2073,204 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with blocks that break out of their calls or go to their next runs" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def flag(b) = b
+        def last = yield
+        def twice
+          yield 1
+          yield 2
+        end
+        def forever
+          while true
+            yield
+          end
+        end
+        def skip(c)
+          twice { |n| next flag(c) if c; flag(false) }
+          x = last { next 3 if c; 4 }
+          x
+        end
+        def stop(c)
+          forever { flag(c) ? break : (c = true) }
+          y = forever { break 7 if c; c = flag(true) }
+          y
+        end
+        def direct(c)
+          forever { break 1 if c; c = true }
+        end
+        def leave(c)
+          forever { return 2 if c; c = true }
+          3
+        end
+        def ended(c)
+          last { next if c; flag(c); nil }
+        end
+        skip(true)
+        stop(false)
+        direct(false)
+        leave(false)
+        ended(true)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        bool flag_1(BareRuby::aot::Object*, bool);
+        int32_t skip_2(BareRuby::aot::Object*, bool);
+        BareRuby::Nilable<int32_t> stop_3(BareRuby::aot::Object*, bool);
+        BareRuby::Nilable<int32_t> direct_4(BareRuby::aot::Object*, bool);
+        int32_t leave_5(BareRuby::aot::Object*, bool);
+        void ended_6(BareRuby::aot::Object*, bool);
+        bool flag_1(BareRuby::aot::Object* self_7, bool b_8) {
+          return b_8;
+        }
+        int32_t skip_2(BareRuby::aot::Object* self_9, bool c_10) {
+          int32_t x_11{};
+          BareRuby::aot::Object* self_12{};
+          int32_t n_13{};
+          int32_t n_14{};
+          BareRuby::aot::Object* self_15{};
+          {
+            self_12 = self_9;
+            {
+              n_13 = 1;
+              if (c_10) {
+                BareRuby::aot::flag_1(self_9, c_10);
+                goto end_1;
+              }
+              BareRuby::aot::flag_1(self_9, false);
+            }
+            end_1:;
+            {
+              n_14 = 2;
+              if (c_10) {
+                BareRuby::aot::flag_1(self_9, c_10);
+                goto end_2;
+              }
+              BareRuby::aot::flag_1(self_9, false);
+            }
+            end_2:;
+          }
+          {
+            self_15 = self_9;
+            {
+              if (c_10) {
+                x_11 = 3;
+                goto end_3;
+              }
+              x_11 = 4;
+            }
+            end_3:;
+          }
+          return x_11;
+        }
+        BareRuby::Nilable<int32_t> stop_3(BareRuby::aot::Object* self_16, bool c_17) {
+          BareRuby::Nilable<int32_t> y_18{};
+          BareRuby::aot::Object* self_19{};
+          BareRuby::aot::Object* self_20{};
+          {
+            self_19 = self_16;
+            while (true) {
+              {
+                if (BareRuby::aot::flag_1(self_16, c_17)) {
+                  goto end_4;
+                } else {
+                  c_17 = true;
+                }
+              }
+            }
+          }
+          end_4:;
+          {
+            self_20 = self_16;
+            while (true) {
+              if (!(true)) {
+                y_18 = BareRuby::Nilable<int32_t>{};
+                break;
+              }
+              {
+                if (c_17) {
+                  y_18 = BareRuby::Nilable<int32_t>{true, 7};
+                  goto end_5;
+                }
+                c_17 = BareRuby::aot::flag_1(self_16, true);
+              }
+            }
+          }
+          end_5:;
+          return y_18;
+        }
+        BareRuby::Nilable<int32_t> direct_4(BareRuby::aot::Object* self_21, bool c_22) {
+          BareRuby::aot::Object* self_23{};
+          {
+            self_23 = self_21;
+            while (true) {
+              if (!(true)) {
+                return BareRuby::Nilable<int32_t>{};
+              }
+              {
+                if (c_22) {
+                  return BareRuby::Nilable<int32_t>{true, 1};
+                }
+                c_22 = true;
+              }
+            }
+          }
+        }
+        int32_t leave_5(BareRuby::aot::Object* self_24, bool c_25) {
+          BareRuby::aot::Object* self_26{};
+          {
+            self_26 = self_24;
+            while (true) {
+              {
+                if (c_25) {
+                  return 2;
+                }
+                c_25 = true;
+              }
+            }
+          }
+          return 3;
+        }
+        void ended_6(BareRuby::aot::Object* self_27, bool c_28) {
+          BareRuby::aot::Object* self_29{};
+          {
+            self_29 = self_27;
+            {
+              if (c_28) {
+                goto end_6;
+              }
+              BareRuby::aot::flag_1(self_27, c_28);
+            }
+            end_6:;
+          }
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_30{&main_object};
+            BareRuby::aot::skip_2(self_30, true);
+            BareRuby::aot::stop_3(self_30, false);
+            BareRuby::aot::direct_4(self_30, false);
+            BareRuby::aot::leave_5(self_30, false);
+            BareRuby::aot::ended_6(self_30, true);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end

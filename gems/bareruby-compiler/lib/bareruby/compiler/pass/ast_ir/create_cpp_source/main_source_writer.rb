@@ -22,6 +22,7 @@ module BareRuby
               @root = root
               @names = {}.compare_by_identity
               @destinations = {}.compare_by_identity
+              @labels = {}.compare_by_identity
             end
 
             def source
@@ -170,8 +171,13 @@ module BareRuby
               end
             end
 
+            # A break or a next to an expanded call or block leaves by a goto, since a C++ break or continue
+            # would act on the loop around it.
             def block_lines(node, destination, indent)
-              ["#{indent}{", *body_lines(node.body, destination, "#{indent}  "), "#{indent}}"]
+              @destinations[node] = destination
+              lines = ["#{indent}{", *body_lines(node.body, destination, "#{indent}  "), "#{indent}}"]
+              lines << "#{indent}#{@labels.fetch(node)}:;" if @labels.key?(node)
+              lines
             end
 
             def compound?(node) = COMPOUNDS.any? { node.is_a?(it) }
@@ -208,12 +214,19 @@ module BareRuby
             end
 
             def jump_lines(node, indent)
-              repeats = node.is_a?(Compiler::ASTIR::BareRubyAST::NextNode)
+              target = node.target
+              repeats = node.is_a?(Compiler::ASTIR::BareRubyAST::NextNode) && loop?(target)
               return [*body_lines(node.value, nil, indent), "#{indent}continue;"] if repeats
 
-              destination = @destinations.fetch(node.target)
+              destination = @destinations.fetch(target)
               lines = body_lines(node.value, destination, indent)
-              return_destination?(destination) ? lines : [*lines, "#{indent}break;"]
+              return_destination?(destination) ? lines : [*lines, "#{indent}#{leave_code(target)};"]
+            end
+
+            def leave_code(target)
+              return "break" if loop?(target)
+
+              "goto #{@labels[target] ||= "end_#{@labels.size + 1}"}"
             end
 
             # The return statement that writes the value also leaves the loop, so no jump follows it.
