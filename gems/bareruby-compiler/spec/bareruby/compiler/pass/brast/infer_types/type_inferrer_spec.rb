@@ -27436,6 +27436,29 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       end
     end
 
+    context "with an or-assignment and an and-assignment to a constant that holds nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}X = nil
+        X ||= 4
+        X &&= nil
+      RUBY
+
+      let(:or_write_node) { statements.fetch(3) }
+      let(:and_write_node) { statements.fetch(4) }
+      let(:constant_target_node) { children(or_write_node, :target).fetch(0) }
+      let(:constant_target_node2) { children(and_write_node, :target).fetch(0) }
+
+      it do
+        expect(or_write_node[:kind]).to eq(:or_write)
+        expect(or_write_node[:fields].fetch(:type)).to eq(:Int32)
+        expect(constant_target_node[:fields].fetch(:type)).to eq(:Int32?)
+
+        expect(and_write_node[:kind]).to eq(:and_write)
+        expect(and_write_node[:fields].fetch(:type)).to eq(:nil)
+        expect(constant_target_node2[:fields].fetch(:type)).to eq(:Int32?)
+      end
+    end
+
     context "with an or-assignment, an and-assignment and an operator assignment to constants of a class" do
       let(:source) { <<~RUBY }
         #{prelude}class Integer
@@ -27603,7 +27626,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(or_write_node[:kind]).to eq(:or_write)
         expect(or_write_node[:line]).to eql(9)
-        expect(or_write_node[:fields].compact).to be_empty
+        expect(or_write_node[:fields].compact.size).to eq(1)
+        expect(or_write_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(or_write_node).keys).to contain_exactly(:target, :value)
         expect(or_write_node[:blocks][:target][:reachable]).to be_nil
         expect(children(or_write_node, :target).size).to eq(1)
@@ -27650,7 +27674,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(and_write_node[:kind]).to eq(:and_write)
         expect(and_write_node[:line]).to eql(11)
-        expect(and_write_node[:fields].compact).to be_empty
+        expect(and_write_node[:fields].compact.size).to eq(1)
+        expect(and_write_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(and_write_node).keys).to contain_exactly(:target, :value)
         expect(and_write_node[:blocks][:target][:reachable]).to be_nil
         expect(children(and_write_node, :target).size).to eq(1)
@@ -30185,7 +30210,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(or_write_node[:kind]).to eq(:or_write)
         expect(or_write_node[:line]).to eql(6)
-        expect(or_write_node[:fields].compact).to be_empty
+        expect(or_write_node[:fields].compact.size).to eq(1)
+        expect(or_write_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(or_write_node).keys).to contain_exactly(:target, :value)
         expect(or_write_node[:blocks][:target][:reachable]).to be_nil
         expect(children(or_write_node, :target).size).to eq(1)
@@ -30249,7 +30275,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(and_write_node[:kind]).to eq(:and_write)
         expect(and_write_node[:line]).to eql(7)
-        expect(and_write_node[:fields].compact).to be_empty
+        expect(and_write_node[:fields].compact.size).to eq(1)
+        expect(and_write_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(and_write_node).keys).to contain_exactly(:target, :value)
         expect(and_write_node[:blocks][:target][:reachable]).to be_nil
         expect(children(and_write_node, :target).size).to eq(1)
@@ -30313,7 +30340,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(and_write_node2[:kind]).to eq(:and_write)
         expect(and_write_node2[:line]).to eql(8)
-        expect(and_write_node2[:fields].compact).to be_empty
+        expect(and_write_node2[:fields].compact.size).to eq(1)
+        expect(and_write_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(and_write_node2).keys).to contain_exactly(:target, :value)
         expect(and_write_node2[:blocks][:target][:reachable]).to be_nil
         expect(children(and_write_node2, :target).size).to eq(1)
@@ -30365,7 +30393,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(or_write_node2[:kind]).to eq(:or_write)
         expect(or_write_node2[:line]).to eql(11)
-        expect(or_write_node2[:fields].compact).to be_empty
+        expect(or_write_node2[:fields].compact.size).to eq(1)
+        expect(or_write_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(or_write_node2).keys).to contain_exactly(:target, :value)
         expect(or_write_node2[:blocks][:target][:reachable]).to be_nil
         expect(children(or_write_node2, :target).size).to eq(1)
@@ -30388,7 +30417,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(or_write_node3[:kind]).to eq(:or_write)
         expect(or_write_node3[:line]).to eql(12)
-        expect(or_write_node3[:fields].compact).to be_empty
+        expect(or_write_node3[:fields].compact.size).to eq(1)
+        expect(or_write_node3[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(or_write_node3).keys).to contain_exactly(:target, :value)
         expect(or_write_node3[:blocks][:target][:reachable]).to be_nil
         expect(children(or_write_node3, :target).size).to eq(1)
@@ -30451,7 +30481,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(or_write_node4[:kind]).to eq(:or_write)
         expect(or_write_node4[:line]).to eql(13)
-        expect(or_write_node4[:fields].compact).to be_empty
+        expect(or_write_node4[:fields].compact.size).to eq(1)
+        expect(or_write_node4[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(or_write_node4).keys).to contain_exactly(:target, :value)
         expect(or_write_node4[:blocks][:target][:reachable]).to be_nil
         expect(children(or_write_node4, :target).size).to eq(1)
@@ -82736,7 +82767,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(and_write_node[:kind]).to eq(:and_write)
         expect(and_write_node[:line]).to eql(29)
-        expect(and_write_node[:fields].compact).to be_empty
+        expect(and_write_node[:fields].compact.size).to eq(1)
+        expect(and_write_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(and_write_node).keys).to contain_exactly(:target, :value)
         expect(and_write_node[:blocks][:target][:reachable]).to be_nil
         expect(children(and_write_node, :target).size).to eq(1)
@@ -82948,7 +82980,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(and_write_node2[:kind]).to eq(:and_write)
         expect(and_write_node2[:line]).to eql(44)
-        expect(and_write_node2[:fields].compact).to be_empty
+        expect(and_write_node2[:fields].compact.size).to eq(1)
+        expect(and_write_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(and_write_node2).keys).to contain_exactly(:target, :value)
         expect(and_write_node2[:blocks][:target][:reachable]).to be_nil
         expect(children(and_write_node2, :target).size).to eq(1)
