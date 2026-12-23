@@ -8,6 +8,8 @@ module BareRuby
       module BRAST
         class PlaceObjects
           class ObjectPlacer
+            ELEMENT_CHAINS = %i[elements conditions rescue_clauses].freeze
+
             def initialize(root)
               @root = root
               @reads = {}.compare_by_identity
@@ -59,15 +61,33 @@ module BareRuby
               positions.compact
             end
 
+            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case covers every position of a value
+            # rubocop:disable-next Metrics/PerceivedComplexity -- one case covers every position of a value
             def destinations(node)
               owner = node.parent
-              case [owner, node.sub_code_block_name, node.after.terminal?]
-              in [_, _, false] | [Compiler::ASTIR::BareRubyAST::ScopeNode, :body, _] then [nil, [], nil]
-              in [Compiler::ASTIR::BareRubyAST::WriteNode, :value, _]
+              name = node.sub_code_block_name
+              return [nil, [], nil] unless node.after.terminal? || ELEMENT_CHAINS.include?(name)
+
+              case [owner, name]
+              in [Compiler::ASTIR::BareRubyAST::ScopeNode, :body] | [
+                Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode |
+                  Compiler::ASTIR::BareRubyAST::ForNode, :statements
+              ] | [
+                Compiler::ASTIR::BareRubyAST::NextNode[
+                  target: Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode |
+                          Compiler::ASTIR::BareRubyAST::ForNode
+                ], _
+              ]
+                [nil, [], nil]
+              in [_, :predicate | :conditions] | [Compiler::ASTIR::BareRubyAST::CallNode, :receiver]
+                [owner, [], nil]
+              in [Compiler::ASTIR::BareRubyAST::WhenNode, :statements] then [owner.parent, [owner.parent], nil]
+              in [Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode, _]
+                [owner.target, [owner.target], nil]
+              in [Compiler::ASTIR::BareRubyAST::WriteNode, :value]
                 target = owner.target.after
                 local = target.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode)
                 [owner, [owner], (target.variable if local)]
-              in [Compiler::ASTIR::BareRubyAST::CallNode, :receiver, _] then [owner, [], nil]
               else [owner, [owner], nil]
               end
             end
