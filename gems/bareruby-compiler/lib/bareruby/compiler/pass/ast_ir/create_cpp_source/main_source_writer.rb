@@ -21,10 +21,12 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::SingletonClassNode
             ].freeze
             Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
+            Storage = Data.define(:name, :type)
 
             def initialize(root)
               @root = root
               @names = {}.compare_by_identity
+              @storages = {}
               @destinations = {}.compare_by_identity
               @labels = {}.compare_by_identity
               @passed_variables = passed_variables(root).to_h { [it, true] }.compare_by_identity
@@ -104,11 +106,36 @@ module BareRuby
             def function_name(name) = name.to_s.sub(/\?\z/, "_p").sub(/!\z/, "_bang")
 
             def namespace_lines
-              functions = function_definitions
-              functions.each { @names[it] = "#{function_name(it.name)}_#{@names.size + 1}" }
-              declarations = functions.map { function_declaration(it) }
+              functions = named_functions
+              name_storages(@root.programs)
+              declarations = [*storage_lines, *functions.map { function_declaration(it) }]
               definitions = functions.flat_map { function_lines(it) }
+              @storages.transform_values! { it.with(name: "BareRuby::aot::#{it.name}") }
               ["namespace BareRuby::aot {", "struct Object {};", *declarations, *definitions, "}"]
+            end
+
+            def named_functions
+              function_definitions.each { @names[it] = "#{function_name(it.name)}_#{@names.size + 1}" }
+            end
+
+            def name_storages(terminal)
+              chain(terminal).each do |node|
+                name_storage(node) if node.is_a?(Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode)
+                node.sub_code_blocks.each_value { name_storages(it) }
+              end
+            end
+
+            def name_storage(target)
+              type = target.type
+              return if @storages.key?(target.name) || type.nil? || valueless?(type)
+
+              name = "#{target.name.to_s.delete("$")}_#{@names.size + 1}"
+              @names[target] = name
+              @storages[target.name] = Storage.new(name, type)
+            end
+
+            def storage_lines
+              @storages.each_value.map { "#{cpp_type(it.type)} #{it.name}{#{"2" if it.type == :Bool?}};" }
             end
 
             def function_declaration(method)
@@ -146,10 +173,12 @@ module BareRuby
 
             def default_lines(method)
               omitted = parameters(method).reject { @passed_variables.key?(it.variable) }
-              omitted.flat_map { body_lines(it.value, write_destination(it.variable), "  ") }
+              omitted.flat_map { body_lines(it.value, write_destination(variable_storage(it.variable)), "  ") }
             end
 
-            def write_destination(variable) = (valueless?(variable.type) ? nil : [:write, variable])
+            def write_destination(storage) = ([:assign, storage.name, storage.type] unless valueless?(storage.type))
+
+            def variable_storage(variable) = Storage.new(@names[variable], variable.type)
 
             def program_lines(program)
               scope = program.scope.after
@@ -275,7 +304,6 @@ module BareRuby
             def value_lines(code, type, destination, indent)
               line = case destination
                      in nil then code
-                     in [:write, variable] then "#{@names.fetch(variable)} = #{convert(code, type, variable.type)}"
                      in [:assign, name, target_type] then "#{name} = #{convert(code, type, target_type)}"
                      in [:return, return_type] if valueless?(return_type) then "return #{code}".rstrip
                      in [:return, return_type] then "return #{convert(code, type, return_type)}"
@@ -520,10 +548,11 @@ module BareRuby
               codes.one? ? code : "(#{codes.join(", ")})"
             end
 
-            def operand(code) = code.match?(/\A\w+\z/) ? code : "(#{code})"
+            def operand(code) = code.match?(/\A[\w:]+\z/) ? code : "(#{code})"
 
             def pure?(node)
-              constant?(node) || node.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode)
+              constant?(node) || node.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode) ||
+                node.is_a?(Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode)
             end
 
             def name_variables(variables)
@@ -575,7 +604,7 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::CaseNode | Compiler::ASTIR::BareRubyAST::AndNode |
                  Compiler::ASTIR::BareRubyAST::OrNode | Compiler::ASTIR::BareRubyAST::WhileNode |
                  Compiler::ASTIR::BareRubyAST::UntilNode | Compiler::ASTIR::BareRubyAST::StatementsNode |
-                 Compiler::ASTIR::BareRubyAST::ConstantReadNode
+                 Compiler::ASTIR::BareRubyAST::ConstantReadNode | Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode
                 node.type
               in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)
               in Compiler::ASTIR::BareRubyAST::CallNode then node.callee.return_variable.type
@@ -593,6 +622,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::NilNode | Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then nil
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then read(node)
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then read_constant(node)
+              in Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode then read_global_variable(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_expression(node)
@@ -614,6 +644,8 @@ module BareRuby
               "#{name}.value"
             end
 
+            def read_global_variable(node) = @storages[node.name]&.name
+
             def read_constant(node)
               case node.type
               in type if valueless?(type) then nil
@@ -621,11 +653,19 @@ module BareRuby
             end
 
             def write(node)
-              variable = node.target.after.variable
+              storage = storage(node.target.after)
               code = chain_code(node.value)
-              return code if valueless?(variable.type)
+              return code if valueless?(storage.type)
 
-              "#{@names.fetch(variable)} = #{convert(code, chain_type(node.value), variable.type)}"
+              "#{storage.name} = #{convert(code, chain_type(node.value), storage.type)}"
+            end
+
+            def storage(target)
+              case target
+              in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable:] then variable_storage(variable)
+              in Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode[name:, type:]
+                @storages.fetch(name) { Storage.new(nil, type) }
+              end
             end
 
             def value_code(node)
@@ -672,15 +712,14 @@ module BareRuby
             end
 
             def write_lines(node, indent)
-              variable = node.target.after.variable
-              body_lines(node.value, write_destination(variable), indent)
+              body_lines(node.value, write_destination(storage(node.target.after)), indent)
             end
 
             def written_value(node)
-              variable = node.target.after.variable
-              return nil if valueless?(variable.type)
+              storage = storage(node.target.after)
+              return nil if valueless?(storage.type)
 
-              stored_value(@names.fetch(variable), variable.type, expression_type(node))
+              stored_value(storage.name, storage.type, expression_type(node))
             end
 
             # The operands before the last one that jumps or loops are held in temporaries, so a branch that writes
@@ -770,10 +809,10 @@ module BareRuby
 
             def write_value(node)
               code = write(node)
-              storage_type = node.target.after.variable.type
-              return code if valueless?(storage_type)
+              storage = storage(node.target.after)
+              return code if valueless?(storage.type)
 
-              stored_value("(#{code})", storage_type, expression_type(node))
+              stored_value("(#{code})", storage.type, expression_type(node))
             end
 
             # Ruby gives the assigned value, so a variable that may be nil gives back the value it was given.
