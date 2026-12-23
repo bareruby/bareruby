@@ -583,8 +583,8 @@ module BareRuby
             end
 
             def held_operand(value, type, indent)
-              return [nil, statement_lines(value, nil, indent)] if type == :nil
               return [convert(value_code(value), expression_type(value), type), []] if constant?(value)
+              return [nil, statement_lines(value, nil, indent)] if type == :nil
 
               name = temporary(value, type)
               [name, statement_lines(value, [:assign, name, type], indent)]
@@ -601,10 +601,17 @@ module BareRuby
 
             def call_operands(node)
               receiver = node.receiver.after
-              operands = chain(node.arguments).map { [it.parameter, it.value.after, it.parameter.type] }
+              arguments = chain(node.arguments)
+              operands = arguments.map { [it.parameter, it.value.after, operand_type(it, arguments)] }
               return operands if receiver.terminal?
 
               [[self_variable(node.callee.body.after), receiver, expression_type(receiver)], *operands]
+            end
+
+            # Ruby evaluates every argument of a keyword written twice and passes the last one.
+            def operand_type(argument, arguments)
+              passed = arguments.rfind { it.parameter.equal?(argument.parameter) }
+              passed.equal?(argument) ? argument.parameter.type : :nil
             end
 
             def operand_codes(operands)
@@ -615,7 +622,7 @@ module BareRuby
 
             def operand_code(value, type, ordered)
               code = convert(value_code(value), expression_type(value), type)
-              return [nil, code] if type == :nil
+              return [nil, (code unless constant?(value))] if type == :nil
               return [code, nil] unless ordered && !constant?(value)
 
               name = temporary(value, type)
