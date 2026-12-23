@@ -23,7 +23,7 @@ module BareRuby
               write_receivers
               writes = entry_writes
               move_variables
-              statements = new_statements
+              statements = new_statements(@call.type)
               replacements = replace_yields(statements)
               writes.each { statements.body.insert_before(it) }
               move_chain(callee_scope.body, statements.body)
@@ -35,7 +35,11 @@ module BareRuby
 
             def callee_scope = @definition.body.after
 
-            def new_statements = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span: @call.span)
+            def new_statements(type)
+              statements = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span: @call.span)
+              statements.type = type
+              statements
+            end
 
             def write(variable, values)
               write = Compiler::ASTIR::BareRubyAST::WriteNode.new(span: @call.span)
@@ -127,15 +131,18 @@ module BareRuby
 
             def block_body(yield_node, statements)
               block = copied_block
-              body = new_statements
+              body = new_statements(block.return_variable.type)
               retarget_jumps(block, body, statements)
-              pairs = argument_parameters(yield_node, block)
-              bound = pairs.filter_map(&:last)
-              bindings = [*pairs.flat_map { argument_statements(*it) }, *parameter_writes(block, bound)]
-              nils = nil_writes(block_locals(block))
-              [*bindings, *nils, *block_statements(block)].each { |statement| body.body.insert_before(statement) }
+              [*block_writes(yield_node, block), *block_statements(block)].each { body.body.insert_before(it) }
               move_block_variables(block)
               body
+            end
+
+            def block_writes(yield_node, block)
+              pairs = argument_parameters(yield_node, block)
+              bound = pairs.filter_map(&:last)
+              arguments = pairs.flat_map { argument_statements(*it) }
+              [*arguments, *parameter_writes(block, bound), *nil_writes(block_locals(block))]
             end
 
             def retarget_jumps(block, body, statements)
