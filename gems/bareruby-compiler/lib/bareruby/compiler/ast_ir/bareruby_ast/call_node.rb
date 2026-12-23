@@ -43,6 +43,7 @@ module BareRuby
           def redirect_references(copies)
             @callee = copies.fetch(@callee, @callee)
             @nil_callee = copies.fetch(@nil_callee, @nil_callee)
+            @region = copies.fetch(@region, @region)
             nil
           end
         end
