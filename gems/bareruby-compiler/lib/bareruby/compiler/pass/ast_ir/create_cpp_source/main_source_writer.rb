@@ -169,9 +169,8 @@ module BareRuby
               return compound_lines(node, destination, indent) if compound?(node)
 
               case node
-              in Compiler::ASTIR::BareRubyAST::WriteNode if destination.nil? && statement_write?(node)
-                write_lines(node, indent)
-              in Compiler::ASTIR::BareRubyAST::ReturnNode[value:] if compound_value?(value) || stepwise_in?(value)
+              in Compiler::ASTIR::BareRubyAST::WriteNode if destination.nil? then write_lines(node, indent)
+              in Compiler::ASTIR::BareRubyAST::ReturnNode[value:]
                 body_lines(value, [:return, node.target.return_variable.type], indent)
               in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode
                 jump_lines(node, indent)
@@ -199,8 +198,6 @@ module BareRuby
             end
 
             def compound?(node) = COMPOUNDS.any? { node.is_a?(it) }
-
-            def compound_value?(terminal) = compound?(terminal.before)
 
             def loop?(node) = LOOPS.any? { node.is_a?(it) }
 
@@ -250,21 +247,9 @@ module BareRuby
             # The return statement that writes the value also leaves the loop, so no jump follows it.
             def return_destination?(destination) = destination&.first == :return
 
-            def statement_write?(node)
-              node.target.after.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode) &&
-                (compound_value?(node.value) || stepwise?(node))
-            end
-
             def delivery_lines(node, destination, indent)
-              if !node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode) && stepwise?(node)
-                lines, code = lowered(node, indent)
-                return [*lines, *value_lines(code, expression_type(node), destination, indent)]
-              end
-              if destination.nil? || node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode)
-                return [expression(node)].compact.map { "#{indent}#{it};" }
-              end
-
-              value_lines(value_code(node), expression_type(node), destination, indent)
+              lines, code = destination || stepwise?(node) ? lowered(node, indent) : [[], expression(node)]
+              [*lines, *value_lines(code, (expression_type(node) if destination), destination, indent)]
             end
 
             def value_lines(code, type, destination, indent)
@@ -559,7 +544,7 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::OrNode | Compiler::ASTIR::BareRubyAST::WhileNode |
                  Compiler::ASTIR::BareRubyAST::UntilNode | Compiler::ASTIR::BareRubyAST::StatementsNode
                 node.type
-              in Compiler::ASTIR::BareRubyAST::WriteNode then expression_type(node.value.after)
+              in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)
               in Compiler::ASTIR::BareRubyAST::CallNode then node.callee.return_variable.type
               in Compiler::ASTIR::BareRubyAST::ReturnNode then :never
               end
@@ -576,7 +561,6 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then read(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
-              in Compiler::ASTIR::BareRubyAST::ReturnNode then return_statement(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_expression(node)
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_expression(node)
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
@@ -599,24 +583,23 @@ module BareRuby
 
             def write(node)
               variable = node.target.after.variable
-              value = node.value.after
-              return expression(value) if variable.type == :nil
+              code = chain_code(node.value)
+              return code if variable.type == :nil
 
-              "#{@names.fetch(variable)} = #{convert(value_code(value), expression_type(value), variable.type)}"
+              "#{@names.fetch(variable)} = #{convert(code, chain_type(node.value), variable.type)}"
             end
 
             def value_code(node)
               node.is_a?(Compiler::ASTIR::BareRubyAST::WriteNode) ? write_value(node) : expression(node)
             end
 
-            def return_statement(node)
-              value = node.value.after
-              type = node.target.return_variable.type
-              code = value_code(value) unless value.terminal?
-              return "return #{code}".rstrip if type == :nil
-
-              "return #{convert(code, value.terminal? ? :nil : expression_type(value), type)}"
+            def chain_code(terminal)
+              *statements, last = chain(terminal)
+              codes = [*statements.map { expression(it) }, (value_code(last) if last)].compact
+              codes.size > 1 ? "(#{codes.join(", ")})" : codes.first
             end
+
+            def chain_type(terminal) = terminal.after.terminal? ? :nil : expression_type(terminal.before)
 
             def call(node)
               codes, evaluations = operand_codes(call_operands(node))
