@@ -704,6 +704,64 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(gxx_errors(files)).to be_empty }
     end
 
+    context "with methods that forward positional and keyword arguments" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def area(width, height = 6, scale: 1.5) = height
+        def forward(width, ...) = area(width, ...)
+        def all(...) = area(...)
+        forward(1, 2, scale: 2.5)
+        all(3)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t area_1(BareRuby::aot::Object*, int32_t, int32_t, float);
+        int32_t area_2(BareRuby::aot::Object*, int32_t);
+        int32_t forward_3(BareRuby::aot::Object*, int32_t, int32_t, float);
+        int32_t all_4(BareRuby::aot::Object*, int32_t);
+        int32_t area_1(BareRuby::aot::Object* self_5, int32_t width_6, int32_t height_7, float scale_8) {
+          return height_7;
+        }
+        int32_t area_2(BareRuby::aot::Object* self_9, int32_t width_10) {
+          int32_t height_11{};
+          float scale_12{};
+          height_11 = 6;
+          scale_12 = 1.5f;
+          return height_11;
+        }
+        int32_t forward_3(BareRuby::aot::Object* self_13, int32_t width_14, int32_t forwarded_15, float scale_16) {
+          int32_t arg_17{};
+          int32_t arg_18{};
+          float arg_19{};
+          return (arg_17 = width_14, arg_18 = forwarded_15, arg_19 = scale_16, BareRuby::aot::area_1(self_13, arg_17, arg_18, arg_19));
+        }
+        int32_t all_4(BareRuby::aot::Object* self_20, int32_t forwarded_21) {
+          return BareRuby::aot::area_2(self_20, forwarded_21);
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_22{&main_object};
+            BareRuby::aot::forward_3(self_22, 1, 2, 2.5f);
+            BareRuby::aot::all_4(self_22, 3);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
     context "with ifs whose values are discarded, with an elsif and a return in a branch" do
       let(:source) { <<~RUBY }
         class BasicObject

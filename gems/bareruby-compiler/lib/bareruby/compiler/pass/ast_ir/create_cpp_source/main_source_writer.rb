@@ -422,7 +422,9 @@ module BareRuby
               constant?(node) || node.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode)
             end
 
-            def name_variables(variables) = variables.each { @names[it] = "#{it.name}_#{@names.size + 1}" }
+            def name_variables(variables)
+              variables.each { @names[it] = "#{it.name || "forwarded"}_#{@names.size + 1}" }
+            end
 
             def declaration_lines(variables, indent)
               name_variables(variables.reject { it.type == :nil }).map do |variable|
