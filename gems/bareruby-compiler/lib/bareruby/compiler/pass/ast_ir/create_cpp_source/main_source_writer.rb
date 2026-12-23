@@ -20,10 +20,11 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode,
               Compiler::ASTIR::BareRubyAST::SingletonClassNode
             ].freeze
-            Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
             STORAGE_TARGETS = [
-              Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode, Compiler::ASTIR::BareRubyAST::ConstantTargetNode
+              Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode, Compiler::ASTIR::BareRubyAST::ConstantTargetNode,
+              Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode
             ].freeze
+            Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
             Storage = Data.define(:name, :type, :initialized)
 
             def initialize(root)
@@ -123,9 +124,18 @@ module BareRuby
 
             def name_storages(terminal)
               chain(terminal).each do |node|
-                name_storage(node) if STORAGE_TARGETS.any? { node.is_a?(it) }
+                name_storage(node) if STORAGE_TARGETS.any? { node.is_a?(it) } && defines_storage?(node)
                 node.sub_code_blocks.each_value { name_storages(it) }
               end
+            end
+
+            # The type of an assignment to a class variable covers every class it may write to, so the storage of
+            # a class takes its type from the assignments whose search starts at that class.
+            def defines_storage?(target)
+              return false if target.type.nil?
+
+              !target.is_a?(Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode) ||
+                target.owners.first == lexical_class(target, CLASS_DEFINITIONS.first(2))
             end
 
             # A global variable that was never assigned is nil, so it has no variable that tells whether it was.
@@ -133,9 +143,9 @@ module BareRuby
               key = storage_key(target)
               type = target.type
               global = target.is_a?(Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode)
-              return if @storages.key?(key) || type.nil? || (global && valueless?(type))
+              return if @storages.key?(key) || (global && valueless?(type))
 
-              name = @names[target] = "#{target.name.to_s.delete("$")}_#{@names.size + 1}"
+              name = @names[target] = "#{target.name.to_s.delete("$@")}_#{@names.size + 1}"
               @storages[key] = Storage.new(name, type, ("#{name}_initialized" unless global))
             end
 
@@ -143,6 +153,7 @@ module BareRuby
               case target
               in Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode[name:] then name
               in Compiler::ASTIR::BareRubyAST::ConstantTargetNode[name:] then [constant_owner(target), name]
+              in Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode[name:, owners:] then [owners.first, name]
               end
             end
 
@@ -152,9 +163,9 @@ module BareRuby
               target.receiver.after.terminal? ? :Object : class_name(chain_type(target.receiver))
             end
 
-            def lexical_class(node)
+            def lexical_class(node, definitions = CLASS_DEFINITIONS)
               node = node.parent
-              node = node.parent until node.nil? || class_definition?(node)
+              node = node.parent until node.nil? || definitions.any? { node.is_a?(it) }
               node ? class_name(self_variable(node.body.after).type) : :Object
             end
 
@@ -345,7 +356,7 @@ module BareRuby
                      in [:return, return_type] if valueless?(return_type) then "return #{code}".rstrip
                      in [:return, return_type] then "return #{convert(code, type, return_type)}"
                      end
-              [line].compact.map { "#{indent}#{it};" }
+              code_lines(line, indent)
             end
 
             def if_lines(node, destination, indent)
@@ -587,7 +598,8 @@ module BareRuby
             def pure?(node)
               case node
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode |
-                 Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode then true
+                 Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode |
+                 Compiler::ASTIR::BareRubyAST::ClassVariableReadNode then true
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then chain(node.receiver).all? { pure?(it) }
               else constant?(node)
               end
@@ -642,7 +654,9 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::CaseNode | Compiler::ASTIR::BareRubyAST::AndNode |
                  Compiler::ASTIR::BareRubyAST::OrNode | Compiler::ASTIR::BareRubyAST::WhileNode |
                  Compiler::ASTIR::BareRubyAST::UntilNode | Compiler::ASTIR::BareRubyAST::StatementsNode |
-                 Compiler::ASTIR::BareRubyAST::ConstantReadNode | Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode
+                 Compiler::ASTIR::BareRubyAST::ConstantReadNode |
+                 Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode |
+                 Compiler::ASTIR::BareRubyAST::ClassVariableReadNode
                 node.type
               in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)
               in Compiler::ASTIR::BareRubyAST::CallNode then node.callee.return_variable.type
@@ -661,6 +675,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then read(node)
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then read_constant(node)
               in Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode then read_global_variable(node)
+              in Compiler::ASTIR::BareRubyAST::ClassVariableReadNode then candidate_code(storages(node), node.type)
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_expression(node)
@@ -700,8 +715,12 @@ module BareRuby
 
             # The last candidate is read without looking at its state, since no other one is left to read.
             def candidate_code(storages, type)
-              *others, last = storages.map { [it.initialized, convert(storage_code(it), it.type, type)] }
-              others.reverse.reduce(last[1]) { |otherwise, (state, code)| "(#{state} ? #{code} : #{otherwise})" }
+              choice_code(storages.map { [it.initialized, convert(storage_code(it), it.type, type)] })
+            end
+
+            def choice_code(choices)
+              *others, (_, last) = choices
+              others.reverse.reduce(last) { |otherwise, (state, code)| "(#{state} ? #{code} : #{otherwise})" }
             end
 
             def storage_code(storage) = (storage.name unless valueless?(storage.type))
@@ -710,6 +729,8 @@ module BareRuby
 
             def write_codes(node)
               target = node.target.after
+              return chosen_write_codes(node) if chosen_write?(target)
+
               storage = storage(target)
               type = storage.type
               value = chain_code(node.value)
@@ -720,6 +741,44 @@ module BareRuby
             def receiver_code(target)
               chain_code(target.receiver) if target.is_a?(Compiler::ASTIR::BareRubyAST::ConstantTargetNode)
             end
+
+            def chosen_write?(target)
+              target.is_a?(Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode) && target.owners.size > 1
+            end
+
+            # Ruby writes a class variable to the class that has it at the end of the evaluation of the value,
+            # so the value is held before the class is chosen.
+            def chosen_write_codes(node)
+              value = chain_code(node.value)
+              type = chain_type(node.value)
+              value = "#{temporary(node, type, "assigned")} = #{value}" unless valueless?(type)
+              choices = storage_choices(node).map { |state, codes| [state, "static_cast<void>(#{comma_code(codes)})"] }
+              [value, choice_code(choices)].compact
+            end
+
+            def chosen_write_lines(node, indent)
+              type = chain_type(node.value)
+              destination = [:assign, temporary(node, type, "assigned"), type] unless valueless?(type)
+              *others, (_, origin_codes) = storage_choices(node)
+              arms = others.each_with_index.flat_map do |(state, codes), index|
+                ["#{"} else " unless index.zero?}if (#{state}) {", *codes.map { "  #{it};" }]
+              end
+              lines = [*arms, "} else {", *origin_codes.map { "  #{it};" }, "}"]
+              [*body_lines(node.value, destination, indent), *lines.map { "#{indent}#{it}" }]
+            end
+
+            def storage_choices(node)
+              type = chain_type(node.value)
+              origin, *others = storages(node.target.after)
+              choices = others.map { [it.initialized, [assignment(it, @names[node], type)].compact] }
+              [*choices, [nil, [assignment(origin, @names[node], type), initialization(origin)].compact]]
+            end
+
+            def assignment(storage, code, type)
+              "#{storage.name} = #{convert(code, type, storage.type)}" unless valueless?(storage.type)
+            end
+
+            def storages(node) = node.owners.map { @storages.fetch([it, node.name]) }
 
             def initialization(storage) = ("#{storage.initialized} = true" if storage.initialized)
 
@@ -778,14 +837,19 @@ module BareRuby
             end
 
             def write_lines(node, indent)
-              storage = storage(node.target.after)
-              receiver, initialized = [receiver_code(node.target.after), initialization(storage)].map do |code|
-                code ? ["#{indent}#{code};"] : []
-              end
-              [*receiver, *body_lines(node.value, write_destination(storage), indent), *initialized]
+              target = node.target.after
+              return chosen_write_lines(node, indent) if chosen_write?(target)
+
+              storage = storage(target)
+              [*code_lines(receiver_code(target), indent), *body_lines(node.value, write_destination(storage), indent),
+               *code_lines(initialization(storage), indent)]
             end
 
+            def code_lines(code, indent) = code ? ["#{indent}#{code};"] : []
+
             def written_value(node)
+              return @names[node] if chosen_write?(node.target.after)
+
               storage = storage(node.target.after)
               return nil if valueless?(storage.type)
 
