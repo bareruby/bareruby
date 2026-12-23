@@ -6,7 +6,7 @@ module BareRuby
       module ASTIR
         class CreateCppSource
           class MainSourceWriter # rubocop:disable Metrics/ClassLength -- one class writes every kind of node into main.cpp
-            BRANCHES = [
+            COMPOUNDS = [
               Compiler::ASTIR::BareRubyAST::IfNode, Compiler::ASTIR::BareRubyAST::CaseNode,
               Compiler::ASTIR::BareRubyAST::AndNode, Compiler::ASTIR::BareRubyAST::OrNode
             ].freeze
@@ -112,19 +112,19 @@ module BareRuby
             end
 
             def statement_lines(node, destination, indent)
-              return branch_lines(node, destination, indent) if branch?(node)
+              return compound_lines(node, destination, indent) if compound?(node)
 
               case node
               in Compiler::ASTIR::BareRubyAST::WriteNode[target:, value:] if destination.nil? && statement_write?(node)
                 variable = target.after.variable
                 body_lines(value, variable.type == :nil ? nil : [:write, variable], indent)
-              in Compiler::ASTIR::BareRubyAST::ReturnNode[value:] if branching?(value) || returns_in?(value)
+              in Compiler::ASTIR::BareRubyAST::ReturnNode[value:] if compound_value?(value) || returns_in?(value)
                 body_lines(value, [:return, node.target.return_variable.type], indent)
               else delivery_lines(node, destination, indent)
               end
             end
 
-            def branch_lines(node, destination, indent)
+            def compound_lines(node, destination, indent)
               case node
               in Compiler::ASTIR::BareRubyAST::IfNode then if_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_lines(node, destination, indent)
@@ -132,13 +132,13 @@ module BareRuby
               end
             end
 
-            def branch?(node) = BRANCHES.any? { node.is_a?(it) }
+            def compound?(node) = COMPOUNDS.any? { node.is_a?(it) }
 
-            def branching?(terminal) = branch?(terminal.before)
+            def compound_value?(terminal) = compound?(terminal.before)
 
             def statement_write?(node)
               node.target.after.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode) &&
-                (branching?(node.value) || returns?(node))
+                (compound_value?(node.value) || returns?(node))
             end
 
             def delivery_lines(node, destination, indent)
@@ -263,7 +263,7 @@ module BareRuby
               return [[], parts] unless parts.left && returns?(parts.left)
 
               lines, code = lowered(parts.left, indent)
-              [lines, parts.with(code:, pure: branch?(parts.left))]
+              [lines, parts.with(code:, pure: compound?(parts.left))]
             end
 
             def one_way_lines(parts, destination, indent)
@@ -365,7 +365,7 @@ module BareRuby
               return [[], condition_code(node)] unless returns?(node)
 
               lines, code = lowered(node, indent)
-              [lines, truth_code(code, expression_type(node), pure?(node) || branch?(node))]
+              [lines, truth_code(code, expression_type(node), pure?(node) || compound?(node))]
             end
 
             def condition_code(node) = truth_code(value_code(node), expression_type(node), pure?(node))
@@ -516,17 +516,17 @@ module BareRuby
               return [[], value_code(node)] unless returns?(node)
 
               case node
-              in _ if branch?(node) then lowered_branch(node, indent)
+              in _ if compound?(node) then lowered_compound(node, indent)
               in Compiler::ASTIR::BareRubyAST::CallNode then lowered_call(node, indent)
               in Compiler::ASTIR::BareRubyAST::WriteNode then [write_lines(node, indent), written_value(node)]
               end
             end
 
-            def lowered_branch(node, indent)
-              return [branch_lines(node, nil, indent), nil] if node.type == :nil
+            def lowered_compound(node, indent)
+              return [compound_lines(node, nil, indent), nil] if node.type == :nil
 
               name = temporary(node, node.type, "value")
-              [branch_lines(node, [:assign, name, node.type], indent), name]
+              [compound_lines(node, [:assign, name, node.type], indent), name]
             end
 
             def write_lines(node, indent)
