@@ -292,5 +292,173 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
     end
+
+    context "with an object passed to a method that does not return the parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}x = take(Rect.new(1, 2))
+        x
+      RUBY
+
+      let(:write) { nodes_of_kind(program_scope, :write).last }
+
+      it { expect(region_declarations(write, :value)).to match([region_of(sites.fetch(0))]) }
+    end
+
+    context "with an object passed to each method that returns the parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}def positional(value) = value
+        def keyword(value:) = value
+        def early(value)
+          return value if value.wide?
+          nil
+        end
+        def through_local(value)
+          local = value
+          local
+        end
+        def through_default(value, other = value) = other
+        def through_later(value) = later(value)
+        def later(value) = value
+        a = positional(Rect.new(1, 2))
+        b = keyword(value: Rect.new(1, 2))
+        c = early(Rect.new(1, 2))
+        d = through_local(Rect.new(1, 2))
+        e = through_default(Rect.new(1, 2))
+        f = through_later(Rect.new(1, 2))
+        [a, b, c, d, e, f]
+        nil
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object passed to a method that returns the parameter only through a recursive call" do
+      let(:source) { <<~RUBY }
+        #{prelude}def first(value, flag) = second(value, flag)
+        def second(value, flag) = flag ? value : first(value, true)
+        r = first(Rect.new(1, 2), false)
+        r
+        nil
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+    end
+
+    context "with an object that receives a call to each method that returns self" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Rect
+          def itself = self
+          def through_implicit_receiver = itself
+        end
+        a = Rect.new(1, 2).itself
+        b = Rect.new(1, 2).through_implicit_receiver
+        [a, b]
+        nil
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object that receives a call to a method that returns self through super" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Base
+          def itself = self
+        end
+        class Rect < Base
+          def itself = super
+        end
+        r = Rect.new(1, 2).itself
+        r
+        nil
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+    end
+
+    context "with an object passed to super that returns the parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Base
+          def pick(value) = value
+        end
+        class Picker < Base
+          def pick(value) = super
+        end
+        r = Picker.new.pick(Rect.new(1, 2))
+        r
+        nil
+      RUBY
+
+      let(:rect_site) { sites.fetch(1) }
+
+      it { expect(region_declarations(program_scope, :body)).to include(region_of(rect_site)) }
+    end
+
+    context "with an object assigned to an attribute whose assignment a variable takes" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Rect
+          def other=(value)
+            self
+          end
+        end
+        r = (Rect.new(1, 2).other = Rect.new(3, 4))
+        r
+        nil
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(1))]) }
+    end
+
+    context "with an object passed to a method of NilClass that returns the parameter when the receiver may be nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}class NilClass
+          def pick(value) = value
+        end
+        class Rect
+          def pick(value) = nil
+        end
+        flag = true
+        receiver = nil
+        receiver = Rect.new(1, 2) if flag
+        r = receiver.pick(Rect.new(3, 4))
+        r
+        nil
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object that yield passes to a block that returns it" do
+      let(:source) { <<~RUBY }
+        #{prelude}def run
+          r = yield(Rect.new(1, 2))
+          r
+          nil
+        end
+        run { |value| value }
+      RUBY
+
+      let(:run) { nodes_of_kind(tree, :method_definition).find { it.fetch(:fields).fetch(:name) == :run } }
+      let(:run_scope) { children(run, :body).fetch(0) }
+      let(:run_site) { nodes_of_kind(run_scope, :call).fetch(0) }
+
+      it { expect(region_declarations(run_scope, :body)).to match([region_of(run_site)]) }
+    end
+
+    context "with an object that a call passes to new" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Frame
+          def initialize(rect)
+            @width = rect.w
+          end
+        end
+        frame = Frame.new(Rect.new(1, 2))
+        frame
+        nil
+      RUBY
+
+      let(:write) { nodes_of_kind(program_scope, :write).last }
+
+      it { expect(region_declarations(write, :value)).to match([region_of(sites.fetch(1))]) }
+    end
   end
 end
