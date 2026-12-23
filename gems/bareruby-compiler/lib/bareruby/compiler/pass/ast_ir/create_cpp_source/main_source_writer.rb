@@ -16,6 +16,7 @@ module BareRuby
             def initialize(root)
               @root = root
               @names = {}.compare_by_identity
+              @destinations = {}.compare_by_identity
             end
 
             def source
@@ -128,7 +129,7 @@ module BareRuby
 
             def compound_lines(node, destination, indent)
               case node
-              in _ if loop?(node) then loop_lines(node, indent)
+              in _ if loop?(node) then loop_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_lines(node, destination, indent)
               else logical_lines(node, destination, indent)
@@ -141,16 +142,37 @@ module BareRuby
 
             def loop?(node) = LOOPS.any? { node.is_a?(it) }
 
-            def loop_lines(node, indent)
+            # A loop whose value is used tests its condition inside the body, since the value of a loop that
+            # its condition ends is nil and has to be written before the loop is left.
+            def loop_lines(node, destination, indent)
+              @destinations[node] = destination
+              inner = "#{indent}  "
+              stay, leave = loop_conditions(node)
+              body = body_lines(node.statements, nil, inner)
+              return ["#{indent}while (#{stay}) {", *body, "#{indent}}"] if destination.nil?
+
+              exit_lines = value_lines(nil, :nil, destination, "#{inner}  ")
+              exit_lines << "#{inner}  break;" unless return_destination?(destination)
+              ["#{indent}while (true) {", "#{inner}if (#{leave}) {", *exit_lines, "#{inner}}", *body, "#{indent}}"]
+            end
+
+            def loop_conditions(node)
               code = predicate_code(node.predicate)
-              code = "!(#{code})" if node.is_a?(Compiler::ASTIR::BareRubyAST::UntilNode)
-              ["#{indent}while (#{code}) {", *body_lines(node.statements, nil, "#{indent}  "), "#{indent}}"]
+              conditions = [code, "!(#{code})"]
+              node.is_a?(Compiler::ASTIR::BareRubyAST::WhileNode) ? conditions : conditions.reverse
             end
 
             def jump_lines(node, indent)
-              jump = node.is_a?(Compiler::ASTIR::BareRubyAST::NextNode) ? "continue" : "break"
-              [*body_lines(node.value, nil, indent), "#{indent}#{jump};"]
+              repeats = node.is_a?(Compiler::ASTIR::BareRubyAST::NextNode)
+              return [*body_lines(node.value, nil, indent), "#{indent}continue;"] if repeats
+
+              destination = @destinations.fetch(node.target)
+              lines = body_lines(node.value, destination, indent)
+              return_destination?(destination) ? lines : [*lines, "#{indent}break;"]
             end
+
+            # The return statement that writes the value also leaves the loop, so no jump follows it.
+            def return_destination?(destination) = destination&.first == :return
 
             def statement_write?(node)
               node.target.after.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode) &&
