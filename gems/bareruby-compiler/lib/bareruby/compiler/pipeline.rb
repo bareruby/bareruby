@@ -5,6 +5,7 @@ require_relative "pass/brast/desugar_bareruby_ast"
 require_relative "pass/brast/infer_types"
 require_relative "pass/brast/inline_blocks"
 require_relative "pass/brast/convert_symbols_to_ids"
+require_relative "pass/brast/place_objects"
 require_relative "pass/ast_ir/create_cpp_source"
 
 module BareRuby
