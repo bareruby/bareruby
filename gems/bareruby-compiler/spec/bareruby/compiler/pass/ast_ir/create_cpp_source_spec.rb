@@ -1541,5 +1541,75 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with while and until loops whose values are discarded, with a break and a next to the loop around each" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def flag(b) = b
+        def outer(c, d)
+          while c
+            until d
+              d = flag(c)
+              next flag(d) if d
+              break
+            end
+            c = d ? false : flag(c)
+          end
+          2
+        end
+        outer(true, false)
+        flag(true) while (t = false; t)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        bool flag_1(BareRuby::aot::Object*, bool);
+        int32_t outer_2(BareRuby::aot::Object*, bool, bool);
+        bool flag_1(BareRuby::aot::Object* self_3, bool b_4) {
+          return b_4;
+        }
+        int32_t outer_2(BareRuby::aot::Object* self_5, bool c_6, bool d_7) {
+          while (c_6) {
+            while (!(d_7)) {
+              d_7 = BareRuby::aot::flag_1(self_5, c_6);
+              if (d_7) {
+                BareRuby::aot::flag_1(self_5, d_7);
+                continue;
+              }
+              break;
+            }
+            if (d_7) {
+              c_6 = false;
+            } else {
+              c_6 = BareRuby::aot::flag_1(self_5, c_6);
+            }
+          }
+          return 2;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_8{&main_object};
+            bool t_9{};
+            BareRuby::aot::outer_2(self_8, true, false);
+            while ((t_9 = false, t_9)) {
+              BareRuby::aot::flag_1(self_8, true);
+            }
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end

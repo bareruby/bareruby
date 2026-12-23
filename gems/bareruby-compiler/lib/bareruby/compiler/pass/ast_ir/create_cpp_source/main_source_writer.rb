@@ -6,8 +6,9 @@ module BareRuby
       module ASTIR
         class CreateCppSource
           class MainSourceWriter # rubocop:disable Metrics/ClassLength -- one class writes every kind of node into main.cpp
+            LOOPS = [Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode].freeze
             COMPOUNDS = [
-              Compiler::ASTIR::BareRubyAST::IfNode, Compiler::ASTIR::BareRubyAST::CaseNode,
+              *LOOPS, Compiler::ASTIR::BareRubyAST::IfNode, Compiler::ASTIR::BareRubyAST::CaseNode,
               Compiler::ASTIR::BareRubyAST::AndNode, Compiler::ASTIR::BareRubyAST::OrNode
             ].freeze
             Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
@@ -115,17 +116,19 @@ module BareRuby
               return compound_lines(node, destination, indent) if compound?(node)
 
               case node
-              in Compiler::ASTIR::BareRubyAST::WriteNode[target:, value:] if destination.nil? && statement_write?(node)
-                variable = target.after.variable
-                body_lines(value, variable.type == :nil ? nil : [:write, variable], indent)
+              in Compiler::ASTIR::BareRubyAST::WriteNode if destination.nil? && statement_write?(node)
+                write_lines(node, indent)
               in Compiler::ASTIR::BareRubyAST::ReturnNode[value:] if compound_value?(value) || returns_in?(value)
                 body_lines(value, [:return, node.target.return_variable.type], indent)
+              in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode
+                jump_lines(node, indent)
               else delivery_lines(node, destination, indent)
               end
             end
 
             def compound_lines(node, destination, indent)
               case node
+              in _ if loop?(node) then loop_lines(node, indent)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_lines(node, destination, indent)
               else logical_lines(node, destination, indent)
@@ -135,6 +138,19 @@ module BareRuby
             def compound?(node) = COMPOUNDS.any? { node.is_a?(it) }
 
             def compound_value?(terminal) = compound?(terminal.before)
+
+            def loop?(node) = LOOPS.any? { node.is_a?(it) }
+
+            def loop_lines(node, indent)
+              code = predicate_code(node.predicate)
+              code = "!(#{code})" if node.is_a?(Compiler::ASTIR::BareRubyAST::UntilNode)
+              ["#{indent}while (#{code}) {", *body_lines(node.statements, nil, "#{indent}  "), "#{indent}}"]
+            end
+
+            def jump_lines(node, indent)
+              jump = node.is_a?(Compiler::ASTIR::BareRubyAST::NextNode) ? "continue" : "break"
+              [*body_lines(node.value, nil, indent), "#{indent}#{jump};"]
+            end
 
             def statement_write?(node)
               node.target.after.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode) &&
