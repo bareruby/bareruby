@@ -10,7 +10,7 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::IfNode, Compiler::ASTIR::BareRubyAST::CaseNode,
               Compiler::ASTIR::BareRubyAST::AndNode, Compiler::ASTIR::BareRubyAST::OrNode
             ].freeze
-            Logical = Data.define(:and_node, :prefix, :left, :type, :right)
+            Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
 
             def initialize(root)
               @root = root
@@ -115,10 +115,10 @@ module BareRuby
               return branch_lines(node, destination, indent) if branch?(node)
 
               case node
-              in Compiler::ASTIR::BareRubyAST::WriteNode[target:, value:] if destination.nil? && branching_write?(node)
+              in Compiler::ASTIR::BareRubyAST::WriteNode[target:, value:] if destination.nil? && statement_write?(node)
                 variable = target.after.variable
                 body_lines(value, variable.type == :nil ? nil : [:write, variable], indent)
-              in Compiler::ASTIR::BareRubyAST::ReturnNode[value:] if branching?(value)
+              in Compiler::ASTIR::BareRubyAST::ReturnNode[value:] if branching?(value) || returns_in?(value)
                 body_lines(value, [:return, node.target.return_variable.type], indent)
               else delivery_lines(node, destination, indent)
               end
@@ -136,11 +136,16 @@ module BareRuby
 
             def branching?(terminal) = branch?(terminal.before)
 
-            def branching_write?(node)
-              node.target.after.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode) && branching?(node.value)
+            def statement_write?(node)
+              node.target.after.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode) &&
+                (branching?(node.value) || returns?(node))
             end
 
             def delivery_lines(node, destination, indent)
+              if !node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode) && returns?(node)
+                lines, code = lowered(node, indent)
+                return [*lines, *value_lines(code, expression_type(node), destination, indent)]
+              end
               if destination.nil? || node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode)
                 return [expression(node)].compact.map { "#{indent}#{it};" }
               end
@@ -152,6 +157,7 @@ module BareRuby
               line = case destination
                      in nil then code
                      in [:write, variable] then "#{@names.fetch(variable)} = #{convert(code, type, variable.type)}"
+                     in [:assign, name, target_type] then "#{name} = #{convert(code, type, target_type)}"
                      in [:return, :nil] then "return #{code}".rstrip
                      in [:return, return_type] then "return #{convert(code, type, return_type)}"
                      end
@@ -159,34 +165,75 @@ module BareRuby
             end
 
             def if_lines(node, destination, indent)
-              arms = [[node.predicate, node.statements]]
+              arms = [if_arm(node)]
               otherwise = node.subsequent
               while chain(otherwise) in [Compiler::ASTIR::BareRubyAST::IfNode => elsif_node]
-                arms << [elsif_node.predicate, elsif_node.statements]
+                arms << if_arm(elsif_node)
                 otherwise = elsif_node.subsequent
               end
-              arm_lines(arms.map { |predicate, terminal| [-> { predicate_code(predicate) }, terminal] }, otherwise,
-                        destination, indent)
+              arm_lines(arms, otherwise, destination, indent)
+            end
+
+            def if_arm(node)
+              [->(indent) { predicate_parts(node.predicate, indent) }, returns_in?(node.predicate), node.statements]
             end
 
             def case_lines(node, destination, indent)
-              arms = chain(node.conditions).map { |when_node| [-> { when_condition(when_node) }, when_node.statements] }
-              arm_lines(arms, node.else_clause, destination, indent)
+              arm_lines(chain(node.conditions).map { when_arm(it) }, node.else_clause, destination, indent)
+            end
+
+            def when_arm(when_node)
+              [->(indent) { when_parts(when_node, indent) }, returns_in?(when_node.conditions), when_node.statements]
             end
 
             def when_condition(when_node)
               chain(when_node.conditions).map { condition_code(it) }.join(" || ")
             end
 
+            # Ruby tries the conditions after the first true one no more, so a later condition that returns
+            # runs only while the ones before it were false.
+            def when_parts(when_node, indent)
+              first, *rest = chain(when_node.conditions)
+              lines, code = condition_parts(first, indent)
+              return [lines, [code, *rest.map { condition_code(it) }].join(" || ")] unless rest.any? { returns?(it) }
+
+              match = temporary(when_node, :Bool, "match")
+              lines << "#{indent}#{match} = #{code};"
+              rest.each do |condition|
+                held, test = condition_parts(condition, "#{indent}  ")
+                lines.push("#{indent}if (!#{match}) {", *held, "#{indent}  #{match} = #{test};", "#{indent}}")
+              end
+              [lines, match]
+            end
+
+            # An elsif or a when whose condition returns is nested in the else of the arms before it,
+            # since its condition must not run before theirs turn out false.
             def arm_lines(arms, otherwise, destination, indent)
-              lines = arms.each_with_index.flat_map do |(condition, terminal), index|
-                ["#{indent}#{"} else " unless index.zero?}if (#{condition.call}) {",
-                 *body_lines(terminal, destination, "#{indent}  ")]
-              end
-              unless destination.nil? && chain(otherwise).empty?
-                lines.push("#{indent}} else {", *body_lines(otherwise, destination, "#{indent}  "))
-              end
-              lines << "#{indent}}"
+              split = (1...arms.size).find { arms[it][1] } || arms.size
+              lines = arm_heads(arms.first(split), destination, indent)
+              return [*lines, *nested_arm_lines(arms.drop(split), otherwise, destination, indent)] if split < arms.size
+
+              [*lines, *otherwise_lines(otherwise, destination, indent)]
+            end
+
+            def arm_heads(arms, destination, indent)
+              arms.each_with_index.flat_map { |arm, index| arm_head_lines(arm, index, destination, indent) }
+            end
+
+            def otherwise_lines(otherwise, destination, indent)
+              return ["#{indent}}"] if destination.nil? && chain(otherwise).empty?
+
+              ["#{indent}} else {", *body_lines(otherwise, destination, "#{indent}  "), "#{indent}}"]
+            end
+
+            def arm_head_lines((condition, _returning, terminal), index, destination, indent)
+              prelude, code = condition.call(indent)
+              [*prelude, "#{indent}#{"} else " unless index.zero?}if (#{code}) {",
+               *body_lines(terminal, destination, "#{indent}  ")]
+            end
+
+            def nested_arm_lines(arms, otherwise, destination, indent)
+              ["#{indent}} else {", *arm_lines(arms, otherwise, destination, "#{indent}  "), "#{indent}}"]
             end
 
             # A one-way && or || runs its sides in sequence instead of in an if,
@@ -196,6 +243,8 @@ module BareRuby
               lines = parts.prefix.flat_map { statement_lines(it, nil, indent) }
               return [*lines, *one_way_lines(parts, destination, indent)] if one_way?(parts)
 
+              held, parts = held_left(parts, indent)
+              lines.concat(held)
               condition, value = logical_condition(parts, !destination.nil?)
               return [*lines, *guard_lines(parts, condition, indent)] if destination.nil?
 
@@ -205,7 +254,16 @@ module BareRuby
             def logical_parts(node)
               *prefix, left = chain(node.left)
               type = left ? expression_type(left) : :nil
-              Logical.new(node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode), prefix, left, type, node.right)
+              and_node = node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode)
+              Logical.new(and_node, prefix, left, type, node.right, nil, left.nil? || pure?(left))
+            end
+
+            # A left side that returns runs as statements before the if, which then tests what they left.
+            def held_left(parts, indent)
+              return [[], parts] unless parts.left && returns?(parts.left)
+
+              lines, code = lowered(parts.left, indent)
+              [lines, parts.with(code:, pure: branch?(parts.left))]
             end
 
             def one_way_lines(parts, destination, indent)
@@ -214,8 +272,8 @@ module BareRuby
             end
 
             def logical_condition(parts, value_used)
-              left_code, value = left_value(parts.left, parts.type, value_used && value_needed?(parts))
-              [truth_code(left_code, parts.type, parts.left.nil? || pure?(parts.left)), value]
+              left_code, value = left_value(parts, value_used && value_needed?(parts))
+              [truth_code(left_code, parts.type, parts.pure), value]
             end
 
             def guard_lines(parts, condition, indent)
@@ -258,11 +316,11 @@ module BareRuby
               parts.and_node ? parts.type == :Bool? : !%i[Bool Bool?].include?(parts.type)
             end
 
-            def left_value(left, type, needed)
-              code = left && value_code(left)
-              return [code, code] unless needed && !pure?(left)
+            def left_value(parts, needed)
+              code = parts.code || (parts.left && value_code(parts.left))
+              return [code, code] unless needed && !parts.pure
 
-              name = temporary(left, type, "left")
+              name = temporary(parts.left, parts.type, "left")
               ["#{name} = #{code}", name]
             end
 
@@ -292,6 +350,22 @@ module BareRuby
               code = condition_code(last)
               prefix = statements.filter_map { expression(it) }
               prefix.empty? ? code : "(#{[*prefix, code].join(", ")})"
+            end
+
+            def predicate_parts(terminal, indent)
+              *statements, last = chain(terminal)
+              return [[], predicate_code(terminal)] unless returns_in?(terminal)
+
+              lines = statements.flat_map { statement_lines(it, nil, indent) }
+              held, code = condition_parts(last, indent)
+              [[*lines, *held], code]
+            end
+
+            def condition_parts(node, indent)
+              return [[], condition_code(node)] unless returns?(node)
+
+              lines, code = lowered(node, indent)
+              [lines, truth_code(code, expression_type(node), pure?(node) || branch?(node))]
             end
 
             def condition_code(node) = truth_code(value_code(node), expression_type(node), pure?(node))
@@ -427,9 +501,82 @@ module BareRuby
 
             def call(node)
               codes, evaluations = operand_codes(call_operands(node))
-              codes.unshift(@names.fetch(@self_variable)) if node.receiver.after.terminal?
-              call_code = "BareRuby::aot::#{@names.fetch(node.callee)}(#{codes.join(", ")})"
-              evaluations.empty? ? call_code : "(#{[*evaluations, call_code].join(", ")})"
+              call_code(node, codes, evaluations)
+            end
+
+            def call_code(node, codes, evaluations)
+              codes = [@names.fetch(@self_variable), *codes] if node.receiver.after.terminal?
+              code = "BareRuby::aot::#{@names.fetch(node.callee)}(#{codes.join(", ")})"
+              evaluations.empty? ? code : "(#{[*evaluations, code].join(", ")})"
+            end
+
+            # A C++ expression cannot hold a return statement, so an expression that returns is written as
+            # the statements that run before it and the expression that reads what they left.
+            def lowered(node, indent)
+              return [[], value_code(node)] unless returns?(node)
+
+              case node
+              in _ if branch?(node) then lowered_branch(node, indent)
+              in Compiler::ASTIR::BareRubyAST::CallNode then lowered_call(node, indent)
+              in Compiler::ASTIR::BareRubyAST::WriteNode then [write_lines(node, indent), written_value(node)]
+              end
+            end
+
+            def lowered_branch(node, indent)
+              return [branch_lines(node, nil, indent), nil] if node.type == :nil
+
+              name = temporary(node, node.type, "value")
+              [branch_lines(node, [:assign, name, node.type], indent), name]
+            end
+
+            def write_lines(node, indent)
+              variable = node.target.after.variable
+              body_lines(node.value, variable.type == :nil ? nil : [:write, variable], indent)
+            end
+
+            def written_value(node)
+              variable = node.target.after.variable
+              return nil if variable.type == :nil
+
+              stored_value(@names.fetch(variable), variable.type, expression_type(node))
+            end
+
+            # The operands before the last one that returns are held in temporaries, so a branch that writes
+            # a local variable after one of them is read does not change the value passed.
+            def lowered_call(node, indent)
+              operands = call_operands(node)
+              last = operands.rindex { |value, _type| returns?(value) }
+              lines, codes = held_operands(operands.first(last + 1), indent)
+              rest, evaluations = operand_codes(operands.drop(last + 1))
+              [lines, call_code(node, [*codes, *rest], evaluations)]
+            end
+
+            def held_operands(operands, indent)
+              lines = []
+              codes = []
+              operands.each do |value, type|
+                code, held = held_operand(value, type, indent)
+                lines.concat(held)
+                codes << code unless type == :nil
+              end
+              [lines, codes]
+            end
+
+            def held_operand(value, type, indent)
+              return [nil, statement_lines(value, nil, indent)] if type == :nil
+              return [convert(value_code(value), expression_type(value), type), []] if constant?(value)
+
+              name = temporary(value, type)
+              [name, statement_lines(value, [:assign, name, type], indent)]
+            end
+
+            def returns_in?(terminal) = chain(terminal).any? { returns?(it) }
+
+            def returns?(node)
+              return true if node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode)
+              return false if node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+
+              node.sub_code_blocks.each_value.any? { |terminal| chain(terminal).any? { returns?(it) } }
             end
 
             def call_operands(node)
@@ -472,12 +619,17 @@ module BareRuby
             def write_value(node)
               code = write(node)
               storage_type = node.target.after.variable.type
-              value_type = expression_type(node)
               return code if storage_type == :nil
-              return "(#{code})" unless nilable?(storage_type) && !nilable?(value_type) && value_type != :nil
-              return "((#{code}) == 1)" if storage_type == :Bool?
 
-              "(#{code}).value"
+              stored_value("(#{code})", storage_type, expression_type(node))
+            end
+
+            # Ruby gives the assigned value, so a variable that may be nil gives back the value it was given.
+            def stored_value(code, storage_type, value_type)
+              return code unless nilable?(storage_type) && !nilable?(value_type) && value_type != :nil
+              return "(#{code} == 1)" if storage_type == :Bool?
+
+              "#{code}.value"
             end
 
             def convert(code, from_type, to_type)
