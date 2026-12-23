@@ -3683,5 +3683,148 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with ifs that return in the values of assignments and or-assignments to global and class variables" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def set(c)
+          $level = c ? (return 3) : 4
+          5
+        end
+        class Memo
+          def self.take(a, b) = b
+          def self.get(c) = (@@value ||= c ? (return 6) : 7)
+          def self.put(c, n)
+            take(n, @@value = c ? (return 8) : 9)
+          end
+        end
+        d = Memo.get(true)
+        e = Memo.get(false)
+        class Child < Memo
+          @@value = 1
+          def self.fill(c, n)
+            take(n, @@value &&= c ? (return 2) : 3)
+          end
+        end
+        a = set(true)
+        b = set(false)
+        f = Memo.put(false, 1)
+        g = Child.fill(false, 1)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        BareRuby::Nilable<int32_t> level_7{};
+        int32_t value_8{};
+        bool value_8_initialized{};
+        int32_t value_9{};
+        bool value_9_initialized{};
+        int32_t set_1(BareRuby::aot::Object*, bool);
+        int32_t take_2(int32_t, int32_t);
+        int32_t take_3(int32_t, int32_t);
+        int32_t get_4(bool);
+        int32_t put_5(bool, int32_t);
+        int32_t fill_6(bool, int32_t);
+        int32_t set_1(BareRuby::aot::Object* self_10, bool c_11) {
+          if (c_11) {
+            return 3;
+          } else {
+            level_7 = BareRuby::Nilable<int32_t>{true, 4};
+          }
+          return 5;
+        }
+        int32_t take_2(int32_t a_12, int32_t b_13) {
+          return b_13;
+        }
+        int32_t take_3(int32_t a_14, int32_t b_15) {
+          return b_15;
+        }
+        int32_t get_4(bool c_16) {
+          if (value_8_initialized) {
+            return value_8;
+          } else {
+            if (c_16) {
+              return 6;
+            } else {
+              value_8 = 7;
+            }
+            value_8_initialized = true;
+            return value_8;
+          }
+        }
+        int32_t put_5(bool c_17, int32_t n_18) {
+          int32_t arg_19{};
+          int32_t arg_20{};
+          arg_19 = n_18;
+          if (c_17) {
+            return 8;
+          } else {
+            value_8 = 9;
+          }
+          value_8_initialized = true;
+          arg_20 = value_8;
+          return BareRuby::aot::take_2(arg_19, arg_20);
+        }
+        int32_t fill_6(bool c_21, int32_t n_22) {
+          int32_t arg_23{};
+          int32_t arg_24{};
+          int32_t assigned_25{};
+          arg_23 = n_22;
+          if (c_21) {
+            return 2;
+          } else {
+            assigned_25 = 3;
+          }
+          if (value_8_initialized) {
+            value_8 = assigned_25;
+          } else {
+            value_9 = assigned_25;
+            value_9_initialized = true;
+          }
+          arg_24 = assigned_25;
+          return BareRuby::aot::take_3(arg_23, arg_24);
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_25{&main_object};
+            int32_t d_26{};
+            int32_t e_27{};
+            int32_t a_28{};
+            int32_t b_29{};
+            int32_t f_30{};
+            int32_t g_31{};
+            d_26 = BareRuby::aot::get_4(true);
+            e_27 = BareRuby::aot::get_4(false);
+            {
+              int32_t assigned_32{};
+              assigned_32 = 1;
+              if (BareRuby::aot::value_8_initialized) {
+                BareRuby::aot::value_8 = assigned_32;
+              } else {
+                BareRuby::aot::value_9 = assigned_32;
+                BareRuby::aot::value_9_initialized = true;
+              }
+            }
+            a_28 = BareRuby::aot::set_1(self_25, true);
+            b_29 = BareRuby::aot::set_1(self_25, false);
+            f_30 = BareRuby::aot::put_5(false, 1);
+            g_31 = BareRuby::aot::fill_6(false, 1);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end
