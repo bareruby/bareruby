@@ -536,7 +536,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode | Compiler::ASTIR::BareRubyAST::IfNode |
                  Compiler::ASTIR::BareRubyAST::CaseNode | Compiler::ASTIR::BareRubyAST::AndNode |
-                 Compiler::ASTIR::BareRubyAST::OrNode | Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode
+                 Compiler::ASTIR::BareRubyAST::OrNode | Compiler::ASTIR::BareRubyAST::WhileNode |
+                 Compiler::ASTIR::BareRubyAST::UntilNode | Compiler::ASTIR::BareRubyAST::StatementsNode
                 node.type
               in Compiler::ASTIR::BareRubyAST::WriteNode then expression_type(node.value.after)
               in Compiler::ASTIR::BareRubyAST::CallNode then node.callee.return_variable.type
@@ -560,6 +561,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_expression(node)
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
                 logical_expression(node)
+              in Compiler::ASTIR::BareRubyAST::StatementsNode then branch_value(node.body, node.type)
               in Compiler::ASTIR::BareRubyAST::ClassNode then chain(node.body.after.body) => []
               end
             end
