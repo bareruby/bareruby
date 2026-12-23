@@ -1964,5 +1964,114 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with calls whose blocks are expanded, used as statements, a written value and a returned value" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def helper(n) = n
+        def twice
+          helper(3)
+          yield 1
+          yield 2
+        end
+        def last = yield
+        def run(n)
+          twice { |m| helper(m) }
+          x = last { helper(n); 4 }
+          return last { x }
+        end
+        def inner(c) = last { c }
+        run(5)
+        inner(true)
+        twice { |m| helper(m) }
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t helper_1(BareRuby::aot::Object*, int32_t);
+        int32_t run_2(BareRuby::aot::Object*, int32_t);
+        bool inner_3(BareRuby::aot::Object*, bool);
+        int32_t helper_1(BareRuby::aot::Object* self_4, int32_t n_5) {
+          return n_5;
+        }
+        int32_t run_2(BareRuby::aot::Object* self_6, int32_t n_7) {
+          int32_t x_8{};
+          BareRuby::aot::Object* self_9{};
+          int32_t m_10{};
+          int32_t m_11{};
+          BareRuby::aot::Object* self_12{};
+          BareRuby::aot::Object* self_13{};
+          {
+            self_9 = self_6;
+            BareRuby::aot::helper_1(self_9, 3);
+            {
+              m_10 = 1;
+              BareRuby::aot::helper_1(self_6, m_10);
+            }
+            {
+              m_11 = 2;
+              BareRuby::aot::helper_1(self_6, m_11);
+            }
+          }
+          {
+            self_12 = self_6;
+            {
+              BareRuby::aot::helper_1(self_6, n_7);
+              x_8 = 4;
+            }
+          }
+          {
+            self_13 = self_6;
+            {
+              return x_8;
+            }
+          }
+        }
+        bool inner_3(BareRuby::aot::Object* self_14, bool c_15) {
+          BareRuby::aot::Object* self_16{};
+          {
+            self_16 = self_14;
+            {
+              return c_15;
+            }
+          }
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_17{&main_object};
+            BareRuby::aot::Object* self_18{};
+            int32_t m_19{};
+            int32_t m_20{};
+            BareRuby::aot::run_2(self_17, 5);
+            BareRuby::aot::inner_3(self_17, true);
+            {
+              self_18 = self_17;
+              BareRuby::aot::helper_1(self_18, 3);
+              {
+                m_19 = 1;
+                BareRuby::aot::helper_1(self_17, m_19);
+              }
+              {
+                m_20 = 2;
+                BareRuby::aot::helper_1(self_17, m_20);
+              }
+            }
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end

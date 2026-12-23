@@ -9,7 +9,8 @@ module BareRuby
             LOOPS = [Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode].freeze
             COMPOUNDS = [
               *LOOPS, Compiler::ASTIR::BareRubyAST::IfNode, Compiler::ASTIR::BareRubyAST::CaseNode,
-              Compiler::ASTIR::BareRubyAST::AndNode, Compiler::ASTIR::BareRubyAST::OrNode
+              Compiler::ASTIR::BareRubyAST::AndNode, Compiler::ASTIR::BareRubyAST::OrNode,
+              Compiler::ASTIR::BareRubyAST::StatementsNode
             ].freeze
             STEPS = [
               *LOOPS, Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
@@ -43,6 +44,11 @@ module BareRuby
               nodes
             end
 
+            def function_definitions
+              called = called_methods
+              chain(@root.programs).flat_map { method_definitions(it) }.select { called.key?(it) }
+            end
+
             def method_definitions(program)
               chain(program.scope.after.body).select { |node| function?(node) }
             end
@@ -52,12 +58,35 @@ module BareRuby
                 !self_variable(node.body.after).type.nil?
             end
 
+            # InlineBlocks leaves the definition of a method whose calls it expanded, so only a method that
+            # a call left in the tree reaches becomes a function.
+            def called_methods
+              called = {}.compare_by_identity
+              pending = chain(@root.programs)
+              until pending.empty?
+                node = pending.shift
+                reached = callees(node).reject { called.key?(it) }
+                reached.each { called[it] = true }
+                pending.concat(reached, inner_nodes(node))
+              end
+              called
+            end
+
+            def callees(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) ? [node.callee, node.nil_callee].compact : []
+            end
+
+            def inner_nodes(node)
+              nodes = node.sub_code_blocks.each_value.flat_map { chain(it) }
+              nodes.grep_v(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+            end
+
             def self_variable(scope) = chain(scope.variables).find { it.name == :self }
 
             def function_name(name) = name.to_s.sub(/\?\z/, "_p").sub(/!\z/, "_bang")
 
             def namespace_lines
-              functions = chain(@root.programs).flat_map { method_definitions(it) }
+              functions = function_definitions
               functions.each { @names[it] = "#{function_name(it.name)}_#{@names.size + 1}" }
               declarations = functions.map { function_declaration(it) }
               definitions = functions.flat_map { function_lines(it) }
@@ -134,10 +163,15 @@ module BareRuby
             def compound_lines(node, destination, indent)
               case node
               in _ if loop?(node) then loop_lines(node, destination, indent)
+              in Compiler::ASTIR::BareRubyAST::StatementsNode then block_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_lines(node, destination, indent)
               else logical_lines(node, destination, indent)
               end
+            end
+
+            def block_lines(node, destination, indent)
+              ["#{indent}{", *body_lines(node.body, destination, "#{indent}  "), "#{indent}}"]
             end
 
             def compound?(node) = COMPOUNDS.any? { node.is_a?(it) }
@@ -462,7 +496,7 @@ module BareRuby
             end
 
             def initial_value(variable)
-              return "&main_object" if variable.name == :self
+              return "&main_object" if variable.equal?(@self_variable)
 
               "2" if variable.type == :Bool?
             end
