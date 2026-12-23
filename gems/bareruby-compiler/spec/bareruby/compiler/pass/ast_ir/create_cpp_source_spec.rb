@@ -3173,5 +3173,133 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with constants assigned at the top level, in bodies and through a class, each read from one place" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        LIMIT = 10
+        module Config
+          RATE = 2.5
+          def self.rate = RATE
+          class << self
+            SIZE = 3
+            def size = SIZE
+          end
+        end
+        def config = Config
+        def add(a, b) = b
+        Config::DEPTH = 4
+        ::TOP = 5
+        config::WIDTH = 6
+        NONE = nil
+        K = Config
+        a = Config.rate
+        b = Config.size
+        c = K::DEPTH
+        d = ::TOP
+        e = config::WIDTH
+        f = (LAST = 7)
+        g = K.rate
+        h = add(LIMIT, (K2 = Config).size)
+        i = NONE ? 1 : 2
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t LIMIT_5{};
+        bool LIMIT_5_initialized{};
+        float RATE_6{};
+        bool RATE_6_initialized{};
+        int32_t SIZE_7{};
+        bool SIZE_7_initialized{};
+        int32_t DEPTH_8{};
+        bool DEPTH_8_initialized{};
+        int32_t TOP_9{};
+        bool TOP_9_initialized{};
+        int32_t WIDTH_10{};
+        bool WIDTH_10_initialized{};
+        bool NONE_11_initialized{};
+        bool K_12_initialized{};
+        int32_t LAST_13{};
+        bool LAST_13_initialized{};
+        bool K2_14_initialized{};
+        float rate_1();
+        int32_t size_2();
+        void config_3(BareRuby::aot::Object*);
+        int32_t add_4(BareRuby::aot::Object*, int32_t, int32_t);
+        float rate_1() {
+          return RATE_6;
+        }
+        int32_t size_2() {
+          return SIZE_7;
+        }
+        void config_3(BareRuby::aot::Object* self_15) {
+        }
+        int32_t add_4(BareRuby::aot::Object* self_16, int32_t a_17, int32_t b_18) {
+          return b_18;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_19{&main_object};
+            float a_20{};
+            int32_t b_21{};
+            int32_t c_22{};
+            int32_t d_23{};
+            int32_t e_24{};
+            int32_t f_25{};
+            float g_26{};
+            int32_t h_27{};
+            int32_t i_28{};
+            int32_t arg_29{};
+            int32_t arg_30{};
+            BareRuby::aot::LIMIT_5 = 10;
+            BareRuby::aot::LIMIT_5_initialized = true;
+            {
+              BareRuby::aot::RATE_6 = 2.5f;
+              BareRuby::aot::RATE_6_initialized = true;
+              {
+                BareRuby::aot::SIZE_7 = 3;
+                BareRuby::aot::SIZE_7_initialized = true;
+              }
+            }
+            BareRuby::aot::DEPTH_8 = 4;
+            BareRuby::aot::DEPTH_8_initialized = true;
+            BareRuby::aot::TOP_9 = 5;
+            BareRuby::aot::TOP_9_initialized = true;
+            BareRuby::aot::config_3(self_19);
+            BareRuby::aot::WIDTH_10 = 6;
+            BareRuby::aot::WIDTH_10_initialized = true;
+            BareRuby::aot::NONE_11_initialized = true;
+            BareRuby::aot::K_12_initialized = true;
+            a_20 = BareRuby::aot::rate_1();
+            b_21 = BareRuby::aot::size_2();
+            c_22 = BareRuby::aot::DEPTH_8;
+            d_23 = BareRuby::aot::TOP_9;
+            e_24 = (BareRuby::aot::config_3(self_19), BareRuby::aot::WIDTH_10);
+            f_25 = (BareRuby::aot::LAST_13 = 7, BareRuby::aot::LAST_13_initialized = true, BareRuby::aot::LAST_13);
+            g_26 = BareRuby::aot::rate_1();
+            h_27 = (arg_29 = BareRuby::aot::LIMIT_5, arg_30 = (BareRuby::aot::K2_14_initialized = true, BareRuby::aot::size_2()), BareRuby::aot::add_4(self_19, arg_29, arg_30));
+            if (false) {
+              i_28 = 1;
+            } else {
+              i_28 = 2;
+            }
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end
