@@ -15,6 +15,7 @@ module BareRuby
             def initialize(root)
               @root = root
               @names = {}.compare_by_identity
+              @passed_variables = passed_variables(root).to_h { [it, true] }.compare_by_identity
             end
 
             def source
@@ -35,6 +36,12 @@ module BareRuby
                 node = node.after
               end
               nodes
+            end
+
+            def passed_variables(node)
+              passed = node.is_a?(Compiler::ASTIR::BareRubyAST::ArgumentNode) ? [node.parameter].compact : []
+              children = node.sub_code_blocks.each_value.flat_map { chain(it) }
+              [*passed, *children.flat_map { passed_variables(it) }]
             end
 
             def method_definitions(program)
@@ -64,7 +71,12 @@ module BareRuby
 
             def parameters(method) = [*chain(method.positional_parameters), *chain(method.keyword_parameters)]
 
-            def bound_variables(method) = [self_variable(method.body.after), *parameters(method).map(&:variable)]
+            # Calls that pass different parameters call different copies of a method, so a parameter that no
+            # argument of the program passes is a local variable that always takes its default value.
+            def bound_variables(method)
+              passed = parameters(method).map(&:variable).select { @passed_variables.key?(it) }
+              [self_variable(method.body.after), *passed]
+            end
 
             def parameter_variables(method) = bound_variables(method).reject { it.type == :nil }
 
@@ -78,7 +90,7 @@ module BareRuby
               @temporaries = []
               parameters = name_variables(parameter_variables(method)).map { "#{cpp_type(it.type)} #{@names[it]}" }
               declarations = declaration_lines(local_variables(method), "  ")
-              statements = function_body_lines(method)
+              statements = [*default_lines(method), *function_body_lines(method)]
               temporaries = @temporaries.map { "  #{it}" }
               ["#{function_header(method, parameters)} {", *declarations, *temporaries, *statements, "}"]
             end
@@ -86,6 +98,13 @@ module BareRuby
             def local_variables(method)
               chain(method.body.after.variables) - [*bound_variables(method), method.return_variable]
             end
+
+            def default_lines(method)
+              omitted = parameters(method).reject { @passed_variables.key?(it.variable) }
+              omitted.flat_map { body_lines(it.value, write_destination(it.variable), "  ") }
+            end
+
+            def write_destination(variable) = (variable.type == :nil ? nil : [:write, variable])
 
             def function_body_lines(method)
               type = method.return_variable.type
@@ -116,7 +135,7 @@ module BareRuby
               case node
               in Compiler::ASTIR::BareRubyAST::WriteNode[target:, value:] if destination.nil? && statement_write?(node)
                 variable = target.after.variable
-                body_lines(value, variable.type == :nil ? nil : [:write, variable], indent)
+                body_lines(value, write_destination(variable), indent)
               in Compiler::ASTIR::BareRubyAST::ReturnNode[value:] if branching?(value) || returns_in?(value)
                 body_lines(value, [:return, node.target.return_variable.type], indent)
               else delivery_lines(node, destination, indent)
@@ -531,7 +550,7 @@ module BareRuby
 
             def write_lines(node, indent)
               variable = node.target.after.variable
-              body_lines(node.value, variable.type == :nil ? nil : [:write, variable], indent)
+              body_lines(node.value, write_destination(variable), indent)
             end
 
             def written_value(node)
