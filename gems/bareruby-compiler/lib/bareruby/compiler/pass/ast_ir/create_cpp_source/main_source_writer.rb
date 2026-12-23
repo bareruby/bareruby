@@ -62,11 +62,11 @@ module BareRuby
               "#{function_header(method, parameter_variables(method).map { cpp_type(it.type) })};"
             end
 
-            def positional_variables(method) = chain(method.positional_parameters).map(&:variable)
+            def parameters(method) = [*chain(method.positional_parameters), *chain(method.keyword_parameters)]
 
-            def parameter_variables(method)
-              [self_variable(method.body.after), *positional_variables(method)].reject { it.type == :nil }
-            end
+            def bound_variables(method) = [self_variable(method.body.after), *parameters(method).map(&:variable)]
+
+            def parameter_variables(method) = bound_variables(method).reject { it.type == :nil }
 
             def function_header(method, parameters)
               type = method.return_variable.type
@@ -84,8 +84,7 @@ module BareRuby
             end
 
             def local_variables(method)
-              excluded = [@self_variable, *positional_variables(method), method.return_variable]
-              chain(method.body.after.variables) - excluded
+              chain(method.body.after.variables) - [*bound_variables(method), method.return_variable]
             end
 
             def function_body_lines(method)
@@ -504,9 +503,10 @@ module BareRuby
               call_code(node, codes, evaluations)
             end
 
+            # The operands are evaluated in the order they are written and passed in the order of the parameters.
             def call_code(node, codes, evaluations)
-              codes = [@names.fetch(@self_variable), *codes] if node.receiver.after.terminal?
-              code = "BareRuby::aot::#{@names.fetch(node.callee)}(#{codes.join(", ")})"
+              arguments = parameter_variables(node.callee).map { codes.fetch(it) { @names.fetch(@self_variable) } }
+              code = "BareRuby::aot::#{@names.fetch(node.callee)}(#{arguments.join(", ")})"
               evaluations.empty? ? code : "(#{[*evaluations, code].join(", ")})"
             end
 
@@ -545,19 +545,18 @@ module BareRuby
             # a local variable after one of them is read does not change the value passed.
             def lowered_call(node, indent)
               operands = call_operands(node)
-              last = operands.rindex { |value, _type| returns?(value) }
+              last = operands.rindex { |_variable, value, _type| returns?(value) }
               lines, codes = held_operands(operands.first(last + 1), indent)
               rest, evaluations = operand_codes(operands.drop(last + 1))
-              [lines, call_code(node, [*codes, *rest], evaluations)]
+              [lines, call_code(node, codes.merge(rest), evaluations)]
             end
 
             def held_operands(operands, indent)
               lines = []
-              codes = []
-              operands.each do |value, type|
-                code, held = held_operand(value, type, indent)
+              codes = {}
+              operands.each do |variable, value, type|
+                codes[variable], held = held_operand(value, type, indent)
                 lines.concat(held)
-                codes << code unless type == :nil
               end
               [lines, codes]
             end
@@ -581,14 +580,16 @@ module BareRuby
 
             def call_operands(node)
               receiver = node.receiver.after
-              operands = chain(node.arguments).map { [it.value.after, it.parameter.type] }
-              receiver.terminal? ? operands : [[receiver, expression_type(receiver)], *operands]
+              operands = chain(node.arguments).map { [it.parameter, it.value.after, it.parameter.type] }
+              return operands if receiver.terminal?
+
+              [[self_variable(node.callee.body.after), receiver, expression_type(receiver)], *operands]
             end
 
             def operand_codes(operands)
-              ordered = operands.count { |value, _type| !constant?(value) } >= 2
-              pairs = operands.map { |value, type| operand_code(value, type, ordered) }
-              [pairs.filter_map(&:first), pairs.filter_map(&:last)]
+              ordered = operands.count { |_variable, value, _type| !constant?(value) } >= 2
+              pairs = operands.map { |_variable, value, type| operand_code(value, type, ordered) }
+              [operands.map(&:first).zip(pairs.map(&:first)).to_h, pairs.filter_map(&:last)]
             end
 
             def operand_code(value, type, ordered)
