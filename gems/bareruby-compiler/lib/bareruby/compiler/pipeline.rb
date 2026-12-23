@@ -17,6 +17,7 @@ module BareRuby
         Pass::BRAST::InferTypes,
         Pass::BRAST::InlineBlocks,
         Pass::BRAST::ConvertSymbolsToIDs,
+        Pass::BRAST::PlaceObjects,
         Pass::ASTIR::CreateCppSource
       ].freeze
 
