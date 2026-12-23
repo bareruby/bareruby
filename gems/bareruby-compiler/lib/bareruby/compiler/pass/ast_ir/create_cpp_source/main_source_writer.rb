@@ -16,6 +16,10 @@ module BareRuby
               *LOOPS, Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
               Compiler::ASTIR::BareRubyAST::NextNode
             ].freeze
+            CLASS_DEFINITIONS = [
+              Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode,
+              Compiler::ASTIR::BareRubyAST::SingletonClassNode
+            ].freeze
             Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
 
             def initialize(root)
@@ -122,13 +126,12 @@ module BareRuby
             end
 
             def function_lines(method)
-              @self_variable = self_variable(method.body.after)
-              @temporaries = []
+              scope = method.body.after
+              type = method.return_variable.type
+              destination = [:return, type] unless type == :nil
               parameters = name_variables(parameter_variables(method)).map { "#{cpp_type(it.type)} #{@names[it]}" }
-              declarations = declaration_lines(local_variables(method), "  ")
-              statements = [*default_lines(method), *function_body_lines(method)]
-              temporaries = @temporaries.map { "  #{it}" }
-              ["#{function_header(method, parameters)} {", *declarations, *temporaries, *statements, "}"]
+              lines = scope_lines(scope, local_variables(method), destination, "  ") { default_lines(method) }
+              ["#{function_header(method, parameters)} {", *lines, "}"]
             end
 
             def local_variables(method)
@@ -142,18 +145,30 @@ module BareRuby
 
             def write_destination(variable) = (variable.type == :nil ? nil : [:write, variable])
 
-            def function_body_lines(method)
-              type = method.return_variable.type
-              body_lines(method.body.after.body, type == :nil ? nil : [:return, type], "  ")
-            end
-
             def program_lines(program)
               scope = program.scope.after
+              ["  {", *scope_lines(scope, chain(scope.variables), nil, "    "), "  }"]
+            end
+
+            def class_definition?(node) = CLASS_DEFINITIONS.any? { node.is_a?(it) }
+
+            # The body of a class is written inside the scope around it, which goes on using its own self
+            # and temporaries after the body. The lines a block gives run before the body.
+            def scope_lines(scope, variables, destination, indent)
+              outer = [@self_variable, @temporaries]
               @self_variable = self_variable(scope)
               @temporaries = []
-              declarations = declaration_lines(chain(scope.variables), "    ")
-              statements = body_lines(scope.body, nil, "    ")
-              ["  {", *declarations, *@temporaries.map { "    #{it}" }, *statements, "  }"]
+              declarations = declaration_lines(variables, indent)
+              statements = [*(yield if block_given?), *body_lines(scope.body, destination, indent)]
+              [*declarations, *@temporaries.map { "#{indent}#{it}" }, *statements]
+            ensure
+              @self_variable, @temporaries = outer
+            end
+
+            def class_lines(node, indent)
+              scope = node.body.after
+              lines = scope_lines(scope, chain(scope.variables) - [self_variable(scope)], nil, "#{indent}  ")
+              lines.empty? ? [] : ["#{indent}{", *lines, "#{indent}}"]
             end
 
             # Branches take the destination of their value instead of becoming a conditional expression,
@@ -167,6 +182,7 @@ module BareRuby
 
             def statement_lines(node, destination, indent)
               return compound_lines(node, destination, indent) if compound?(node)
+              return class_lines(node, indent) if class_definition?(node)
 
               case node
               in Compiler::ASTIR::BareRubyAST::WriteNode if destination.nil? then write_lines(node, indent)
@@ -550,7 +566,7 @@ module BareRuby
               end
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case writes every kind of expression
+            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case writes every kind of expression
             def expression(node)
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode then node.value.to_s
@@ -566,7 +582,6 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
                 logical_expression(node)
               in Compiler::ASTIR::BareRubyAST::StatementsNode then branch_value(node.body, node.type)
-              in Compiler::ASTIR::BareRubyAST::ClassNode then chain(node.body.after.body) => []
               end
             end
 

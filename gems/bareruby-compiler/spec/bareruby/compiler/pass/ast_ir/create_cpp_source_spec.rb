@@ -2831,5 +2831,70 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with statements in the bodies of a class, a module and a singleton class between top-level statements" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        x = 1
+        class Outer
+          a = 2
+          module Inner
+            a = 2.5
+          end
+          a = 3
+          class << self
+            b = true
+          end
+        end
+        x = 4
+        class Outer
+          a = 5
+        end
+        module Empty
+        end
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_1{&main_object};
+            int32_t x_2{};
+            x_2 = 1;
+            {
+              int32_t a_3{};
+              a_3 = 2;
+              {
+                float a_4{};
+                a_4 = 2.5f;
+              }
+              a_3 = 3;
+              {
+                bool b_5{};
+                b_5 = true;
+              }
+            }
+            x_2 = 4;
+            {
+              int32_t a_6{};
+              a_6 = 5;
+            }
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end
