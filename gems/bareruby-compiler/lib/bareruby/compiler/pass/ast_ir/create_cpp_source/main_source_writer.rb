@@ -688,13 +688,23 @@ module BareRuby
               comma_code([chain_code(node.receiver), constant_code(node)])
             end
 
-            # A constant that names a class has no storage, since its class exists from the start of the program.
             def constant_code(node)
               return nil if valueless?(node.type)
 
-              storage = @storages.fetch([node.owners.first, node.name])
-              convert(storage.name, storage.type, node.type)
+              # A constant that names a class has no storage, since its class exists from the start of the program.
+              storages = node.owners.map do |owner|
+                @storages.fetch([owner, node.name]) { Storage.new(nil, non_nil_type(node.type), nil) }
+              end
+              candidate_code(storages, node.type)
             end
+
+            # The last candidate is read without looking at its state, since no other one is left to read.
+            def candidate_code(storages, type)
+              *others, last = storages.map { [it.initialized, convert(storage_code(it), it.type, type)] }
+              others.reverse.reduce(last[1]) { |otherwise, (state, code)| "(#{state} ? #{code} : #{otherwise})" }
+            end
+
+            def storage_code(storage) = (storage.name unless valueless?(storage.type))
 
             def write(node) = comma_code(write_codes(node))
 
