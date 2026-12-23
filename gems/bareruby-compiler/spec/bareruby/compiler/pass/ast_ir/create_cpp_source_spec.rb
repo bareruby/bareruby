@@ -3826,5 +3826,62 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with reads of a constant through an if that returns" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        module Config
+          RATE = 2
+        end
+        def rate(c)
+          x = (c ? (return 1) : Config)::RATE
+          x
+        end
+        a = rate(true)
+        b = rate(false)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t RATE_2{};
+        bool RATE_2_initialized{};
+        int32_t rate_1(BareRuby::aot::Object*, bool);
+        int32_t rate_1(BareRuby::aot::Object* self_3, bool c_4) {
+          int32_t x_5{};
+          if (c_4) {
+            return 1;
+          } else {
+          }
+          x_5 = RATE_2;
+          return x_5;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_6{&main_object};
+            int32_t a_7{};
+            int32_t b_8{};
+            {
+              BareRuby::aot::RATE_2 = 2;
+              BareRuby::aot::RATE_2_initialized = true;
+            }
+            a_7 = BareRuby::aot::rate_1(self_6, true);
+            b_8 = BareRuby::aot::rate_1(self_6, false);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end

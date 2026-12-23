@@ -914,6 +914,8 @@ module BareRuby
               in _ if compound?(node) then lowered_compound(node, indent)
               in Compiler::ASTIR::BareRubyAST::CallNode then lowered_call(node, indent)
               in Compiler::ASTIR::BareRubyAST::WriteNode then [write_lines(node, indent), written_value(node)]
+              in Compiler::ASTIR::BareRubyAST::ConstantReadNode[receiver:]
+                [body_lines(receiver, nil, indent), constant_code(node)]
               end
             end
 
