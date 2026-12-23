@@ -356,6 +356,14 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.nil_callee).to equal(copied_referenced) }
       end
 
+      context "with the region of a CallNode" do
+        let(:call_attributes) { { span:, name: :m, safe_navigation: false, forwarding: false, attribute_write: false } }
+        let(:call) { ast::CallNode.new(**call_attributes) }
+        let(:referencing) { call.tap { it.region = referenced } }
+
+        it { expect(copied_referencing.region).to equal(copied_referenced) }
+      end
+
       context "with the callee of a NilArgumentPathNode" do
         let(:referencing) { ast::NilArgumentPathNode.new(span:, nil_arguments: [0], callee: referenced) }
 

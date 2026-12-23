@@ -1,0 +1,464 @@
+# frozen_string_literal: true
+
+require "tmpdir"
+require_relative "../../../../support/brast_tree"
+
+RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
+  include BrastTree
+
+  def region_declarations(node, name)
+    children(node, name).take_while { it.fetch(:kind) == :variable_definition }
+  end
+
+  def region_of(site)
+    include(id: site.fetch(:fields).fetch(:region), fields: { name: nil, type: :Rect })
+  end
+
+  describe "#run" do
+    subject(:pass) { described_class.new(bareruby_ast).run }
+
+    around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
+
+    before { File.write("main.rb", source) }
+
+    let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
+    let(:desugared_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
+    let(:inferred_ast) { BareRuby::Compiler::Pass::BRAST::InferTypes.new(desugared_ast).run.result }
+    let(:inlined_ast) { BareRuby::Compiler::Pass::BRAST::InlineBlocks.new(inferred_ast).run.result }
+    let(:bareruby_ast) { BareRuby::Compiler::Pass::BRAST::ConvertSymbolsToIDs.new(inlined_ast).run.result }
+    let(:prelude) { <<~RUBY }
+      class BasicObject
+      end
+      class Object < BasicObject
+      end
+      class Class
+        def new(...) = Primitive.new_instance(...)
+      end
+      class Rect
+        def initialize(w, h)
+          @w = w
+          @h = h
+        end
+        def w = @w
+        def wide? = true
+      end
+      def take(value) = true
+    RUBY
+
+    let(:tree) { pass.result.to_tree }
+    let(:calls) { nodes_of_kind(tree, :call) }
+    let(:sites) { calls.select { it.fetch(:fields).fetch(:name) == :new } }
+    let(:program_scope) { children(children(tree, :programs).fetch(0), :scope).fetch(0) }
+
+    context "with an object read in the whole method and one read only in the body of an if" do
+      let(:source) { <<~RUBY }
+        #{prelude}def area
+          r = Rect.new(2, 3)
+          if r.wide?
+            s = Rect.new(4, 1)
+            s.w
+          end
+          r.w
+        end
+        area
+      RUBY
+
+      let(:area) { nodes_of_kind(tree, :method_definition).find { it.fetch(:fields).fetch(:name) == :area } }
+      let(:area_scope) { children(area, :body).fetch(0) }
+      let(:if_node) { nodes_of_kind(tree, :if).fetch(0) }
+
+      it { expect(region_declarations(area_scope, :body)).to match([region_of(sites.fetch(0))]) }
+      it { expect(region_declarations(if_node, :statements)).to match([region_of(sites.fetch(1))]) }
+      it { expect((calls - sites).map { it.fetch(:fields).fetch(:region) }).to all(be_nil) }
+    end
+
+    context "with two objects read in the same chain" do
+      let(:source) { <<~RUBY }
+        #{prelude}r = Rect.new(2, 3)
+        s = Rect.new(4, 1)
+        r.w
+        s.w
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object that a second variable also refers to" do
+      let(:source) { <<~RUBY }
+        #{prelude}s = nil
+        if true
+          r = Rect.new(2, 3)
+          s = r
+        end
+        s
+        nil
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+    end
+
+    context "with an object that is only the receiver of a call in an argument" do
+      let(:source) { <<~RUBY }
+        #{prelude}take(Rect.new(1, 2).w)
+      RUBY
+
+      let(:take) { calls.find { it.fetch(:fields).fetch(:name) == :take } }
+      let(:argument) { children(take, :arguments).fetch(0) }
+
+      it { expect(region_declarations(argument, :value)).to match([region_of(sites.fetch(0))]) }
+    end
+
+    context "with an object discarded before the last statement of a branch" do
+      let(:source) { <<~RUBY }
+        #{prelude}flag = true
+        if flag
+          Rect.new(1, 2)
+          nil
+        end
+      RUBY
+
+      let(:if_node) { nodes_of_kind(tree, :if).fetch(0) }
+
+      it { expect(region_declarations(if_node, :statements)).to match([region_of(sites.fetch(0))]) }
+    end
+
+    context "with an object at the end of the body of each kind of conditional loop" do
+      let(:source) { <<~RUBY }
+        #{prelude}flag = true
+        while flag
+          Rect.new(1, 2)
+        end
+        until flag
+          Rect.new(3, 4)
+        end
+      RUBY
+
+      let(:loops) { %i[while until].map { nodes_of_kind(tree, it).fetch(0) } }
+      let(:declarations) { loops.flat_map { region_declarations(it, :statements) } }
+
+      it { expect(declarations).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object as the condition of an if whose value a variable takes" do
+      let(:source) { <<~RUBY }
+        #{prelude}x = if Rect.new(1, 2) then 1 else 2 end
+        x
+      RUBY
+
+      let(:write) { nodes_of_kind(program_scope, :write).last }
+
+      it { expect(region_declarations(write, :value)).to match([region_of(sites.fetch(0))]) }
+    end
+
+    context "with an object as the condition of each kind of conditional loop whose value a variable takes" do
+      let(:source) { <<~RUBY }
+        #{prelude}flag = true
+        x = while Rect.new(1, 2)
+          break 1 if flag
+        end
+        y = until Rect.new(3, 4)
+          break 1 if flag
+        end
+        x
+        y
+      RUBY
+
+      let(:writes) { nodes_of_kind(program_scope, :write).last(2) }
+      let(:declarations) { writes.flat_map { region_declarations(it, :value) } }
+
+      it { expect(declarations).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object as the subject of a case whose value a variable takes" do
+      let(:source) { <<~RUBY }
+        #{prelude}x = case Rect.new(1, 2) when nil then 1 else 2 end
+        x
+      RUBY
+
+      let(:write) { nodes_of_kind(program_scope, :write).last }
+
+      it { expect(region_declarations(write, :value)).to match([region_of(sites.fetch(0))]) }
+    end
+
+    context "with objects as the conditions of a case without a subject whose value a variable takes" do
+      let(:source) { <<~RUBY }
+        #{prelude}x = case when Rect.new(1, 2), Rect.new(3, 4) then 1 else 2 end
+        x
+      RUBY
+
+      let(:case_node) { nodes_of_kind(tree, :case).fetch(0) }
+
+      it { expect(region_declarations(case_node, :conditions)).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object in each branch of an if whose value a variable takes" do
+      let(:source) { <<~RUBY }
+        #{prelude}flag = true
+        r = if flag then Rect.new(1, 2) else Rect.new(3, 4) end
+        r.w
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object in each branch of a case whose value a variable takes" do
+      let(:source) { <<~RUBY }
+        #{prelude}flag = true
+        r = case
+            when flag then Rect.new(1, 2)
+            when nil then Rect.new(3, 4)
+            else Rect.new(5, 6)
+            end
+        r.w
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object in each rescue clause of a begin whose value a variable takes" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize(message = nil) = nil
+        end
+        class StandardError < Exception
+        end
+        class FirstError < StandardError
+        end
+        class Object
+          def raise(...) = Primitive.raise_exception(...)
+        end
+        flag = true
+        r = begin
+          raise FirstError if flag
+          raise StandardError
+        rescue FirstError
+          Rect.new(1, 2)
+        rescue StandardError
+          Rect.new(3, 4)
+        end
+        r.w
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with objects as the elements of an array that a variable takes" do
+      let(:source) { <<~RUBY }
+        #{prelude}rects = [Rect.new(1, 2), Rect.new(3, 4)]
+        rects
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object that break passes to the variable that takes the value of a loop" do
+      let(:source) { <<~RUBY }
+        #{prelude}flag = true
+        r = while flag
+          break Rect.new(1, 2)
+        end
+        r
+        nil
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+    end
+
+    context "with an object that next passes to a loop" do
+      let(:source) { <<~RUBY }
+        #{prelude}flag = true
+        x = while flag
+          next Rect.new(1, 2)
+        end
+        x
+        nil
+      RUBY
+
+      let(:next_node) { nodes_of_kind(tree, :next).fetch(0) }
+
+      it { expect(region_declarations(next_node, :value)).to match([region_of(sites.fetch(0))]) }
+    end
+
+    context "with an object that next passes out of an inlined block" do
+      let(:source) { <<~RUBY }
+        #{prelude}def run = yield
+        flag = true
+        r = run do
+          next Rect.new(1, 2) if flag
+          Rect.new(3, 4)
+        end
+        r.w
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object passed to a method that does not return the parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}x = take(Rect.new(1, 2))
+        x
+      RUBY
+
+      let(:write) { nodes_of_kind(program_scope, :write).last }
+
+      it { expect(region_declarations(write, :value)).to match([region_of(sites.fetch(0))]) }
+    end
+
+    context "with an object passed to each method that returns the parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}def positional(value) = value
+        def keyword(value:) = value
+        def early(value)
+          return value if value.wide?
+          nil
+        end
+        def through_local(value)
+          local = value
+          local
+        end
+        def through_default(value, other = value) = other
+        def through_later(value) = later(value)
+        def later(value) = value
+        a = positional(Rect.new(1, 2))
+        b = keyword(value: Rect.new(1, 2))
+        c = early(Rect.new(1, 2))
+        d = through_local(Rect.new(1, 2))
+        e = through_default(Rect.new(1, 2))
+        f = through_later(Rect.new(1, 2))
+        [a, b, c, d, e, f]
+        nil
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object passed to a method that returns the parameter only through a recursive call" do
+      let(:source) { <<~RUBY }
+        #{prelude}def first(value, flag) = second(value, flag)
+        def second(value, flag) = flag ? value : first(value, true)
+        r = first(Rect.new(1, 2), false)
+        r
+        nil
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+    end
+
+    context "with an object that receives a call to each method that returns self" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Rect
+          def itself = self
+          def through_implicit_receiver = itself
+        end
+        a = Rect.new(1, 2).itself
+        b = Rect.new(1, 2).through_implicit_receiver
+        [a, b]
+        nil
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object that receives a call to a method that returns self through super" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Base
+          def itself = self
+        end
+        class Rect < Base
+          def itself = super
+        end
+        r = Rect.new(1, 2).itself
+        r
+        nil
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+    end
+
+    context "with an object passed to super that returns the parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Base
+          def pick(value) = value
+        end
+        class Picker < Base
+          def pick(value) = super
+        end
+        r = Picker.new.pick(Rect.new(1, 2))
+        r
+        nil
+      RUBY
+
+      let(:rect_site) { sites.fetch(1) }
+
+      it { expect(region_declarations(program_scope, :body)).to include(region_of(rect_site)) }
+    end
+
+    context "with an object assigned to an attribute whose assignment a variable takes" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Rect
+          def other=(value)
+            self
+          end
+        end
+        r = (Rect.new(1, 2).other = Rect.new(3, 4))
+        r
+        nil
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(1))]) }
+    end
+
+    context "with an object passed to a method of NilClass that returns the parameter when the receiver may be nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}class NilClass
+          def pick(value) = value
+        end
+        class Rect
+          def pick(value) = nil
+        end
+        flag = true
+        receiver = nil
+        receiver = Rect.new(1, 2) if flag
+        r = receiver.pick(Rect.new(3, 4))
+        r
+        nil
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object that yield passes to a block that returns it" do
+      let(:source) { <<~RUBY }
+        #{prelude}def run
+          r = yield(Rect.new(1, 2))
+          r
+          nil
+        end
+        run { |value| value }
+      RUBY
+
+      let(:run) { nodes_of_kind(tree, :method_definition).find { it.fetch(:fields).fetch(:name) == :run } }
+      let(:run_scope) { children(run, :body).fetch(0) }
+      let(:run_site) { nodes_of_kind(run_scope, :call).fetch(0) }
+
+      it { expect(region_declarations(run_scope, :body)).to match([region_of(run_site)]) }
+    end
+
+    context "with an object that a call passes to new" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Frame
+          def initialize(rect)
+            @width = rect.w
+          end
+        end
+        frame = Frame.new(Rect.new(1, 2))
+        frame
+        nil
+      RUBY
+
+      let(:write) { nodes_of_kind(program_scope, :write).last }
+
+      it { expect(region_declarations(write, :value)).to match([region_of(sites.fetch(1))]) }
+    end
+  end
+end
