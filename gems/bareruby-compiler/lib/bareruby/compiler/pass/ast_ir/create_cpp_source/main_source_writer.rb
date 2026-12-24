@@ -21,9 +21,23 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode
             ].freeze
             CLASS_DEFINITIONS = [*NAMED_DEFINITIONS, Compiler::ASTIR::BareRubyAST::SingletonClassNode].freeze
+            INSTANCE_VARIABLES = [
+              Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
+              Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
+            ].freeze
             STORAGE_TARGETS = [
               Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode, Compiler::ASTIR::BareRubyAST::ConstantTargetNode,
               Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode
+            ].freeze
+            # g++ compiles C++ with the GNU extensions by default, which also reserve typeof.
+            KEYWORDS = %w[
+              alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t
+              class co_await co_return co_yield compl concept const const_cast consteval constexpr constinit continue
+              decltype default delete do double dynamic_cast else enum explicit export extern false float for friend
+              goto if inline int long mutable namespace new noexcept not not_eq nullptr operator or or_eq private
+              protected public register reinterpret_cast requires return short signed sizeof static static_assert
+              static_cast struct switch template this thread_local throw true try typedef typeid typename typeof union
+              unsigned using virtual void volatile wchar_t while xor xor_eq
             ].freeze
             Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
             Storage = Data.define(:name, :type, :initialized)
@@ -117,11 +131,45 @@ module BareRuby
             def namespace_lines
               functions = named_functions
               add_storages
-              declarations = [*storage_lines, *functions.map { function_declaration(it) }]
+              declarations = [*struct_lines, *storage_lines, *functions.map { function_declaration(it) }]
               definitions = functions.flat_map { function_lines(it) }
               qualify_storages
-              ["namespace BareRuby::aot {", "struct Object {};", *declarations, *definitions, "}"]
+              ["namespace BareRuby::aot {", *declarations, *definitions, "}"]
             end
+
+            def struct_lines
+              members = fields(instance_variables.fetch(:Object, []))
+              members.empty? ? ["struct Object {};"] : ["struct Object {", *members, "};"]
+            end
+
+            def fields(nodes)
+              types = nodes.to_h { [field_name(it.name), it.type] }
+              types.map { |name, type| "  #{declaration(name, type)}" }
+            end
+
+            # A variable whose type holds no C++ value has no data member.
+            def instance_variables
+              nodes = descendants(@root.programs).select { any_kind?(it, INSTANCE_VARIABLES) }
+              nodes.reject { it.type.nil? || valueless?(it.type) }.group_by { enclosing_self(it).type }
+            end
+
+            # The self of the default value of a parameter is the self of the method, whose scope is not around it.
+            def enclosing_self(node)
+              parent = node.parent
+              scope = parent.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) ? parent.body.after : parent
+              variable = self_variable(scope) if scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
+              variable || enclosing_self(parent)
+            end
+
+            # C++ rejects a data member named after a keyword. A name that is a keyword followed by underscores
+            # takes one more underscore too, so that no two names meet.
+            def field_name(name)
+              name = name.to_s.delete_prefix("@")
+              KEYWORDS.include?(name.sub(/_*\z/, "")) ? "#{name}_" : name
+            end
+
+            # A variable that was never assigned is nil, which is 2 for a Bool that may be nil.
+            def declaration(name, type) = "#{cpp_type(type)} #{name}{#{"2" if type == :Bool?}};"
 
             def named_functions
               function_definitions.each { @names[it] = "#{function_name(it.name)}_#{@names.size + 1}" }
@@ -189,7 +237,7 @@ module BareRuby
             def storage_lines
               @storages.each_value.select(&:name).flat_map do |storage|
                 type = storage.type
-                value = "#{cpp_type(type)} #{storage.name}{#{"2" if type == :Bool?}};" unless valueless?(type)
+                value = declaration(storage.name, type) unless valueless?(type)
                 [value, ("bool #{storage.initialized}{};" if storage.initialized)].compact
               end
             end
@@ -706,13 +754,14 @@ module BareRuby
               comma_code([*statements.map { expression(it) }, code])
             end
 
-            def operand(code) = code.match?(/\A[\w:]+\z/) ? code : "(#{code})"
+            def operand(code) = code.match?(/\A[\w:]+(->\w+)?\z/) ? code : "(#{code})"
 
             def pure?(node)
               case node
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode |
-                 Compiler::ASTIR::BareRubyAST::ClassVariableReadNode then true
+                 Compiler::ASTIR::BareRubyAST::ClassVariableReadNode |
+                 Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then true
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then chain(node.receiver).all? { pure?(it) }
               else constant?(node)
               end
@@ -772,6 +821,7 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::ConstantReadNode |
                  Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::ClassVariableReadNode |
+                 Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode |
                  Compiler::ASTIR::BareRubyAST::CallNode
                 node.type
@@ -792,6 +842,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then read_constant(node)
               in Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode then read_global_variable(node)
               in Compiler::ASTIR::BareRubyAST::ClassVariableReadNode then candidate_code(storages(node), node.type)
+              in Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then storage_code(instance_storage(node))
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_expression(node)
@@ -983,8 +1034,13 @@ module BareRuby
             def storage(target)
               case target
               in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable:] then variable_storage(variable)
+              in Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode then instance_storage(target)
               else @storages.fetch(storage_key(target)) { Storage.new(nil, target.type, nil) }
               end
+            end
+
+            def instance_storage(node)
+              Storage.new("#{@names.fetch(@self_variable)}->#{field_name(node.name)}", node.type, nil)
             end
 
             def value_code(node)
