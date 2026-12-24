@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "create_cpp_source/main_source_writer"
+require_relative "create_cpp_source/reachable_code"
 
 module BareRuby
   module Compiler
@@ -27,7 +28,9 @@ module BareRuby
           end
 
           def run
-            @result = { "main.cpp" => MainSourceWriter.new(@bareruby_ast.root).source, "nilable.hpp" => NILABLE_HEADER }
+            root = @bareruby_ast.root
+            source = MainSourceWriter.new(root, ReachableCode.new(root).trace).source
+            @result = { "main.cpp" => source, "nilable.hpp" => NILABLE_HEADER }
 
             self
           end

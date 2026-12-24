@@ -1,0 +1,292 @@
+# frozen_string_literal: true
+
+module BareRuby
+  module Compiler
+    module Pass
+      module ASTIR
+        class CreateCppSource
+          # ReachableCode follows the program in the order it runs, so that the statements it never reaches are
+          # neither written nor checked.
+          class ReachableCode # rubocop:disable Metrics/ClassLength -- one class follows every kind of node
+            def initialize(root)
+              @root = root
+              @methods = {}.compare_by_identity
+              @visited = {}.compare_by_identity
+              @incomplete = {}.compare_by_identity
+              @targets = {}.compare_by_identity
+              @invocations = {}.compare_by_identity
+            end
+
+            def trace
+              chain(@root.programs).all? { reach(it) }
+              self
+            end
+
+            def method?(method_definition) = @methods.key?(method_definition)
+
+            def completes?(node) = !@incomplete.key?(node)
+
+            private
+
+            # These methods follow the program and may stop the compilation, so a name that ends with ? would
+            # hide what they do. Each one returns whether the program goes on after the nodes it followed.
+            # rubocop:disable Naming/PredicateMethod
+
+            def chain(terminal)
+              nodes = []
+              node = terminal.after
+              until node.terminal?
+                nodes << node
+                node = node.after
+              end
+              nodes
+            end
+
+            def reach(node)
+              return completes?(node) if @visited.key?(node)
+
+              @visited[node] = true
+              @incomplete[node] = true unless evaluate(node)
+              completes?(node)
+            end
+
+            def reach_chain(terminal) = chain(terminal).all? { reach(it) }
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case follows every kind of node
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case follows every kind of node
+            def evaluate(node)
+              case node
+              in Compiler::ASTIR::BareRubyAST::ProgramNode[scope:] then reach_chain(scope) || @targets.key?(node)
+              in Compiler::ASTIR::BareRubyAST::StatementsNode[body:] then reach_chain(body) || @targets.key?(node)
+              in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
+                 Compiler::ASTIR::BareRubyAST::SingletonClassNode
+                reach_chain(node.body)
+              in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then true
+              in Compiler::ASTIR::BareRubyAST::IfNode then reach_if(node)
+              in Compiler::ASTIR::BareRubyAST::CaseNode then reach_case(node)
+              in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
+                reach_chain(node.left) && reach_optional(node.right, node)
+              in Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode
+                reach_chain(node.target) && reach_optional(node.value, node)
+              in Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode
+                reach_loop(node)
+              in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode |
+                 Compiler::ASTIR::BareRubyAST::ReturnNode
+                reach_jump(node)
+              in Compiler::ASTIR::BareRubyAST::RetryNode then false
+              in Compiler::ASTIR::BareRubyAST::BeginNode then reach_begin(node)
+              in Compiler::ASTIR::BareRubyAST::CallNode then reach_call(node)
+              in Compiler::ASTIR::BareRubyAST::SuperNode then reach_super(node)
+              in Compiler::ASTIR::BareRubyAST::NewInstanceNode then reach_new_instance(node)
+              in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then reach_raise(node)
+              in Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode then reach_embedded_statements(node)
+              in Compiler::ASTIR::BareRubyAST::YieldNode | Compiler::ASTIR::BareRubyAST::ProcCallNode
+                reach_invocation(node)
+              in Compiler::ASTIR::BareRubyAST::BlockNode | Compiler::ASTIR::BareRubyAST::LambdaNode
+                reach_literal(node)
+              else node.sub_code_blocks.each_value.all? { reach_chain(it) }
+              end
+            end
+
+            def reach_if(node)
+              return false unless reach_chain(node.predicate)
+
+              sides = [node.statements, node.subsequent].reject { it.reachable == false }
+              sides.map { reach_chain(it) }.any?
+            end
+
+            def reach_case(node)
+              reach_chain(node.predicate) && entered_sides(node).map { reach_chain(it) }.any?
+            end
+
+            # A condition that does not complete keeps Ruby from trying the conditions after it.
+            def entered_sides(node)
+              whens = chain(node.conditions)
+              tried = whens.take_while { reach_chain(it.conditions) }
+              return [*whens.map(&:statements), node.else_clause] if tried.size == whens.size
+
+              stopped = whens.fetch(tried.size)
+              [*tried, *(stopped if completes?(stopped.conditions.after))].map(&:statements)
+            end
+
+            def reach_optional(terminal, node)
+              terminal.reachable == false || reach_chain(terminal) || node.type != :never
+            end
+
+            def reach_loop(node)
+              entered = reach_chain(node.predicate)
+              reach_chain(node.statements) if entered && node.statements.reachable != false
+              entered || @targets.key?(node)
+            end
+
+            # A next to a loop tests the condition of the loop again, so it does not end the loop.
+            def reach_jump(node)
+              return false unless reach_chain(node.value)
+
+              target = node.target || program(node)
+              @targets[target] = true unless node.is_a?(Compiler::ASTIR::BareRubyAST::NextNode) && loop?(target)
+              false
+            end
+
+            def program(node)
+              node = node.parent until node.is_a?(Compiler::ASTIR::BareRubyAST::ProgramNode)
+              node
+            end
+
+            def loop?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::WhileNode) || node.is_a?(Compiler::ASTIR::BareRubyAST::UntilNode)
+            end
+
+            def reach_begin(node)
+              completed = reach_chain(node.statements)
+              completed &&= reach_chain(node.else_clause) if node.else_clause
+              clauses = chain(node.rescue_clauses).reject { it.statements.reachable == false }
+              endings = [reach_ensures(node, node.ensure_clause, completed), *clauses.map { reach_rescue(it) }]
+              endings.any?
+            end
+
+            def reach_rescue(clause)
+              @visited[clause] = true
+              reach_ensures(clause, clause.ensure_clauses, reach_chain(clause.statements))
+            end
+
+            # InferTypes makes one copy of an ensure for every way that leaves the body and leaves the original,
+            # whose kind is nil, when no way does.
+            def reach_ensures(owner, terminal, completed)
+              ways = chain(terminal).select(&:kind)
+              ways.select! { it.source.equal?(owner) ? completed : @visited.key?(it.source) }
+              ways.each { reach(it) }
+              completed && ways.all? { !it.source.equal?(owner) || completes?(it) }
+            end
+
+            def reach_call(node)
+              return false unless reach_chain(node.receiver)
+              return true if node.arguments.reachable == false
+              return skippable?(node) unless reach_chain(node.arguments) && reach_chain(node.block)
+
+              reach_methods([node.callee, node.nil_callee].compact, node)
+              node.type != :never
+            end
+
+            # The type of a safe navigation call includes nil where its receiver may be nil and skips the call.
+            def skippable?(node) = node.safe_navigation && (node.type == :nil || node.type&.end_with?("?"))
+
+            def reach_super(node)
+              return false unless reach_chain(node.arguments) && reach_chain(node.block)
+
+              reach_methods([node.callee].compact, node)
+              !never?([node.callee].compact) || chain(node.block).any?
+            end
+
+            def reach_new_instance(node)
+              return false unless reach_chain(node.arguments)
+
+              reach_methods([node.callee].compact, node)
+              !never?([node.callee].compact)
+            end
+
+            def reach_raise(node)
+              reach_methods([node.callee].compact, node) if reach_chain(node.arguments)
+              false
+            end
+
+            def reach_embedded_statements(node)
+              return false unless reach_chain(node.body)
+
+              [node.callee, node.nil_callee].compact.each { reach_method(it, []) }
+              true
+            end
+
+            def reach_invocation(node)
+              return false unless reach_chain(node.arguments)
+
+              names = names(node)
+              accepting = node.callees.to_a.select { accepts?(it, names) }
+              accepting.each { invoke(it, names) }
+              !never?(accepting)
+            end
+
+            # A block runs only when both the call that passes it and a yield to it are reached, in either order.
+            def reach_literal(literal)
+              @invocations.fetch(literal, []).each { reach_body(literal, it) }
+              true
+            end
+
+            # rubocop:enable Naming/PredicateMethod
+
+            def never?(callees) = callees.any? && callees.all? { it.return_variable.type == :never }
+
+            def names(node) = chain(node.arguments).map(&:name)
+
+            def reach_methods(callees, node)
+              names = names(node)
+              callees.select { accepts?(it, names) }.each { reach_method(it, names) }
+              return unless callees.any? { it.kind == :native_def }
+
+              chain(node.block).grep(Compiler::ASTIR::BareRubyAST::BlockNode).each { reach_chain(it.body) }
+            end
+
+            def reach_method(method_definition, names)
+              return if @methods.key?(method_definition)
+
+              @methods[method_definition] = true
+              reach_body(method_definition, names)
+            end
+
+            def invoke(literal, names)
+              (@invocations[literal] ||= []) << names
+              reach_body(literal, names) if @visited.key?(literal)
+            end
+
+            def reach_body(definition, names)
+              omitted_parameters(definition, names).all? { reach_chain(it.value) } && reach_chain(definition.body)
+            end
+
+            def omitted_parameters(definition, names)
+              positional = chain(definition.positional_parameters)
+              omitted = [positional.size - names.count(nil), 0].max
+              [*positional.select { default?(it) }.last(omitted), *omitted_keywords(definition, names)]
+            end
+
+            def omitted_keywords(definition, names)
+              chain(definition.keyword_parameters).select { default?(it) && !names.include?(it.variable.name) }
+            end
+
+            def default?(parameter) = !parameter.value.after.terminal?
+
+            def accepts?(definition, names)
+              return false unless loose?(definition) || positional_range(definition).cover?(names.count(nil))
+              return true if definition in { forwarding: true }
+
+              missing_keywords(definition, names).empty? && unknown_keywords(definition, names).empty?
+            end
+
+            # A block takes any number of positional arguments, unless it is the block of a lambda.
+            def loose?(definition)
+              return false unless definition.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
+
+              !(definition.parent in { callee: { kind: :builtin_def, name: :lambda } })
+            end
+
+            # The parameters that a forwarding method takes for one call have no span, and another call may pass others.
+            def positional_range(definition)
+              forwarding = definition in { forwarding: true }
+              parameters = chain(definition.positional_parameters)
+              parameters = parameters.select(&:span) if forwarding
+              required = parameters.count { !default?(it) }
+              required..(parameters.size unless forwarding)
+            end
+
+            def missing_keywords(definition, names)
+              chain(definition.keyword_parameters).reject { default?(it) }.map { it.variable.name } - names
+            end
+
+            def unknown_keywords(definition, names)
+              names.compact - chain(definition.keyword_parameters).map { it.variable.name }
+            end
+          end
+        end
+      end
+    end
+  end
+end

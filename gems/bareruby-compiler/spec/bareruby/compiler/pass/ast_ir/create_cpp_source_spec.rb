@@ -504,6 +504,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with calls that pass keyword arguments in an order different from the parameters" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -1386,6 +1387,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with ifs that return in an argument after and before other arguments" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -1451,6 +1453,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with a case, an && and an || that return in an argument and an if that returns in an argument of nil" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -1542,6 +1545,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with an if that returns in a receiver" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -1587,6 +1591,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with ifs that return in the value of an assignment inside an assignment and an argument" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -1654,6 +1659,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with ifs that return in the condition of an if after a statement, of an elsif and of a second when" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -1766,6 +1772,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with ifs that return on the left of an && and an || whose values are passed, assigned and discarded" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -1858,6 +1865,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with an if that returns in an argument of the value of a return" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -4731,6 +4739,106 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             g_48 = BareRuby::aot::assign_8(self_41, true, false);
             h_49 = BareRuby::aot::assign_8(self_41, false, true);
             i_50 = BareRuby::aot::never_9(self_41, true);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with statements after a return, a break, a next and an if whose branches all return" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def unused = 1
+        def pick(c)
+          if c
+            return 1
+          else
+            return 2
+          end
+          missing
+        end
+        def early(n)
+          return n
+          unused
+          x = missing
+        end
+        def loops(c)
+          while c
+            break
+            missing
+          end
+          until c
+            c = true
+            next
+            missing
+          end
+          3
+        end
+        def choose(c)
+          case
+          when c then return 1
+          else return 2
+          end
+          missing
+        end
+        pick(true)
+        early(4)
+        loops(true)
+        choose(true)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t pick_1(BareRuby::aot::Object*, bool);
+        int32_t early_2(BareRuby::aot::Object*, int32_t);
+        int32_t loops_3(BareRuby::aot::Object*, bool);
+        int32_t choose_4(BareRuby::aot::Object*, bool);
+        int32_t pick_1(BareRuby::aot::Object* self_5, bool c_6) {
+          if (c_6) {
+            return 1;
+          } else {
+            return 2;
+          }
+        }
+        int32_t early_2(BareRuby::aot::Object* self_7, int32_t n_8) {
+          return n_8;
+        }
+        int32_t loops_3(BareRuby::aot::Object* self_9, bool c_10) {
+          while (c_10) {
+            break;
+          }
+          while (!(c_10)) {
+            c_10 = true;
+            continue;
+          }
+          return 3;
+        }
+        int32_t choose_4(BareRuby::aot::Object* self_11, bool c_12) {
+          if (c_12) {
+            return 1;
+          } else {
+            return 2;
+          }
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_13{&main_object};
+            BareRuby::aot::pick_1(self_13, true);
+            BareRuby::aot::early_2(self_13, 4);
+            BareRuby::aot::loops_3(self_13, true);
+            BareRuby::aot::choose_4(self_13, true);
           }
         }
       CPP

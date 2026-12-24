@@ -28,8 +28,9 @@ module BareRuby
             Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
             Storage = Data.define(:name, :type, :initialized)
 
-            def initialize(root)
+            def initialize(root, reachable_code)
               @root = root
+              @reachable_code = reachable_code
               @names = {}.compare_by_identity
               @storages = {}
               @destinations = {}.compare_by_identity
@@ -40,7 +41,7 @@ module BareRuby
             def source
               lines = ["#include <cstdint>", "#include \"nilable.hpp\"", "", *namespace_lines, ""]
               lines.push("int main() {", "  BareRuby::aot::Object main_object{};")
-              chain(@root.programs).each { lines.concat(program_lines(it)) }
+              evaluated(@root.programs).each { lines.concat(program_lines(it)) }
               lines << "}"
               "#{lines.join("\n")}\n"
             end
@@ -57,6 +58,12 @@ module BareRuby
               nodes
             end
 
+            # Nothing runs after a node that does not complete, so it is the last one written.
+            def evaluated(terminal)
+              nodes = chain(terminal)
+              nodes.take((nodes.index { !@reachable_code.completes?(it) } || nodes.size) + 1)
+            end
+
             def passed_variables(node)
               passed = case node
                        in Compiler::ASTIR::BareRubyAST::ArgumentNode then [node.parameter].compact
@@ -68,8 +75,8 @@ module BareRuby
             end
 
             def function_definitions
-              called = called_methods
-              chain(@root.programs).flat_map { method_definitions(it.scope.after) }.select { called.key?(it) }
+              definitions = chain(@root.programs).flat_map { method_definitions(it.scope.after) }
+              definitions.select { @reachable_code.method?(it) }
             end
 
             def method_definitions(scope)
@@ -87,29 +94,6 @@ module BareRuby
             def function?(node)
               node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) && node.kind == :def &&
                 !self_variable(node.body.after).type.nil?
-            end
-
-            # InlineBlocks leaves the definition of a method whose calls it expanded, so only a method that
-            # a call left in the tree reaches becomes a function.
-            def called_methods
-              called = {}.compare_by_identity
-              pending = chain(@root.programs)
-              until pending.empty?
-                node = pending.shift
-                reached = callees(node).reject { called.key?(it) }
-                reached.each { called[it] = true }
-                pending.concat(reached, inner_nodes(node))
-              end
-              called
-            end
-
-            def callees(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) ? [node.callee, node.nil_callee].compact : []
-            end
-
-            def inner_nodes(node)
-              nodes = node.sub_code_blocks.each_value.flat_map { chain(it) }
-              nodes.grep_v(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
             end
 
             def self_variable(scope) = chain(scope.variables).find { it.name == :self }
@@ -274,9 +258,10 @@ module BareRuby
             # Branches take the destination of their value instead of becoming a conditional expression,
             # since a C++ conditional expression cannot hold a jump or a loop.
             def body_lines(terminal, destination, indent)
-              *statements, last = chain(terminal)
+              *statements, last = evaluated(terminal)
               return value_lines(nil, :nil, destination, indent) unless last
 
+              destination = nil unless @reachable_code.completes?(last)
               [*statements.flat_map { statement_lines(it, nil, indent) }, *statement_lines(last, destination, indent)]
             end
 
@@ -636,8 +621,9 @@ module BareRuby
               variables.each { @names[it] = "#{it.name || "forwarded"}_#{@names.size + 1}" }
             end
 
+            # A variable that only unreachable statements assign may have no type.
             def declaration_lines(variables, indent)
-              name_variables(variables.reject { valueless?(it.type) }).map do |variable|
+              name_variables(variables.reject { it.type.nil? || valueless?(it.type) }).map do |variable|
                 "#{indent}#{cpp_type(variable.type)} #{@names[variable]}{#{initial_value(variable)}};"
               end
             end
