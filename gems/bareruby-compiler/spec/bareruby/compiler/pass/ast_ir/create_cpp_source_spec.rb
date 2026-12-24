@@ -5859,5 +5859,198 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:9: no definition of 'missing' accepts this call") }
     end
+
+    context "with a yield in a method that a call passes no block" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def each_one = yield
+        each_one
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: no block given (yield)") }
+    end
+
+    context "with a block that a yield passes too few keywords" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def each_one = yield
+        each_one { |k:| k }
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: missing keyword: :k") }
+    end
+
+    context "with a block that a yield passes fewer arguments than it takes and that calls an undefined method" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def each_one = yield
+        each_one do |a|
+          missing
+        end
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a block that no yield runs and an undefined method after it" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def never(&block) = 1
+        never { unknown }
+        missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a call of a lambda that takes more arguments" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :lambda, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        one = lambda { |a| a }
+        one.call
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:9: wrong number of arguments (given 0, expected 1)") }
+    end
+
+    context "with a call of a Proc whose block calls an undefined method" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        one = proc do
+          missing
+        end
+        one.call
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:12: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a break in the block of a Proc" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        one = proc do
+          break
+        end
+        one.call
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:12: break from proc-closure") }
+    end
+
+    context "with a Proc whose block is never called and an undefined method after it" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        one = proc { unknown }
+        missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:9: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a proc without a block" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        proc
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:8: tried to create Proc object without a block") }
+    end
+
+    context "with a lambda without a block" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :lambda, returns: Proc, parameters: {}
+        end
+        lambda
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:8: tried to create Proc object without a block") }
+    end
+
+    context "with a lambda that receives a block argument" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :lambda, returns: Proc, parameters: {}
+        end
+        def pass(&block) = lambda(&block)
+        pass { 1 }
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:8: the lambda method requires a literal block") }
+    end
+
+    context "with a proc that receives nil as its block" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        proc(&nil)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:8: tried to create Proc object without a block") }
+    end
   end
 end

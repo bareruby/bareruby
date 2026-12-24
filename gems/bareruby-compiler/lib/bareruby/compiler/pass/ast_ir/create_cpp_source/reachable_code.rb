@@ -165,9 +165,18 @@ module BareRuby
             def reach_jump(node)
               return false unless reach_chain(node.value)
 
+              stop(node, "break from proc-closure") if proc_break?(node)
               target = node.target || program(node)
               @targets[target] = true unless node.is_a?(Compiler::ASTIR::BareRubyAST::NextNode) && loop?(target)
               false
+            end
+
+            # The call that made the Proc has returned by the time its block runs, so the break has nothing to end.
+            def proc_break?(node)
+              target = node.target
+              node.is_a?(Compiler::ASTIR::BareRubyAST::BreakNode) &&
+                target.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) &&
+                (target.parent in { callee: { kind: :builtin_def, name: :proc } })
             end
 
             def program(node)
@@ -215,7 +224,23 @@ module BareRuby
                 fail_call(node) if callees.empty? && determined?(node, node.receiver)
                 check_arguments(node, callees)
               end
+              check_literal(node)
               reach_methods(callees, node)
+            end
+
+            def check_literal(node)
+              return unless node.callee in { kind: :builtin_def, name: :proc | :lambda => name }
+
+              block = node.block.after
+              stop(node, "tried to create Proc object without a block") if block.terminal? || nil_block?(block)
+              literal = block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
+              stop(node, "the lambda method requires a literal block") if name == :lambda && !literal
+            end
+
+            def nil_block?(block)
+              return false unless block.is_a?(Compiler::ASTIR::BareRubyAST::BlockArgumentNode)
+
+              block.expression.before in Compiler::ASTIR::BareRubyAST::NilNode | { type: :nil }
             end
 
             def reach_callee(node, missing)
@@ -288,7 +313,11 @@ module BareRuby
               return false unless reach_chain(node.arguments)
 
               names = names(node)
-              accepting = node.callees.to_a.select { accepts?(it, names) }
+              callees = node.callees.to_a
+              yielding = node.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode)
+              stop(node, "no block given (yield)") if yielding && callees.empty?
+              check_arguments(node, callees)
+              accepting = callees.select { accepts?(it, names) }
               accepting.each { invoke(it, names) }
               !never?(accepting)
             end
