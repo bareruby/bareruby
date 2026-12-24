@@ -58,7 +58,11 @@ module BareRuby
             end
 
             def passed_variables(node)
-              passed = node.is_a?(Compiler::ASTIR::BareRubyAST::ArgumentNode) ? [node.parameter].compact : []
+              passed = case node
+                       in Compiler::ASTIR::BareRubyAST::ArgumentNode then [node.parameter].compact
+                       in Compiler::ASTIR::BareRubyAST::CallNode then [*nil_path(node)&.last]
+                       else []
+                       end
               children = node.sub_code_blocks.each_value.flat_map { chain(it) }
               [*passed, *children.flat_map { passed_variables(it) }]
             end
@@ -110,7 +114,7 @@ module BareRuby
 
             def self_variable(scope) = chain(scope.variables).find { it.name == :self }
 
-            def function_name(name) = name.to_s.sub(/\?\z/, "_p").sub(/!\z/, "_bang")
+            def function_name(name) = name.to_s.sub(/\?\z/, "_p").sub(/!\z/, "_bang").sub(/=\z/, "_set")
 
             def namespace_lines
               functions = named_functions
@@ -298,6 +302,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode
                 logical_write_lines(node, destination, indent)
+              in Compiler::ASTIR::BareRubyAST::CallNode then branching_call_lines(node, destination, indent)
               else logical_lines(node, destination, indent)
               end
             end
@@ -311,7 +316,7 @@ module BareRuby
               lines
             end
 
-            def compound?(node) = any_kind?(node, COMPOUNDS)
+            def compound?(node) = any_kind?(node, COMPOUNDS) || branching_call?(node)
 
             def loop?(node) = any_kind?(node, LOOPS)
 
@@ -362,6 +367,11 @@ module BareRuby
             def return_destination?(destination) = destination&.first == :return
 
             def delivery_lines(node, destination, indent)
+              if destination.nil? && node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode)
+                lines, code = lowered_call(node, indent, value_used: false)
+                return [*lines, *code_lines(code, indent)]
+              end
+
               lines, code = destination || stepwise?(node) ? lowered(node, indent) : [[], expression(node)]
               [*lines, *value_lines(code, (expression_type(node) if destination), destination, indent)]
             end
@@ -674,10 +684,10 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::ConstantReadNode |
                  Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::ClassVariableReadNode |
-                 Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode
+                 Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode |
+                 Compiler::ASTIR::BareRubyAST::CallNode
                 node.type
               in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)
-              in Compiler::ASTIR::BareRubyAST::CallNode then node.callee.return_variable.type
               in Compiler::ASTIR::BareRubyAST::ReturnNode then :never
               end
             end
@@ -878,7 +888,12 @@ module BareRuby
             end
 
             def value_code(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::WriteNode) ? write_value(node) : expression(node)
+              case node
+              in Compiler::ASTIR::BareRubyAST::WriteNode then write_value(node)
+              in Compiler::ASTIR::BareRubyAST::CallNode unless branching_call?(node)
+                lowered_call(node, nil, value_used: true).last
+              else expression(node)
+              end
             end
 
             def chain_code(terminal)
@@ -894,16 +909,154 @@ module BareRuby
             def chain_type(terminal) = terminal.after.terminal? ? :nil : expression_type(terminal.before)
 
             def call(node)
-              codes, evaluations = operand_codes(call_operands(node))
-              call_code(node, codes, evaluations)
+              branching_call?(node) ? branching_call(node) : lowered_call(node, nil, value_used: false).last
             end
 
-            # The operands are evaluated in the order they are written and passed in the order of the parameters.
-            def call_code(node, codes, evaluations)
-              arguments = parameter_variables(node.callee).map { codes.fetch(it) { @names.fetch(@self_variable) } }
-              code = "BareRuby::aot::#{@names.fetch(node.callee)}(#{arguments.join(", ")})"
-              comma_code([*evaluations, code])
+            def invocation(callee, codes)
+              arguments = parameter_variables(callee).map { codes.fetch(it) { @names.fetch(@self_variable) } }
+              "BareRuby::aot::#{@names.fetch(callee)}(#{arguments.join(", ")})"
             end
+
+            # A call whose receiver may be nil takes one of two ways, each with its own method. A way without
+            # a method that takes the arguments fails, so it has no path and the other way is written alone.
+            def value_path(node) = call_path(node, node.callee)
+
+            def nil_path(node) = call_path(node, node.nil_callee)
+
+            def call_path(node, callee)
+              variables = argument_variables(callee, chain(node.arguments).map(&:name)) if callee
+              [callee, variables] if variables
+            end
+
+            # The tree tells the parameters of the arguments for the method of the other way only.
+            def argument_variables(callee, names)
+              positional = positional_variables(callee, names.count(nil))
+              keywords = keyword_variables(callee, names.compact)
+              names.map { |name| name ? keywords.fetch(name) : positional.shift } if positional && keywords
+            end
+
+            def positional_variables(callee, count)
+              parameters = chain(callee.positional_parameters)
+              optional = parameters.select { default?(it) }
+              omitted = parameters.size - count
+              (parameters - optional.last(omitted)).map(&:variable) if omitted.between?(0, optional.size)
+            end
+
+            def keyword_variables(callee, names)
+              parameters = chain(callee.keyword_parameters)
+              required = parameters.reject { default?(it) }.map { it.variable.name }
+              variables = parameters.to_h { [it.variable.name, it.variable] }
+              variables if (names - variables.keys).empty? && (required - names).empty?
+            end
+
+            def default?(parameter) = !parameter.value.after.terminal?
+
+            def nilable_receiver?(node)
+              receiver = node.receiver.after
+              !receiver.terminal? && nilable?(expression_type(receiver))
+            end
+
+            def branching_call?(node)
+              return false unless node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && nilable_receiver?(node)
+
+              !value_path(node).nil? && (node.safe_navigation || !nil_path(node).nil?)
+            end
+
+            def skipped_call?(node)
+              return false unless node.safe_navigation
+
+              expression_type(node.receiver.after) == :nil || (nilable_receiver?(node) && value_path(node).nil?)
+            end
+
+            def branching_call(node)
+              _lines, codes, evaluations = branch_operands(node, nil)
+              ways = [value_path(node), nil_path(node)].map { path_code(node, it, codes) }
+              comma_code([*evaluations, "(#{receiver_test(node, codes)} ? #{ways.join(" : ")})"])
+            end
+
+            def path_code(node, path, codes)
+              return typed_value(nil, :nil, node.type) unless path
+
+              _lines, code = lowered_path(node, path, codes, nil, value_used: true)
+              typed_value(code, path_type(node, path), node.type)
+            end
+
+            def branching_call_lines(node, destination, indent)
+              inner = "#{indent}  "
+              lines, codes, evaluations = branch_operands(node, indent)
+              lines.concat(evaluations.map { "#{indent}#{it};" })
+              lines.push("#{indent}if (#{receiver_test(node, codes)}) {",
+                         *path_lines(node, value_path(node), codes, destination, inner))
+              return lines << "#{indent}}" if node.safe_navigation && destination.nil?
+
+              [*lines, "#{indent}} else {", *path_lines(node, nil_path(node), codes, destination, inner), "#{indent}}"]
+            end
+
+            def path_lines(node, path, codes, destination, indent)
+              return value_lines(nil, :nil, destination, indent) unless path
+
+              lines, code = lowered_path(node, path, codes, indent, value_used: !destination.nil?)
+              [*lines, *value_lines(code, path_type(node, path), destination, indent)]
+            end
+
+            # Safe navigation evaluates the arguments only where the receiver is not nil.
+            def branch_operands(node, indent)
+              receiver = node.receiver.after
+              arguments = argument_operands(node)
+              operands = [[receiver, receiver, expression_type(receiver)]]
+              operands.concat(arguments) unless node.safe_navigation
+              held = !pure?(receiver) || arguments.any? { |_key, value, _type| !constant?(value) }
+              lowered_operands(operands, indent, held ? receiver : nil)
+            end
+
+            def receiver_test(node, codes)
+              receiver = node.receiver.after
+              type = expression_type(receiver)
+              code = operand(codes.fetch(receiver))
+              return code if nilable_class?(type)
+
+              type == :Bool? ? "#{code} != 2" : "#{code}.present"
+            end
+
+            # The two ways may pass one operand to parameters of different types, so each operand is held with
+            # its own type and converted where it is passed.
+            def argument_operands(node)
+              arguments = chain(node.arguments)
+              types = arguments.map { repeated?(it, arguments) ? :nil : expression_type(it.value.after) }
+              arguments.zip(types).map { |argument, type| [argument.value.after, argument.value.after, type] }
+            end
+
+            # A receiver that is not passed is still evaluated.
+            def receiver_operand(node, path)
+              receiver = node.receiver.after
+              self_type = self_variable(path.first.body.after).type
+              [receiver, receiver, valueless?(self_type) ? self_type : expression_type(receiver)]
+            end
+
+            # The value of an assignment to an attribute is the value assigned, whatever its method returns.
+            def lowered_path(node, path, held, indent, value_used:)
+              operands = [receiver_operand(node, path), *argument_operands(node)].reject { held.key?(it.first) }
+              written = assigned_value(node) if value_used
+              lines, codes, evaluations = lowered_operands(operands, indent, written)
+              codes = held.merge(codes)
+              code = path_invocation(node, path, codes)
+              code = "static_cast<void>(#{code})" if written && codes[written].nil?
+              [lines, comma_code([*evaluations, code, codes[written]])]
+            end
+
+            def assigned_value(node) = (node.arguments.before.value.after if node.attribute_write)
+
+            def path_type(node, path)
+              node.attribute_write ? expression_type(assigned_value(node)) : path.first.return_variable.type
+            end
+
+            def path_invocation(node, (callee, variables), codes)
+              values = [node.receiver.after, *chain(node.arguments).map { it.value.after }]
+              pairs = [self_variable(callee.body.after), *variables].zip(values)
+              invocation(callee, pairs.to_h { |variable, value| [variable, passed_code(value, codes, variable.type)] })
+            end
+
+            def passed_code(value, codes, type) = convert(codes[value], expression_type(value), type)
 
             # A C++ expression cannot hold a jump or a loop, so an expression that has one is written as
             # the statements that run before it and the expression that reads what they left.
@@ -912,7 +1065,7 @@ module BareRuby
 
               case node
               in _ if compound?(node) then lowered_compound(node, indent)
-              in Compiler::ASTIR::BareRubyAST::CallNode then lowered_call(node, indent)
+              in Compiler::ASTIR::BareRubyAST::CallNode then lowered_call(node, indent, value_used: true)
               in Compiler::ASTIR::BareRubyAST::WriteNode then [write_lines(node, indent), written_value(node)]
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode[receiver:]
                 [body_lines(receiver, nil, indent), constant_code(node)]
@@ -949,14 +1102,26 @@ module BareRuby
               stored_value(storage.name, storage.type, chain_type(node.value))
             end
 
+            def lowered_call(node, indent, value_used:)
+              return lowered(node.receiver.after, indent) if skipped_call?(node)
+
+              if nilable_receiver?(node) || (value_used && node.attribute_write)
+                return lowered_path(node, value_path(node) || nil_path(node), {}, indent, value_used:)
+              end
+
+              lines, codes, evaluations = lowered_operands(call_operands(node), indent)
+              [lines, comma_code([*evaluations, invocation(node.callee, codes)])]
+            end
+
             # The operands before the last one that jumps or loops are held in temporaries, so a branch that writes
-            # a local variable after one of them is read does not change the value passed.
-            def lowered_call(node, indent)
-              operands = call_operands(node)
-              last = operands.rindex { |_variable, value, _type| stepwise?(value) }
-              lines, codes = held_operands(operands.first(last + 1), indent)
-              rest, evaluations = operand_codes(operands.drop(last + 1))
-              [lines, call_code(node, codes.merge(rest), evaluations)]
+            # a local variable after one of them is read does not change the value passed. The operands are
+            # evaluated in the order they are written and passed in the order of the parameters.
+            def lowered_operands(operands, indent, reread = nil)
+              last = operands.rindex { |_key, value, _type| stepwise?(value) }
+              held = last ? operands.first(last + 1) : []
+              lines, codes = held_operands(held, indent)
+              rest, evaluations = operand_codes(operands.drop(held.size), reread)
+              [lines, codes.merge(rest), evaluations]
             end
 
             def held_operands(operands, indent)
@@ -997,20 +1162,24 @@ module BareRuby
 
             # Ruby evaluates every argument of a keyword written twice and passes the last one.
             def operand_type(argument, arguments)
-              passed = arguments.rfind { it.parameter.equal?(argument.parameter) }
-              passed.equal?(argument) ? argument.parameter.type : :nil
+              repeated?(argument, arguments) ? :nil : argument.parameter.type
             end
 
-            def operand_codes(operands)
-              ordered = operands.count { |_variable, value, _type| !constant?(value) } >= 2
-              pairs = operands.map { |_variable, value, type| operand_code(value, type, ordered) }
+            def repeated?(argument, arguments)
+              !argument.name.nil? && !arguments.rfind { it.name == argument.name }.equal?(argument)
+            end
+
+            # An operand whose code appears twice is held, so that it is evaluated once.
+            def operand_codes(operands, reread)
+              ordered = operands.count { |_key, value, _type| !constant?(value) } >= 2
+              pairs = operands.map { |_key, value, type| operand_code(value, type, ordered || value.equal?(reread)) }
               [operands.map(&:first).zip(pairs.map(&:first)).to_h, pairs.filter_map(&:last)]
             end
 
-            def operand_code(value, type, ordered)
+            def operand_code(value, type, held)
               code = convert(value_code(value), expression_type(value), type)
-              return [nil, (code unless constant?(value))] if valueless?(type)
-              return [code, nil] unless ordered && !constant?(value)
+              return [nil, (code unless constant?(value) || pure?(value))] if valueless?(type)
+              return [code, nil] unless held && !constant?(value)
 
               name = temporary(value, type)
               [name, "#{name} = #{code}"]
@@ -1053,15 +1222,21 @@ module BareRuby
             end
 
             def convert(code, from_type, to_type)
-              return "static_cast<#{cpp_type(to_type)}>(#{code})" if widened_nilable?(from_type, to_type)
-              return code unless nilable?(to_type) && !nilable?(from_type)
+              return code if from_type == to_type || valueless?(to_type)
+              return nilable_value(code, from_type, to_type) if nilable?(to_type)
+
+              nilable?(from_type) ? non_nil_value(code, from_type) : code
+            end
+
+            def nilable_value(code, from_type, to_type)
+              return "static_cast<#{cpp_type(to_type)}>(#{code})" if nilable?(from_type)
               return fixed_value(code, from_type, to_type) if valueless?(from_type)
               return "static_cast<uint8_t>(#{code})" if to_type == :Bool?
 
               "#{cpp_type(to_type)}{true, #{code}}"
             end
 
-            def widened_nilable?(from_type, to_type) = nilable?(from_type) && nilable?(to_type) && from_type != to_type
+            def non_nil_value(code, type) = type == :Bool? ? "#{operand(code)} == 1" : "#{operand(code)}.value"
 
             def fixed_value(code, from_type, to_type)
               value = if nilable_class?(to_type) then class_value?(from_type).to_s
