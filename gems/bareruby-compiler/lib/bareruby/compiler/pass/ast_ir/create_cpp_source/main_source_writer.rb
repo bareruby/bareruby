@@ -31,6 +31,7 @@ module BareRuby
             def initialize(root, reachable_code)
               @root = root
               @reachable_code = reachable_code
+              @program = nil
               @names = {}.compare_by_identity
               @storages = {}
               @destinations = {}.compare_by_identity
@@ -253,9 +254,10 @@ module BareRuby
             def variable_storage(variable) = Storage.new(@names[variable], variable.type, nil)
 
             def program_lines(program)
+              @program = program
               scope = program.scope.after
               lines = scope_lines(scope, chain(scope.variables), "    ") { body_lines(scope.body, nil, "    ") }
-              ["  {", *lines, "  }"]
+              ["  {", *lines, "  }", *("  #{@labels.fetch(program)}:;" if @labels.key?(program))]
             end
 
             # The body of a class is written inside the scope around it, which goes on using its own self
@@ -294,12 +296,19 @@ module BareRuby
 
               case node
               in Compiler::ASTIR::BareRubyAST::WriteNode if destination.nil? then write_lines(node, indent)
-              in Compiler::ASTIR::BareRubyAST::ReturnNode[value:]
-                body_lines(value, [:return, node.target.return_variable.type], indent)
+              in Compiler::ASTIR::BareRubyAST::ReturnNode then return_lines(node, indent)
               in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode
                 jump_lines(node, indent)
               else delivery_lines(node, destination, indent)
               end
+            end
+
+            # A return at the top level ends only its file, so a C++ return, which would end the program, does not fit.
+            def return_lines(node, indent)
+              return body_lines(node.value, [:return, node.target.return_variable.type], indent) if node.target
+
+              lines = effect_lines(node.value, indent)
+              completes?(node.value) ? [*lines, "#{indent}#{leave_code(@program)};"] : lines
             end
 
             def compound_lines(node, destination, indent)

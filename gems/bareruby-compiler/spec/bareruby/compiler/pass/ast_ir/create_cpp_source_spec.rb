@@ -5231,5 +5231,94 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with returns at the top level of two files that run one after the other" do
+      let(:first_source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def yes(c) = c
+        def take(n) = n
+        def each_one = yield
+        x = 1
+        return
+        missing
+      RUBY
+      let(:first_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("first.rb").run.result }
+      let(:source) { <<~RUBY }
+        a = 1
+        return if yes(false)
+        while yes(false)
+          return take(2)
+        end
+        each_one { return if yes(false) }
+        b = 3
+        return (take(4); 5)
+        missing
+      RUBY
+
+      before do
+        File.write("first.rb", first_source)
+        created_ast.root.programs.insert_after(first_ast.root.programs.after.detach)
+      end
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        bool yes_1(BareRuby::aot::Object*, bool);
+        int32_t take_2(BareRuby::aot::Object*, int32_t);
+        bool yes_1(BareRuby::aot::Object* self_3, bool c_4) {
+          return c_4;
+        }
+        int32_t take_2(BareRuby::aot::Object* self_5, int32_t n_6) {
+          return n_6;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_7{&main_object};
+            int32_t x_8{};
+            x_8 = 1;
+            goto end_1;
+          }
+          end_1:;
+          {
+            BareRuby::aot::Object* self_9{&main_object};
+            int32_t a_10{};
+            int32_t b_11{};
+            BareRuby::aot::Object* self_12{};
+            a_10 = 1;
+            if (BareRuby::aot::yes_1(self_9, false)) {
+              goto end_2;
+            }
+            while (BareRuby::aot::yes_1(self_9, false)) {
+              BareRuby::aot::take_2(self_9, 2);
+              goto end_2;
+            }
+            {
+              self_12 = self_9;
+              {
+                if (BareRuby::aot::yes_1(self_9, false)) {
+                  goto end_2;
+                }
+              }
+            }
+            b_11 = 3;
+            BareRuby::aot::take_2(self_9, 4);
+            goto end_2;
+          }
+          end_2:;
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end
