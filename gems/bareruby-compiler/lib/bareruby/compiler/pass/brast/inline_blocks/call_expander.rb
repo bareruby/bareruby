@@ -70,8 +70,10 @@ module BareRuby
 
             def parameters = nodes(@definition.positional_parameters) + nodes(@definition.keyword_parameters)
 
+            # A variable has no type when it takes only the values of calls without a callee.
             def nil_writes(variables)
-              variables.select { it.type == :nil || it.type.end_with?("?") }.map { write(it, [nil_node]) }
+              nilable = variables.select { it.type == :nil || it.type&.end_with?("?") }
+              nilable.map { write(it, [nil_node]) }
             end
 
             def locals

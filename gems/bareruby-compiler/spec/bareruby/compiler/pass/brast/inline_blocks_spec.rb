@@ -174,6 +174,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with a method and a block that assign the value of a call without a callee" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m
+          x = missing if false
+          yield
+        end
+        m { y = missing if false }
+      RUBY
+
+      let(:writes) { children(statements.fetch(3), :body).select { it[:kind] == :write } }
+
+      it { expect(variable_definitions.map { it[:fields].fetch(:name) }).to eq(%i[self self x y]) }
+      it { expect(writes.size).to eq(1) }
+    end
+
     context "with a call that passes a block to a method that calls a method of its receiver without writing it" do
       let(:source) { <<~RUBY }
         #{prelude}class Object
