@@ -15,15 +15,36 @@ module BareRuby
             ].freeze
             STEPS = [
               *LOOPS, Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
-              Compiler::ASTIR::BareRubyAST::NextNode
+              Compiler::ASTIR::BareRubyAST::NextNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode
             ].freeze
+            CALLS = [Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode].freeze
+            FUNCTION_KINDS = %i[def attr_reader attr_writer].freeze
             NAMED_DEFINITIONS = [
               Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode
             ].freeze
             CLASS_DEFINITIONS = [*NAMED_DEFINITIONS, Compiler::ASTIR::BareRubyAST::SingletonClassNode].freeze
+            INSTANCE_VARIABLES = [
+              Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
+              Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
+            ].freeze
             STORAGE_TARGETS = [
               Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode, Compiler::ASTIR::BareRubyAST::ConstantTargetNode,
-              Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode
+              Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode,
+              Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
+            ].freeze
+            STATEFUL_TARGETS = [
+              Compiler::ASTIR::BareRubyAST::ConstantTargetNode, Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode
+            ].freeze
+            FROZEN_TYPES = /\A(?:U?Int\d+|Float|Bool|Symbol|nil)\z/
+            # g++ compiles C++ with the GNU extensions by default, which also reserve typeof.
+            KEYWORDS = %w[
+              alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t
+              class co_await co_return co_yield compl concept const const_cast consteval constexpr constinit continue
+              decltype default delete do double dynamic_cast else enum explicit export extern false float for friend
+              goto if inline int long mutable namespace new noexcept not not_eq nullptr operator or or_eq private
+              protected public register reinterpret_cast requires return short signed sizeof static static_assert
+              static_cast struct switch template this thread_local throw true try typedef typeid typename typeof union
+              unsigned using virtual void volatile wchar_t while xor xor_eq
             ].freeze
             Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
             Storage = Data.define(:name, :type, :initialized)
@@ -33,6 +54,7 @@ module BareRuby
               @reachable_code = reachable_code
               @program = nil
               @names = {}.compare_by_identity
+              @structs = { Object: "Object" }
               @storages = {}
               @destinations = {}.compare_by_identity
               @labels = {}.compare_by_identity
@@ -42,6 +64,7 @@ module BareRuby
             def source
               lines = ["#include <cstdint>", "#include \"nilable.hpp\"", "", *namespace_lines, ""]
               lines.push("int main() {", "  BareRuby::aot::Object main_object{};")
+              lines.concat(region_lines(@root.programs, "  "))
               evaluated(@root.programs).each { lines.concat(program_lines(it)) }
               lines << "}"
               "#{lines.join("\n")}\n"
@@ -49,7 +72,12 @@ module BareRuby
 
             private
 
-            def chain(terminal)
+            # A declaration in a chain is not one of the statements or elements of the chain.
+            def chain(terminal) = nodes(terminal).grep_v(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+
+            def variables(terminal) = nodes(terminal).grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+
+            def nodes(terminal)
               nodes = []
               node = terminal.after
               until node.terminal?
@@ -106,22 +134,75 @@ module BareRuby
             def class_definition?(node) = any_kind?(node, CLASS_DEFINITIONS)
 
             def function?(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) && node.kind == :def &&
+              node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) && FUNCTION_KINDS.include?(node.kind) &&
                 !self_variable(node.body.after).type.nil?
             end
 
-            def self_variable(scope) = chain(scope.variables).find { it.name == :self }
+            def self_variable(scope) = variables(scope.variables).find { it.name == :self }
 
             def function_name(name) = name.to_s.sub(/\?\z/, "_p").sub(/!\z/, "_bang").sub(/=\z/, "_set")
 
             def namespace_lines
+              add_structs
               functions = named_functions
               add_storages
-              declarations = [*storage_lines, *functions.map { function_declaration(it) }]
+              declarations = [*struct_lines, *storage_lines, *functions.map { function_declaration(it) }]
               definitions = functions.flat_map { function_lines(it) }
               qualify_storages
-              ["namespace BareRuby::aot {", "struct Object {};", *declarations, *definitions, "}"]
+              ["namespace BareRuby::aot {", *declarations, *definitions, "}"]
             end
+
+            # Each class whose instances the program creates has its own struct, since the value of a variable is
+            # never an instance of one class at one time and of another class at another time.
+            def add_structs
+              created = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
+              created.select(&:region).each do |node|
+                type = instance_type(node)
+                @structs[type] ||= @names[node] = "#{type.to_s.split("::").last}_#{@names.size + 1}"
+              end
+            end
+
+            # A method that creates an instance only on some of its ways may return nil, but its region never holds nil.
+            def instance_type(node) = non_nil_type(node.region.type)
+
+            # A data member may point to a struct that is defined after it.
+            def struct_lines
+              members = instance_variables
+              definitions = @structs.flat_map do |type, name|
+                lines = fields(members.fetch(type, []))
+                lines.empty? ? ["struct #{name} {};"] : ["struct #{name} {", *lines, "};"]
+              end
+              [*@structs.values.drop(1).map { "struct #{it};" }, *definitions]
+            end
+
+            def fields(nodes)
+              types = nodes.to_h { [field_name(it.name), it.type] }
+              types.map { |name, type| "  #{declaration(name, type)}" }
+            end
+
+            # A variable whose type holds no C++ value has no data member.
+            def instance_variables
+              nodes = descendants(@root.programs).select { any_kind?(it, INSTANCE_VARIABLES) }
+              nodes.reject { it.type.nil? || valueless?(it.type) }.group_by { enclosing_self(it).type }
+            end
+
+            # The self of the default value of a parameter is the self of the method, whose scope is not around it.
+            def enclosing_self(node)
+              parent = node.parent
+              scope = parent.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) ? parent.body.after : parent
+              variable = self_variable(scope) if scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
+              variable || enclosing_self(parent)
+            end
+
+            # C++ rejects a data member named after a keyword. A name that is a keyword followed by underscores
+            # takes one more underscore too, so that no two names meet.
+            def field_name(name)
+              name = name.to_s.delete_prefix("@")
+              KEYWORDS.include?(name.sub(/_*\z/, "")) ? "#{name}_" : name
+            end
+
+            # A variable that was never assigned is nil, which is 2 for a Bool that may be nil.
+            def declaration(name, type) = "#{cpp_type(type)} #{name}{#{"2" if type == :Bool?}};"
 
             def named_functions
               function_definitions.each { @names[it] = "#{function_name(it.name)}_#{@names.size + 1}" }
@@ -145,23 +226,29 @@ module BareRuby
             end
 
             # The type of an assignment to a class variable covers every class it may write to, so the storage of
-            # a class takes its type from the assignments whose search starts at that class.
+            # a class takes its type from the assignments whose search starts at that class. An instance variable
+            # belongs to its self, so it is a storage of the program only where self is a class or module.
             def defines_storage?(target)
               return false if target.type.nil?
 
-              !target.is_a?(Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode) ||
+              case target
+              in Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode
                 target.owners.first == lexical_class(target, NAMED_DEFINITIONS)
+              in Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode then class_value?(enclosing_self(target).type)
+              else true
+              end
             end
 
-            # A global variable that was never assigned is nil, so it has no variable that tells whether it was.
+            # A global or instance variable that was never assigned is nil, so it has no variable that tells whether
+            # it was.
             def name_storage(target)
               key = storage_key(target)
               type = target.type
-              global = target.is_a?(Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode)
-              return if @storages.key?(key) || (global && valueless?(type))
+              stateful = any_kind?(target, STATEFUL_TARGETS)
+              return if @storages.key?(key) || (!stateful && valueless?(type))
 
               name = @names[target] = "#{target.name.to_s.delete("$@")}_#{@names.size + 1}"
-              @storages[key] = Storage.new(name, type, ("#{name}_initialized" unless global))
+              @storages[key] = Storage.new(name, type, ("#{name}_initialized" if stateful))
             end
 
             def storage_key(target)
@@ -169,6 +256,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode[name:] then name
               in Compiler::ASTIR::BareRubyAST::ConstantTargetNode[name:] then [constant_owner(target), name]
               in Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode[name:, owners:] then [owners.first, name]
+              in Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode[name:]
+                [enclosing_self(target).type, name]
               end
             end
 
@@ -189,7 +278,7 @@ module BareRuby
             def storage_lines
               @storages.each_value.select(&:name).flat_map do |storage|
                 type = storage.type
-                value = "#{cpp_type(type)} #{storage.name}{#{"2" if type == :Bool?}};" unless valueless?(type)
+                value = declaration(storage.name, type) unless valueless?(type)
                 [value, ("bool #{storage.initialized}{};" if storage.initialized)].compact
               end
             end
@@ -213,7 +302,7 @@ module BareRuby
             # argument of the program passes is a local variable that always takes its default value.
             def bound_variables(method)
               passed = parameters(method).map(&:variable).select { @passed_variables.key?(it) }
-              [self_variable(method.body.after), *passed]
+              [self_variable(method.body.after), *variables(method.region_parameters), *passed]
             end
 
             def parameter_variables(method) = bound_variables(method).reject { valueless?(it.type) }
@@ -233,7 +322,7 @@ module BareRuby
             end
 
             def local_variables(method)
-              chain(method.body.after.variables) - [*bound_variables(method), method.return_variable]
+              variables(method.body.after.variables) - [*bound_variables(method), method.return_variable]
             end
 
             def method_lines(method, destination)
@@ -256,7 +345,7 @@ module BareRuby
             def program_lines(program)
               @program = program
               scope = program.scope.after
-              lines = scope_lines(scope, chain(scope.variables), "    ") { body_lines(scope.body, nil, "    ") }
+              lines = scope_lines(scope, variables(scope.variables), "    ") { body_lines(scope.body, nil, "    ") }
               ["  {", *lines, "  }", *("  #{@labels.fetch(program)}:;" if @labels.key?(program))]
             end
 
@@ -276,7 +365,7 @@ module BareRuby
             def class_lines(node, indent)
               scope = node.body.after
               inner = "#{indent}  "
-              lines = scope_lines(scope, chain(scope.variables), inner) { body_lines(scope.body, nil, inner) }
+              lines = scope_lines(scope, variables(scope.variables), inner) { body_lines(scope.body, nil, inner) }
               lines.empty? ? [] : ["#{indent}{", *lines, "#{indent}}"]
             end
 
@@ -287,7 +376,18 @@ module BareRuby
               return value_lines(nil, :nil, destination, indent) unless last
 
               destination = nil unless @reachable_code.completes?(last)
-              [*statements.flat_map { statement_lines(it, nil, indent) }, *statement_lines(last, destination, indent)]
+              regions = region_lines(terminal, indent)
+              [*regions, *statements.flat_map { statement_lines(it, nil, indent) },
+               *statement_lines(last, destination, indent)]
+            end
+
+            def region_lines(terminal, indent)
+              variables(terminal).map { "#{indent}#{region_declaration(it)}" }
+            end
+
+            def region_declaration(region)
+              name_variables([region])
+              "#{struct_type(region.type)} #{@names[region]}{};"
             end
 
             def statement_lines(node, destination, indent)
@@ -403,7 +503,7 @@ module BareRuby
             def return_destination?(destination) = destination&.first == :return
 
             def delivery_lines(node, destination, indent)
-              call = node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && @reachable_code.completes?(node)
+              call = any_kind?(node, CALLS) && @reachable_code.completes?(node)
               if destination.nil? && call
                 lines, code = lowered_call(node, indent, value_used: false)
                 return [*lines, *code_lines(code, indent)]
@@ -638,6 +738,7 @@ module BareRuby
             def truthy_value(value, type)
               return ["true", :Bool] if %i[Bool Bool?].include?(type)
               return [nil, non_nil_type(type)] if class_value?(non_nil_type(type))
+              return [value, non_nil_type(type)] if instance?(type)
               return ["#{operand(value)}.value", non_nil_type(type)] if nilable?(type)
 
               [value, type]
@@ -676,11 +777,13 @@ module BareRuby
             def truth_code(code, type, pure)
               return code if type == :Bool || nilable_class?(type)
               return "#{operand(code)} == 1" if type == :Bool?
-              return "#{operand(code)}.present" if nilable?(type)
+              return presence_code(code, type) if nilable?(type)
 
               constant = (type != :nil).to_s
               code.nil? || pure ? constant : "(#{code}, #{constant})"
             end
+
+            def presence_code(code, type) = "#{operand(code)}#{instance?(type) ? " != nullptr" : ".present"}"
 
             def if_expression(node)
               return one_sided_expression(node) if one_sided?(node)
@@ -706,20 +809,25 @@ module BareRuby
               comma_code([*statements.map { expression(it) }, code])
             end
 
-            def operand(code) = code.match?(/\A[\w:]+\z/) ? code : "(#{code})"
+            def operand(code) = code.match?(/\A[\w:]+(->\w+)?\z/) ? code : "(#{code})"
 
             def pure?(node)
               case node
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode |
-                 Compiler::ASTIR::BareRubyAST::ClassVariableReadNode then true
+                 Compiler::ASTIR::BareRubyAST::ClassVariableReadNode |
+                 Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then true
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then chain(node.receiver).all? { pure?(it) }
               else constant?(node)
               end
             end
 
             def name_variables(variables)
-              variables.each { @names[it] = "#{it.name || "forwarded"}_#{@names.size + 1}" }
+              variables.each { @names[it] = "#{variable_name(it)}_#{@names.size + 1}" }
+            end
+
+            def variable_name(variable)
+              variable.name || (variable.sub_code_block_name == :variables ? "forwarded" : "region")
             end
 
             # A variable that only unreachable statements assign may have no type.
@@ -737,7 +845,7 @@ module BareRuby
 
             def cpp_type(type)
               case type
-              in :Object then "BareRuby::aot::Object*"
+              in _ if instance?(type) then "#{struct_type(type)}*"
               in :Float then "float"
               in :Bool | /\A#<Class:.*\?\z/ then "bool"
               in :Bool? then "uint8_t"
@@ -745,6 +853,11 @@ module BareRuby
               in /\AU?Int\d+\z/ then "#{type.downcase}_t"
               end
             end
+
+            def struct_type(type) = "BareRuby::aot::#{@structs.fetch(non_nil_type(type))}"
+
+            # An instance is a pointer to its struct, and nil is the null pointer.
+            def instance?(type) = @structs.key?(non_nil_type(type))
 
             def nilable?(type) = type.end_with?("?")
 
@@ -772,11 +885,13 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::ConstantReadNode |
                  Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::ClassVariableReadNode |
+                 Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode |
                  Compiler::ASTIR::BareRubyAST::CallNode
                 node.type
               in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)
               in Compiler::ASTIR::BareRubyAST::ReturnNode then :never
+              in Compiler::ASTIR::BareRubyAST::NewInstanceNode then instance_type(node)
               end
             end
 
@@ -792,6 +907,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then read_constant(node)
               in Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode then read_global_variable(node)
               in Compiler::ASTIR::BareRubyAST::ClassVariableReadNode then candidate_code(storages(node), node.type)
+              in Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then read_instance_variable(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_expression(node)
@@ -809,13 +925,18 @@ module BareRuby
 
               storage_type = node.variable.type
               name = @names.fetch(node.variable)
-              return name if node.type == storage_type
+              return name if node.type == storage_type || instance?(storage_type)
               return "(#{name} == 1)" if storage_type == :Bool?
 
               "#{name}.value"
             end
 
             def read_global_variable(node) = @storages[node.name]&.name
+
+            def read_instance_variable(node)
+              storage = instance_storage(node)
+              convert(storage_code(storage), storage.type, node.type)
+            end
 
             def read_constant(node)
               comma_code([chain_code(node.receiver), constant_code(node)])
@@ -983,8 +1104,28 @@ module BareRuby
             def storage(target)
               case target
               in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable:] then variable_storage(variable)
+              in Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode then instance_storage(target)
               else @storages.fetch(storage_key(target)) { Storage.new(nil, target.type, nil) }
               end
+            end
+
+            def instance_storage(node)
+              type = @self_variable.type
+              return @storages.fetch([type, node.name]) { Storage.new(nil, node.type, nil) } if class_value?(type)
+              return frozen_storage(node, type) if type.match?(FROZEN_TYPES)
+
+              Storage.new("#{@names.fetch(@self_variable)}->#{field_name(node.name)}", node.type, nil)
+            end
+
+            # Ruby freezes the values that have no storage of their own, so an instance variable of theirs is always
+            # nil and an assignment to it always fails.
+            def frozen_storage(node, type)
+              if node.is_a?(Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode) && node.type
+                name = type.match?(/Int/) ? "Integer" : type.to_s.sub("nil", "NilClass")
+                raise Compiler::Error, "#{node.span.path}:#{node.span.start_line}: can't modify frozen #{name}"
+              end
+
+              Storage.new(nil, :nil, nil)
             end
 
             def value_code(node)
@@ -1012,9 +1153,18 @@ module BareRuby
               branching_call?(node) ? branching_call(node) : lowered_call(node, nil, value_used: false).last
             end
 
-            def invocation(callee, codes)
+            def invocation(node, callee, codes)
+              codes = codes.merge(chain(node.region_arguments).to_h { [it.parameter, region_code(it.region)] })
               arguments = parameter_variables(callee).map { codes.fetch(it) { @names.fetch(@self_variable) } }
               "BareRuby::aot::#{@names.fetch(callee)}(#{arguments.join(", ")})"
+            end
+
+            # A chain written inside an expression has no line for the declaration of its region, so the region is
+            # declared where the temporaries are.
+            def region_code(region)
+              @temporaries << region_declaration(region) unless @names.key?(region)
+              parameter = region.parent.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              "#{"&" unless parameter}#{@names.fetch(region)}"
             end
 
             # A call whose receiver may be nil takes one of two ways, each with its own method. A way without
@@ -1052,7 +1202,7 @@ module BareRuby
             def default?(parameter) = !parameter.value.after.terminal?
 
             def nilable_receiver?(node)
-              receiver = node.receiver.after
+              receiver = node.receiver.before
               !receiver.terminal? && nilable?(expression_type(receiver))
             end
 
@@ -1066,7 +1216,7 @@ module BareRuby
             def skipped_call?(node)
               return false unless node.safe_navigation
 
-              expression_type(node.receiver.after) == :nil || (nilable_receiver?(node) && value_path(node).nil?)
+              expression_type(node.receiver.before) == :nil || (nilable_receiver?(node) && value_path(node).nil?)
             end
 
             def branching_call(node)
@@ -1105,7 +1255,7 @@ module BareRuby
 
             # Safe navigation evaluates the arguments only where the receiver is not nil.
             def branch_operands(node, indent)
-              receiver = node.receiver.after
+              receiver = node.receiver.before
               arguments = argument_operands(node)
               operands = [[receiver, receiver, expression_type(receiver)]]
               operands.concat(arguments) unless node.safe_navigation
@@ -1114,25 +1264,25 @@ module BareRuby
             end
 
             def receiver_test(node, codes)
-              receiver = node.receiver.after
+              receiver = node.receiver.before
               type = expression_type(receiver)
-              code = operand(codes.fetch(receiver))
-              return code if nilable_class?(type)
+              code = codes.fetch(receiver)
+              return operand(code) if nilable_class?(type)
 
-              type == :Bool? ? "#{code} != 2" : "#{code}.present"
+              type == :Bool? ? "#{operand(code)} != 2" : presence_code(code, type)
             end
 
             # The two ways may pass one operand to parameters of different types, so each operand is held with
             # its own type and converted where it is passed.
             def argument_operands(node)
               arguments = chain(node.arguments)
-              types = arguments.map { repeated?(it, arguments) ? :nil : expression_type(it.value.after) }
-              arguments.zip(types).map { |argument, type| [argument.value.after, argument.value.after, type] }
+              types = arguments.map { repeated?(it, arguments) ? :nil : expression_type(it.value.before) }
+              arguments.zip(types).map { |argument, type| [argument.value.before, argument.value.before, type] }
             end
 
             # A receiver that is not passed is still evaluated.
             def receiver_operand(node, path)
-              receiver = node.receiver.after
+              receiver = node.receiver.before
               self_type = self_variable(path.first.body.after).type
               [receiver, receiver, valueless?(self_type) ? self_type : expression_type(receiver)]
             end
@@ -1148,16 +1298,17 @@ module BareRuby
               [lines, comma_code([*evaluations, code, codes[written]])]
             end
 
-            def assigned_value(node) = (node.arguments.before.value.after if node.attribute_write)
+            def assigned_value(node) = (node.arguments.before.value.before if node.attribute_write)
 
             def path_type(node, path)
               node.attribute_write ? expression_type(assigned_value(node)) : path.first.return_variable.type
             end
 
             def path_invocation(node, (callee, variables), codes)
-              values = [node.receiver.after, *chain(node.arguments).map { it.value.after }]
-              pairs = [self_variable(callee.body.after), *variables].zip(values)
-              invocation(callee, pairs.to_h { |variable, value| [variable, passed_code(value, codes, variable.type)] })
+              values = [node.receiver.before, *chain(node.arguments).map { it.value.before }]
+              passed = [self_variable(callee.body.after), *variables]
+              codes = passed.zip(values).to_h { |variable, value| [variable, passed_code(value, codes, variable.type)] }
+              invocation(node, callee, codes)
             end
 
             def passed_code(value, codes, type) = convert(codes[value], expression_type(value), type)
@@ -1170,17 +1321,36 @@ module BareRuby
               case node
               in _ if compound?(node) then lowered_compound(node, indent)
               in _ unless @reachable_code.completes?(node) then interrupted(node, indent)
-              in Compiler::ASTIR::BareRubyAST::CallNode then lowered_call(node, indent, value_used: true)
+              in _ if any_kind?(node, CALLS) then lowered_call(node, indent, value_used: true)
               in Compiler::ASTIR::BareRubyAST::WriteNode then [write_lines(node, indent), written_value(node)]
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode[receiver:]
                 [body_lines(receiver, nil, indent), constant_code(node)]
               end
             end
 
+            # The region may still hold the object that the same code created before, so its instance variables go back
+            # to nil. The arguments may read that object, so they are evaluated before that.
+            def new_instance_lines(node, indent)
+              lines, codes, evaluations = new_instance_operands(node, indent)
+              reset = "*#{region_code(node.region)} = #{struct_type(node.region.type)}{}"
+              [*lines, *[*evaluations, reset, invocation(node, node.callee, codes)].map { "#{indent}#{it};" }]
+            end
+
+            def new_instance_operands(node, indent)
+              lines, codes, evaluations = lowered_operands(argument_pairs(node), indent, changing_argument(node))
+              codes[self_variable(node.callee.body.after)] = region_code(node.region)
+              [lines, codes, evaluations]
+            end
+
+            def changing_argument(node)
+              values = chain(node.arguments).map { it.value.before }
+              values.grep_v(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode).rfind { !constant?(it) }
+            end
+
             # An expression that does not complete leaves no value, and only the part of it that runs is written.
             def interrupted(node, indent)
               case node
-              in Compiler::ASTIR::BareRubyAST::CallNode then interrupted_call(node, indent)
+              in _ if any_kind?(node, CALLS) then interrupted_call(node, indent)
               in Compiler::ASTIR::BareRubyAST::WriteNode then [write_lines(node, indent), nil]
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode[receiver:] then [body_lines(receiver, nil, indent), nil]
               else [statement_lines(node, nil, indent), nil]
@@ -1188,7 +1358,8 @@ module BareRuby
             end
 
             def interrupted_call(node, indent)
-              operands = [node.receiver, *chain(node.arguments).map(&:value)]
+              operands = chain(node.arguments).map(&:value)
+              operands.unshift(node.receiver) if node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode)
               stop = operands.index { !completes?(it) }
               return [unfinished_call_lines(node, indent), nil] unless stop
 
@@ -1242,14 +1413,21 @@ module BareRuby
             end
 
             def lowered_call(node, indent, value_used:)
-              return lowered(node.receiver.after, indent) if skipped_call?(node)
+              case node
+              in Compiler::ASTIR::BareRubyAST::NewInstanceNode[region:]
+                [new_instance_lines(node, indent), (region_code(region) if value_used)]
+              in _ if skipped_call?(node) then lowered(node.receiver.before, indent)
+              else lowered_method_call(node, indent, value_used:)
+              end
+            end
 
+            def lowered_method_call(node, indent, value_used:)
               if nilable_receiver?(node) || (value_used && node.attribute_write)
                 return lowered_path(node, value_path(node) || nil_path(node), {}, indent, value_used:)
               end
 
               lines, codes, evaluations = lowered_operands(call_operands(node), indent)
-              [lines, comma_code([*evaluations, invocation(node.callee, codes)])]
+              [lines, comma_code([*evaluations, invocation(node, node.callee, codes)])]
             end
 
             # The operands before the last one that jumps or loops are held in temporaries, so a branch that writes
@@ -1291,12 +1469,15 @@ module BareRuby
             end
 
             def call_operands(node)
-              receiver = node.receiver.after
-              arguments = chain(node.arguments)
-              operands = arguments.map { [it.parameter, it.value.after, operand_type(it, arguments)] }
-              return operands if receiver.terminal?
+              receiver = node.receiver.before
+              return argument_pairs(node) if receiver.terminal?
 
-              [[self_variable(node.callee.body.after), receiver, expression_type(receiver)], *operands]
+              [[self_variable(node.callee.body.after), receiver, expression_type(receiver)], *argument_pairs(node)]
+            end
+
+            def argument_pairs(node)
+              arguments = chain(node.arguments)
+              arguments.map { [it.parameter, it.value.before, operand_type(it, arguments)] }
             end
 
             # Ruby evaluates every argument of a keyword written twice and passes the last one.
@@ -1354,6 +1535,7 @@ module BareRuby
 
             # Ruby gives the assigned value, so a variable that may be nil gives back the value it was given.
             def stored_value(code, storage_type, value_type)
+              return code if instance?(storage_type)
               return code unless nilable?(storage_type) && !nilable?(value_type) && !valueless?(value_type)
               return "(#{code} == 1)" if storage_type == :Bool?
 
@@ -1361,7 +1543,7 @@ module BareRuby
             end
 
             def convert(code, from_type, to_type)
-              return code if from_type == to_type || valueless?(to_type)
+              return code if from_type == to_type || valueless?(to_type) || instance?(from_type)
               return nilable_value(code, from_type, to_type) if nilable?(to_type)
 
               nilable?(from_type) ? non_nil_value(code, from_type) : code
@@ -1378,7 +1560,8 @@ module BareRuby
             def non_nil_value(code, type) = type == :Bool? ? "#{operand(code)} == 1" : "#{operand(code)}.value"
 
             def fixed_value(code, from_type, to_type)
-              value = if nilable_class?(to_type) then class_value?(from_type).to_s
+              value = if instance?(to_type) then "nullptr"
+                      elsif nilable_class?(to_type) then class_value?(from_type).to_s
                       elsif to_type == :Bool? then "2"
                       else "#{cpp_type(to_type)}{}"
                       end
