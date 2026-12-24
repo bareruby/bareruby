@@ -1068,6 +1068,8 @@ module BareRuby
             end
 
             def lowered_call(node, indent)
+              return lowered_path(node, value_path(node) || nil_path(node), {}, indent) if nilable_receiver?(node)
+
               lines, codes, evaluations = lowered_operands(call_operands(node), indent)
               [lines, comma_code([*evaluations, invocation(node.callee, codes)])]
             end

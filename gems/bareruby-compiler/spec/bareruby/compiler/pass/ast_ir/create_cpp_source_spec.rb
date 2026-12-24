@@ -4051,5 +4051,102 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with calls that have a method only for the receiver or only for nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Integer
+          def twice = 6
+          def flag = true
+        end
+        class NilClass
+          def add(a) = a
+        end
+        class Foo
+          def self.size = 5
+        end
+        def pick(c, v)
+          c ? v : nil
+        end
+        def flagged(c)
+          pick(c, 3).flag
+        end
+        a = pick(true, 3).twice
+        b = pick(false, 3).add(4)
+        x = pick(true, 7)
+        x.twice
+        c = pick(true, Foo).size
+        d = flagged(true)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t twice_1(int32_t);
+        bool flag_2(int32_t);
+        int32_t add_3(int32_t);
+        int32_t size_4();
+        BareRuby::Nilable<int32_t> pick_5(BareRuby::aot::Object*, bool, int32_t);
+        bool pick_6(BareRuby::aot::Object*, bool);
+        bool flagged_7(BareRuby::aot::Object*, bool);
+        int32_t twice_1(int32_t self_8) {
+          return 6;
+        }
+        bool flag_2(int32_t self_9) {
+          return true;
+        }
+        int32_t add_3(int32_t a_10) {
+          return a_10;
+        }
+        int32_t size_4() {
+          return 5;
+        }
+        BareRuby::Nilable<int32_t> pick_5(BareRuby::aot::Object* self_11, bool c_12, int32_t v_13) {
+          if (c_12) {
+            return BareRuby::Nilable<int32_t>{true, v_13};
+          } else {
+            return BareRuby::Nilable<int32_t>{};
+          }
+        }
+        bool pick_6(BareRuby::aot::Object* self_14, bool c_15) {
+          if (c_15) {
+            return true;
+          } else {
+            return false;
+          }
+        }
+        bool flagged_7(BareRuby::aot::Object* self_16, bool c_17) {
+          return BareRuby::aot::flag_2((BareRuby::aot::pick_5(self_16, c_17, 3)).value);
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_18{&main_object};
+            int32_t a_19{};
+            int32_t b_20{};
+            BareRuby::Nilable<int32_t> x_21{};
+            int32_t c_22{};
+            bool d_23{};
+            a_19 = BareRuby::aot::twice_1((BareRuby::aot::pick_5(self_18, true, 3)).value);
+            b_20 = (BareRuby::aot::pick_5(self_18, false, 3), BareRuby::aot::add_3(4));
+            x_21 = BareRuby::aot::pick_5(self_18, true, 7);
+            BareRuby::aot::twice_1(x_21.value);
+            c_22 = (BareRuby::aot::pick_6(self_18, true), BareRuby::aot::size_4());
+            d_23 = BareRuby::aot::flagged_7(self_18, true);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end
