@@ -5733,5 +5733,131 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: class variable access from toplevel") }
     end
+
+    context "with a super that no superclass answers" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Memo
+          def self.get
+            super
+          end
+        end
+        Memo.get
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: no superclass method for super accepts this call") }
+    end
+
+    context "with a super that passes fewer arguments than the superclass requires" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Base
+          def self.get(a) = a
+        end
+        class Memo < Base
+          def self.get = super
+        end
+        Memo.get
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:9: wrong number of arguments (given 0, expected 1)") }
+    end
+
+    context "with a super that lacks a keyword that the superclass requires" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Base
+          def self.get(k:) = k
+        end
+        class Memo < Base
+          def self.get
+            super
+          end
+        end
+        Memo.get
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:10: missing keyword: :k") }
+    end
+
+    context "with a method that a super calls and that calls an undefined method" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Base
+          def self.get = missing
+        end
+        class Memo < Base
+          def self.get = super
+        end
+        Memo.get
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a new of a class that has no initialize" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Memo
+        end
+        Memo.new
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: no definition of 'initialize' accepts this call") }
+    end
+
+    context "with a new that passes more arguments than initialize takes" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Memo
+          def initialize = nil
+        end
+        Memo.new(1)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: wrong number of arguments (given 1, expected 0)") }
+    end
+
+    context "with an initialize that calls an undefined method" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Memo
+          def initialize = missing
+        end
+        Memo.new
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:9: no definition of 'missing' accepts this call") }
+    end
   end
 end

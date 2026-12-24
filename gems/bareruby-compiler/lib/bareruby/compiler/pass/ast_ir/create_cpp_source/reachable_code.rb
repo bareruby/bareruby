@@ -212,9 +212,16 @@ module BareRuby
 
             def reach_callees(node, callees)
               unless skippable?(node)
-                fail_call(node) if callees.empty? && determined?(node)
+                fail_call(node) if callees.empty? && determined?(node, node.receiver)
                 check_arguments(node, callees)
               end
+              reach_methods(callees, node)
+            end
+
+            def reach_callee(node, missing)
+              callees = [node.callee].compact
+              stop(node, missing) if callees.empty? && determined?(node)
+              check_arguments(node, callees)
               reach_methods(callees, node)
             end
 
@@ -226,9 +233,8 @@ module BareRuby
 
             # InferTypes finds no method either when it could not decide the type of an operand, and then what
             # kept the type undecided is the failure to report.
-            def determined?(node)
-              values = [node.receiver, *chain(node.arguments).map(&:value)]
-              values.none? { undetermined?(it.before) }
+            def determined?(node, *receiver)
+              [*receiver, *chain(node.arguments).map(&:value)].none? { undetermined?(it.before) }
             end
 
             def undetermined?(value)
@@ -255,14 +261,14 @@ module BareRuby
             def reach_super(node)
               return false unless reach_chain(node.arguments) && reach_chain(node.block)
 
-              reach_methods([node.callee].compact, node)
+              reach_callee(node, "no superclass method for super accepts this call")
               !never?([node.callee].compact) || chain(node.block).any?
             end
 
             def reach_new_instance(node)
               return false unless reach_chain(node.arguments)
 
-              reach_methods([node.callee].compact, node)
+              reach_callee(node, "no definition of 'initialize' accepts this call")
               !never?([node.callee].compact)
             end
 
