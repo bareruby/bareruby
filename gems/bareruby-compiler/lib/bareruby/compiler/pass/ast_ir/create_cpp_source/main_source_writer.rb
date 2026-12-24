@@ -978,7 +978,7 @@ module BareRuby
               return typed_value(nil, :nil, node.type) unless path
 
               _lines, code = lowered_path(node, path, codes, nil, value_used: true)
-              typed_value(code, path.first.return_variable.type, node.type)
+              typed_value(code, path_type(node, path), node.type)
             end
 
             def branching_call_lines(node, destination, indent)
@@ -996,7 +996,7 @@ module BareRuby
               return value_lines(nil, :nil, destination, indent) unless path
 
               lines, code = lowered_path(node, path, codes, indent, value_used: !destination.nil?)
-              [*lines, *value_lines(code, path.first.return_variable.type, destination, indent)]
+              [*lines, *value_lines(code, path_type(node, path), destination, indent)]
             end
 
             # Safe navigation evaluates the arguments only where the receiver is not nil.
@@ -1045,6 +1045,10 @@ module BareRuby
             end
 
             def assigned_value(node) = (node.arguments.before.value.after if node.attribute_write)
+
+            def path_type(node, path)
+              node.attribute_write ? expression_type(assigned_value(node)) : path.first.return_variable.type
+            end
 
             def path_invocation(node, (callee, variables), codes)
               values = [node.receiver.after, *chain(node.arguments).map { it.value.after }]
