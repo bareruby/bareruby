@@ -8,8 +8,11 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class AndWriteNode < NodeBase
+          attr_accessor :type
+
           def initialize(span:)
             super
+            @type = nil
             @sub_code_blocks = {
               target: SubCodeBlockTerminalNode.new(self, :target),
               value: SubCodeBlockTerminalNode.new(self, :value)
@@ -19,7 +22,7 @@ module BareRuby
           def target = @sub_code_blocks[:target]
           def value = @sub_code_blocks[:value]
 
-          def deconstruct_keys(_keys) = { span:, target:, value: }
+          def deconstruct_keys(_keys) = { span:, target:, value:, type: }
         end
       end
     end
