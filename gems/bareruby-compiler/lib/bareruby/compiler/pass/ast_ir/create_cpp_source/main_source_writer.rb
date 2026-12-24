@@ -735,6 +735,7 @@ module BareRuby
             def truthy_value(value, type)
               return ["true", :Bool] if %i[Bool Bool?].include?(type)
               return [nil, non_nil_type(type)] if class_value?(non_nil_type(type))
+              return [value, non_nil_type(type)] if instance?(type)
               return ["#{operand(value)}.value", non_nil_type(type)] if nilable?(type)
 
               [value, type]
@@ -773,11 +774,13 @@ module BareRuby
             def truth_code(code, type, pure)
               return code if type == :Bool || nilable_class?(type)
               return "#{operand(code)} == 1" if type == :Bool?
-              return "#{operand(code)}.present" if nilable?(type)
+              return presence_code(code, type) if nilable?(type)
 
               constant = (type != :nil).to_s
               code.nil? || pure ? constant : "(#{code}, #{constant})"
             end
+
+            def presence_code(code, type) = "#{operand(code)}#{instance?(type) ? " != nullptr" : ".present"}"
 
             def if_expression(node)
               return one_sided_expression(node) if one_sided?(node)
@@ -848,9 +851,10 @@ module BareRuby
               end
             end
 
-            def struct_type(type) = "BareRuby::aot::#{@structs.fetch(type)}"
+            def struct_type(type) = "BareRuby::aot::#{@structs.fetch(non_nil_type(type))}"
 
-            def instance?(type) = @structs.key?(type)
+            # An instance is a pointer to its struct, and nil is the null pointer.
+            def instance?(type) = @structs.key?(non_nil_type(type))
 
             def nilable?(type) = type.end_with?("?")
 
@@ -918,7 +922,7 @@ module BareRuby
 
               storage_type = node.variable.type
               name = @names.fetch(node.variable)
-              return name if node.type == storage_type
+              return name if node.type == storage_type || instance?(storage_type)
               return "(#{name} == 1)" if storage_type == :Bool?
 
               "#{name}.value"
@@ -1259,10 +1263,10 @@ module BareRuby
             def receiver_test(node, codes)
               receiver = node.receiver.before
               type = expression_type(receiver)
-              code = operand(codes.fetch(receiver))
-              return code if nilable_class?(type)
+              code = codes.fetch(receiver)
+              return operand(code) if nilable_class?(type)
 
-              type == :Bool? ? "#{code} != 2" : "#{code}.present"
+              type == :Bool? ? "#{operand(code)} != 2" : presence_code(code, type)
             end
 
             # The two ways may pass one operand to parameters of different types, so each operand is held with
@@ -1527,6 +1531,7 @@ module BareRuby
 
             # Ruby gives the assigned value, so a variable that may be nil gives back the value it was given.
             def stored_value(code, storage_type, value_type)
+              return code if instance?(storage_type)
               return code unless nilable?(storage_type) && !nilable?(value_type) && !valueless?(value_type)
               return "(#{code} == 1)" if storage_type == :Bool?
 
@@ -1534,7 +1539,7 @@ module BareRuby
             end
 
             def convert(code, from_type, to_type)
-              return code if from_type == to_type || valueless?(to_type)
+              return code if from_type == to_type || valueless?(to_type) || instance?(from_type)
               return nilable_value(code, from_type, to_type) if nilable?(to_type)
 
               nilable?(from_type) ? non_nil_value(code, from_type) : code
@@ -1551,7 +1556,8 @@ module BareRuby
             def non_nil_value(code, type) = type == :Bool? ? "#{operand(code)} == 1" : "#{operand(code)}.value"
 
             def fixed_value(code, from_type, to_type)
-              value = if nilable_class?(to_type) then class_value?(from_type).to_s
+              value = if instance?(to_type) then "nullptr"
+                      elsif nilable_class?(to_type) then class_value?(from_type).to_s
                       elsif to_type == :Bool? then "2"
                       else "#{cpp_type(to_type)}{}"
                       end
