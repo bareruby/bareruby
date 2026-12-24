@@ -6052,5 +6052,45 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:8: tried to create Proc object without a block") }
     end
+
+    context "with a method that only calls itself" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def endless = endless
+        endless
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: cannot determine the return type of 'endless'") }
+    end
+
+    context "with an operator on the value of a method that only calls itself" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def endless = 1 + endless
+        endless
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: cannot determine the return type of 'endless'") }
+    end
+
+    context "with a method that only calls itself and an undefined method after its call" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def endless = endless
+        endless
+        missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: no definition of 'missing' accepts this call") }
+    end
   end
 end

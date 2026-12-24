@@ -15,10 +15,14 @@ module BareRuby
               @incomplete = {}.compare_by_identity
               @targets = {}.compare_by_identity
               @invocations = {}.compare_by_identity
+              @undetermined = nil
             end
 
             def trace
               chain(@root.programs).all? { reach(it) }
+              # A failure in the method that a call reaches also leaves the type undecided, so that failure comes first.
+              stop(@undetermined, "cannot determine the return type of '#{@undetermined.name}'") if @undetermined
+
               self
             end
 
@@ -220,6 +224,7 @@ module BareRuby
             end
 
             def reach_callees(node, callees)
+              @undetermined ||= node if node.type.nil?
               unless skippable?(node)
                 fail_call(node) if callees.empty? && determined?(node, node.receiver)
                 check_arguments(node, callees)
