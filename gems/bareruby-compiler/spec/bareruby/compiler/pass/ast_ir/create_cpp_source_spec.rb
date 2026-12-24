@@ -504,6 +504,370 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+    context "with calls that pass keyword arguments in an order different from the parameters" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def id(n) = n
+        def area(width, scale:, depth:, unit:) = depth
+        area(2, depth: 3, scale: 1.5, unit: nil)
+        area(id(4), unit: id(nil), depth: id(5), scale: id(2.5))
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t id_1(BareRuby::aot::Object*, int32_t);
+        void id_2(BareRuby::aot::Object*);
+        float id_3(BareRuby::aot::Object*, float);
+        int32_t area_4(BareRuby::aot::Object*, int32_t, float, int32_t);
+        int32_t id_1(BareRuby::aot::Object* self_5, int32_t n_6) {
+          return n_6;
+        }
+        void id_2(BareRuby::aot::Object* self_7) {
+        }
+        float id_3(BareRuby::aot::Object* self_8, float n_9) {
+          return n_9;
+        }
+        int32_t area_4(BareRuby::aot::Object* self_10, int32_t width_11, float scale_12, int32_t depth_13) {
+          return depth_13;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_14{&main_object};
+            int32_t arg_15{};
+            int32_t arg_16{};
+            float arg_17{};
+            BareRuby::aot::area_4(self_14, 2, 1.5f, 3);
+            (arg_15 = BareRuby::aot::id_1(self_14, 4), BareRuby::aot::id_2(self_14), arg_16 = BareRuby::aot::id_1(self_14, 5), arg_17 = BareRuby::aot::id_3(self_14, 2.5f), BareRuby::aot::area_4(self_14, arg_15, arg_17, arg_16));
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with calls that leave out positional and keyword parameters that have default values" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def id(n) = n
+        def area(width, height = id(width), scale:, depth: height) = depth
+        def middle(a, b = 5, c) = b
+        def last(n = nil, m = id(n)) = n
+        area(2, scale: 1.5)
+        area(2, 3, depth: 4, scale: 1.5)
+        middle(6, 7)
+        last
+        last(nil, 8)
+        last(9)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t id_1(BareRuby::aot::Object*, int32_t);
+        void id_2(BareRuby::aot::Object*);
+        int32_t area_3(BareRuby::aot::Object*, int32_t, float);
+        int32_t area_4(BareRuby::aot::Object*, int32_t, int32_t, float, int32_t);
+        int32_t middle_5(BareRuby::aot::Object*, int32_t, int32_t);
+        void last_6(BareRuby::aot::Object*);
+        void last_7(BareRuby::aot::Object*, int32_t);
+        int32_t last_8(BareRuby::aot::Object*, int32_t);
+        int32_t id_1(BareRuby::aot::Object* self_9, int32_t n_10) {
+          return n_10;
+        }
+        void id_2(BareRuby::aot::Object* self_11) {
+        }
+        int32_t area_3(BareRuby::aot::Object* self_12, int32_t width_13, float scale_14) {
+          int32_t height_15{};
+          int32_t depth_16{};
+          height_15 = BareRuby::aot::id_1(self_12, width_13);
+          depth_16 = height_15;
+          return depth_16;
+        }
+        int32_t area_4(BareRuby::aot::Object* self_17, int32_t width_18, int32_t height_19, float scale_20, int32_t depth_21) {
+          return depth_21;
+        }
+        int32_t middle_5(BareRuby::aot::Object* self_22, int32_t a_23, int32_t c_24) {
+          int32_t b_25{};
+          b_25 = 5;
+          return b_25;
+        }
+        void last_6(BareRuby::aot::Object* self_26) {
+          BareRuby::aot::id_2(self_26);
+        }
+        void last_7(BareRuby::aot::Object* self_27, int32_t m_28) {
+        }
+        int32_t last_8(BareRuby::aot::Object* self_29, int32_t n_30) {
+          int32_t m_31{};
+          m_31 = BareRuby::aot::id_1(self_29, n_30);
+          return n_30;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_32{&main_object};
+            BareRuby::aot::area_3(self_32, 2, 1.5f);
+            BareRuby::aot::area_4(self_32, 2, 3, 1.5f, 4);
+            BareRuby::aot::middle_5(self_32, 6, 7);
+            BareRuby::aot::last_6(self_32);
+            BareRuby::aot::last_7(self_32, 8);
+            BareRuby::aot::last_8(self_32, 9);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with default values that return from the method" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def id(n) = n
+        def early(c, n = (return 7 if c; 3)) = n
+        def nested(c, n: id(c ? (return 8) : 4)) = n
+        early(true)
+        early(true, 1)
+        nested(false)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t id_1(BareRuby::aot::Object*, int32_t);
+        int32_t early_2(BareRuby::aot::Object*, bool);
+        int32_t early_3(BareRuby::aot::Object*, bool, int32_t);
+        int32_t nested_4(BareRuby::aot::Object*, bool);
+        int32_t id_1(BareRuby::aot::Object* self_5, int32_t n_6) {
+          return n_6;
+        }
+        int32_t early_2(BareRuby::aot::Object* self_7, bool c_8) {
+          int32_t n_9{};
+          if (c_8) {
+            return 7;
+          }
+          n_9 = 3;
+          return n_9;
+        }
+        int32_t early_3(BareRuby::aot::Object* self_10, bool c_11, int32_t n_12) {
+          return n_12;
+        }
+        int32_t nested_4(BareRuby::aot::Object* self_13, bool c_14) {
+          int32_t n_15{};
+          int32_t arg_16{};
+          if (c_14) {
+            return 8;
+          } else {
+            arg_16 = 4;
+          }
+          n_15 = BareRuby::aot::id_1(self_13, arg_16);
+          return n_15;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_17{&main_object};
+            BareRuby::aot::early_2(self_17, true);
+            BareRuby::aot::early_3(self_17, true, 1);
+            BareRuby::aot::nested_4(self_17, false);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with methods that forward positional and keyword arguments" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def area(width, height = 6, scale: 1.5) = height
+        def forward(width, ...) = area(width, ...)
+        def all(...) = area(...)
+        forward(1, 2, scale: 2.5)
+        all(3)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t area_1(BareRuby::aot::Object*, int32_t, int32_t, float);
+        int32_t area_2(BareRuby::aot::Object*, int32_t);
+        int32_t forward_3(BareRuby::aot::Object*, int32_t, int32_t, float);
+        int32_t all_4(BareRuby::aot::Object*, int32_t);
+        int32_t area_1(BareRuby::aot::Object* self_5, int32_t width_6, int32_t height_7, float scale_8) {
+          return height_7;
+        }
+        int32_t area_2(BareRuby::aot::Object* self_9, int32_t width_10) {
+          int32_t height_11{};
+          float scale_12{};
+          height_11 = 6;
+          scale_12 = 1.5f;
+          return height_11;
+        }
+        int32_t forward_3(BareRuby::aot::Object* self_13, int32_t width_14, int32_t forwarded_15, float scale_16) {
+          int32_t arg_17{};
+          int32_t arg_18{};
+          float arg_19{};
+          return (arg_17 = width_14, arg_18 = forwarded_15, arg_19 = scale_16, BareRuby::aot::area_1(self_13, arg_17, arg_18, arg_19));
+        }
+        int32_t all_4(BareRuby::aot::Object* self_20, int32_t forwarded_21) {
+          return BareRuby::aot::area_2(self_20, forwarded_21);
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_22{&main_object};
+            BareRuby::aot::forward_3(self_22, 1, 2, 2.5f);
+            BareRuby::aot::all_4(self_22, 3);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with an if that returns in a keyword argument between other keyword arguments" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def area(width:, height:, scale:) = height
+        def first(c, a) = area(scale: a, height: c ? (return 1.5) : 2.5, width: a)
+        first(true, 1)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        float area_1(BareRuby::aot::Object*, int32_t, float, int32_t);
+        float first_2(BareRuby::aot::Object*, bool, int32_t);
+        float area_1(BareRuby::aot::Object* self_3, int32_t width_4, float height_5, int32_t scale_6) {
+          return height_5;
+        }
+        float first_2(BareRuby::aot::Object* self_7, bool c_8, int32_t a_9) {
+          int32_t arg_10{};
+          float arg_11{};
+          arg_10 = a_9;
+          if (c_8) {
+            return 1.5f;
+          } else {
+            arg_11 = 2.5f;
+          }
+          return BareRuby::aot::area_1(self_7, a_9, arg_11, arg_10);
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_12{&main_object};
+            BareRuby::aot::first_2(self_12, true, 1);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with calls that pass the same keyword twice" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def id(n) = n
+        def label(key:) = key
+        def back(c) = label(key: 1, key: c ? (return 2) : 3)
+        label(key: id(4), key: id(5))
+        label(key: id(6), key: 7)
+        label(key: 8, key: id(9))
+        back(true)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t id_1(BareRuby::aot::Object*, int32_t);
+        int32_t label_2(BareRuby::aot::Object*, int32_t);
+        int32_t back_3(BareRuby::aot::Object*, bool);
+        int32_t id_1(BareRuby::aot::Object* self_4, int32_t n_5) {
+          return n_5;
+        }
+        int32_t label_2(BareRuby::aot::Object* self_6, int32_t key_7) {
+          return key_7;
+        }
+        int32_t back_3(BareRuby::aot::Object* self_8, bool c_9) {
+          int32_t arg_10{};
+          if (c_9) {
+            return 2;
+          } else {
+            arg_10 = 3;
+          }
+          return BareRuby::aot::label_2(self_8, arg_10);
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_11{&main_object};
+            int32_t arg_12{};
+            (BareRuby::aot::id_1(self_11, 4), arg_12 = BareRuby::aot::id_1(self_11, 5), BareRuby::aot::label_2(self_11, arg_12));
+            (BareRuby::aot::id_1(self_11, 6), BareRuby::aot::label_2(self_11, 7));
+            BareRuby::aot::label_2(self_11, BareRuby::aot::id_1(self_11, 9));
+            BareRuby::aot::back_3(self_11, true);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
     context "with ifs whose values are discarded, with an elsif and a return in a branch" do
       let(:source) { <<~RUBY }
         class BasicObject

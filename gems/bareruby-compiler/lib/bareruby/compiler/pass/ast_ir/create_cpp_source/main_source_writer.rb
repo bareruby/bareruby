@@ -23,6 +23,7 @@ module BareRuby
               @names = {}.compare_by_identity
               @destinations = {}.compare_by_identity
               @labels = {}.compare_by_identity
+              @passed_variables = passed_variables(root).to_h { [it, true] }.compare_by_identity
             end
 
             def source
@@ -43,6 +44,12 @@ module BareRuby
                 node = node.after
               end
               nodes
+            end
+
+            def passed_variables(node)
+              passed = node.is_a?(Compiler::ASTIR::BareRubyAST::ArgumentNode) ? [node.parameter].compact : []
+              children = node.sub_code_blocks.each_value.flat_map { chain(it) }
+              [*passed, *children.flat_map { passed_variables(it) }]
             end
 
             def function_definitions
@@ -98,11 +105,16 @@ module BareRuby
               "#{function_header(method, parameter_variables(method).map { cpp_type(it.type) })};"
             end
 
-            def positional_variables(method) = chain(method.positional_parameters).map(&:variable)
+            def parameters(method) = [*chain(method.positional_parameters), *chain(method.keyword_parameters)]
 
-            def parameter_variables(method)
-              [self_variable(method.body.after), *positional_variables(method)].reject { it.type == :nil }
+            # Calls that pass different parameters call different copies of a method, so a parameter that no
+            # argument of the program passes is a local variable that always takes its default value.
+            def bound_variables(method)
+              passed = parameters(method).map(&:variable).select { @passed_variables.key?(it) }
+              [self_variable(method.body.after), *passed]
             end
+
+            def parameter_variables(method) = bound_variables(method).reject { it.type == :nil }
 
             def function_header(method, parameters)
               type = method.return_variable.type
@@ -114,15 +126,21 @@ module BareRuby
               @temporaries = []
               parameters = name_variables(parameter_variables(method)).map { "#{cpp_type(it.type)} #{@names[it]}" }
               declarations = declaration_lines(local_variables(method), "  ")
-              statements = function_body_lines(method)
+              statements = [*default_lines(method), *function_body_lines(method)]
               temporaries = @temporaries.map { "  #{it}" }
               ["#{function_header(method, parameters)} {", *declarations, *temporaries, *statements, "}"]
             end
 
             def local_variables(method)
-              excluded = [@self_variable, *positional_variables(method), method.return_variable]
-              chain(method.body.after.variables) - excluded
+              chain(method.body.after.variables) - [*bound_variables(method), method.return_variable]
             end
+
+            def default_lines(method)
+              omitted = parameters(method).reject { @passed_variables.key?(it.variable) }
+              omitted.flat_map { body_lines(it.value, write_destination(it.variable), "  ") }
+            end
+
+            def write_destination(variable) = (variable.type == :nil ? nil : [:write, variable])
 
             def function_body_lines(method)
               type = method.return_variable.type
@@ -500,7 +518,9 @@ module BareRuby
               constant?(node) || node.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode)
             end
 
-            def name_variables(variables) = variables.each { @names[it] = "#{it.name}_#{@names.size + 1}" }
+            def name_variables(variables)
+              variables.each { @names[it] = "#{it.name || "forwarded"}_#{@names.size + 1}" }
+            end
 
             def declaration_lines(variables, indent)
               name_variables(variables.reject { it.type == :nil }).map do |variable|
@@ -603,9 +623,10 @@ module BareRuby
               call_code(node, codes, evaluations)
             end
 
+            # The operands are evaluated in the order they are written and passed in the order of the parameters.
             def call_code(node, codes, evaluations)
-              codes = [@names.fetch(@self_variable), *codes] if node.receiver.after.terminal?
-              code = "BareRuby::aot::#{@names.fetch(node.callee)}(#{codes.join(", ")})"
+              arguments = parameter_variables(node.callee).map { codes.fetch(it) { @names.fetch(@self_variable) } }
+              code = "BareRuby::aot::#{@names.fetch(node.callee)}(#{arguments.join(", ")})"
               evaluations.empty? ? code : "(#{[*evaluations, code].join(", ")})"
             end
 
@@ -630,7 +651,7 @@ module BareRuby
 
             def write_lines(node, indent)
               variable = node.target.after.variable
-              body_lines(node.value, variable.type == :nil ? nil : [:write, variable], indent)
+              body_lines(node.value, write_destination(variable), indent)
             end
 
             def written_value(node)
@@ -644,26 +665,25 @@ module BareRuby
             # a local variable after one of them is read does not change the value passed.
             def lowered_call(node, indent)
               operands = call_operands(node)
-              last = operands.rindex { |value, _type| stepwise?(value) }
+              last = operands.rindex { |_variable, value, _type| stepwise?(value) }
               lines, codes = held_operands(operands.first(last + 1), indent)
               rest, evaluations = operand_codes(operands.drop(last + 1))
-              [lines, call_code(node, [*codes, *rest], evaluations)]
+              [lines, call_code(node, codes.merge(rest), evaluations)]
             end
 
             def held_operands(operands, indent)
               lines = []
-              codes = []
-              operands.each do |value, type|
-                code, held = held_operand(value, type, indent)
+              codes = {}
+              operands.each do |variable, value, type|
+                codes[variable], held = held_operand(value, type, indent)
                 lines.concat(held)
-                codes << code unless type == :nil
               end
               [lines, codes]
             end
 
             def held_operand(value, type, indent)
-              return [nil, statement_lines(value, nil, indent)] if type == :nil
               return [convert(value_code(value), expression_type(value), type), []] if constant?(value)
+              return [nil, statement_lines(value, nil, indent)] if type == :nil
 
               name = temporary(value, type)
               [name, statement_lines(value, [:assign, name, type], indent)]
@@ -680,19 +700,28 @@ module BareRuby
 
             def call_operands(node)
               receiver = node.receiver.after
-              operands = chain(node.arguments).map { [it.value.after, it.parameter.type] }
-              receiver.terminal? ? operands : [[receiver, expression_type(receiver)], *operands]
+              arguments = chain(node.arguments)
+              operands = arguments.map { [it.parameter, it.value.after, operand_type(it, arguments)] }
+              return operands if receiver.terminal?
+
+              [[self_variable(node.callee.body.after), receiver, expression_type(receiver)], *operands]
+            end
+
+            # Ruby evaluates every argument of a keyword written twice and passes the last one.
+            def operand_type(argument, arguments)
+              passed = arguments.rfind { it.parameter.equal?(argument.parameter) }
+              passed.equal?(argument) ? argument.parameter.type : :nil
             end
 
             def operand_codes(operands)
-              ordered = operands.count { |value, _type| !constant?(value) } >= 2
-              pairs = operands.map { |value, type| operand_code(value, type, ordered) }
-              [pairs.filter_map(&:first), pairs.filter_map(&:last)]
+              ordered = operands.count { |_variable, value, _type| !constant?(value) } >= 2
+              pairs = operands.map { |_variable, value, type| operand_code(value, type, ordered) }
+              [operands.map(&:first).zip(pairs.map(&:first)).to_h, pairs.filter_map(&:last)]
             end
 
             def operand_code(value, type, ordered)
               code = convert(value_code(value), expression_type(value), type)
-              return [nil, code] if type == :nil
+              return [nil, (code unless constant?(value))] if type == :nil
               return [code, nil] unless ordered && !constant?(value)
 
               name = temporary(value, type)
