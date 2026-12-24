@@ -91,7 +91,11 @@ module BareRuby
             @sub_code_block_name = nil
             @before = nil
             @after = nil
-            @sub_code_blocks = source.sub_code_blocks.keys.to_h { [it, SubCodeBlockTerminalNode.new(self, it)] }
+            @sub_code_blocks = source.sub_code_blocks.to_h do |name, terminal_node|
+              copy = SubCodeBlockTerminalNode.new(self, name)
+              copy.reachable = terminal_node.reachable
+              [name, copy]
+            end
           end
         end
       end

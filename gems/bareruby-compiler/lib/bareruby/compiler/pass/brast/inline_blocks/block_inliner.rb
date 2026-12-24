@@ -50,8 +50,17 @@ module BareRuby
               ]
 
               block = node.block.after
-              block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node) &&
+              block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node) && accepted?(node) &&
                 callee_expandable?(node.callee) && block_expandable?(block, node.callee)
+            end
+
+            # A call that its callee does not accept always fails, and expanding it would hide the failure.
+            def accepted?(call)
+              passed = nodes(call.arguments).map(&:parameter)
+              callee = call.callee
+              parameters = [*nodes(callee.positional_parameters), *nodes(callee.keyword_parameters)]
+              required = parameters.select { it.value.after.terminal? }.map(&:variable)
+              passed.all? && (required - passed).empty?
             end
 
             def block_expandable?(block, definition) = yields(definition).all? { binds?(block, it) }

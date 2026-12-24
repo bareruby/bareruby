@@ -504,6 +504,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with calls that pass keyword arguments in an order different from the parameters" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -1073,18 +1074,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             if (m_14.present) {
               x_13 = 2;
             }
-            if (false) {
-              x_13 = 3;
-            }
-            if ((BareRuby::aot::none_3(self_11), false)) {
-              x_13 = 4;
-            }
-            if (true) {
-              x_13 = 5;
-            }
-            if ((BareRuby::aot::one_4(self_11), true)) {
-              x_13 = 6;
-            }
+            BareRuby::aot::none_3(self_11);
+            x_13 = 5;
+            BareRuby::aot::one_4(self_11);
+            x_13 = 6;
             if ((BareRuby::aot::one_4(self_11), (BareRuby::aot::tri_2(self_11, t_12)) == 1)) {
               x_13 = 7;
             }
@@ -1386,6 +1379,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with ifs that return in an argument after and before other arguments" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -1451,6 +1445,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with a case, an && and an || that return in an argument and an if that returns in an argument of nil" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -1542,6 +1537,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with an if that returns in a receiver" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -1587,6 +1583,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with ifs that return in the value of an assignment inside an assignment and an argument" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -1654,6 +1651,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with ifs that return in the condition of an if after a statement, of an elsif and of a second when" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -1766,6 +1764,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with ifs that return on the left of an && and an || whose values are passed, assigned and discarded" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -1858,6 +1857,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
     context "with an if that returns in an argument of the value of a return" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -2291,18 +2291,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           while (c_29) {
             c_29 = false;
           }
-          if (false) {
-            BareRuby::aot::take_1(self_28, BareRuby::Nilable<int32_t>{true, 1});
-          }
           return c_29;
         }
         bool stopped_9(BareRuby::aot::Object* self_30, bool c_31) {
           while (true) {
             if (c_31) {
               break;
-            }
-            if (false) {
-              BareRuby::aot::take_1(self_30, BareRuby::Nilable<int32_t>{true, 2});
             }
             c_31 = true;
           }
@@ -2980,18 +2974,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             }
             b_12 = BareRuby::aot::twice_2(3);
             d_13 = BareRuby::aot::make_1();
-            if (true) {
-              e_14 = true;
-            } else {
-              e_14 = false;
-            }
+            e_14 = true;
             f_15 = BareRuby::aot::flag_p_5();
             BareRuby::aot::pick_4(b_12);
-            if (true) {
-              h_16 = 1;
-            } else {
-              h_16 = 2;
-            }
+            h_16 = 1;
             i_17 = (BareRuby::aot::me_3(), BareRuby::aot::make_1());
             j_18 = BareRuby::aot::pass_6(self_11, e_14);
             if (e_14) {
@@ -3289,11 +3275,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             f_25 = (BareRuby::aot::LAST_13 = 7, BareRuby::aot::LAST_13_initialized = true, BareRuby::aot::LAST_13);
             g_26 = BareRuby::aot::rate_1();
             h_27 = (arg_29 = BareRuby::aot::LIMIT_5, arg_30 = (BareRuby::aot::K2_14_initialized = true, BareRuby::aot::size_2()), BareRuby::aot::add_4(self_19, arg_29, arg_30));
-            if (false) {
-              i_28 = 1;
-            } else {
-              i_28 = 2;
-            }
+            i_28 = 2;
           }
         }
       CPP
@@ -4356,18 +4338,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         void level_1(int32_t self_7) {
         }
         bool level_set_2(int32_t self_8, int32_t v_9) {
-          if (true) {
-            return true;
-          } else {
-            return false;
-          }
+          return true;
         }
         bool level_set_3(int32_t self_10) {
-          if (false) {
-            return true;
-          } else {
-            return false;
-          }
+          return false;
         }
         BareRuby::Nilable<int32_t> pick_4(BareRuby::aot::Object* self_11, bool c_12, int32_t v_13) {
           if (c_12) {
@@ -4701,11 +4675,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           }
         }
         int32_t never_9(BareRuby::aot::Object* self_39, bool d_40) {
-          if (false) {
-            return 3;
-          } else {
-            return 4;
-          }
+          return 4;
         }
         }
 
@@ -4737,6 +4707,1390 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with statements after a return, a break, a next and an if whose branches all return" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def unused = 1
+        def pick(c)
+          if c
+            return 1
+          else
+            return 2
+          end
+          missing
+        end
+        def early(n)
+          return n
+          unused
+          x = missing
+        end
+        def loops(c)
+          while c
+            break
+            missing
+          end
+          until c
+            c = true
+            next
+            missing
+          end
+          3
+        end
+        def choose(c)
+          case
+          when c then return 1
+          else return 2
+          end
+          missing
+        end
+        pick(true)
+        early(4)
+        loops(true)
+        choose(true)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t pick_1(BareRuby::aot::Object*, bool);
+        int32_t early_2(BareRuby::aot::Object*, int32_t);
+        int32_t loops_3(BareRuby::aot::Object*, bool);
+        int32_t choose_4(BareRuby::aot::Object*, bool);
+        int32_t pick_1(BareRuby::aot::Object* self_5, bool c_6) {
+          if (c_6) {
+            return 1;
+          } else {
+            return 2;
+          }
+        }
+        int32_t early_2(BareRuby::aot::Object* self_7, int32_t n_8) {
+          return n_8;
+        }
+        int32_t loops_3(BareRuby::aot::Object* self_9, bool c_10) {
+          while (c_10) {
+            break;
+          }
+          while (!(c_10)) {
+            c_10 = true;
+            continue;
+          }
+          return 3;
+        }
+        int32_t choose_4(BareRuby::aot::Object* self_11, bool c_12) {
+          if (c_12) {
+            return 1;
+          } else {
+            return 2;
+          }
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_13{&main_object};
+            BareRuby::aot::pick_1(self_13, true);
+            BareRuby::aot::early_2(self_13, 4);
+            BareRuby::aot::loops_3(self_13, true);
+            BareRuby::aot::choose_4(self_13, true);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with ifs, && and ||, an and-assignment and loops of which only one side can run" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def yes(c) = c
+        def take(n) = n
+        def log = 1
+        NONE = nil
+        missing if false
+        a = nil && missing
+        b = false && missing
+        c = 5 || missing
+        d = true || missing
+        e = (log; nil) && missing
+        if nil
+          missing
+        elsif yes(false)
+          f = 4
+        else
+          f = 5
+        end
+        if yes(true)
+          f = 6
+        elsif (log; false)
+          missing
+        else
+          f = 7
+        end
+        g = take(false ? missing : 8)
+        h = take((log; nil) ? missing : 9)
+        i = take(log || missing)
+        NONE &&= missing
+        j = (NONE &&= missing)
+        missing while false
+        while (log; nil)
+          missing
+        end
+        missing until true
+        log || missing
+        5 || missing
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        bool NONE_4_initialized{};
+        bool yes_1(BareRuby::aot::Object*, bool);
+        int32_t take_2(BareRuby::aot::Object*, int32_t);
+        int32_t log_3(BareRuby::aot::Object*);
+        bool yes_1(BareRuby::aot::Object* self_5, bool c_6) {
+          return c_6;
+        }
+        int32_t take_2(BareRuby::aot::Object* self_7, int32_t n_8) {
+          return n_8;
+        }
+        int32_t log_3(BareRuby::aot::Object* self_9) {
+          return 1;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_10{&main_object};
+            bool b_11{};
+            int32_t c_12{};
+            bool d_13{};
+            int32_t f_14{};
+            int32_t g_15{};
+            int32_t h_16{};
+            int32_t i_17{};
+            BareRuby::aot::NONE_4_initialized = true;
+            b_11 = false;
+            c_12 = 5;
+            d_13 = true;
+            BareRuby::aot::log_3(self_10);
+            if (BareRuby::aot::yes_1(self_10, false)) {
+              f_14 = 4;
+            } else {
+              f_14 = 5;
+            }
+            if (BareRuby::aot::yes_1(self_10, true)) {
+              f_14 = 6;
+            } else {
+              BareRuby::aot::log_3(self_10);
+              f_14 = 7;
+            }
+            g_15 = BareRuby::aot::take_2(self_10, 8);
+            h_16 = BareRuby::aot::take_2(self_10, (BareRuby::aot::log_3(self_10), 9));
+            i_17 = BareRuby::aot::take_2(self_10, BareRuby::aot::log_3(self_10));
+            BareRuby::aot::log_3(self_10);
+            BareRuby::aot::log_3(self_10);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with arguments that return in calls whose receivers may be nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Integer
+          def add(n) = n
+        end
+        class NilClass
+          def add(n) = 0
+        end
+        def log = 1
+        def maybe(c) = c ? 1 : nil
+        def safe(c)
+          maybe(c)&.add((return 2; 0))
+          3
+        end
+        def both(c)
+          maybe(c).add((return 4; 0))
+          missing
+        end
+        def picked(c) = log.add(maybe(c)&.add((return 5; 0)) ? 1 : 2)
+        safe(true)
+        both(true)
+        picked(true)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t add_1(int32_t, int32_t);
+        int32_t log_2(BareRuby::aot::Object*);
+        BareRuby::Nilable<int32_t> maybe_3(BareRuby::aot::Object*, bool);
+        int32_t safe_4(BareRuby::aot::Object*, bool);
+        int32_t both_5(BareRuby::aot::Object*, bool);
+        int32_t picked_6(BareRuby::aot::Object*, bool);
+        int32_t add_1(int32_t self_7, int32_t n_8) {
+          return n_8;
+        }
+        int32_t log_2(BareRuby::aot::Object* self_9) {
+          return 1;
+        }
+        BareRuby::Nilable<int32_t> maybe_3(BareRuby::aot::Object* self_10, bool c_11) {
+          if (c_11) {
+            return BareRuby::Nilable<int32_t>{true, 1};
+          } else {
+            return BareRuby::Nilable<int32_t>{};
+          }
+        }
+        int32_t safe_4(BareRuby::aot::Object* self_12, bool c_13) {
+          BareRuby::Nilable<int32_t> arg_14{};
+          arg_14 = BareRuby::aot::maybe_3(self_12, c_13);
+          if (arg_14.present) {
+            {
+              return 2;
+            }
+          }
+          return 3;
+        }
+        int32_t both_5(BareRuby::aot::Object* self_15, bool c_16) {
+          BareRuby::aot::maybe_3(self_15, c_16);
+          {
+            return 4;
+          }
+        }
+        int32_t picked_6(BareRuby::aot::Object* self_17, bool c_18) {
+          int32_t arg_19{};
+          int32_t arg_20{};
+          BareRuby::Nilable<int32_t> arg_21{};
+          arg_19 = BareRuby::aot::log_2(self_17);
+          arg_21 = BareRuby::aot::maybe_3(self_17, c_18);
+          if (arg_21.present) {
+            {
+              return 5;
+            }
+          }
+          arg_20 = 2;
+          return BareRuby::aot::add_1(arg_19, arg_20);
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_22{&main_object};
+            BareRuby::aot::safe_4(self_22, true);
+            BareRuby::aot::both_5(self_22, true);
+            BareRuby::aot::picked_6(self_22, true);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with values that return or break before the expressions around them use them" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def log = 1
+        def each_one = yield
+        def argument(n) = missing(log, n, (return 2; 0), missing)
+        def receiver = (return 3; 0).missing
+        def assigned
+          x = (return 4; 0)
+          missing
+        end
+        def expanded(n) = missing(each_one { return n })
+        def left = (return 5; 0) && missing
+        def predicate
+          if (return 6; 0) then missing else missing end
+        end
+        def chosen(c)
+          x = 0
+          if c
+            x = 1
+          elsif (return 7; 0)
+            missing
+          else
+            missing
+          end
+          x
+        end
+        def picked(c)
+          case
+          when c then 1
+          when (return 8; 0), missing then missing
+          else missing
+          end
+        end
+        def second(c)
+          case
+          when c, (return 9; 0) then 1
+          when missing then missing
+          else missing
+          end
+        end
+        def looped
+          while (return 10; 0)
+            missing
+          end
+          missing
+        end
+        def stopped
+          while (break; 0)
+            missing
+          end
+          11
+        end
+        def omitted(n = (return 12; 0)) = missing
+        def returned
+          return (return 13; 0)
+        end
+        class Memo
+          def self.get = (@@value ||= (return 14; 0))
+          def self.set = @@value = 15
+        end
+        argument(1)
+        receiver
+        assigned
+        expanded(1)
+        left
+        predicate
+        chosen(true)
+        picked(true)
+        second(true)
+        looped
+        stopped
+        omitted
+        returned
+        Memo.get
+        Memo.set
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        BareRuby::Nilable<int32_t> value_17{};
+        bool value_17_initialized{};
+        int32_t log_1(BareRuby::aot::Object*);
+        int32_t argument_2(BareRuby::aot::Object*, int32_t);
+        int32_t receiver_3(BareRuby::aot::Object*);
+        int32_t assigned_4(BareRuby::aot::Object*);
+        int32_t expanded_5(BareRuby::aot::Object*, int32_t);
+        int32_t left_6(BareRuby::aot::Object*);
+        int32_t predicate_7(BareRuby::aot::Object*);
+        int32_t chosen_8(BareRuby::aot::Object*, bool);
+        int32_t picked_9(BareRuby::aot::Object*, bool);
+        int32_t second_10(BareRuby::aot::Object*, bool);
+        int32_t looped_11(BareRuby::aot::Object*);
+        int32_t stopped_12(BareRuby::aot::Object*);
+        int32_t omitted_13(BareRuby::aot::Object*);
+        BareRuby::Nilable<int32_t> returned_14(BareRuby::aot::Object*);
+        int32_t get_15();
+        int32_t set_16();
+        int32_t log_1(BareRuby::aot::Object* self_18) {
+          return 1;
+        }
+        int32_t argument_2(BareRuby::aot::Object* self_19, int32_t n_20) {
+          BareRuby::aot::log_1(self_19);
+          {
+            return 2;
+          }
+        }
+        int32_t receiver_3(BareRuby::aot::Object* self_21) {
+          return 3;
+        }
+        int32_t assigned_4(BareRuby::aot::Object* self_22) {
+          return 4;
+        }
+        int32_t expanded_5(BareRuby::aot::Object* self_23, int32_t n_24) {
+          BareRuby::aot::Object* self_25{};
+          {
+            self_25 = self_23;
+            {
+              return n_24;
+            }
+          }
+        }
+        int32_t left_6(BareRuby::aot::Object* self_26) {
+          return 5;
+        }
+        int32_t predicate_7(BareRuby::aot::Object* self_27) {
+          return 6;
+        }
+        int32_t chosen_8(BareRuby::aot::Object* self_28, bool c_29) {
+          int32_t x_30{};
+          x_30 = 0;
+          if (c_29) {
+            x_30 = 1;
+          } else {
+            return 7;
+          }
+          return x_30;
+        }
+        int32_t picked_9(BareRuby::aot::Object* self_31, bool c_32) {
+          if (c_32) {
+            return 1;
+          } else {
+            {
+              return 8;
+            }
+          }
+        }
+        int32_t second_10(BareRuby::aot::Object* self_33, bool c_34) {
+          if (!(c_34)) {
+            {
+              return 9;
+            }
+          }
+          return 1;
+        }
+        int32_t looped_11(BareRuby::aot::Object* self_35) {
+          while (true) {
+            return 10;
+          }
+        }
+        int32_t stopped_12(BareRuby::aot::Object* self_36) {
+          while (true) {
+            break;
+          }
+          return 11;
+        }
+        int32_t omitted_13(BareRuby::aot::Object* self_37) {
+          return 12;
+        }
+        BareRuby::Nilable<int32_t> returned_14(BareRuby::aot::Object* self_38) {
+          return BareRuby::Nilable<int32_t>{true, 13};
+        }
+        int32_t get_15() {
+          if (value_17_initialized && value_17.present) {
+            return value_17.value;
+          } else {
+            return 14;
+          }
+        }
+        int32_t set_16() {
+          return (value_17 = BareRuby::Nilable<int32_t>{true, 15}, value_17_initialized = true, value_17.value);
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_39{&main_object};
+            BareRuby::aot::argument_2(self_39, 1);
+            BareRuby::aot::receiver_3(self_39);
+            BareRuby::aot::assigned_4(self_39);
+            BareRuby::aot::expanded_5(self_39, 1);
+            BareRuby::aot::left_6(self_39);
+            BareRuby::aot::predicate_7(self_39);
+            BareRuby::aot::chosen_8(self_39, true);
+            BareRuby::aot::picked_9(self_39, true);
+            BareRuby::aot::second_10(self_39, true);
+            BareRuby::aot::looped_11(self_39);
+            BareRuby::aot::stopped_12(self_39);
+            BareRuby::aot::omitted_13(self_39);
+            BareRuby::aot::returned_14(self_39);
+            BareRuby::aot::get_15();
+            BareRuby::aot::set_16();
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with returns at the top level of two files that run one after the other" do
+      let(:first_source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def yes(c) = c
+        def take(n) = n
+        def each_one = yield
+        x = 1
+        return
+        missing
+      RUBY
+      let(:first_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("first.rb").run.result }
+      let(:source) { <<~RUBY }
+        a = 1
+        return if yes(false)
+        while yes(false)
+          return take(2)
+        end
+        each_one { return if yes(false) }
+        b = 3
+        return (take(4); 5)
+        missing
+      RUBY
+
+      before do
+        File.write("first.rb", first_source)
+        created_ast.root.programs.insert_after(first_ast.root.programs.after.detach)
+      end
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        bool yes_1(BareRuby::aot::Object*, bool);
+        int32_t take_2(BareRuby::aot::Object*, int32_t);
+        bool yes_1(BareRuby::aot::Object* self_3, bool c_4) {
+          return c_4;
+        }
+        int32_t take_2(BareRuby::aot::Object* self_5, int32_t n_6) {
+          return n_6;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_7{&main_object};
+            int32_t x_8{};
+            x_8 = 1;
+            goto end_1;
+          }
+          end_1:;
+          {
+            BareRuby::aot::Object* self_9{&main_object};
+            int32_t a_10{};
+            int32_t b_11{};
+            BareRuby::aot::Object* self_12{};
+            a_10 = 1;
+            if (BareRuby::aot::yes_1(self_9, false)) {
+              goto end_2;
+            }
+            while (BareRuby::aot::yes_1(self_9, false)) {
+              BareRuby::aot::take_2(self_9, 2);
+              goto end_2;
+            }
+            {
+              self_12 = self_9;
+              {
+                if (BareRuby::aot::yes_1(self_9, false)) {
+                  goto end_2;
+                }
+              }
+            }
+            b_11 = 3;
+            BareRuby::aot::take_2(self_9, 4);
+            goto end_2;
+          }
+          end_2:;
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with a call of a method that is not defined" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        1
+        missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a call of a method that the class of its receiver does not define" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        5.missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a call of an undefined method in a method that a statement reaches" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def outer
+          missing
+        end
+        def inner = missing
+        outer
+        inner
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a call of an undefined method after ways that return, break and never run" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def late(c)
+          return 1 if c
+          while c
+            break
+            unknown
+          end
+          unknown if false
+          nil && unknown
+          5 || unknown
+          missing
+        end
+        late(true)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:14: no definition of 'missing' accepts this call") }
+    end
+
+    context "with an operator whose native definitions do not take the type of its argument" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Integer
+          Primitive.native_def("+", { function: "add", parameters: { self: Int, other: Int }, returns: Int })
+        end
+        1 + 2
+        1 + nil
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:9: no definition of '+' accepts this call") }
+    end
+
+    context "with a call of a method that neither the class of its receiver nor NilClass defines" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def maybe(c) = c ? 1 : nil
+        a = maybe(true)
+        a.missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a safe navigation call of an undefined method on a receiver that is never nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        5&.missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: no definition of 'missing' accepts this call") }
+    end
+
+    context "with an ensure that calls an undefined method after a rescue that no exception reaches" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        begin
+          1
+        rescue
+          unknown
+        ensure
+          missing
+        end
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:10: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a rescue that an exception reaches and that calls an undefined method" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize(message) = nil
+        end
+        class StandardError < Exception
+        end
+        class RuntimeError < StandardError
+        end
+        def raise(...) = Primitive.raise_exception(...)
+        begin
+          raise RuntimeError, "a"
+          unknown
+        rescue RuntimeError
+          missing
+        end
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:17: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a call of an undefined method after a begin whose ways all return or raise" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize(message) = nil
+        end
+        class StandardError < Exception
+        end
+        class RuntimeError < StandardError
+        end
+        def raise(...) = Primitive.raise_exception(...)
+        def ended
+          begin
+            raise RuntimeError, "a"
+          rescue RuntimeError
+            return 1
+          end
+          unknown
+        end
+        ended
+        missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:22: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a call that passes fewer arguments than the method requires" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def pair(a, b) = 1
+        pair(1)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: wrong number of arguments (given 1, expected 2)") }
+    end
+
+    context "with a call that passes more arguments than a method with default values takes" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def pair(a, b = 1) = 1
+        pair(1, 2, 3)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: wrong number of arguments (given 3, expected 1..2)") }
+    end
+
+    context "with a call that lacks a required keyword" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def key(k:) = 1
+        key
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: missing keyword: :k") }
+    end
+
+    context "with a call that lacks two required keywords" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def keys(k:, l:, m: 1) = 1
+        keys
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: missing keywords: :k, :l") }
+    end
+
+    context "with a call that passes a keyword that the method does not take" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def key(k: 1) = 1
+        key(k: 1, z: 2)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: unknown keyword: :z") }
+    end
+
+    context "with a call that passes two keywords that the method does not take" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def key(k: 1) = 1
+        key(z: 2, y: 3)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: unknown keywords: :z, :y") }
+    end
+
+    context "with a call that a method that forwards its arguments passes on" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def pair(a, b) = 1
+        def forward(...) = pair(...)
+        forward(1)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: wrong number of arguments (given 1, expected 2)") }
+    end
+
+    context "with a call that passes too few arguments before the parameters of a method that forwards the rest" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def one(a) = 1
+        def forward(a, ...) = one(...)
+        forward
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: wrong number of arguments (given 0, expected 1+)") }
+    end
+
+    context "with a call that passes a block to a method that does not take its arguments" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def each_one = yield
+        each_one(1) { missing }
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: wrong number of arguments (given 1, expected 0)") }
+    end
+
+    context "with a read of a constant that nothing assigns" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        Nope
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: cannot resolve constant Nope") }
+    end
+
+    context "with a read of a constant that the class before it does not have" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Memo
+        end
+        Memo::Nope
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: cannot resolve constant Nope") }
+    end
+
+    context "with a read of a constant of a value that is not a class" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        1::X
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: cannot resolve constant X") }
+    end
+
+    context "with an assignment to a constant of a value that is not a class" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        1::X = 2
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: cannot resolve constant X") }
+    end
+
+    context "with an ||= to a constant of a value that is not a class" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        1::X ||= 2
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: cannot resolve constant X") }
+    end
+
+    context "with a read of a class variable that nothing assigns" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Memo
+          def self.get = @@value
+        end
+        Memo.get
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: uninitialized class variable @@value") }
+    end
+
+    context "with an &&= to a class variable that nothing else assigns" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Memo
+          @@value &&= 1
+        end
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: uninitialized class variable @@value") }
+    end
+
+    context "with an assignment to a class variable at the top level" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        @@value = 1
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: class variable access from toplevel") }
+    end
+
+    context "with an ||= to a class variable at the top level" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        @@value ||= 1
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: class variable access from toplevel") }
+    end
+
+    context "with a super that no superclass answers" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Memo
+          def self.get
+            super
+          end
+        end
+        Memo.get
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: no superclass method for super accepts this call") }
+    end
+
+    context "with a super that passes fewer arguments than the superclass requires" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Base
+          def self.get(a) = a
+        end
+        class Memo < Base
+          def self.get = super
+        end
+        Memo.get
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:9: wrong number of arguments (given 0, expected 1)") }
+    end
+
+    context "with a super that lacks a keyword that the superclass requires" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Base
+          def self.get(k:) = k
+        end
+        class Memo < Base
+          def self.get
+            super
+          end
+        end
+        Memo.get
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:10: missing keyword: :k") }
+    end
+
+    context "with a method that a super calls and that calls an undefined method" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Base
+          def self.get = missing
+        end
+        class Memo < Base
+          def self.get = super
+        end
+        Memo.get
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a new of a class that has no initialize" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Memo
+        end
+        Memo.new
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: no definition of 'initialize' accepts this call") }
+    end
+
+    context "with a new that passes more arguments than initialize takes" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Memo
+          def initialize = nil
+        end
+        Memo.new(1)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: wrong number of arguments (given 1, expected 0)") }
+    end
+
+    context "with an initialize that calls an undefined method" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Memo
+          def initialize = missing
+        end
+        Memo.new
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:9: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a yield in a method that a call passes no block" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def each_one = yield
+        each_one
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: no block given (yield)") }
+    end
+
+    context "with a block that a yield passes too few keywords" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def each_one = yield
+        each_one { |k:| k }
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: missing keyword: :k") }
+    end
+
+    context "with a block that a yield passes fewer arguments than it takes and that calls an undefined method" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def each_one = yield
+        each_one do |a|
+          missing
+        end
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a block that no yield runs and an undefined method after it" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def never(&block) = 1
+        never { unknown }
+        missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a call of a lambda that takes more arguments" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :lambda, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        one = lambda { |a| a }
+        one.call
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:9: wrong number of arguments (given 0, expected 1)") }
+    end
+
+    context "with a call of a Proc whose block calls an undefined method" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        one = proc do
+          missing
+        end
+        one.call
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:12: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a break in the block of a Proc" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        one = proc do
+          break
+        end
+        one.call
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:12: break from proc-closure") }
+    end
+
+    context "with a Proc whose block is never called and an undefined method after it" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        one = proc { unknown }
+        missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:9: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a proc without a block" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        proc
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:8: tried to create Proc object without a block") }
+    end
+
+    context "with a lambda without a block" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :lambda, returns: Proc, parameters: {}
+        end
+        lambda
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:8: tried to create Proc object without a block") }
+    end
+
+    context "with a lambda that receives a block argument" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :lambda, returns: Proc, parameters: {}
+        end
+        def pass(&block) = lambda(&block)
+        pass { 1 }
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:8: the lambda method requires a literal block") }
+    end
+
+    context "with a proc that receives nil as its block" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        proc(&nil)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:8: tried to create Proc object without a block") }
+    end
+
+    context "with a method that only calls itself" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def endless = endless
+        endless
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: cannot determine the return type of 'endless'") }
+    end
+
+    context "with an operator on the value of a method that only calls itself" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def endless = 1 + endless
+        endless
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: cannot determine the return type of 'endless'") }
+    end
+
+    context "with a method that only calls itself and an undefined method after its call" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def endless = endless
+        endless
+        missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: no definition of 'missing' accepts this call") }
     end
   end
 end
