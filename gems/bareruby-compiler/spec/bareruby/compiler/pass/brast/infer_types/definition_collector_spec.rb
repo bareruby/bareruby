@@ -425,5 +425,69 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
       it { expect(definitions[:"#<Class:#<Class:Object>>"][:includes]).to eq([:"#<Class:#<Class:BasicObject>>"]) }
       it { expect(definitions[:"#<Class:#<Class:BasicObject>>"][:includes]).to eq([:"#<Class:Class>"]) }
     end
+
+    context "with a superclass that nothing defines" do
+      let(:source) { <<~RUBY }
+        #{prelude}class A < Nope
+        end
+      RUBY
+
+      it { expect { definitions }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: cannot resolve constant Nope") }
+    end
+
+    context "with an include of a module that nothing defines" do
+      let(:source) { <<~RUBY }
+        #{prelude}class A
+          include Nope
+        end
+      RUBY
+
+      it { expect { definitions }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: cannot resolve constant Nope") }
+    end
+
+    context "with an extend of a module that nothing defines" do
+      let(:source) { <<~RUBY }
+        #{prelude}class A
+          extend Nope
+        end
+      RUBY
+
+      it { expect { definitions }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: cannot resolve constant Nope") }
+    end
+
+    context "with a method of a class that nothing defines" do
+      let(:source) { <<~RUBY }
+        #{prelude}def Nope.get = 1
+      RUBY
+
+      it { expect { definitions }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: cannot resolve constant Nope") }
+    end
+
+    context "with a singleton class of a class that nothing defines" do
+      let(:source) { <<~RUBY }
+        #{prelude}class << Nope
+        end
+      RUBY
+
+      it { expect { definitions }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: cannot resolve constant Nope") }
+    end
+
+    context "with a class inside a class that nothing defines" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Nope::A
+        end
+      RUBY
+
+      it { expect { definitions }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: cannot resolve constant Nope") }
+    end
+
+    context "with a superclass inside a class that nothing defines" do
+      let(:source) { <<~RUBY }
+        #{prelude}class A < Nope::Base
+        end
+      RUBY
+
+      it { expect { definitions }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: cannot resolve constant Nope") }
+    end
   end
 end

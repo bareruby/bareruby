@@ -258,7 +258,9 @@ module BareRuby
                   base == :Object ? ancestors(base) : ancestors(base).take_while { it != :Object }
                 end
               owner = owners.find { @definitions.dig(it, :constants, name) }
-              @definitions.dig(owner, :constants, name)
+              return @definitions.dig(owner, :constants, name) if owner
+
+              raise Compiler::Error, "#{read.span.path}:#{read.span.start_line}: cannot resolve constant #{name}"
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one loop applies the insertion rule of the search order to every include
