@@ -67,7 +67,10 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
                 reach_chain(node.left) && reach_optional(node.right, node)
               in Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode
-                reach_chain(node.target) && reach_optional(node.value, node)
+                reach_logical_write(node)
+              in Compiler::ASTIR::BareRubyAST::WriteNode then reach_write(node)
+              in Compiler::ASTIR::BareRubyAST::ConstantReadNode then reach_constant(node)
+              in Compiler::ASTIR::BareRubyAST::ClassVariableReadNode[owners: []] then fail_class_variable(node)
               in Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode
                 reach_loop(node)
               in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode |
@@ -112,6 +115,45 @@ module BareRuby
             def reach_optional(terminal, node)
               terminal.reachable == false || reach_chain(terminal) || node.type != :never
             end
+
+            def reach_write(node)
+              return false unless reach_chain(node.target) && reach_chain(node.value)
+
+              check_target(node)
+              true
+            end
+
+            # Ruby reads the target before it evaluates the value.
+            def reach_logical_write(node)
+              return false unless reach_chain(node.target)
+
+              target = node.target.after
+              and_write = node.is_a?(Compiler::ASTIR::BareRubyAST::AndWriteNode)
+              fail_class_variable(target) if and_write && no_owner?(target)
+              check_target(node)
+              reach_optional(node.value, node)
+            end
+
+            def check_target(node)
+              target = node.target.after
+              stop(node, "class variable access from toplevel") if no_owner?(target)
+              return unless target.is_a?(Compiler::ASTIR::BareRubyAST::ConstantTargetNode) && target.type.nil?
+
+              fail_constant(target) unless [target.receiver, node.value].any? { undetermined?(it.before) }
+            end
+
+            def no_owner?(target) = (target in Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode[owners: []])
+
+            def reach_constant(node)
+              return false unless reach_chain(node.receiver)
+
+              fail_constant(node) if node.owners == [] && !undetermined?(node.receiver.before)
+              true
+            end
+
+            def fail_constant(node) = stop(node, "cannot resolve constant #{node.name}")
+
+            def fail_class_variable(node) = stop(node, "uninitialized class variable #{node.name}")
 
             def reach_loop(node)
               entered = reach_chain(node.predicate)

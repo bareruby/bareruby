@@ -5618,5 +5618,120 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: wrong number of arguments (given 1, expected 0)") }
     end
+
+    context "with a read of a constant that nothing assigns" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        Nope
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: cannot resolve constant Nope") }
+    end
+
+    context "with a read of a constant that the class before it does not have" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Memo
+        end
+        Memo::Nope
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: cannot resolve constant Nope") }
+    end
+
+    context "with a read of a constant of a value that is not a class" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        1::X
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: cannot resolve constant X") }
+    end
+
+    context "with an assignment to a constant of a value that is not a class" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        1::X = 2
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: cannot resolve constant X") }
+    end
+
+    context "with an ||= to a constant of a value that is not a class" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        1::X ||= 2
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: cannot resolve constant X") }
+    end
+
+    context "with a read of a class variable that nothing assigns" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Memo
+          def self.get = @@value
+        end
+        Memo.get
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: uninitialized class variable @@value") }
+    end
+
+    context "with an &&= to a class variable that nothing else assigns" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Memo
+          @@value &&= 1
+        end
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: uninitialized class variable @@value") }
+    end
+
+    context "with an assignment to a class variable at the top level" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        @@value = 1
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: class variable access from toplevel") }
+    end
+
+    context "with an ||= to a class variable at the top level" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        @@value ||= 1
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: class variable access from toplevel") }
+    end
   end
 end
