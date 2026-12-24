@@ -20,13 +20,17 @@ module BareRuby
               @sources = []
               @reaching = {}.compare_by_identity
               @stored = {}.compare_by_identity
-              @sites = []
+              @calls = []
+              @kept = {}.compare_by_identity
+              @origins = {}.compare_by_identity
+              @passed = {}.compare_by_identity
             end
 
             def place
               collect(@root)
               find_flows
-              @sites.each { place_region(it, innermost_chain([it, *flow(it).first])) }
+              pass_regions
+              each_region { |call, parameter| place_region(call, parameter) }
               nil
             end
 
@@ -48,10 +52,12 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode
                 @sources << node
                 (@reads[self_variable(node)] ||= []) << node unless receiver(node)
-                @sites << node if creates?(node)
+                @calls << node
+                add_created_region(node.callee) if creates?(node)
               when Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode,
                    Compiler::ASTIR::BareRubyAST::ProcCallNode, Compiler::ASTIR::BareRubyAST::ArrayNode
                 @sources << node
+                @calls << node if node.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
               end
               node.sub_code_blocks.each_value do |terminal|
                 child = terminal.after
@@ -103,7 +109,7 @@ module BareRuby
               loop do
                 size = flows_size
                 @sources.each do |source|
-                  _, reached, containers = flow(source)
+                  _, reached, containers = flow([source], [])
                   reached.each_key { (@reaching[it] ||= {}.compare_by_identity)[source] = true }
                   @stored[source] = containers
                 end
@@ -113,26 +119,34 @@ module BareRuby
 
             def flows_size = [@reaching, @stored].sum { |table| table.each_value.sum(&:size) }
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop follows the value until it reaches no new node
-            def flow(start)
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop follows the values until they reach no new node
+            def flow(values, containers)
               positions = []
               reached = {}.compare_by_identity
               stored = {}.compare_by_identity
-              queue = [start]
-              until queue.empty?
-                carrier = queue.shift
+              until values.empty? && containers.empty?
+                containers.each do |container|
+                  sources = @reaching.fetch(container, {}).keys
+                  sources.each { stored[it] = true if keeps?(it) }
+                  values.push(container, *sources)
+                end
+                containers = []
+                carrier = values.shift
                 next if reached.key?(carrier)
 
                 reached[carrier] = true
                 read, carriers, containers = destinations(carrier)
                 positions.concat(read)
-                queue.concat(carriers, containers)
-                containers.flat_map { @reaching.fetch(it, {}).keys }.each do |source|
-                  stored[source] = true if source.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
-                  queue << source
-                end
+                values.concat(carriers)
               end
               [positions, reached, stored]
+            end
+
+            # The caller gives the region of the object that a NewInstanceNode creates, so the caller also gives the
+            # regions of what the object stores.
+            def keeps?(source)
+              source.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) ||
+                source.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
             end
 
             def destinations(carrier)
@@ -236,7 +250,7 @@ module BareRuby
               parameter_variables(method)
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method finds the receiver and the arguments of every call
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one method finds the receiver and the arguments of every call
             def passed_values(call, method, variable)
               if variable.equal?(method.body.after.variables.after)
                 return [call] if call.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
@@ -244,6 +258,8 @@ module BareRuby
                 return [receiver(call) || self_variable(call)]
               end
               values = []
+              return values unless variable.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+
               argument = call.arguments.after
               until argument.terminal?
                 values << argument.value.before if !method.equal?(call.callee) || argument.parameter.equal?(variable)
@@ -263,25 +279,101 @@ module BareRuby
               chains.reduce(:&).first
             end
 
-            def place_region(site, terminal)
-              parameter = region_parameter(site.callee)
-              region = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: site.span, name: nil)
-              region.type = parameter.type
-              following = terminal.after
-              following = following.after while following.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
-              following.insert_before(region)
-              argument = Compiler::ASTIR::BareRubyAST::RegionArgumentNode.new(span: site.span, parameter:, region:)
-              site.region_arguments.insert_before(argument)
+            def add_created_region(method)
+              new_instance = method.body.after.body.before
+              return if new_instance.region
+
+              new_instance.region = add_region_parameter(method, new_instance.span, method.return_variable.type)
+              @kept[new_instance.region] = { method => true }.compare_by_identity
             end
 
-            def region_parameter(method)
-              new_instance = method.body.after.body.before
-              new_instance.region ||= begin
-                parameter = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: new_instance.span, name: nil)
-                parameter.type = method.return_variable.type
-                method.region_parameters.insert_before(parameter)
-                parameter
+            def add_region_parameter(method, span, type)
+              parameter = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span:, name: nil)
+              parameter.type = type
+              method.region_parameters.insert_before(parameter)
+              parameter
+            end
+
+            # A region that a method takes adds a region to every call of the method, and the caller can take that one
+            # from its own caller. The search repeats until no method takes more.
+            def pass_regions
+              created = @calls.grep(Compiler::ASTIR::BareRubyAST::NewInstanceNode).select(&:region)
+              created.each { @kept[it.region].merge!(flow([it], []).last) }
+              loop do
+                size = @kept.each_value.sum(&:size)
+                each_region { |call, parameter| keep_region(call, parameter) }
+                break if @kept.each_value.sum(&:size) == size
               end
+            end
+
+            def each_region
+              @calls.each do |call|
+                methods_called(call).each do |method|
+                  parameter = method.region_parameters.after
+                  until parameter.terminal?
+                    yield call, parameter
+                    parameter = parameter.after
+                  end
+                end
+              end
+            end
+
+            def methods_called(call)
+              methods = [call.callee]
+              methods << call.nil_callee if call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode)
+              methods.compact
+            end
+
+            def keep_region(call, parameter)
+              method = enclosing_method(call)
+              _, reached, stored = region_flow(call, parameter)
+              return if method.nil? || stored.empty?
+
+              passed = passed_region(call, method, parameter)
+              @kept[passed].merge!(stored)
+              @kept[passed][method] = true if reached.key?(method)
+            end
+
+            def enclosing_method(node)
+              node = node.parent until node.nil? || node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              node
+            end
+
+            def region_flow(call, parameter)
+              method = parameter.parent
+              kept = @kept.fetch(parameter)
+              containers = kept.keys.flat_map { passed_values(call, method, it) }
+              flow(kept.key?(method) ? [call] : [], containers)
+            end
+
+            # A recursive call passes the region that the method around it already takes, because a new region for every
+            # call would add region parameters without end.
+            # rubocop:disable-next Metrics/AbcSize -- one method finds the region parameter that a call passes or adds it
+            def passed_region(call, method, parameter)
+              passed = (@passed[call] ||= {}.compare_by_identity)
+              passed[parameter] ||= begin
+                origin = parameter
+                origin = @origins[origin] until origin.nil? || origin.parent.equal?(method)
+                origin || add_region_parameter(method, call.span, parameter.type).tap do |added|
+                  @origins[added] = parameter
+                  @kept[added] = {}.compare_by_identity
+                end
+              end
+            end
+
+            def place_region(call, parameter)
+              region = @passed.dig(call, parameter) || declare_region(call, parameter)
+              argument = Compiler::ASTIR::BareRubyAST::RegionArgumentNode.new(span: call.span, parameter:, region:)
+              call.region_arguments.insert_before(argument)
+            end
+
+            def declare_region(call, parameter)
+              region = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: call.span, name: nil)
+              region.type = parameter.type
+              following = innermost_chain([call, *region_flow(call, parameter).first]).after
+              following = following.after while following.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              following.insert_before(region)
+              region
             end
           end
         end
