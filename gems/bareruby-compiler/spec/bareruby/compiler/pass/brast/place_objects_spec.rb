@@ -10,9 +10,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     children(node, name).take_while { it.fetch(:kind) == :variable_definition }
   end
 
-  def region_of(site)
+  def region_of(site, type = :Rect)
     region_argument = children(site, :region_arguments).fetch(0)
-    include(id: region_argument.fetch(:fields).fetch(:region), fields: { name: nil, type: :Rect })
+    include(id: region_argument.fetch(:fields).fetch(:region), fields: { name: nil, type: })
   end
 
   describe "#run" do
@@ -477,6 +477,161 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       let(:write) { nodes_of_kind(program_scope, :write).last }
 
       it { expect(region_declarations(write, :value)).to match([region_of(sites.fetch(1))]) }
+    end
+
+    context "with objects stored in instance variables" do
+      let(:holder_prelude) { <<~RUBY }
+        #{prelude}class Holder
+          attr_accessor :rect
+          def initialize(rect = nil)
+            @rect = rect
+          end
+        end
+        flag = true
+      RUBY
+      let(:if_node) { nodes_of_kind(tree, :if).fetch(0) }
+
+      context "with an object that initialize stores in an object read in an outer chain" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}holder = nil
+          if flag
+            rect = Rect.new(1, 2)
+            holder = Holder.new(rect)
+          end
+          holder
+          nil
+        RUBY
+
+        let(:expected_regions) { [region_of(sites.fetch(0)), region_of(sites.fetch(1), :Holder)] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object assigned to an attribute of an object in an outer chain" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}holder = Holder.new
+          if flag
+            holder.rect = Rect.new(1, 2)
+            nil
+          end
+          holder.rect
+          nil
+        RUBY
+
+        let(:expected_regions) { [region_of(sites.fetch(0), :Holder), region_of(sites.fetch(1))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object assigned to an attribute through a second variable" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}holder = Holder.new
+          if flag
+            same = holder
+            same.rect = Rect.new(1, 2)
+            nil
+          end
+          holder.rect
+          nil
+        RUBY
+
+        let(:expected_regions) { [region_of(sites.fetch(0), :Holder), region_of(sites.fetch(1))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object that a method stores in another parameter" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}def attach(holder, rect)
+            holder.rect = rect
+            nil
+          end
+          holder = Holder.new
+          if flag
+            attach(holder, Rect.new(1, 2))
+          end
+          holder.rect
+          nil
+        RUBY
+
+        let(:expected_regions) { [region_of(sites.fetch(0), :Holder), region_of(sites.fetch(1))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an attribute assigned again after its object is read" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}old = nil
+          if flag
+            holder = Holder.new(Rect.new(1, 2))
+            old = holder.rect
+            holder.rect = Rect.new(3, 4)
+            nil
+          end
+          old
+          nil
+        RUBY
+
+        let(:rect_sites) { sites.select { it.fetch(:fields).fetch(:type) == :Rect } }
+
+        it { expect(region_declarations(program_scope, :body)).to include(*rect_sites.map { region_of(it) }) }
+      end
+
+      context "with an attribute read after the last read of the object that stores it" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}rect = nil
+          if flag
+            holder = Holder.new(Rect.new(1, 2))
+            rect = holder.rect
+          end
+          rect
+          nil
+        RUBY
+
+        let(:expected_regions) { [region_of(sites.fetch(0), :Holder), region_of(sites.fetch(1))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object that stores itself" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}class Rect
+            def store_self
+              @own = self
+              nil
+            end
+          end
+          if flag
+            rect = Rect.new(1, 2)
+            rect.store_self
+          end
+        RUBY
+
+        it { expect(region_declarations(if_node, :statements)).to match([region_of(sites.fetch(0))]) }
+      end
+
+      context "with two objects that store each other" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}class Pair
+            attr_accessor :other
+          end
+          class Object
+            def initialize = nil
+          end
+          second = nil
+          if flag
+            first = Pair.new
+            second = Pair.new
+            first.other = second
+            second.other = first
+            nil
+          end
+          second
+          nil
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it, :Pair) }) }
+      end
     end
   end
 end
