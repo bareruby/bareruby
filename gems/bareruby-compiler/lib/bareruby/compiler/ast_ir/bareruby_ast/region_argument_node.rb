@@ -16,6 +16,12 @@ module BareRuby
           end
 
           def deconstruct_keys(_keys) = { span:, parameter:, region: }
+
+          def redirect_references(copies)
+            @parameter = copies.fetch(@parameter, @parameter)
+            @region = copies.fetch(@region, @region)
+            nil
+          end
         end
       end
     end
