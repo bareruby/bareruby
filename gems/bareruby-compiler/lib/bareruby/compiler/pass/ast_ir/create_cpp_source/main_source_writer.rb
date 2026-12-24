@@ -949,7 +949,13 @@ module BareRuby
             def branching_call?(node)
               return false unless node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && nilable_receiver?(node)
 
-              !value_path(node).nil? && !nil_path(node).nil?
+              !value_path(node).nil? && (node.safe_navigation || !nil_path(node).nil?)
+            end
+
+            def skipped_call?(node)
+              return false unless node.safe_navigation
+
+              expression_type(node.receiver.after) == :nil || (nilable_receiver?(node) && value_path(node).nil?)
             end
 
             def branching_call(node)
@@ -959,6 +965,8 @@ module BareRuby
             end
 
             def path_code(node, path, codes)
+              return typed_value(nil, :nil, node.type) unless path
+
               typed_value(lowered_path(node, path, codes, nil).last, path.first.return_variable.type, node.type)
             end
 
@@ -968,20 +976,25 @@ module BareRuby
               lines.concat(evaluations.map { "#{indent}#{it};" })
               lines.push("#{indent}if (#{receiver_test(node, codes)}) {",
                          *path_lines(node, value_path(node), codes, destination, inner))
-              lines.push("#{indent}} else {",
-                         *path_lines(node, nil_path(node), codes, destination, inner), "#{indent}}")
+              return lines << "#{indent}}" if node.safe_navigation && destination.nil?
+
+              [*lines, "#{indent}} else {", *path_lines(node, nil_path(node), codes, destination, inner), "#{indent}}"]
             end
 
             def path_lines(node, path, codes, destination, indent)
+              return value_lines(nil, :nil, destination, indent) unless path
+
               lines, code = lowered_path(node, path, codes, indent)
               [*lines, *value_lines(code, path.first.return_variable.type, destination, indent)]
             end
 
+            # Safe navigation evaluates the arguments only where the receiver is not nil.
             def branch_operands(node, indent)
               receiver = node.receiver.after
               arguments = argument_operands(node)
+              operands = [[receiver, receiver, expression_type(receiver)]]
+              operands.concat(arguments) unless node.safe_navigation
               held = !pure?(receiver) || arguments.any? { |_key, value, _type| !constant?(value) }
-              operands = [[receiver, receiver, expression_type(receiver)], *arguments]
               lowered_operands(operands, indent, held ? receiver : nil)
             end
 
@@ -1068,6 +1081,7 @@ module BareRuby
             end
 
             def lowered_call(node, indent)
+              return lowered(node.receiver.after, indent) if skipped_call?(node)
               return lowered_path(node, value_path(node) || nil_path(node), {}, indent) if nilable_receiver?(node)
 
               lines, codes, evaluations = lowered_operands(call_operands(node), indent)
