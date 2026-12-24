@@ -64,6 +64,17 @@ module BareRuby
               nodes.take((nodes.index { !@reachable_code.completes?(it) } || nodes.size) + 1)
             end
 
+            # The evaluation of a value that nothing uses is written only for its side effects.
+            def effects(terminal) = evaluated(terminal).reject { pure?(it) }
+
+            def effect_lines(terminal, indent) = effects(terminal).flat_map { statement_lines(it, nil, indent) }
+
+            # Only one side of a branch runs when the condition always turns out the same, and a call in
+            # the other side may have no callee, so the side that runs is written without a C++ if.
+            def one_sided?(node) = [node.statements, node.subsequent].any? { it.reachable == false }
+
+            def running_side(node) = node.statements.reachable == false ? node.subsequent : node.statements
+
             def passed_variables(node)
               passed = case node
                        in Compiler::ASTIR::BareRubyAST::ArgumentNode then [node.parameter].compact
@@ -311,12 +322,21 @@ module BareRuby
             def loop_lines(node, destination, indent)
               @destinations[node] = destination
               inner = "#{indent}  "
+              return idle_loop_lines(node, destination, indent) if idle_loop?(node)
+
               prelude, stay, leave = loop_conditions(node, inner)
-              body = body_lines(node.statements, nil, inner)
+              body = node.statements.reachable == false ? [] : body_lines(node.statements, nil, inner)
               return ["#{indent}while (#{stay}) {", *body, "#{indent}}"] if prelude.empty? && destination.nil?
 
               exit_lines = loop_exit_lines(leave, destination, inner)
               ["#{indent}while (true) {", *prelude, *exit_lines, *body, "#{indent}}"]
+            end
+
+            # A break in the condition still needs the C++ loop to leave.
+            def idle_loop?(node) = node.statements.reachable == false && !stepwise_in?(node.predicate)
+
+            def idle_loop_lines(node, destination, indent)
+              [*effect_lines(node.predicate, indent), *value_lines(nil, :nil, destination, indent)]
             end
 
             def loop_conditions(node, indent)
@@ -372,13 +392,21 @@ module BareRuby
             end
 
             def if_lines(node, destination, indent)
+              return one_sided_lines(node, destination, indent) if one_sided?(node)
+
               arms = [if_arm(node)]
               otherwise = node.subsequent
               while chain(otherwise) in [Compiler::ASTIR::BareRubyAST::IfNode => elsif_node]
+                break if one_sided?(elsif_node)
+
                 arms << if_arm(elsif_node)
                 otherwise = elsif_node.subsequent
               end
               arm_lines(arms, otherwise, destination, indent)
+            end
+
+            def one_sided_lines(node, destination, indent)
+              [*effect_lines(node.predicate, indent), *body_lines(running_side(node), destination, indent)]
             end
 
             def if_arm(node)
@@ -446,16 +474,25 @@ module BareRuby
             # A one-way && or || runs its sides in sequence instead of in an if,
             # since its other way has no value to write.
             def logical_lines(node, destination, indent)
+              return left_lines(node.left, destination, indent) if node.right.reachable == false
+
               parts = logical_parts(node)
               lines = parts.prefix.flat_map { statement_lines(it, nil, indent) }
               return [*lines, *one_way_lines(parts, destination, indent)] if one_way?(parts)
 
-              held, parts = held_left(parts, indent)
-              lines.concat(held)
-              condition, value = logical_condition(parts, !destination.nil?)
-              return [*lines, *guard_lines(parts, condition, indent)] if destination.nil?
+              [*lines, *choice_lines(parts, destination, indent)]
+            end
 
-              [*lines, *logical_branch_lines(parts, [condition, value], destination, indent)]
+            def choice_lines(parts, destination, indent)
+              held, parts = held_left(parts, indent)
+              condition, value = logical_condition(parts, !destination.nil?)
+              return [*held, *guard_lines(parts, condition, indent)] if destination.nil?
+
+              [*held, *logical_branch_lines(parts, [condition, value], destination, indent)]
+            end
+
+            def left_lines(terminal, destination, indent)
+              destination ? body_lines(terminal, destination, indent) : effect_lines(terminal, indent)
             end
 
             def logical_parts(node)
@@ -496,10 +533,15 @@ module BareRuby
             end
 
             def logical_expression(node)
+              return branch_value(node.left, node.type) if node.right.reachable == false
+
               parts = logical_parts(node)
-              right = branch_value(parts.right, node.type)
-              values = one_way?(parts) ? [one_way_left(parts), right] : [choice_expression(parts, right, node.type)]
-              comma_code([*parts.prefix.map { expression(it) }, *values])
+              comma_code([*parts.prefix.map { expression(it) }, *logical_values(parts, node.type)])
+            end
+
+            def logical_values(parts, type)
+              right = branch_value(parts.right, type)
+              one_way?(parts) ? [one_way_left(parts), right] : [choice_expression(parts, right, type)]
             end
 
             def one_way_left(parts) = (value_code(parts.left) if parts.left && !pure?(parts.left))
@@ -588,8 +630,14 @@ module BareRuby
             end
 
             def if_expression(node)
+              return one_sided_expression(node) if one_sided?(node)
+
               "(#{predicate_code(node.predicate)} ? #{branch_value(node.statements, node.type)} : " \
                 "#{branch_value(node.subsequent, node.type)})"
+            end
+
+            def one_sided_expression(node)
+              comma_code([*effects(node.predicate).map { expression(it) }, branch_value(running_side(node), node.type)])
             end
 
             def case_expression(node)
@@ -796,11 +844,17 @@ module BareRuby
 
             def logical_write_lines(node, destination, indent)
               receiver = code_lines(receiver_code(node.target.after), indent)
+              return [*receiver, *unwritten_lines(node, destination, indent)] if node.value.reachable == false
+
               condition = logical_write_condition(node)
               return [*receiver, *assigned_lines(node, destination, indent)] if always_writes?(node, condition)
               return [*receiver, *guarded_write_lines(node, condition, indent)] unless destination
 
               [*receiver, *write_or_keep_lines(node, condition, destination, indent)]
+            end
+
+            def unwritten_lines(node, destination, indent)
+              destination ? value_lines(kept_value(node), node.type, destination, indent) : []
             end
 
             def guarded_write_lines(node, condition, indent)
@@ -823,11 +877,16 @@ module BareRuby
             end
 
             def logical_write_expression(node)
+              comma_code([receiver_code(node.target.after), logical_write_value(node)])
+            end
+
+            def logical_write_value(node)
+              return typed_value(kept_value(node), node.type, node.type) if node.value.reachable == false
+
               condition = logical_write_condition(node)
               written = comma_code([*write_codes(node), written_value(node)])
               written = typed_value(written, chain_type(node.value), node.type)
-              code = always_writes?(node, condition) ? written : write_or_keep_code(node, condition, written)
-              comma_code([receiver_code(node.target.after), code])
+              always_writes?(node, condition) ? written : write_or_keep_code(node, condition, written)
             end
 
             def write_or_keep_code(node, condition, written)
@@ -1134,7 +1193,7 @@ module BareRuby
               return true if any_kind?(node, STEPS)
               return false if node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
 
-              node.sub_code_blocks.each_value.any? { |terminal| chain(terminal).any? { stepwise?(it) } }
+              node.sub_code_blocks.each_value.any? { it.reachable != false && stepwise_in?(it) }
             end
 
             def call_operands(node)
