@@ -633,5 +633,76 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it, :Pair) }) }
       end
     end
+
+    context "with objects stored in the elements of an array" do
+      let(:array_prelude) { <<~RUBY }
+        #{prelude}class Array
+          def [](index) = Primitive.array_element(index)
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+        end
+        flag = true
+      RUBY
+
+      context "with an object assigned to an element of an array in an outer chain" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}rects = [Rect.new(1, 2)]
+          if flag
+            rects[0] = Rect.new(3, 4)
+            nil
+          end
+          rects[0]
+          nil
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+      end
+
+      context "with an object assigned to an element through a second variable" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}rects = [nil]
+          if flag
+            same = rects
+            same[0] = Rect.new(1, 2)
+            nil
+          end
+          rects[0]
+          nil
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+      end
+
+      context "with an element read after the last read of the array" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}rect = nil
+          if flag
+            rects = [Rect.new(1, 2)]
+            rect = rects[0]
+          end
+          rect
+          nil
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+      end
+
+      context "with a number read out of an array after the last read of an object" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}width = nil
+          if flag
+            widths = [Rect.new(1, 2).w]
+            width = widths[0]
+          end
+          width
+          nil
+        RUBY
+
+        let(:array) { nodes_of_kind(nodes_of_kind(tree, :if).fetch(0), :array).fetch(0) }
+
+        it { expect(region_declarations(array, :elements)).to match([region_of(sites.fetch(0))]) }
+      end
+    end
   end
 end

@@ -39,6 +39,8 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then (@reads[node.variable] ||= []) << node
               when Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode
                 (@reads[self_variable(node)] ||= []) << node if reference?(node.type)
+              when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode
+                (@reads[self_variable(node)] ||= []) << node if node.name == :array_element
               when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode
                 @sources.concat(parameter_variables(node))
               when Compiler::ASTIR::BareRubyAST::ScopeNode
@@ -48,7 +50,7 @@ module BareRuby
                 (@reads[self_variable(node)] ||= []) << node unless receiver(node)
                 @sites << node if creates?(node)
               when Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode,
-                   Compiler::ASTIR::BareRubyAST::ProcCallNode
+                   Compiler::ASTIR::BareRubyAST::ProcCallNode, Compiler::ASTIR::BareRubyAST::ArrayNode
                 @sources << node
               end
               node.sub_code_blocks.each_value do |terminal|
@@ -204,6 +206,8 @@ module BareRuby
                 in Compiler::ASTIR::BareRubyAST::CallNode then [call.callee, call.nil_callee]
                 in Compiler::ASTIR::BareRubyAST::SuperNode | Compiler::ASTIR::BareRubyAST::NewInstanceNode
                   [call.callee]
+                in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_store]
+                  return [[call], [self_variable(call)]]
                 else return [[call], []]
                 end
               returned = false
@@ -211,8 +215,9 @@ module BareRuby
               methods.compact.each do |method|
                 next if method.body.after.terminal?
 
+                gives_reference = reference?(method.return_variable.type)
                 passed_variables(call, method, argument).each do |variable|
-                  returned ||= @reaching.fetch(method, {}).key?(variable)
+                  returned ||= gives_reference && @reaching.fetch(method, {}).key?(variable)
                   containers.concat(@stored.fetch(variable, {}).keys.flat_map { passed_values(call, method, it) })
                 end
               end
