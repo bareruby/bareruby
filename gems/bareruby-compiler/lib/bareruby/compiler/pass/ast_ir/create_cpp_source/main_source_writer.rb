@@ -114,7 +114,7 @@ module BareRuby
 
             def self_variable(scope) = chain(scope.variables).find { it.name == :self }
 
-            def function_name(name) = name.to_s.sub(/\?\z/, "_p").sub(/!\z/, "_bang")
+            def function_name(name) = name.to_s.sub(/\?\z/, "_p").sub(/!\z/, "_bang").sub(/=\z/, "_set")
 
             def namespace_lines
               functions = named_functions
@@ -367,6 +367,11 @@ module BareRuby
             def return_destination?(destination) = destination&.first == :return
 
             def delivery_lines(node, destination, indent)
+              if destination.nil? && node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode)
+                lines, code = lowered_call(node, indent, value_used: false)
+                return [*lines, *code_lines(code, indent)]
+              end
+
               lines, code = destination || stepwise?(node) ? lowered(node, indent) : [[], expression(node)]
               [*lines, *value_lines(code, (expression_type(node) if destination), destination, indent)]
             end
@@ -883,7 +888,12 @@ module BareRuby
             end
 
             def value_code(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::WriteNode) ? write_value(node) : expression(node)
+              case node
+              in Compiler::ASTIR::BareRubyAST::WriteNode then write_value(node)
+              in Compiler::ASTIR::BareRubyAST::CallNode unless branching_call?(node)
+                lowered_call(node, nil, value_used: true).last
+              else expression(node)
+              end
             end
 
             def chain_code(terminal)
@@ -899,7 +909,7 @@ module BareRuby
             def chain_type(terminal) = terminal.after.terminal? ? :nil : expression_type(terminal.before)
 
             def call(node)
-              branching_call?(node) ? branching_call(node) : lowered_call(node, nil).last
+              branching_call?(node) ? branching_call(node) : lowered_call(node, nil, value_used: false).last
             end
 
             def invocation(callee, codes)
@@ -967,7 +977,8 @@ module BareRuby
             def path_code(node, path, codes)
               return typed_value(nil, :nil, node.type) unless path
 
-              typed_value(lowered_path(node, path, codes, nil).last, path.first.return_variable.type, node.type)
+              _lines, code = lowered_path(node, path, codes, nil, value_used: true)
+              typed_value(code, path.first.return_variable.type, node.type)
             end
 
             def branching_call_lines(node, destination, indent)
@@ -984,7 +995,7 @@ module BareRuby
             def path_lines(node, path, codes, destination, indent)
               return value_lines(nil, :nil, destination, indent) unless path
 
-              lines, code = lowered_path(node, path, codes, indent)
+              lines, code = lowered_path(node, path, codes, indent, value_used: !destination.nil?)
               [*lines, *value_lines(code, path.first.return_variable.type, destination, indent)]
             end
 
@@ -1022,11 +1033,18 @@ module BareRuby
               [receiver, receiver, valueless?(self_type) ? self_type : expression_type(receiver)]
             end
 
-            def lowered_path(node, path, held, indent)
+            # The value of an assignment to an attribute is the value assigned, whatever its method returns.
+            def lowered_path(node, path, held, indent, value_used:)
               operands = [receiver_operand(node, path), *argument_operands(node)].reject { held.key?(it.first) }
-              lines, codes, evaluations = lowered_operands(operands, indent)
-              [lines, comma_code([*evaluations, path_invocation(node, path, held.merge(codes))])]
+              written = assigned_value(node) if value_used
+              lines, codes, evaluations = lowered_operands(operands, indent, written)
+              codes = held.merge(codes)
+              code = path_invocation(node, path, codes)
+              code = "static_cast<void>(#{code})" if written && codes[written].nil?
+              [lines, comma_code([*evaluations, code, codes[written]])]
             end
+
+            def assigned_value(node) = (node.arguments.before.value.after if node.attribute_write)
 
             def path_invocation(node, (callee, variables), codes)
               values = [node.receiver.after, *chain(node.arguments).map { it.value.after }]
@@ -1043,7 +1061,7 @@ module BareRuby
 
               case node
               in _ if compound?(node) then lowered_compound(node, indent)
-              in Compiler::ASTIR::BareRubyAST::CallNode then lowered_call(node, indent)
+              in Compiler::ASTIR::BareRubyAST::CallNode then lowered_call(node, indent, value_used: true)
               in Compiler::ASTIR::BareRubyAST::WriteNode then [write_lines(node, indent), written_value(node)]
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode[receiver:]
                 [body_lines(receiver, nil, indent), constant_code(node)]
@@ -1080,9 +1098,12 @@ module BareRuby
               stored_value(storage.name, storage.type, chain_type(node.value))
             end
 
-            def lowered_call(node, indent)
+            def lowered_call(node, indent, value_used:)
               return lowered(node.receiver.after, indent) if skipped_call?(node)
-              return lowered_path(node, value_path(node) || nil_path(node), {}, indent) if nilable_receiver?(node)
+
+              if nilable_receiver?(node) || (value_used && node.attribute_write)
+                return lowered_path(node, value_path(node) || nil_path(node), {}, indent, value_used:)
+              end
 
               lines, codes, evaluations = lowered_operands(call_operands(node), indent)
               [lines, comma_code([*evaluations, invocation(node.callee, codes)])]
