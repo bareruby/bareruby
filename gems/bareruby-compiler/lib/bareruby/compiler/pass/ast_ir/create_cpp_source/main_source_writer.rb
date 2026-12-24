@@ -27,7 +27,11 @@ module BareRuby
             ].freeze
             STORAGE_TARGETS = [
               Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode, Compiler::ASTIR::BareRubyAST::ConstantTargetNode,
-              Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode
+              Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode,
+              Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
+            ].freeze
+            STATEFUL_TARGETS = [
+              Compiler::ASTIR::BareRubyAST::ConstantTargetNode, Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode
             ].freeze
             # g++ compiles C++ with the GNU extensions by default, which also reserve typeof.
             KEYWORDS = %w[
@@ -193,23 +197,29 @@ module BareRuby
             end
 
             # The type of an assignment to a class variable covers every class it may write to, so the storage of
-            # a class takes its type from the assignments whose search starts at that class.
+            # a class takes its type from the assignments whose search starts at that class. An instance variable
+            # belongs to its self, so it is a storage of the program only where self is a class or module.
             def defines_storage?(target)
               return false if target.type.nil?
 
-              !target.is_a?(Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode) ||
+              case target
+              in Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode
                 target.owners.first == lexical_class(target, NAMED_DEFINITIONS)
+              in Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode then class_value?(enclosing_self(target).type)
+              else true
+              end
             end
 
-            # A global variable that was never assigned is nil, so it has no variable that tells whether it was.
+            # A global or instance variable that was never assigned is nil, so it has no variable that tells whether
+            # it was.
             def name_storage(target)
               key = storage_key(target)
               type = target.type
-              global = target.is_a?(Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode)
-              return if @storages.key?(key) || (global && valueless?(type))
+              stateful = any_kind?(target, STATEFUL_TARGETS)
+              return if @storages.key?(key) || (!stateful && valueless?(type))
 
               name = @names[target] = "#{target.name.to_s.delete("$@")}_#{@names.size + 1}"
-              @storages[key] = Storage.new(name, type, ("#{name}_initialized" unless global))
+              @storages[key] = Storage.new(name, type, ("#{name}_initialized" if stateful))
             end
 
             def storage_key(target)
@@ -217,6 +227,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode[name:] then name
               in Compiler::ASTIR::BareRubyAST::ConstantTargetNode[name:] then [constant_owner(target), name]
               in Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode[name:, owners:] then [owners.first, name]
+              in Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode[name:]
+                [enclosing_self(target).type, name]
               end
             end
 
@@ -1040,6 +1052,9 @@ module BareRuby
             end
 
             def instance_storage(node)
+              type = @self_variable.type
+              return @storages.fetch([type, node.name]) { Storage.new(nil, node.type, nil) } if class_value?(type)
+
               Storage.new("#{@names.fetch(@self_variable)}->#{field_name(node.name)}", node.type, nil)
             end
 
