@@ -20,6 +20,7 @@ module BareRuby
               @sources = []
               @reaching = {}.compare_by_identity
               @stored = {}.compare_by_identity
+              @permanent = {}.compare_by_identity
               @calls = []
               @kept = {}.compare_by_identity
               @origins = {}.compare_by_identity
@@ -48,7 +49,15 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode
                 @sources.concat(parameter_variables(node))
               when Compiler::ASTIR::BareRubyAST::ScopeNode
-                @sources << node.variables.after if node.variables.after in { name: :self }
+                if node.variables.after in { name: :self, type: }
+                  @sources << node.variables.after
+                  permanent = enclosing_method(node).nil? || type.to_s.start_with?("#<Class:")
+                  @permanent[node.variables.after] = true if permanent
+                end
+              when Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode,
+                   Compiler::ASTIR::BareRubyAST::ClassVariableReadNode, Compiler::ASTIR::BareRubyAST::ConstantReadNode
+                @sources << node
+                @permanent[node] = true
               when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode
                 @sources << node
                 (@reads[self_variable(node)] ||= []) << node unless receiver(node)
@@ -113,33 +122,44 @@ module BareRuby
                   reached.each_key { (@reaching[it] ||= {}.compare_by_identity)[source] = true }
                   @stored[source] = containers
                 end
+                @calls.each { @permanent[it] = true if gives_permanent?(it) }
                 break if flows_size == size
               end
             end
 
-            def flows_size = [@reaching, @stored].sum { |table| table.each_value.sum(&:size) }
+            def flows_size = @permanent.size + [@reaching, @stored].sum { |table| table.each_value.sum(&:size) }
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop follows the values until they reach no new node
+            def gives_permanent?(call)
+              methods_called(call).any? { |method| @reaching.fetch(method, {}).each_key.any? { @permanent.key?(it) } }
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one loop follows the values until they reach no new node
             def flow(values, containers)
               positions = []
               reached = {}.compare_by_identity
               stored = {}.compare_by_identity
-              until values.empty? && containers.empty?
-                containers.each do |container|
-                  sources = @reaching.fetch(container, {}).keys
-                  sources.each { stored[it] = true if keeps?(it) }
-                  values.push(container, *sources)
-                end
-                containers = []
+              values += store(containers, stored)
+              until values.empty?
                 carrier = values.shift
                 next if reached.key?(carrier)
 
                 reached[carrier] = true
                 read, carriers, containers = destinations(carrier)
                 positions.concat(read)
-                values.concat(carriers)
+                values.concat(carriers, store(containers, stored))
               end
               [positions, reached, stored]
+            end
+
+            # Records what keeps a value stored in the containers, and gives what the containers can come from.
+            def store(containers, stored)
+              containers.flat_map do |container|
+                sources = @reaching.fetch(container, {}).keys
+                permanent, others = [container, *sources].partition { it.equal?(@root) || @permanent.key?(it) }
+                stored[@root] = true if permanent.any?
+                others.each { stored[it] = true if keeps?(it) }
+                others + permanent.reject { it.equal?(@root) }
+              end
             end
 
             # The caller gives the region of the object that a NewInstanceNode creates, so the caller also gives the
@@ -197,12 +217,19 @@ module BareRuby
               in [Compiler::ASTIR::BareRubyAST::WhenNode, :statements] then [[owner.parent], [owner.parent], []]
               in [Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode, _]
                 [[owner.target], [owner.target], []]
-              in [Compiler::ASTIR::BareRubyAST::WriteNode, :value]
+              in [
+                Compiler::ASTIR::BareRubyAST::WriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode |
+                  Compiler::ASTIR::BareRubyAST::AndWriteNode, :value
+              ]
                 case owner.target.after
                 in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable:]
                   [[owner], [owner, variable], []]
                 in Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
                   [[owner], [owner], [self_variable(owner)]]
+                in Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode |
+                   Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode |
+                   Compiler::ASTIR::BareRubyAST::ConstantTargetNode
+                  [[owner], [owner], [@root]]
                 else [[owner], [owner], []]
                 end
               in [Compiler::ASTIR::BareRubyAST::ParameterNode, _] then [[], [owner.variable], []]
@@ -250,16 +277,18 @@ module BareRuby
               parameter_variables(method)
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one method finds the receiver and the arguments of every call
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the receiver and the arguments of every call
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the receiver and the arguments of every call
             def passed_values(call, method, variable)
+              return [@root] if variable.equal?(@root)
+              return [] unless variable.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+
               if variable.equal?(method.body.after.variables.after)
                 return [call] if call.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
 
                 return [receiver(call) || self_variable(call)]
               end
               values = []
-              return values unless variable.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
-
               argument = call.arguments.after
               until argument.terminal?
                 values << argument.value.before if !method.equal?(call.callee) || argument.parameter.equal?(variable)
@@ -370,7 +399,9 @@ module BareRuby
             def declare_region(call, parameter)
               region = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: call.span, name: nil)
               region.type = parameter.type
-              following = innermost_chain([call, *region_flow(call, parameter).first]).after
+              positions, _, stored = region_flow(call, parameter)
+              terminal = stored.key?(@root) ? @root.programs : innermost_chain([call, *positions])
+              following = terminal.after
               following = following.after while following.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
               following.insert_before(region)
               region

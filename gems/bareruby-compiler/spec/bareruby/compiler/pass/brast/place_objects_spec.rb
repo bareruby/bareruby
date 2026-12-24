@@ -956,5 +956,156 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(children(measure, :region_parameters)).to be_empty }
       end
     end
+
+    context "with objects stored until the program ends" do
+      let(:kept_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Body
+          attr_accessor :rect
+        end
+        class Keeper
+          @@rect = nil
+          def self.keep
+            @rect = Rect.new(1, 2)
+            nil
+          end
+          def keep
+            @@rect = Rect.new(1, 2)
+            nil
+          end
+          def keep_first
+            @@rect ||= Rect.new(1, 2)
+            nil
+          end
+        end
+        flag = true
+      RUBY
+      let(:method_calls) { nodes_of_kind(tree, :method_definition).flat_map { nodes_of_kind(it, :call) } }
+      let(:program_calls) { calls - method_calls }
+
+      context "with an object assigned to a global variable" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}if flag
+            $rect = Rect.new(1, 2)
+            nil
+          end
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(sites.last)]) }
+      end
+
+      context "with an object assigned to a constant" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}RECT = Rect.new(1, 2)
+          nil
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(sites.last)]) }
+      end
+
+      context "with an object assigned to an instance variable of the program" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}if flag
+            @rect = Rect.new(1, 2)
+            nil
+          end
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(sites.last)]) }
+      end
+
+      context "with an object assigned to an instance variable in the body of a class" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}class Keeper
+            @rect = Rect.new(1, 2)
+          end
+          nil
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(sites.last)]) }
+      end
+
+      context "with an object that a singleton method assigns to an instance variable of a class" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}Keeper.keep
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(calls.last)]) }
+      end
+
+      context "with an object that a method assigns to a class variable" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}keeper = Keeper.new
+          keeper.keep
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(calls.last)]) }
+      end
+
+      context "with an object that a method assigns to a class variable that has no object" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}keeper = Keeper.new
+          keeper.keep_first
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(calls.last)]) }
+      end
+
+      context "with an object stored in an object that a global variable gives" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}$body = Body.new
+          if flag
+            $body.rect = Rect.new(1, 2)
+            nil
+          end
+        RUBY
+
+        let(:program_sites) { program_calls.select { it.fetch(:fields).fetch(:name) == :new } }
+
+        it { expect(region_declarations(tree, :programs).size).to eq(2) }
+        it { expect(region_declarations(tree, :programs)).to include(region_of(program_sites.last)) }
+      end
+
+      context "with an object stored in an object that a constant gives" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}BODY = Body.new
+          if flag
+            BODY.rect = Rect.new(1, 2)
+            nil
+          end
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to include(region_of(sites.last)) }
+      end
+
+      context "with an object passed to a method that assigns it to a global variable" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}def keep(rect)
+            $rect = rect
+            nil
+          end
+          if flag
+            keep(Rect.new(1, 2))
+          end
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(sites.last)]) }
+      end
+
+      context "with an object stored in an object that a method reads out of a global variable" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}$body = Body.new
+          def body = $body
+          if flag
+            body.rect = Rect.new(1, 2)
+            nil
+          end
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to include(region_of(sites.last)) }
+      end
+    end
   end
 end
