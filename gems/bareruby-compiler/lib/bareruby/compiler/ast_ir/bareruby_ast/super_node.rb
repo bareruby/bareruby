@@ -18,15 +18,19 @@ module BareRuby
             @sub_code_blocks = {
               arguments: SubCodeBlockTerminalNode.new(self, :arguments),
               block: SubCodeBlockTerminalNode.new(self, :block),
-              nil_argument_paths: SubCodeBlockTerminalNode.new(self, :nil_argument_paths)
+              nil_argument_paths: SubCodeBlockTerminalNode.new(self, :nil_argument_paths),
+              region_arguments: SubCodeBlockTerminalNode.new(self, :region_arguments)
             }
           end
 
           def arguments = @sub_code_blocks[:arguments]
           def block = @sub_code_blocks[:block]
           def nil_argument_paths = @sub_code_blocks[:nil_argument_paths]
+          def region_arguments = @sub_code_blocks[:region_arguments]
 
-          def deconstruct_keys(_keys) = { span:, arguments:, block:, nil_argument_paths:, forwarding:, callee: }
+          def deconstruct_keys(_keys)
+            { span:, arguments:, block:, nil_argument_paths:, region_arguments:, forwarding:, callee: }
+          end
 
           def redirect_references(copies)
             @callee = copies.fetch(@callee, @callee)

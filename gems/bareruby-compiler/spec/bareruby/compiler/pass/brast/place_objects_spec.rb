@@ -10,8 +10,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     children(node, name).take_while { it.fetch(:kind) == :variable_definition }
   end
 
-  def region_of(site)
-    include(id: site.fetch(:fields).fetch(:region), fields: { name: nil, type: :Rect })
+  def region_of(site, type = :Rect) = regions_of(site, type).fetch(0)
+
+  def regions_of(site, *types)
+    region_arguments = children(site, :region_arguments)
+    types.each_with_index.map do |type, index|
+      include(id: region_arguments.fetch(index).fetch(:fields).fetch(:region), fields: { name: nil, type: })
+    end
   end
 
   describe "#run" do
@@ -69,7 +74,24 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       it { expect(region_declarations(area_scope, :body)).to match([region_of(sites.fetch(0))]) }
       it { expect(region_declarations(if_node, :statements)).to match([region_of(sites.fetch(1))]) }
-      it { expect((calls - sites).map { it.fetch(:fields).fetch(:region) }).to all(be_nil) }
+      it { expect((calls - sites).map { children(it, :region_arguments) }).to all(be_empty) }
+    end
+
+    context "with a call to new" do
+      let(:source) { <<~RUBY }
+        #{prelude}r = Rect.new(2, 3)
+        r.w
+      RUBY
+
+      let(:new_methods) { nodes_of_kind(tree, :method_definition).select { it.fetch(:fields).fetch(:name) == :new } }
+      let(:new_method) { new_methods.find { it.fetch(:id) == sites.fetch(0).fetch(:fields).fetch(:callee) } }
+      let(:region_parameters) { children(new_method, :region_parameters) }
+      let(:region_arguments) { children(sites.fetch(0), :region_arguments) }
+      let(:new_instance_region) { nodes_of_kind(new_method, :new_instance).fetch(0).fetch(:fields).fetch(:region) }
+
+      it { expect(region_parameters).to match([include(fields: { name: nil, type: :Rect })]) }
+      it { expect(region_arguments).to match([include(fields: include(parameter: new_instance_region))]) }
+      it { expect(region_parameters.fetch(0).fetch(:id)).to eq(new_instance_region) }
     end
 
     context "with two objects read in the same chain" do
@@ -459,6 +481,631 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       let(:write) { nodes_of_kind(program_scope, :write).last }
 
       it { expect(region_declarations(write, :value)).to match([region_of(sites.fetch(1))]) }
+    end
+
+    context "with objects stored in instance variables" do
+      let(:holder_prelude) { <<~RUBY }
+        #{prelude}class Holder
+          attr_accessor :rect
+          def initialize(rect = nil)
+            @rect = rect
+          end
+        end
+        flag = true
+      RUBY
+      let(:if_node) { nodes_of_kind(tree, :if).fetch(0) }
+
+      context "with an object that initialize stores in an object read in an outer chain" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}holder = nil
+          if flag
+            rect = Rect.new(1, 2)
+            holder = Holder.new(rect)
+          end
+          holder
+          nil
+        RUBY
+
+        let(:expected_regions) { [region_of(sites.fetch(0)), region_of(sites.fetch(1), :Holder)] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object assigned to an attribute of an object in an outer chain" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}holder = Holder.new
+          if flag
+            holder.rect = Rect.new(1, 2)
+            nil
+          end
+          holder.rect
+          nil
+        RUBY
+
+        let(:expected_regions) { [region_of(sites.fetch(0), :Holder), region_of(sites.fetch(1))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object assigned to an attribute through a second variable" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}holder = Holder.new
+          if flag
+            same = holder
+            same.rect = Rect.new(1, 2)
+            nil
+          end
+          holder.rect
+          nil
+        RUBY
+
+        let(:expected_regions) { [region_of(sites.fetch(0), :Holder), region_of(sites.fetch(1))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object that a method stores in another parameter" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}def attach(holder, rect)
+            holder.rect = rect
+            nil
+          end
+          holder = Holder.new
+          if flag
+            attach(holder, Rect.new(1, 2))
+          end
+          holder.rect
+          nil
+        RUBY
+
+        let(:expected_regions) { [region_of(sites.fetch(0), :Holder), region_of(sites.fetch(1))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an attribute assigned again after its object is read" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}old = nil
+          if flag
+            holder = Holder.new(Rect.new(1, 2))
+            old = holder.rect
+            holder.rect = Rect.new(3, 4)
+            nil
+          end
+          old
+          nil
+        RUBY
+
+        let(:rect_sites) { sites.select { it.fetch(:fields).fetch(:type) == :Rect } }
+
+        it { expect(region_declarations(program_scope, :body)).to include(*rect_sites.map { region_of(it) }) }
+      end
+
+      context "with an attribute read after the last read of the object that stores it" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}rect = nil
+          if flag
+            holder = Holder.new(Rect.new(1, 2))
+            rect = holder.rect
+          end
+          rect
+          nil
+        RUBY
+
+        let(:expected_regions) { [region_of(sites.fetch(0), :Holder), region_of(sites.fetch(1))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object that stores itself" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}class Rect
+            def store_self
+              @own = self
+              nil
+            end
+          end
+          if flag
+            rect = Rect.new(1, 2)
+            rect.store_self
+          end
+        RUBY
+
+        it { expect(region_declarations(if_node, :statements)).to match([region_of(sites.fetch(0))]) }
+      end
+
+      context "with two objects that store each other" do
+        let(:source) { <<~RUBY }
+          #{holder_prelude}class Pair
+            attr_accessor :other
+          end
+          class Object
+            def initialize = nil
+          end
+          second = nil
+          if flag
+            first = Pair.new
+            second = Pair.new
+            first.other = second
+            second.other = first
+            nil
+          end
+          second
+          nil
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it, :Pair) }) }
+      end
+    end
+
+    context "with objects stored in the elements of an array" do
+      let(:array_prelude) { <<~RUBY }
+        #{prelude}class Array
+          def [](index) = Primitive.array_element(index)
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+        end
+        flag = true
+      RUBY
+
+      context "with an object assigned to an element of an array in an outer chain" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}rects = [Rect.new(1, 2)]
+          if flag
+            rects[0] = Rect.new(3, 4)
+            nil
+          end
+          rects[0]
+          nil
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+      end
+
+      context "with an object assigned to an element through a second variable" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}rects = [nil]
+          if flag
+            same = rects
+            same[0] = Rect.new(1, 2)
+            nil
+          end
+          rects[0]
+          nil
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+      end
+
+      context "with an element read after the last read of the array" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}rect = nil
+          if flag
+            rects = [Rect.new(1, 2)]
+            rect = rects[0]
+          end
+          rect
+          nil
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+      end
+
+      context "with a number read out of an array after the last read of an object" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}width = nil
+          if flag
+            widths = [Rect.new(1, 2).w]
+            width = widths[0]
+          end
+          width
+          nil
+        RUBY
+
+        let(:array) { nodes_of_kind(nodes_of_kind(tree, :if).fetch(0), :array).fetch(0) }
+
+        it { expect(region_declarations(array, :elements)).to match([region_of(sites.fetch(0))]) }
+      end
+    end
+
+    context "with objects that a called method stores" do
+      let(:body_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Body
+          attr_accessor :rect
+          def fill
+            @rect = Rect.new(1, 2)
+            nil
+          end
+        end
+        flag = true
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:method_calls) { method_definitions.flat_map { nodes_of_kind(it, :call) } }
+      let(:program_calls) { nodes_of_kind(program_scope, :call) - method_calls }
+      let(:program_sites) { program_calls.select { it.fetch(:fields).fetch(:name) == :new } }
+      let(:fill_calls) { program_calls.select { it.fetch(:fields).fetch(:name) == :fill } }
+      let(:if_node) { (nodes_of_kind(tree, :if) - method_definitions.flat_map { nodes_of_kind(it, :if) }).fetch(0) }
+
+      context "with an object that initialize creates" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}class Holder
+            attr_reader :rect
+            def initialize
+              @rect = Rect.new(1, 2)
+            end
+          end
+          holder = Holder.new
+          holder.rect
+          nil
+        RUBY
+
+        let(:holder_definitions) { method_definitions.select { nodes_of_kind(it, :call).any? } }
+        let(:holder_initialize) { holder_definitions.find { it.fetch(:fields).fetch(:name) == :initialize } }
+        let(:region_parameters) { children(holder_initialize, :region_parameters) }
+        let(:rect_site) { nodes_of_kind(holder_initialize, :call).fetch(0) }
+        let(:holder_site) { program_sites.fetch(0) }
+        let(:holder_new) { method_definitions.find { it.fetch(:id) == holder_site.fetch(:fields).fetch(:callee) } }
+        let(:new_instance) { nodes_of_kind(holder_new, :new_instance).fetch(0) }
+        let(:rect_region) { children(holder_new, :region_parameters).fetch(1).fetch(:id) }
+        let(:rect_region_argument) { { parameter: region_parameters.fetch(0).fetch(:id), region: rect_region } }
+
+        it { expect(region_parameters).to match([region_of(rect_site)]) }
+        it { expect(children(new_instance, :region_arguments)).to match([include(fields: rect_region_argument)]) }
+        it { expect(region_declarations(program_scope, :body)).to match(regions_of(holder_site, :Holder, :Rect)) }
+      end
+
+      context "with an object that initialize of a stored object creates" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}class Holder
+            attr_reader :rect
+            def initialize
+              @rect = Rect.new(1, 2)
+            end
+          end
+          class Case
+            attr_reader :holder
+            def initialize
+              @holder = Holder.new
+            end
+          end
+          case_object = Case.new
+          case_object.holder.rect
+          nil
+        RUBY
+
+        let(:expected_regions) { regions_of(program_sites.fetch(0), :Case, :Holder, :Rect) }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object that initialize of the superclass creates" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}class Holder
+            attr_reader :rect
+            def initialize(width)
+              @rect = Rect.new(width, 2)
+            end
+          end
+          class SmallHolder < Holder
+            def initialize(width)
+              super
+            end
+          end
+          holder = SmallHolder.new(1)
+          holder.rect
+          nil
+        RUBY
+
+        let(:expected_regions) { regions_of(program_sites.fetch(0), :SmallHolder, :Rect) }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object that its initialize stores in an argument" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}class Part
+            def initialize(owner)
+              owner.part = self
+            end
+          end
+          class Owner
+            attr_accessor :part
+          end
+          owner = Owner.new
+          if flag
+            Part.new(owner)
+            nil
+          end
+          owner.part
+          nil
+        RUBY
+
+        let(:expected_regions) { [region_of(program_sites.fetch(0), :Owner), region_of(program_sites.fetch(1), :Part)] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object that a method stores in its receiver" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}body = Body.new
+          if flag
+            body.fill
+          end
+          body.rect
+          nil
+        RUBY
+
+        let(:expected_regions) { [region_of(program_sites.fetch(0), :Body), region_of(fill_calls.fetch(0))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object that a method stores in a parameter" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}def fill(body)
+            body.rect = Rect.new(3, 4)
+            nil
+          end
+          body = Body.new
+          if flag
+            fill(body)
+          end
+          body.rect
+          nil
+        RUBY
+
+        let(:expected_regions) { [region_of(program_sites.fetch(0), :Body), region_of(fill_calls.fetch(0))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object that a method stores through another method" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}def fill(body)
+            body.fill
+          end
+          body = Body.new
+          if flag
+            fill(body)
+          end
+          body.rect
+          nil
+        RUBY
+
+        let(:expected_regions) { [region_of(program_sites.fetch(0), :Body), region_of(fill_calls.fetch(0))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object that a method stores and returns" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}class Body
+            def fill = @rect = Rect.new(1, 2)
+          end
+          rect = nil
+          if flag
+            body = Body.new
+            rect = body.fill
+          end
+          rect
+          nil
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to include(region_of(fill_calls.fetch(0))) }
+      end
+
+      context "with two calls to a method that stores an object" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}outer = Body.new
+          outer.fill
+          if flag
+            inner = Body.new
+            inner.fill
+            inner.rect
+            nil
+          end
+          outer.rect
+          nil
+        RUBY
+
+        let(:outer_regions) { [region_of(program_sites.fetch(0), :Body), region_of(fill_calls.fetch(0))] }
+        let(:inner_regions) { [region_of(program_sites.fetch(1), :Body), region_of(fill_calls.fetch(1))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(outer_regions) }
+        it { expect(region_declarations(if_node, :statements)).to match(inner_regions) }
+      end
+
+      context "with an object that a recursive method stores" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}class Body
+            def fill_again(again)
+              @rect = Rect.new(1, 2)
+              fill_again(false) if again
+              nil
+            end
+          end
+          body = Body.new
+          body.fill_again(true)
+          body.rect
+          nil
+        RUBY
+
+        let(:fill_again) { method_definitions.find { it.fetch(:fields).fetch(:name) == :fill_again } }
+        let(:recursive_call) { nodes_of_kind(nodes_of_kind(fill_again, :if).fetch(0), :call).fetch(0) }
+
+        it { expect(children(fill_again, :region_parameters)).to match([region_of(recursive_call)]) }
+        it { expect(region_declarations(program_scope, :body).size).to eq(2) }
+      end
+
+      context "with an object stored in an object that the method creates" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}def measure
+            body = Body.new
+            body.rect = Rect.new(1, 2)
+            body.rect.w
+          end
+          measure
+        RUBY
+
+        let(:measure) { method_definitions.find { it.fetch(:fields).fetch(:name) == :measure } }
+
+        it { expect(children(measure, :region_parameters)).to be_empty }
+      end
+    end
+
+    context "with objects stored until the program ends" do
+      let(:kept_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Body
+          attr_accessor :rect
+        end
+        class Keeper
+          @@rect = nil
+          def self.keep
+            @rect = Rect.new(1, 2)
+            nil
+          end
+          def keep
+            @@rect = Rect.new(1, 2)
+            nil
+          end
+          def keep_first
+            @@rect ||= Rect.new(1, 2)
+            nil
+          end
+        end
+        flag = true
+      RUBY
+      let(:method_calls) { nodes_of_kind(tree, :method_definition).flat_map { nodes_of_kind(it, :call) } }
+      let(:program_calls) { calls - method_calls }
+
+      context "with an object assigned to a global variable" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}if flag
+            $rect = Rect.new(1, 2)
+            nil
+          end
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(sites.last)]) }
+      end
+
+      context "with an object assigned to a constant" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}RECT = Rect.new(1, 2)
+          nil
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(sites.last)]) }
+      end
+
+      context "with an object assigned to an instance variable of the program" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}if flag
+            @rect = Rect.new(1, 2)
+            nil
+          end
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(sites.last)]) }
+      end
+
+      context "with an object assigned to an instance variable in the body of a class" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}class Keeper
+            @rect = Rect.new(1, 2)
+          end
+          nil
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(sites.last)]) }
+      end
+
+      context "with an object that a singleton method assigns to an instance variable of a class" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}Keeper.keep
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(calls.last)]) }
+      end
+
+      context "with an object that a method assigns to a class variable" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}keeper = Keeper.new
+          keeper.keep
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(calls.last)]) }
+      end
+
+      context "with an object that a method assigns to a class variable that has no object" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}keeper = Keeper.new
+          keeper.keep_first
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(calls.last)]) }
+      end
+
+      context "with an object stored in an object that a global variable gives" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}$body = Body.new
+          if flag
+            $body.rect = Rect.new(1, 2)
+            nil
+          end
+        RUBY
+
+        let(:program_sites) { program_calls.select { it.fetch(:fields).fetch(:name) == :new } }
+
+        it { expect(region_declarations(tree, :programs).size).to eq(2) }
+        it { expect(region_declarations(tree, :programs)).to include(region_of(program_sites.last)) }
+      end
+
+      context "with an object stored in an object that a constant gives" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}BODY = Body.new
+          if flag
+            BODY.rect = Rect.new(1, 2)
+            nil
+          end
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to include(region_of(sites.last)) }
+      end
+
+      context "with an object passed to a method that assigns it to a global variable" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}def keep(rect)
+            $rect = rect
+            nil
+          end
+          if flag
+            keep(Rect.new(1, 2))
+          end
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(sites.last)]) }
+      end
+
+      context "with an object stored in an object that a method reads out of a global variable" do
+        let(:source) { <<~RUBY }
+          #{kept_prelude}$body = Body.new
+          def body = $body
+          if flag
+            body.rect = Rect.new(1, 2)
+            nil
+          end
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to include(region_of(sites.last)) }
+      end
     end
   end
 end

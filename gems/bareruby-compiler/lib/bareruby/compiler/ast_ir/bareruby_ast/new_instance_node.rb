@@ -9,21 +9,27 @@ module BareRuby
       class BareRubyAST
         class NewInstanceNode < NodeBase
           attr_reader :forwarding
-          attr_accessor :callee
+          attr_accessor :callee, :region
 
           def initialize(span:, forwarding:)
             super(span:)
             @forwarding = forwarding
             @callee = nil
-            @sub_code_blocks = { arguments: SubCodeBlockTerminalNode.new(self, :arguments) }
+            @region = nil
+            @sub_code_blocks = {
+              arguments: SubCodeBlockTerminalNode.new(self, :arguments),
+              region_arguments: SubCodeBlockTerminalNode.new(self, :region_arguments)
+            }
           end
 
           def arguments = @sub_code_blocks[:arguments]
+          def region_arguments = @sub_code_blocks[:region_arguments]
 
-          def deconstruct_keys(_keys) = { span:, arguments:, forwarding:, callee: }
+          def deconstruct_keys(_keys) = { span:, arguments:, region_arguments:, forwarding:, callee:, region: }
 
           def redirect_references(copies)
             @callee = copies.fetch(@callee, @callee)
+            @region = copies.fetch(@region, @region)
             nil
           end
         end

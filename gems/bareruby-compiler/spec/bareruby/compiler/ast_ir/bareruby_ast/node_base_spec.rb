@@ -356,14 +356,6 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.nil_callee).to equal(copied_referenced) }
       end
 
-      context "with the region of a CallNode" do
-        let(:call_attributes) { { span:, name: :m, safe_navigation: false, forwarding: false, attribute_write: false } }
-        let(:call) { ast::CallNode.new(**call_attributes) }
-        let(:referencing) { call.tap { it.region = referenced } }
-
-        it { expect(copied_referencing.region).to equal(copied_referenced) }
-      end
-
       context "with the callee of a NilArgumentPathNode" do
         let(:referencing) { ast::NilArgumentPathNode.new(span:, nil_arguments: [0], callee: referenced) }
 
@@ -380,6 +372,24 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         let(:referencing) { ast::NewInstanceNode.new(span:, forwarding: true).tap { it.callee = referenced } }
 
         it { expect(copied_referencing.callee).to equal(copied_referenced) }
+      end
+
+      context "with the region of a NewInstanceNode" do
+        let(:referencing) { ast::NewInstanceNode.new(span:, forwarding: true).tap { it.region = referenced } }
+
+        it { expect(copied_referencing.region).to equal(copied_referenced) }
+      end
+
+      context "with the parameter of a RegionArgumentNode" do
+        let(:referencing) { ast::RegionArgumentNode.new(span:, parameter: referenced, region: nil) }
+
+        it { expect(copied_referencing.parameter).to equal(copied_referenced) }
+      end
+
+      context "with the region of a RegionArgumentNode" do
+        let(:referencing) { ast::RegionArgumentNode.new(span:, parameter: nil, region: referenced) }
+
+        it { expect(copied_referencing.region).to equal(copied_referenced) }
       end
 
       context "with the parameter of an ArgumentNode" do
