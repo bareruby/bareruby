@@ -4913,5 +4913,323 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with arguments that return in calls whose receivers may be nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Integer
+          def add(n) = n
+        end
+        class NilClass
+          def add(n) = 0
+        end
+        def log = 1
+        def maybe(c) = c ? 1 : nil
+        def safe(c)
+          maybe(c)&.add((return 2; 0))
+          3
+        end
+        def both(c)
+          maybe(c).add((return 4; 0))
+          missing
+        end
+        def picked(c) = log.add(maybe(c)&.add((return 5; 0)) ? 1 : 2)
+        safe(true)
+        both(true)
+        picked(true)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t add_1(int32_t, int32_t);
+        int32_t log_2(BareRuby::aot::Object*);
+        BareRuby::Nilable<int32_t> maybe_3(BareRuby::aot::Object*, bool);
+        int32_t safe_4(BareRuby::aot::Object*, bool);
+        int32_t both_5(BareRuby::aot::Object*, bool);
+        int32_t picked_6(BareRuby::aot::Object*, bool);
+        int32_t add_1(int32_t self_7, int32_t n_8) {
+          return n_8;
+        }
+        int32_t log_2(BareRuby::aot::Object* self_9) {
+          return 1;
+        }
+        BareRuby::Nilable<int32_t> maybe_3(BareRuby::aot::Object* self_10, bool c_11) {
+          if (c_11) {
+            return BareRuby::Nilable<int32_t>{true, 1};
+          } else {
+            return BareRuby::Nilable<int32_t>{};
+          }
+        }
+        int32_t safe_4(BareRuby::aot::Object* self_12, bool c_13) {
+          BareRuby::Nilable<int32_t> arg_14{};
+          arg_14 = BareRuby::aot::maybe_3(self_12, c_13);
+          if (arg_14.present) {
+            {
+              return 2;
+            }
+          }
+          return 3;
+        }
+        int32_t both_5(BareRuby::aot::Object* self_15, bool c_16) {
+          BareRuby::aot::maybe_3(self_15, c_16);
+          {
+            return 4;
+          }
+        }
+        int32_t picked_6(BareRuby::aot::Object* self_17, bool c_18) {
+          int32_t arg_19{};
+          int32_t arg_20{};
+          BareRuby::Nilable<int32_t> arg_21{};
+          arg_19 = BareRuby::aot::log_2(self_17);
+          arg_21 = BareRuby::aot::maybe_3(self_17, c_18);
+          if (arg_21.present) {
+            {
+              return 5;
+            }
+          }
+          arg_20 = 2;
+          return BareRuby::aot::add_1(arg_19, arg_20);
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_22{&main_object};
+            BareRuby::aot::safe_4(self_22, true);
+            BareRuby::aot::both_5(self_22, true);
+            BareRuby::aot::picked_6(self_22, true);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with values that return or break before the expressions around them use them" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def log = 1
+        def each_one = yield
+        def argument(n) = missing(log, n, (return 2; 0), missing)
+        def receiver = (return 3; 0).missing
+        def assigned
+          x = (return 4; 0)
+          missing
+        end
+        def expanded(n) = missing(each_one { return n })
+        def left = (return 5; 0) && missing
+        def predicate
+          if (return 6; 0) then missing else missing end
+        end
+        def chosen(c)
+          x = 0
+          if c
+            x = 1
+          elsif (return 7; 0)
+            missing
+          else
+            missing
+          end
+          x
+        end
+        def picked(c)
+          case
+          when c then 1
+          when (return 8; 0), missing then missing
+          else missing
+          end
+        end
+        def second(c)
+          case
+          when c, (return 9; 0) then 1
+          when missing then missing
+          else missing
+          end
+        end
+        def looped
+          while (return 10; 0)
+            missing
+          end
+          missing
+        end
+        def stopped
+          while (break; 0)
+            missing
+          end
+          11
+        end
+        def omitted(n = (return 12; 0)) = missing
+        def returned
+          return (return 13; 0)
+        end
+        class Memo
+          def self.get = (@@value ||= (return 14; 0))
+          def self.set = @@value = 15
+        end
+        argument(1)
+        receiver
+        assigned
+        expanded(1)
+        left
+        predicate
+        chosen(true)
+        picked(true)
+        second(true)
+        looped
+        stopped
+        omitted
+        returned
+        Memo.get
+        Memo.set
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        BareRuby::Nilable<int32_t> value_17{};
+        bool value_17_initialized{};
+        int32_t log_1(BareRuby::aot::Object*);
+        int32_t argument_2(BareRuby::aot::Object*, int32_t);
+        int32_t receiver_3(BareRuby::aot::Object*);
+        int32_t assigned_4(BareRuby::aot::Object*);
+        int32_t expanded_5(BareRuby::aot::Object*, int32_t);
+        int32_t left_6(BareRuby::aot::Object*);
+        int32_t predicate_7(BareRuby::aot::Object*);
+        int32_t chosen_8(BareRuby::aot::Object*, bool);
+        int32_t picked_9(BareRuby::aot::Object*, bool);
+        int32_t second_10(BareRuby::aot::Object*, bool);
+        int32_t looped_11(BareRuby::aot::Object*);
+        int32_t stopped_12(BareRuby::aot::Object*);
+        int32_t omitted_13(BareRuby::aot::Object*);
+        BareRuby::Nilable<int32_t> returned_14(BareRuby::aot::Object*);
+        int32_t get_15();
+        int32_t set_16();
+        int32_t log_1(BareRuby::aot::Object* self_18) {
+          return 1;
+        }
+        int32_t argument_2(BareRuby::aot::Object* self_19, int32_t n_20) {
+          BareRuby::aot::log_1(self_19);
+          {
+            return 2;
+          }
+        }
+        int32_t receiver_3(BareRuby::aot::Object* self_21) {
+          return 3;
+        }
+        int32_t assigned_4(BareRuby::aot::Object* self_22) {
+          return 4;
+        }
+        int32_t expanded_5(BareRuby::aot::Object* self_23, int32_t n_24) {
+          BareRuby::aot::Object* self_25{};
+          {
+            self_25 = self_23;
+            {
+              return n_24;
+            }
+          }
+        }
+        int32_t left_6(BareRuby::aot::Object* self_26) {
+          return 5;
+        }
+        int32_t predicate_7(BareRuby::aot::Object* self_27) {
+          return 6;
+        }
+        int32_t chosen_8(BareRuby::aot::Object* self_28, bool c_29) {
+          int32_t x_30{};
+          x_30 = 0;
+          if (c_29) {
+            x_30 = 1;
+          } else {
+            return 7;
+          }
+          return x_30;
+        }
+        int32_t picked_9(BareRuby::aot::Object* self_31, bool c_32) {
+          if (c_32) {
+            return 1;
+          } else {
+            {
+              return 8;
+            }
+          }
+        }
+        int32_t second_10(BareRuby::aot::Object* self_33, bool c_34) {
+          if (!(c_34)) {
+            {
+              return 9;
+            }
+          }
+          return 1;
+        }
+        int32_t looped_11(BareRuby::aot::Object* self_35) {
+          while (true) {
+            return 10;
+          }
+        }
+        int32_t stopped_12(BareRuby::aot::Object* self_36) {
+          while (true) {
+            break;
+          }
+          return 11;
+        }
+        int32_t omitted_13(BareRuby::aot::Object* self_37) {
+          return 12;
+        }
+        BareRuby::Nilable<int32_t> returned_14(BareRuby::aot::Object* self_38) {
+          return BareRuby::Nilable<int32_t>{true, 13};
+        }
+        int32_t get_15() {
+          if (value_17_initialized && value_17.present) {
+            return value_17.value;
+          } else {
+            return 14;
+          }
+        }
+        int32_t set_16() {
+          return (value_17 = BareRuby::Nilable<int32_t>{true, 15}, value_17_initialized = true, value_17.value);
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_39{&main_object};
+            BareRuby::aot::argument_2(self_39, 1);
+            BareRuby::aot::receiver_3(self_39);
+            BareRuby::aot::assigned_4(self_39);
+            BareRuby::aot::expanded_5(self_39, 1);
+            BareRuby::aot::left_6(self_39);
+            BareRuby::aot::predicate_7(self_39);
+            BareRuby::aot::chosen_8(self_39, true);
+            BareRuby::aot::picked_9(self_39, true);
+            BareRuby::aot::second_10(self_39, true);
+            BareRuby::aot::looped_11(self_39);
+            BareRuby::aot::stopped_12(self_39);
+            BareRuby::aot::omitted_13(self_39);
+            BareRuby::aot::returned_14(self_39);
+            BareRuby::aot::get_15();
+            BareRuby::aot::set_16();
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end
