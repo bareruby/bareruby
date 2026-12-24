@@ -486,12 +486,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node[:kind]).to eq(:call)
         expect(call_node[:line]).to eql(7)
-        expect(call_node[:fields].compact.size).to eq(5)
+        expect(call_node[:fields].compact.size).to eq(6)
         expect(call_node[:fields].fetch(:name)).to eq(:id)
         expect(call_node[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node[:fields].fetch(:forwarding)).to be(false)
         expect(call_node[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node[:fields].fetch(:callee)).to eql(id_method.fetch(:id))
+        expect(call_node[:fields].fetch(:type)).to eq(:Int64)
         expect(populated_blocks(call_node).keys).to contain_exactly(:arguments)
         expect(call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(call_node, :arguments).size).to eq(1)
@@ -526,12 +527,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node2[:kind]).to eq(:call)
         expect(call_node2[:line]).to eql(8)
-        expect(call_node2[:fields].compact.size).to eq(5)
+        expect(call_node2[:fields].compact.size).to eq(6)
         expect(call_node2[:fields].fetch(:name)).to eq(:id)
         expect(call_node2[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node2[:fields].fetch(:forwarding)).to be(false)
         expect(call_node2[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node2[:fields].fetch(:callee)).to eql(id_method.fetch(:id))
+        expect(call_node2[:fields].fetch(:type)).to eq(:Int64)
         expect(populated_blocks(call_node2).keys).to contain_exactly(:arguments)
         expect(call_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(call_node2, :arguments).size).to eq(1)
@@ -814,12 +816,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node[:kind]).to eq(:call)
         expect(call_node[:line]).to eql(7)
-        expect(call_node[:fields].compact.size).to eq(5)
+        expect(call_node[:fields].compact.size).to eq(6)
         expect(call_node[:fields].fetch(:name)).to eq(:id)
         expect(call_node[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node[:fields].fetch(:forwarding)).to be(false)
         expect(call_node[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node[:fields].fetch(:callee)).to eql(id_method.fetch(:id))
+        expect(call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(call_node).keys).to contain_exactly(:arguments)
         expect(call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(call_node, :arguments).size).to eq(1)
@@ -854,12 +857,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node2[:kind]).to eq(:call)
         expect(call_node2[:line]).to eql(8)
-        expect(call_node2[:fields].compact.size).to eq(5)
+        expect(call_node2[:fields].compact.size).to eq(6)
         expect(call_node2[:fields].fetch(:name)).to eq(:id)
         expect(call_node2[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node2[:fields].fetch(:forwarding)).to be(false)
         expect(call_node2[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node2[:fields].fetch(:callee)).to eql(id_method2.fetch(:id))
+        expect(call_node2[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(call_node2).keys).to contain_exactly(:arguments)
         expect(call_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(call_node2, :arguments).size).to eq(1)
@@ -894,12 +898,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node3[:kind]).to eq(:call)
         expect(call_node3[:line]).to eql(9)
-        expect(call_node3[:fields].compact.size).to eq(5)
+        expect(call_node3[:fields].compact.size).to eq(6)
         expect(call_node3[:fields].fetch(:name)).to eq(:id)
         expect(call_node3[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node3[:fields].fetch(:forwarding)).to be(false)
         expect(call_node3[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node3[:fields].fetch(:callee)).to eql(id_method3.fetch(:id))
+        expect(call_node3[:fields].fetch(:type)).to eq(:Bool)
         expect(populated_blocks(call_node3).keys).to contain_exactly(:arguments)
         expect(call_node3[:blocks][:arguments][:reachable]).to be_nil
         expect(children(call_node3, :arguments).size).to eq(1)
@@ -1144,12 +1149,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(id_call[:kind]).to eq(:call)
         expect(id_call[:line]).to eql(10)
-        expect(id_call[:fields].compact.size).to eq(5)
+        expect(id_call[:fields].compact.size).to eq(6)
         expect(id_call[:fields].fetch(:name)).to eq(:id)
         expect(id_call[:fields].fetch(:safe_navigation)).to be(false)
         expect(id_call[:fields].fetch(:forwarding)).to be(false)
         expect(id_call[:fields].fetch(:attribute_write)).to be(false)
         expect(id_call[:fields].fetch(:callee)).to eql(id_method.fetch(:id))
+        expect(id_call[:fields].fetch(:type)).to eq(:UInt8)
         expect(populated_blocks(id_call).keys).to contain_exactly(:arguments)
         expect(id_call[:blocks][:arguments][:reachable]).to be_nil
         expect(children(id_call, :arguments).size).to eq(1)
@@ -1164,12 +1170,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node[:kind]).to eq(:call)
         expect(call_node[:line]).to eql(10)
-        expect(call_node[:fields].compact.size).to eq(5)
+        expect(call_node[:fields].compact.size).to eq(6)
         expect(call_node[:fields].fetch(:name)).to eq(:byte)
         expect(call_node[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node[:fields].fetch(:forwarding)).to be(false)
         expect(call_node[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node[:fields].fetch(:callee)).to eql(byte_method.fetch(:id))
+        expect(call_node[:fields].fetch(:type)).to eq(:UInt8)
         expect(populated_blocks(call_node).keys).to contain_exactly(:receiver)
         expect(call_node[:blocks][:receiver][:reachable]).to be_nil
         expect(children(call_node, :receiver).size).to eq(1)
@@ -1182,12 +1189,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(id_call2[:kind]).to eq(:call)
         expect(id_call2[:line]).to eql(11)
-        expect(id_call2[:fields].compact.size).to eq(5)
+        expect(id_call2[:fields].compact.size).to eq(6)
         expect(id_call2[:fields].fetch(:name)).to eq(:id)
         expect(id_call2[:fields].fetch(:safe_navigation)).to be(false)
         expect(id_call2[:fields].fetch(:forwarding)).to be(false)
         expect(id_call2[:fields].fetch(:attribute_write)).to be(false)
         expect(id_call2[:fields].fetch(:callee)).to eql(id_method2.fetch(:id))
+        expect(id_call2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(id_call2).keys).to contain_exactly(:arguments)
         expect(id_call2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(id_call2, :arguments).size).to eq(1)
@@ -1378,12 +1386,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(id_call[:kind]).to eq(:call)
         expect(id_call[:line]).to eql(9)
-        expect(id_call[:fields].compact.size).to eq(5)
+        expect(id_call[:fields].compact.size).to eq(6)
         expect(id_call[:fields].fetch(:name)).to eq(:id)
         expect(id_call[:fields].fetch(:safe_navigation)).to be(false)
         expect(id_call[:fields].fetch(:forwarding)).to be(false)
         expect(id_call[:fields].fetch(:attribute_write)).to be(false)
         expect(id_call[:fields].fetch(:callee)).to eql(id_method.fetch(:id))
+        expect(id_call[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(id_call).keys).to contain_exactly(:arguments)
         expect(id_call[:blocks][:arguments][:reachable]).to be_nil
         expect(children(id_call, :arguments).size).to eq(1)
@@ -1404,12 +1413,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(id_call2[:kind]).to eq(:call)
         expect(id_call2[:line]).to eql(10)
-        expect(id_call2[:fields].compact.size).to eq(5)
+        expect(id_call2[:fields].compact.size).to eq(6)
         expect(id_call2[:fields].fetch(:name)).to eq(:id)
         expect(id_call2[:fields].fetch(:safe_navigation)).to be(false)
         expect(id_call2[:fields].fetch(:forwarding)).to be(false)
         expect(id_call2[:fields].fetch(:attribute_write)).to be(false)
         expect(id_call2[:fields].fetch(:callee)).to eql(id_method2.fetch(:id))
+        expect(id_call2[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(id_call2).keys).to contain_exactly(:arguments)
         expect(id_call2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(id_call2, :arguments).size).to eq(1)
@@ -1622,12 +1632,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(me_call[:kind]).to eq(:call)
         expect(me_call[:line]).to eql(11)
-        expect(me_call[:fields].compact.size).to eq(5)
+        expect(me_call[:fields].compact.size).to eq(6)
         expect(me_call[:fields].fetch(:name)).to eq(:me)
         expect(me_call[:fields].fetch(:safe_navigation)).to be(false)
         expect(me_call[:fields].fetch(:forwarding)).to be(false)
         expect(me_call[:fields].fetch(:attribute_write)).to be(false)
         expect(me_call[:fields].fetch(:callee)).to eql(me_method.fetch(:id))
+        expect(me_call[:fields].fetch(:type)).to eq(:Object)
         expect(populated_blocks(me_call)).to be_empty
 
         expect(a_class[:kind]).to eq(:class)
@@ -1664,12 +1675,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node[:kind]).to eq(:call)
         expect(call_node[:line]).to eql(13)
-        expect(call_node[:fields].compact.size).to eq(5)
+        expect(call_node[:fields].compact.size).to eq(6)
         expect(call_node[:fields].fetch(:name)).to eq(:me)
         expect(call_node[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node[:fields].fetch(:forwarding)).to be(false)
         expect(call_node[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node[:fields].fetch(:callee)).to eql(me_method2.fetch(:id))
+        expect(call_node[:fields].fetch(:type)).to eq(:"#<Class:A>")
         expect(populated_blocks(call_node)).to be_empty
       end
     end
@@ -1746,12 +1758,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node[:kind]).to eq(:call)
         expect(call_node[:line]).to eql(7)
-        expect(call_node[:fields].compact.size).to eq(5)
+        expect(call_node[:fields].compact.size).to eq(6)
         expect(call_node[:fields].fetch(:name)).to eq(:tag)
         expect(call_node[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node[:fields].fetch(:forwarding)).to be(false)
         expect(call_node[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node[:fields].fetch(:callee)).to eql(tag_method.fetch(:id))
+        expect(call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(call_node)).to be_empty
 
         expect(a_class[:kind]).to eq(:class)
@@ -2180,12 +2193,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node[:kind]).to eq(:call)
         expect(call_node[:line]).to eql(16)
-        expect(call_node[:fields].compact.size).to eq(5)
+        expect(call_node[:fields].compact.size).to eq(6)
         expect(call_node[:fields].fetch(:name)).to eq(:mark)
         expect(call_node[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node[:fields].fetch(:forwarding)).to be(false)
         expect(call_node[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node[:fields].fetch(:callee)).to eql(mark_method.fetch(:id))
+        expect(call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(call_node).keys).to contain_exactly(:arguments)
         expect(call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(call_node, :arguments).size).to eq(1)
@@ -2633,12 +2647,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node[:kind]).to eq(:call)
         expect(call_node[:line]).to eql(23)
-        expect(call_node[:fields].compact.size).to eq(5)
+        expect(call_node[:fields].compact.size).to eq(6)
         expect(call_node[:fields].fetch(:name)).to eq(:tag)
         expect(call_node[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node[:fields].fetch(:forwarding)).to be(false)
         expect(call_node[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node[:fields].fetch(:callee)).to eql(tag_method.fetch(:id))
+        expect(call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(call_node)).to be_empty
 
         expect(singleton_class_node2[:kind]).to eq(:singleton_class)
@@ -2675,12 +2690,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node2[:kind]).to eq(:call)
         expect(call_node2[:line]).to eql(26)
-        expect(call_node2[:fields].compact.size).to eq(5)
+        expect(call_node2[:fields].compact.size).to eq(6)
         expect(call_node2[:fields].fetch(:name)).to eq(:tag)
         expect(call_node2[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node2[:fields].fetch(:forwarding)).to be(false)
         expect(call_node2[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node2[:fields].fetch(:callee)).to eql(tag_method2.fetch(:id))
+        expect(call_node2[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(call_node2)).to be_empty
       end
     end
@@ -3021,12 +3037,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node[:kind]).to eq(:call)
         expect(call_node[:line]).to eql(7)
-        expect(call_node[:fields].compact.size).to eq(5)
+        expect(call_node[:fields].compact.size).to eq(6)
         expect(call_node[:fields].fetch(:name)).to eq(:h)
         expect(call_node[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node[:fields].fetch(:forwarding)).to be(false)
         expect(call_node[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node[:fields].fetch(:callee)).to eql(h_method.fetch(:id))
+        expect(call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(call_node).keys).to contain_exactly(:arguments)
         expect(call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(call_node, :arguments).size).to eq(1)
@@ -3061,12 +3078,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(h_call[:kind]).to eq(:call)
         expect(h_call[:line]).to eql(8)
-        expect(h_call[:fields].compact.size).to eq(5)
+        expect(h_call[:fields].compact.size).to eq(6)
         expect(h_call[:fields].fetch(:name)).to eq(:h)
         expect(h_call[:fields].fetch(:safe_navigation)).to be(false)
         expect(h_call[:fields].fetch(:forwarding)).to be(false)
         expect(h_call[:fields].fetch(:attribute_write)).to be(false)
         expect(h_call[:fields].fetch(:callee)).to eql(h_method2.fetch(:id))
+        expect(h_call[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(h_call).keys).to contain_exactly(:arguments)
         expect(h_call[:blocks][:arguments][:reachable]).to be_nil
         expect(children(h_call, :arguments).size).to eq(2)
@@ -3115,12 +3133,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(h_call2[:kind]).to eq(:call)
         expect(h_call2[:line]).to eql(9)
-        expect(h_call2[:fields].compact.size).to eq(5)
+        expect(h_call2[:fields].compact.size).to eq(6)
         expect(h_call2[:fields].fetch(:name)).to eq(:h)
         expect(h_call2[:fields].fetch(:safe_navigation)).to be(false)
         expect(h_call2[:fields].fetch(:forwarding)).to be(false)
         expect(h_call2[:fields].fetch(:attribute_write)).to be(false)
         expect(h_call2[:fields].fetch(:callee)).to eql(h_method3.fetch(:id))
+        expect(h_call2[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(h_call2).keys).to contain_exactly(:arguments)
         expect(h_call2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(h_call2, :arguments).size).to eq(2)
@@ -3405,12 +3424,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(k_call[:kind]).to eq(:call)
         expect(k_call[:line]).to eql(7)
-        expect(k_call[:fields].compact.size).to eq(5)
+        expect(k_call[:fields].compact.size).to eq(6)
         expect(k_call[:fields].fetch(:name)).to eq(:k)
         expect(k_call[:fields].fetch(:safe_navigation)).to be(false)
         expect(k_call[:fields].fetch(:forwarding)).to be(false)
         expect(k_call[:fields].fetch(:attribute_write)).to be(false)
         expect(k_call[:fields].fetch(:callee)).to eql(k_method.fetch(:id))
+        expect(k_call[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(k_call).keys).to contain_exactly(:arguments)
         expect(k_call[:blocks][:arguments][:reachable]).to be_nil
         expect(children(k_call, :arguments).size).to eq(2)
@@ -3461,12 +3481,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(k_call2[:kind]).to eq(:call)
         expect(k_call2[:line]).to eql(8)
-        expect(k_call2[:fields].compact.size).to eq(5)
+        expect(k_call2[:fields].compact.size).to eq(6)
         expect(k_call2[:fields].fetch(:name)).to eq(:k)
         expect(k_call2[:fields].fetch(:safe_navigation)).to be(false)
         expect(k_call2[:fields].fetch(:forwarding)).to be(false)
         expect(k_call2[:fields].fetch(:attribute_write)).to be(false)
         expect(k_call2[:fields].fetch(:callee)).to eql(k_method.fetch(:id))
+        expect(k_call2[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(k_call2).keys).to contain_exactly(:arguments)
         expect(k_call2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(k_call2, :arguments).size).to eq(2)
@@ -3517,12 +3538,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node[:kind]).to eq(:call)
         expect(call_node[:line]).to eql(9)
-        expect(call_node[:fields].compact.size).to eq(5)
+        expect(call_node[:fields].compact.size).to eq(6)
         expect(call_node[:fields].fetch(:name)).to eq(:k)
         expect(call_node[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node[:fields].fetch(:forwarding)).to be(false)
         expect(call_node[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node[:fields].fetch(:callee)).to eql(k_method2.fetch(:id))
+        expect(call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(call_node).keys).to contain_exactly(:arguments)
         expect(call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(call_node, :arguments).size).to eq(1)
@@ -3768,12 +3790,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(g_call[:kind]).to eq(:call)
         expect(g_call[:line]).to eql(7)
-        expect(g_call[:fields].compact.size).to eq(5)
+        expect(g_call[:fields].compact.size).to eq(6)
         expect(g_call[:fields].fetch(:name)).to eq(:g)
         expect(g_call[:fields].fetch(:safe_navigation)).to be(false)
         expect(g_call[:fields].fetch(:forwarding)).to be(true)
         expect(g_call[:fields].fetch(:attribute_write)).to be(false)
         expect(g_call[:fields].fetch(:callee)).to eql(g_method.fetch(:id))
+        expect(g_call[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(g_call).keys).to contain_exactly(:arguments)
         expect(children(g_call, :arguments).size).to eq(3)
 
@@ -3839,12 +3862,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(f_call[:kind]).to eq(:call)
         expect(f_call[:line]).to eql(8)
-        expect(f_call[:fields].compact.size).to eq(5)
+        expect(f_call[:fields].compact.size).to eq(6)
         expect(f_call[:fields].fetch(:name)).to eq(:f)
         expect(f_call[:fields].fetch(:safe_navigation)).to be(false)
         expect(f_call[:fields].fetch(:forwarding)).to be(false)
         expect(f_call[:fields].fetch(:attribute_write)).to be(false)
         expect(f_call[:fields].fetch(:callee)).to eql(f_method.fetch(:id))
+        expect(f_call[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(f_call).keys).to contain_exactly(:arguments)
         expect(f_call[:blocks][:arguments][:reachable]).to be_nil
         expect(children(f_call, :arguments).size).to eq(3)
@@ -4129,12 +4153,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(id_call[:kind]).to eq(:call)
         expect(id_call[:line]).to eql(7)
-        expect(id_call[:fields].compact.size).to eq(5)
+        expect(id_call[:fields].compact.size).to eq(6)
         expect(id_call[:fields].fetch(:name)).to eq(:id)
         expect(id_call[:fields].fetch(:safe_navigation)).to be(false)
         expect(id_call[:fields].fetch(:forwarding)).to be(true)
         expect(id_call[:fields].fetch(:attribute_write)).to be(false)
         expect(id_call[:fields].fetch(:callee)).to eql(id_method.fetch(:id))
+        expect(id_call[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(id_call).keys).to contain_exactly(:arguments)
         expect(id_call[:blocks][:arguments][:reachable]).to be_nil
         expect(children(id_call, :arguments).size).to eq(1)
@@ -4201,12 +4226,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(id_call2[:kind]).to eq(:call)
         expect(id_call2[:line]).to eql(7)
-        expect(id_call2[:fields].compact.size).to eq(5)
+        expect(id_call2[:fields].compact.size).to eq(6)
         expect(id_call2[:fields].fetch(:name)).to eq(:id)
         expect(id_call2[:fields].fetch(:safe_navigation)).to be(false)
         expect(id_call2[:fields].fetch(:forwarding)).to be(true)
         expect(id_call2[:fields].fetch(:attribute_write)).to be(false)
         expect(id_call2[:fields].fetch(:callee)).to eql(id_method2.fetch(:id))
+        expect(id_call2[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(id_call2).keys).to contain_exactly(:arguments)
         expect(id_call2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(id_call2, :arguments).size).to eq(1)
@@ -4242,12 +4268,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node[:kind]).to eq(:call)
         expect(call_node[:line]).to eql(8)
-        expect(call_node[:fields].compact.size).to eq(5)
+        expect(call_node[:fields].compact.size).to eq(6)
         expect(call_node[:fields].fetch(:name)).to eq(:fw)
         expect(call_node[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node[:fields].fetch(:forwarding)).to be(false)
         expect(call_node[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node[:fields].fetch(:callee)).to eql(fw_method.fetch(:id))
+        expect(call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(call_node).keys).to contain_exactly(:arguments)
         expect(call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(call_node, :arguments).size).to eq(1)
@@ -4282,12 +4309,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(call_node2[:kind]).to eq(:call)
         expect(call_node2[:line]).to eql(9)
-        expect(call_node2[:fields].compact.size).to eq(5)
+        expect(call_node2[:fields].compact.size).to eq(6)
         expect(call_node2[:fields].fetch(:name)).to eq(:fw)
         expect(call_node2[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node2[:fields].fetch(:forwarding)).to be(false)
         expect(call_node2[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node2[:fields].fetch(:callee)).to eql(fw_method2.fetch(:id))
+        expect(call_node2[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(call_node2).keys).to contain_exactly(:arguments)
         expect(call_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(call_node2, :arguments).size).to eq(1)

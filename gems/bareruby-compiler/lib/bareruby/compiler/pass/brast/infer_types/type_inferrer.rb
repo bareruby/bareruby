@@ -689,7 +689,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::WriteNode then infer_write(node)
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
                 infer_logical_write(node)
-              in Compiler::ASTIR::BareRubyAST::CallNode then infer_call(node)
+              in Compiler::ASTIR::BareRubyAST::CallNode then node.type = infer_call(node)
               in Compiler::ASTIR::BareRubyAST::SuperNode then infer_super(node)
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then infer_new_instance(node)
               in Compiler::ASTIR::BareRubyAST::ProcCallNode then infer_proc_call(node)
@@ -705,10 +705,11 @@ module BareRuby
                 case_node = node.parent
                 case_node = case_node.parent until case_node.is_a?(Compiler::ASTIR::BareRubyAST::CaseNode)
                 @subject_types[case_node]
-              in Compiler::ASTIR::BareRubyAST::StatementsNode then infer_statements(node.body)
+              in Compiler::ASTIR::BareRubyAST::StatementsNode then node.type = infer_statements(node.body)
               in Compiler::ASTIR::BareRubyAST::BeginNode then infer_begin(node)
               in Compiler::ASTIR::BareRubyAST::RetryNode then infer_retry(node)
-              in Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode then infer_loop(node)
+              in Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode
+                node.type = infer_loop(node)
               in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode |
                  Compiler::ASTIR::BareRubyAST::ReturnNode
                 infer_jump(node)

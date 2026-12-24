@@ -50,7 +50,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
 
         expect(inlined[:kind]).to eq(:statements)
         expect(inlined[:line]).to eql(6)
-        expect(inlined[:fields].compact).to be_empty
+        expect(inlined[:fields].compact.size).to eq(1)
+        expect(inlined[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(inlined).keys).to contain_exactly(:body)
         expect(children(inlined, :body).size).to eq(2)
 
@@ -619,6 +620,20 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         expect(break_node[:fields].fetch(:target)).to eql(inlined.fetch(:id))
         expect(children(break_node, :value).map { it[:fields].fetch(:value) }).to eq([1])
       end
+    end
+
+    context "with a call that passes a block that breaks with a value of another type than its last value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        t = true
+        m { break nil if t; 1 }
+      RUBY
+
+      let(:inlined) { statements.fetch(4) }
+      let(:block_body) { children(inlined, :body).fetch(1) }
+
+      it { expect(inlined[:fields].fetch(:type)).to eq(:Int32?) }
+      it { expect(block_body[:fields].fetch(:type)).to eq(:Int32) }
     end
 
     context "with a call that passes a block that breaks through ensures from yields in a loop" do
