@@ -309,6 +309,42 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(statements.fetch(3)[:kind]).to eq(:call) }
     end
 
+    context "with a call that passes a block to a method without an argument it requires" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a) = yield
+        m { 1 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method with more arguments than it takes" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        m(1) { 2 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method without a keyword argument it requires" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(k:) = yield
+        m { 1 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method with a keyword argument it does not take" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        m(k: 1) { 2 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
     context "with a call that passes a block to a method that returns with return" do
       let(:source) { <<~RUBY }
         #{prelude}def m
