@@ -173,12 +173,24 @@ module BareRuby
             end
 
             def place_region(site, terminal)
+              parameter = region_parameter(site.callee)
               region = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: site.span, name: nil)
-              region.type = site.callee.return_variable.type
+              region.type = parameter.type
               following = terminal.after
               following = following.after while following.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
               following.insert_before(region)
-              site.region = region
+              argument = Compiler::ASTIR::BareRubyAST::RegionArgumentNode.new(span: site.span, parameter:, region:)
+              site.region_arguments.insert_before(argument)
+            end
+
+            def region_parameter(method)
+              new_instance = method.body.after.body.before
+              new_instance.region ||= begin
+                parameter = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: new_instance.span, name: nil)
+                parameter.type = method.return_variable.type
+                method.region_parameters.insert_before(parameter)
+                parameter
+              end
             end
           end
         end

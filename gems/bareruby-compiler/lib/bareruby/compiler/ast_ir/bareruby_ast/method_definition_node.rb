@@ -27,6 +27,7 @@ module BareRuby
               positional_parameters: SubCodeBlockTerminalNode.new(self, :positional_parameters),
               keyword_parameters: SubCodeBlockTerminalNode.new(self, :keyword_parameters),
               block_parameter: SubCodeBlockTerminalNode.new(self, :block_parameter),
+              region_parameters: SubCodeBlockTerminalNode.new(self, :region_parameters),
               raises: SubCodeBlockTerminalNode.new(self, :raises),
               body: SubCodeBlockTerminalNode.new(self, :body)
             }
@@ -36,13 +37,14 @@ module BareRuby
           def positional_parameters = @sub_code_blocks[:positional_parameters]
           def keyword_parameters = @sub_code_blocks[:keyword_parameters]
           def block_parameter = @sub_code_blocks[:block_parameter]
+          def region_parameters = @sub_code_blocks[:region_parameters]
           def raises = @sub_code_blocks[:raises]
           def body = @sub_code_blocks[:body]
 
           def deconstruct_keys(_keys)
             {
               span:, receiver:, name:, kind:, function:, forwarding:, return_variable:, visibility:,
-              positional_parameters:, keyword_parameters:, block_parameter:, raises:, body:
+              positional_parameters:, keyword_parameters:, block_parameter:, region_parameters:, raises:, body:
             }
           end
 

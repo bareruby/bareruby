@@ -9,7 +9,7 @@ module BareRuby
       class BareRubyAST
         class CallNode < NodeBase
           attr_reader :name, :safe_navigation, :forwarding, :attribute_write
-          attr_accessor :callee, :nil_callee, :region, :type
+          attr_accessor :callee, :nil_callee, :type
 
           # The sub code blocks stay one literal per line as in the other node classes.
           # rubocop:disable-next Metrics/MethodLength
@@ -21,13 +21,13 @@ module BareRuby
             @attribute_write = attribute_write
             @callee = nil
             @nil_callee = nil
-            @region = nil
             @type = nil
             @sub_code_blocks = {
               receiver: SubCodeBlockTerminalNode.new(self, :receiver),
               arguments: SubCodeBlockTerminalNode.new(self, :arguments),
               block: SubCodeBlockTerminalNode.new(self, :block),
-              nil_argument_paths: SubCodeBlockTerminalNode.new(self, :nil_argument_paths)
+              nil_argument_paths: SubCodeBlockTerminalNode.new(self, :nil_argument_paths),
+              region_arguments: SubCodeBlockTerminalNode.new(self, :region_arguments)
             }
           end
 
@@ -35,16 +35,16 @@ module BareRuby
           def arguments = @sub_code_blocks[:arguments]
           def block = @sub_code_blocks[:block]
           def nil_argument_paths = @sub_code_blocks[:nil_argument_paths]
+          def region_arguments = @sub_code_blocks[:region_arguments]
 
           def deconstruct_keys(_keys)
-            { span:, receiver:, name:, arguments:, block:, nil_argument_paths:, safe_navigation:, forwarding:,
-              attribute_write:, callee:, nil_callee:, region:, type: }
+            { span:, receiver:, name:, arguments:, block:, nil_argument_paths:, region_arguments:,
+              safe_navigation:, forwarding:, attribute_write:, callee:, nil_callee:, type: }
           end
 
           def redirect_references(copies)
             @callee = copies.fetch(@callee, @callee)
             @nil_callee = copies.fetch(@nil_callee, @nil_callee)
-            @region = copies.fetch(@region, @region)
             nil
           end
         end

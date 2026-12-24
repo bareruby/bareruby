@@ -11,7 +11,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
   end
 
   def region_of(site)
-    include(id: site.fetch(:fields).fetch(:region), fields: { name: nil, type: :Rect })
+    region_argument = children(site, :region_arguments).fetch(0)
+    include(id: region_argument.fetch(:fields).fetch(:region), fields: { name: nil, type: :Rect })
   end
 
   describe "#run" do
@@ -69,7 +70,24 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       it { expect(region_declarations(area_scope, :body)).to match([region_of(sites.fetch(0))]) }
       it { expect(region_declarations(if_node, :statements)).to match([region_of(sites.fetch(1))]) }
-      it { expect((calls - sites).map { it.fetch(:fields).fetch(:region) }).to all(be_nil) }
+      it { expect((calls - sites).map { children(it, :region_arguments) }).to all(be_empty) }
+    end
+
+    context "with a call to new" do
+      let(:source) { <<~RUBY }
+        #{prelude}r = Rect.new(2, 3)
+        r.w
+      RUBY
+
+      let(:new_methods) { nodes_of_kind(tree, :method_definition).select { it.fetch(:fields).fetch(:name) == :new } }
+      let(:new_method) { new_methods.find { it.fetch(:id) == sites.fetch(0).fetch(:fields).fetch(:callee) } }
+      let(:region_parameters) { children(new_method, :region_parameters) }
+      let(:region_arguments) { children(sites.fetch(0), :region_arguments) }
+      let(:new_instance_region) { nodes_of_kind(new_method, :new_instance).fetch(0).fetch(:fields).fetch(:region) }
+
+      it { expect(region_parameters).to match([include(fields: { name: nil, type: :Rect })]) }
+      it { expect(region_arguments).to match([include(fields: include(parameter: new_instance_region))]) }
+      it { expect(region_parameters.fetch(0).fetch(:id)).to eq(new_instance_region) }
     end
 
     context "with two objects read in the same chain" do
