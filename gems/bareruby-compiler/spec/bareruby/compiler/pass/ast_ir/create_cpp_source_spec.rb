@@ -5499,5 +5499,124 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:22: no definition of 'missing' accepts this call") }
     end
+
+    context "with a call that passes fewer arguments than the method requires" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def pair(a, b) = 1
+        pair(1)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: wrong number of arguments (given 1, expected 2)") }
+    end
+
+    context "with a call that passes more arguments than a method with default values takes" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def pair(a, b = 1) = 1
+        pair(1, 2, 3)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: wrong number of arguments (given 3, expected 1..2)") }
+    end
+
+    context "with a call that lacks a required keyword" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def key(k:) = 1
+        key
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: missing keyword: :k") }
+    end
+
+    context "with a call that lacks two required keywords" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def keys(k:, l:, m: 1) = 1
+        keys
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: missing keywords: :k, :l") }
+    end
+
+    context "with a call that passes a keyword that the method does not take" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def key(k: 1) = 1
+        key(k: 1, z: 2)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: unknown keyword: :z") }
+    end
+
+    context "with a call that passes two keywords that the method does not take" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def key(k: 1) = 1
+        key(z: 2, y: 3)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: unknown keywords: :z, :y") }
+    end
+
+    context "with a call that a method that forwards its arguments passes on" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def pair(a, b) = 1
+        def forward(...) = pair(...)
+        forward(1)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: wrong number of arguments (given 1, expected 2)") }
+    end
+
+    context "with a call that passes too few arguments before the parameters of a method that forwards the rest" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def one(a) = 1
+        def forward(a, ...) = one(...)
+        forward
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: wrong number of arguments (given 0, expected 1+)") }
+    end
+
+    context "with a call that passes a block to a method that does not take its arguments" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def each_one = yield
+        each_one(1) { missing }
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: wrong number of arguments (given 1, expected 0)") }
+    end
   end
 end

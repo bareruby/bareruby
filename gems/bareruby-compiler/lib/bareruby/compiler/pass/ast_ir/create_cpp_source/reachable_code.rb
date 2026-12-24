@@ -169,8 +169,17 @@ module BareRuby
             end
 
             def reach_callees(node, callees)
-              fail_call(node) if callees.empty? && !skippable?(node) && determined?(node)
+              unless skippable?(node)
+                fail_call(node) if callees.empty? && determined?(node)
+                check_arguments(node, callees)
+              end
               reach_methods(callees, node)
+            end
+
+            # The call fails only when none of the methods it can reach takes its arguments.
+            def check_arguments(node, callees)
+              names = names(node)
+              stop(node, mismatch(callees.first, names)) if callees.any? && callees.none? { accepts?(it, names) }
             end
 
             # InferTypes finds no method either when it could not decide the type of an operand, and then what
@@ -284,11 +293,25 @@ module BareRuby
 
             def default?(parameter) = !parameter.value.after.terminal?
 
-            def accepts?(definition, names)
-              return false unless loose?(definition) || positional_range(definition).cover?(names.count(nil))
-              return true if definition in { forwarding: true }
+            def accepts?(definition, names) = mismatch(definition, names).nil?
 
-              missing_keywords(definition, names).empty? && unknown_keywords(definition, names).empty?
+            def mismatch(definition, names)
+              range = positional_range(definition)
+              given = names.count(nil)
+              return count_mismatch(given, range) unless loose?(definition) || range.cover?(given)
+              return if definition in { forwarding: true }
+
+              keyword_mismatch("missing", missing_keywords(definition, names)) ||
+                keyword_mismatch("unknown", unknown_keywords(definition, names))
+            end
+
+            def count_mismatch(given, range)
+              expected = range.end ? range.minmax.uniq.join("..") : "#{range.begin}+"
+              "wrong number of arguments (given #{given}, expected #{expected})"
+            end
+
+            def keyword_mismatch(problem, names)
+              "#{problem} keyword#{"s" if names.size > 1}: #{names.map(&:inspect).join(", ")}" if names.any?
             end
 
             # A block takes any number of positional arguments, unless it is the block of a lambda.
@@ -300,7 +323,7 @@ module BareRuby
 
             # The parameters that a forwarding method takes for one call have no span, and another call may pass others.
             def positional_range(definition)
-              forwarding = definition in { forwarding: true }
+              forwarding = (definition in { forwarding: true })
               parameters = chain(definition.positional_parameters)
               parameters = parameters.select(&:span) if forwarding
               required = parameters.count { !default?(it) }
