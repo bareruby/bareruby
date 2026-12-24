@@ -33,6 +33,7 @@ module BareRuby
             STATEFUL_TARGETS = [
               Compiler::ASTIR::BareRubyAST::ConstantTargetNode, Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode
             ].freeze
+            FROZEN_TYPES = /\A(?:U?Int\d+|Float|Bool|Symbol|nil)\z/
             # g++ compiles C++ with the GNU extensions by default, which also reserve typeof.
             KEYWORDS = %w[
               alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t
@@ -854,7 +855,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then read_constant(node)
               in Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode then read_global_variable(node)
               in Compiler::ASTIR::BareRubyAST::ClassVariableReadNode then candidate_code(storages(node), node.type)
-              in Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then storage_code(instance_storage(node))
+              in Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then read_instance_variable(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_expression(node)
@@ -879,6 +880,11 @@ module BareRuby
             end
 
             def read_global_variable(node) = @storages[node.name]&.name
+
+            def read_instance_variable(node)
+              storage = instance_storage(node)
+              convert(storage_code(storage), storage.type, node.type)
+            end
 
             def read_constant(node)
               comma_code([chain_code(node.receiver), constant_code(node)])
@@ -1054,8 +1060,20 @@ module BareRuby
             def instance_storage(node)
               type = @self_variable.type
               return @storages.fetch([type, node.name]) { Storage.new(nil, node.type, nil) } if class_value?(type)
+              return frozen_storage(node, type) if type.match?(FROZEN_TYPES)
 
               Storage.new("#{@names.fetch(@self_variable)}->#{field_name(node.name)}", node.type, nil)
+            end
+
+            # Ruby freezes the values that have no storage of their own, so an instance variable of theirs is always
+            # nil and an assignment to it always fails.
+            def frozen_storage(node, type)
+              if node.is_a?(Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode) && node.type
+                name = type.match?(/Int/) ? "Integer" : type.to_s.sub("nil", "NilClass")
+                raise Compiler::Error, "#{node.span.path}:#{node.span.start_line}: can't modify frozen #{name}"
+              end
+
+              Storage.new(nil, :nil, nil)
             end
 
             def value_code(node)

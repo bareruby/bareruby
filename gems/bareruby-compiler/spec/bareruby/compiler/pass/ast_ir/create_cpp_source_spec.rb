@@ -6282,5 +6282,103 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with instance variables of an integer and nil that are read and that only an uncalled method assigns" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Integer
+          def tag = @tag
+          def store(v)
+            @tag = v
+          end
+        end
+        class NilClass
+          def note = @note ? 1 : 2
+        end
+        a = 5.tag
+        b = nil.note
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        void tag_1(int32_t);
+        int32_t note_2();
+        void tag_1(int32_t self_3) {
+        }
+        int32_t note_2() {
+          return 2;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_4{&main_object};
+            int32_t b_5{};
+            BareRuby::aot::tag_1(5);
+            b_5 = BareRuby::aot::note_2();
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with a call that assigns an instance variable of an integer" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Integer
+          def store(v)
+            @tag = v
+          end
+        end
+        5.store(1)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: can't modify frozen Integer") }
+    end
+
+    context "with a call that assigns an instance variable of a Float" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Float
+          def store(v) = @tag = v
+        end
+        2.5.store(1)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: can't modify frozen Float") }
+    end
+
+    context "with a call that assigns nil to an instance variable of nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class NilClass
+          def clear
+            @tag = nil
+          end
+        end
+        nil.clear
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: can't modify frozen NilClass") }
+    end
   end
 end
