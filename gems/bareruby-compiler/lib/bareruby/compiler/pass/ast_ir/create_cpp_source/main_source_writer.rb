@@ -379,7 +379,12 @@ module BareRuby
             end
 
             def region_lines(terminal, indent)
-              name_variables(variables(terminal)).map { "#{indent}#{struct_type(it.type)} #{@names[it]}{};" }
+              variables(terminal).map { "#{indent}#{region_declaration(it)}" }
+            end
+
+            def region_declaration(region)
+              name_variables([region])
+              "#{struct_type(region.type)} #{@names[region]}{};"
             end
 
             def statement_lines(node, destination, indent)
@@ -1147,7 +1152,10 @@ module BareRuby
               "BareRuby::aot::#{@names.fetch(callee)}(#{arguments.join(", ")})"
             end
 
+            # A chain written inside an expression has no line for the declaration of its region, so the region is
+            # declared where the temporaries are.
             def region_code(region)
+              @temporaries << region_declaration(region) unless @names.key?(region)
               parameter = region.parent.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
               "#{"&" unless parameter}#{@names.fetch(region)}"
             end
@@ -1187,7 +1195,7 @@ module BareRuby
             def default?(parameter) = !parameter.value.after.terminal?
 
             def nilable_receiver?(node)
-              receiver = node.receiver.after
+              receiver = node.receiver.before
               !receiver.terminal? && nilable?(expression_type(receiver))
             end
 
@@ -1201,7 +1209,7 @@ module BareRuby
             def skipped_call?(node)
               return false unless node.safe_navigation
 
-              expression_type(node.receiver.after) == :nil || (nilable_receiver?(node) && value_path(node).nil?)
+              expression_type(node.receiver.before) == :nil || (nilable_receiver?(node) && value_path(node).nil?)
             end
 
             def branching_call(node)
@@ -1240,7 +1248,7 @@ module BareRuby
 
             # Safe navigation evaluates the arguments only where the receiver is not nil.
             def branch_operands(node, indent)
-              receiver = node.receiver.after
+              receiver = node.receiver.before
               arguments = argument_operands(node)
               operands = [[receiver, receiver, expression_type(receiver)]]
               operands.concat(arguments) unless node.safe_navigation
@@ -1249,7 +1257,7 @@ module BareRuby
             end
 
             def receiver_test(node, codes)
-              receiver = node.receiver.after
+              receiver = node.receiver.before
               type = expression_type(receiver)
               code = operand(codes.fetch(receiver))
               return code if nilable_class?(type)
@@ -1261,13 +1269,13 @@ module BareRuby
             # its own type and converted where it is passed.
             def argument_operands(node)
               arguments = chain(node.arguments)
-              types = arguments.map { repeated?(it, arguments) ? :nil : expression_type(it.value.after) }
-              arguments.zip(types).map { |argument, type| [argument.value.after, argument.value.after, type] }
+              types = arguments.map { repeated?(it, arguments) ? :nil : expression_type(it.value.before) }
+              arguments.zip(types).map { |argument, type| [argument.value.before, argument.value.before, type] }
             end
 
             # A receiver that is not passed is still evaluated.
             def receiver_operand(node, path)
-              receiver = node.receiver.after
+              receiver = node.receiver.before
               self_type = self_variable(path.first.body.after).type
               [receiver, receiver, valueless?(self_type) ? self_type : expression_type(receiver)]
             end
@@ -1283,14 +1291,14 @@ module BareRuby
               [lines, comma_code([*evaluations, code, codes[written]])]
             end
 
-            def assigned_value(node) = (node.arguments.before.value.after if node.attribute_write)
+            def assigned_value(node) = (node.arguments.before.value.before if node.attribute_write)
 
             def path_type(node, path)
               node.attribute_write ? expression_type(assigned_value(node)) : path.first.return_variable.type
             end
 
             def path_invocation(node, (callee, variables), codes)
-              values = [node.receiver.after, *chain(node.arguments).map { it.value.after }]
+              values = [node.receiver.before, *chain(node.arguments).map { it.value.before }]
               passed = [self_variable(callee.body.after), *variables]
               codes = passed.zip(values).to_h { |variable, value| [variable, passed_code(value, codes, variable.type)] }
               invocation(node, callee, codes)
@@ -1328,7 +1336,7 @@ module BareRuby
             end
 
             def changing_argument(node)
-              values = chain(node.arguments).map { it.value.after }
+              values = chain(node.arguments).map { it.value.before }
               values.grep_v(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode).rfind { !constant?(it) }
             end
 
@@ -1400,7 +1408,7 @@ module BareRuby
               case node
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode[region:]
                 [new_instance_lines(node, indent), (region_code(region) if value_used)]
-              in _ if skipped_call?(node) then lowered(node.receiver.after, indent)
+              in _ if skipped_call?(node) then lowered(node.receiver.before, indent)
               else lowered_method_call(node, indent, value_used:)
               end
             end
@@ -1453,7 +1461,7 @@ module BareRuby
             end
 
             def call_operands(node)
-              receiver = node.receiver.after
+              receiver = node.receiver.before
               return argument_pairs(node) if receiver.terminal?
 
               [[self_variable(node.callee.body.after), receiver, expression_type(receiver)], *argument_pairs(node)]
@@ -1461,7 +1469,7 @@ module BareRuby
 
             def argument_pairs(node)
               arguments = chain(node.arguments)
-              arguments.map { [it.parameter, it.value.after, operand_type(it, arguments)] }
+              arguments.map { [it.parameter, it.value.before, operand_type(it, arguments)] }
             end
 
             # Ruby evaluates every argument of a keyword written twice and passes the last one.

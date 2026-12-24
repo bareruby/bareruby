@@ -6501,5 +6501,217 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with instances created inside arguments and conditions" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Pin
+          attr_reader :number
+          def initialize(number, on)
+            @number = number
+            @on = on
+          end
+          def on? = @on
+        end
+        def last(a, b) = b
+        a = last(Pin.new(1, true).number, Pin.new(2, true).number)
+        b = case
+            when (pin = Pin.new(3, false)).on? then 1
+            when pin.number then 2
+            end
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Pin_1;
+        struct Object {};
+        struct Pin_1 {
+          BareRuby::Nilable<int32_t> number{};
+          uint8_t on{2};
+        };
+        BareRuby::aot::Pin_1* new_2(BareRuby::aot::Pin_1*, int32_t, bool);
+        BareRuby::Nilable<int32_t> number_3(BareRuby::aot::Pin_1*);
+        bool initialize_4(BareRuby::aot::Pin_1*, int32_t, bool);
+        uint8_t on_p_5(BareRuby::aot::Pin_1*);
+        BareRuby::Nilable<int32_t> last_6(BareRuby::aot::Object*, BareRuby::Nilable<int32_t>, BareRuby::Nilable<int32_t>);
+        BareRuby::aot::Pin_1* new_2(BareRuby::aot::Pin_1* region_7, int32_t forwarded_8, bool forwarded_9) {
+          int32_t arg_10{};
+          bool arg_11{};
+          arg_10 = forwarded_8;
+          arg_11 = forwarded_9;
+          *region_7 = BareRuby::aot::Pin_1{};
+          BareRuby::aot::initialize_4(region_7, arg_10, arg_11);
+          return region_7;
+        }
+        BareRuby::Nilable<int32_t> number_3(BareRuby::aot::Pin_1* self_12) {
+          return self_12->number;
+        }
+        bool initialize_4(BareRuby::aot::Pin_1* self_13, int32_t number_14, bool on_15) {
+          self_13->number = BareRuby::Nilable<int32_t>{true, number_14};
+          return ((self_13->on = static_cast<uint8_t>(on_15)) == 1);
+        }
+        uint8_t on_p_5(BareRuby::aot::Pin_1* self_16) {
+          return self_16->on;
+        }
+        BareRuby::Nilable<int32_t> last_6(BareRuby::aot::Object* self_17, BareRuby::Nilable<int32_t> a_18, BareRuby::Nilable<int32_t> b_19) {
+          return b_19;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_20{&main_object};
+            BareRuby::Nilable<int32_t> a_21{};
+            BareRuby::Nilable<int32_t> b_22{};
+            BareRuby::aot::Pin_1* pin_23{};
+            BareRuby::aot::Pin_1 region_24{};
+            BareRuby::Nilable<int32_t> arg_25{};
+            BareRuby::aot::Pin_1 region_26{};
+            BareRuby::Nilable<int32_t> arg_27{};
+            BareRuby::aot::Pin_1 region_28{};
+            a_21 = (arg_25 = BareRuby::aot::number_3(BareRuby::aot::new_2(&region_24, 1, true)), arg_27 = BareRuby::aot::number_3(BareRuby::aot::new_2(&region_26, 2, true)), BareRuby::aot::last_6(self_20, arg_25, arg_27));
+            if ((BareRuby::aot::on_p_5((pin_23 = BareRuby::aot::new_2(&region_28, 3, false)))) == 1) {
+              b_22 = BareRuby::Nilable<int32_t>{true, 1};
+            } else if ((BareRuby::aot::number_3(pin_23)).present) {
+              b_22 = BareRuby::Nilable<int32_t>{true, 2};
+            } else {
+              b_22 = BareRuby::Nilable<int32_t>{};
+            }
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with a loop that creates an instance again from what the instance before it holds" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Integer
+          def same = self
+        end
+        class Class
+          def make(pin) = Primitive.new_instance(pin.number)
+        end
+        class Pin
+          attr_reader :mark
+          attr_writer :mark
+          def initialize(number)
+            @number = number
+          end
+          def number = @number || 4
+        end
+        module Source
+          def self.number = 6
+        end
+        pin = Pin.make(Source)
+        a = true
+        b = true
+        while a
+          a = b
+          b = false
+          pin = Pin.make(pin)
+          c = pin.mark
+          pin.mark = 1
+        end
+        d = pin.number
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Pin_1;
+        struct Object {};
+        struct Pin_1 {
+          BareRuby::Nilable<int32_t> mark{};
+          BareRuby::Nilable<int32_t> number{};
+        };
+        BareRuby::aot::Pin_1* make_2(BareRuby::aot::Pin_1*);
+        BareRuby::aot::Pin_1* make_3(BareRuby::aot::Pin_1*, BareRuby::aot::Pin_1*);
+        BareRuby::Nilable<int32_t> mark_4(BareRuby::aot::Pin_1*);
+        int32_t mark_set_5(BareRuby::aot::Pin_1*, int32_t);
+        int32_t initialize_6(BareRuby::aot::Pin_1*, int32_t);
+        int32_t number_7(BareRuby::aot::Pin_1*);
+        int32_t number_8();
+        BareRuby::aot::Pin_1* make_2(BareRuby::aot::Pin_1* region_9) {
+          int32_t arg_10{};
+          arg_10 = BareRuby::aot::number_8();
+          *region_9 = BareRuby::aot::Pin_1{};
+          BareRuby::aot::initialize_6(region_9, arg_10);
+          return region_9;
+        }
+        BareRuby::aot::Pin_1* make_3(BareRuby::aot::Pin_1* region_11, BareRuby::aot::Pin_1* pin_12) {
+          int32_t arg_13{};
+          arg_13 = BareRuby::aot::number_7(pin_12);
+          *region_11 = BareRuby::aot::Pin_1{};
+          BareRuby::aot::initialize_6(region_11, arg_13);
+          return region_11;
+        }
+        BareRuby::Nilable<int32_t> mark_4(BareRuby::aot::Pin_1* self_14) {
+          return self_14->mark;
+        }
+        int32_t mark_set_5(BareRuby::aot::Pin_1* self_15, int32_t forwarded_16) {
+          return (self_15->mark = BareRuby::Nilable<int32_t>{true, forwarded_16}).value;
+        }
+        int32_t initialize_6(BareRuby::aot::Pin_1* self_17, int32_t number_18) {
+          return (self_17->number = BareRuby::Nilable<int32_t>{true, number_18}).value;
+        }
+        int32_t number_7(BareRuby::aot::Pin_1* self_19) {
+          if (self_19->number.present) {
+            return self_19->number.value;
+          } else {
+            return 4;
+          }
+        }
+        int32_t number_8() {
+          return 6;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_20{&main_object};
+            BareRuby::aot::Pin_1* pin_21{};
+            bool a_22{};
+            bool b_23{};
+            BareRuby::Nilable<int32_t> c_24{};
+            int32_t d_25{};
+            BareRuby::aot::Pin_1 region_26{};
+            BareRuby::aot::Pin_1 region_27{};
+            pin_21 = BareRuby::aot::make_2(&region_26);
+            a_22 = true;
+            b_23 = true;
+            while (a_22) {
+              a_22 = b_23;
+              b_23 = false;
+              pin_21 = BareRuby::aot::make_3(&region_27, pin_21);
+              c_24 = BareRuby::aot::mark_4(pin_21);
+              BareRuby::aot::mark_set_5(pin_21, 1);
+            }
+            d_25 = BareRuby::aot::number_7(pin_21);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end
