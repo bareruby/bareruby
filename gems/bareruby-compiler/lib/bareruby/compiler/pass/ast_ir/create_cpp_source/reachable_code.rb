@@ -36,11 +36,12 @@ module BareRuby
             # hide what they do. Each one returns whether the program goes on after the nodes it followed.
             # rubocop:disable Naming/PredicateMethod
 
+            # A declaration in a chain is not one of the statements or elements of the chain.
             def chain(terminal)
               nodes = []
               node = terminal.after
               until node.terminal?
-                nodes << node
+                nodes << node unless node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
                 node = node.after
               end
               nodes
