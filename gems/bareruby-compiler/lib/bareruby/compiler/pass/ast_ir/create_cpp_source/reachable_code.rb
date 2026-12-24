@@ -6,7 +6,7 @@ module BareRuby
       module ASTIR
         class CreateCppSource
           # ReachableCode follows the program in the order it runs, so that the statements it never reaches are
-          # neither written nor checked.
+          # neither written nor checked. A node it reaches that always fails stops the compilation.
           class ReachableCode # rubocop:disable Metrics/ClassLength -- one class follows every kind of node
             def initialize(root)
               @root = root
@@ -164,8 +164,38 @@ module BareRuby
               return true if node.arguments.reachable == false
               return skippable?(node) unless reach_chain(node.arguments) && reach_chain(node.block)
 
-              reach_methods([node.callee, node.nil_callee].compact, node)
+              reach_callees(node, [node.callee, node.nil_callee].compact)
               node.type != :never
+            end
+
+            def reach_callees(node, callees)
+              fail_call(node) if callees.empty? && !skippable?(node) && determined?(node)
+              reach_methods(callees, node)
+            end
+
+            # InferTypes finds no method either when it could not decide the type of an operand, and then what
+            # kept the type undecided is the failure to report.
+            def determined?(node)
+              values = [node.receiver, *chain(node.arguments).map(&:value)]
+              values.none? { undetermined?(it.before) }
+            end
+
+            def undetermined?(value)
+              case value
+              in Compiler::ASTIR::BareRubyAST::WriteNode then undetermined?(value.value.before)
+              in Compiler::ASTIR::BareRubyAST::YieldNode | Compiler::ASTIR::BareRubyAST::ProcCallNode
+                value.callees.to_a.any? { it.return_variable.type.nil? }
+              in Compiler::ASTIR::BareRubyAST::SuperNode then value.callee&.return_variable&.type.nil?
+              else value in { type: nil }
+              end
+            end
+
+            # The tree does not tell a name that nothing defines from native definitions that do not take the types
+            # of the arguments, so the message fits both.
+            def fail_call(node) = stop(node, "no definition of '#{node.name}' accepts this call")
+
+            def stop(node, message)
+              raise Compiler::Error, "#{node.span.path}:#{node.span.start_line}: #{message}"
             end
 
             # The type of a safe navigation call includes nil where its receiver may be nil and skips the call.

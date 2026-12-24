@@ -5320,5 +5320,184 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with a call of a method that is not defined" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        1
+        missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a call of a method that the class of its receiver does not define" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        5.missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a call of an undefined method in a method that a statement reaches" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def outer
+          missing
+        end
+        def inner = missing
+        outer
+        inner
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a call of an undefined method after ways that return, break and never run" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def late(c)
+          return 1 if c
+          while c
+            break
+            unknown
+          end
+          unknown if false
+          nil && unknown
+          5 || unknown
+          missing
+        end
+        late(true)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:14: no definition of 'missing' accepts this call") }
+    end
+
+    context "with an operator whose native definitions do not take the type of its argument" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Integer
+          Primitive.native_def("+", { function: "add", parameters: { self: Int, other: Int }, returns: Int })
+        end
+        1 + 2
+        1 + nil
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:9: no definition of '+' accepts this call") }
+    end
+
+    context "with a call of a method that neither the class of its receiver nor NilClass defines" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def maybe(c) = c ? 1 : nil
+        a = maybe(true)
+        a.missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a safe navigation call of an undefined method on a receiver that is never nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        5&.missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: no definition of 'missing' accepts this call") }
+    end
+
+    context "with an ensure that calls an undefined method after a rescue that no exception reaches" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        begin
+          1
+        rescue
+          unknown
+        ensure
+          missing
+        end
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:10: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a rescue that an exception reaches and that calls an undefined method" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize(message) = nil
+        end
+        class StandardError < Exception
+        end
+        class RuntimeError < StandardError
+        end
+        def raise(...) = Primitive.raise_exception(...)
+        begin
+          raise RuntimeError, "a"
+          unknown
+        rescue RuntimeError
+          missing
+        end
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:17: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a call of an undefined method after a begin whose ways all return or raise" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize(message) = nil
+        end
+        class StandardError < Exception
+        end
+        class RuntimeError < StandardError
+        end
+        def raise(...) = Primitive.raise_exception(...)
+        def ended
+          begin
+            raise RuntimeError, "a"
+          rescue RuntimeError
+            return 1
+          end
+          unknown
+        end
+        ended
+        missing
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:22: no definition of 'missing' accepts this call") }
+    end
   end
 end
