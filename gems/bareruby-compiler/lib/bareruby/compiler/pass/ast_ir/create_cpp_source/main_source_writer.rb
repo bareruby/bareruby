@@ -157,10 +157,13 @@ module BareRuby
             def add_structs
               created = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
               created.select(&:region).each do |node|
-                type = node.region.type
+                type = instance_type(node)
                 @structs[type] ||= @names[node] = "#{type.to_s.split("::").last}_#{@names.size + 1}"
               end
             end
+
+            # A method that creates an instance only on some of its ways may return nil, but its region never holds nil.
+            def instance_type(node) = non_nil_type(node.region.type)
 
             # A data member may point to a struct that is defined after it.
             def struct_lines
@@ -888,7 +891,7 @@ module BareRuby
                 node.type
               in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)
               in Compiler::ASTIR::BareRubyAST::ReturnNode then :never
-              in Compiler::ASTIR::BareRubyAST::NewInstanceNode then node.region.type
+              in Compiler::ASTIR::BareRubyAST::NewInstanceNode then instance_type(node)
               end
             end
 
@@ -1347,7 +1350,7 @@ module BareRuby
             # An expression that does not complete leaves no value, and only the part of it that runs is written.
             def interrupted(node, indent)
               case node
-              in Compiler::ASTIR::BareRubyAST::CallNode then interrupted_call(node, indent)
+              in _ if any_kind?(node, CALLS) then interrupted_call(node, indent)
               in Compiler::ASTIR::BareRubyAST::WriteNode then [write_lines(node, indent), nil]
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode[receiver:] then [body_lines(receiver, nil, indent), nil]
               else [statement_lines(node, nil, indent), nil]
@@ -1355,7 +1358,8 @@ module BareRuby
             end
 
             def interrupted_call(node, indent)
-              operands = [node.receiver, *chain(node.arguments).map(&:value)]
+              operands = chain(node.arguments).map(&:value)
+              operands.unshift(node.receiver) if node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode)
               stop = operands.index { !completes?(it) }
               return [unfinished_call_lines(node, indent), nil] unless stop
 

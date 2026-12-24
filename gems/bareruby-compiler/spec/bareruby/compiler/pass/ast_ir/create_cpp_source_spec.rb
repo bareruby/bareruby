@@ -6840,5 +6840,243 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with an instance that holds another one and variables of the class and of the top level" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Pin
+          attr_reader :number
+          def initialize(number)
+            @number = number
+          end
+        end
+        module Board
+          class Led
+            def initialize(pin)
+              @pin = pin
+            end
+            def number = @pin&.number
+          end
+        end
+        class Counter
+          @count = 6
+          def self.count = @count
+        end
+        def pick(c)
+          led = Board::Led.new(Pin.new(7))
+          led = nil if c
+          led&.number
+        end
+        @top = 5
+        a = Pin.new(4).number
+        b = pick(true)
+        c = pick(false)
+        d = Counter.count
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Pin_1;
+        struct Led_2;
+        struct Object {
+          BareRuby::Nilable<int32_t> top{};
+        };
+        struct Pin_1 {
+          BareRuby::Nilable<int32_t> number{};
+        };
+        struct Led_2 {
+          BareRuby::aot::Pin_1* pin{};
+        };
+        BareRuby::Nilable<int32_t> count_11{};
+        BareRuby::aot::Pin_1* new_3(BareRuby::aot::Pin_1*, int32_t);
+        BareRuby::aot::Led_2* new_4(BareRuby::aot::Led_2*, BareRuby::aot::Pin_1*);
+        BareRuby::Nilable<int32_t> number_5(BareRuby::aot::Pin_1*);
+        int32_t initialize_6(BareRuby::aot::Pin_1*, int32_t);
+        BareRuby::aot::Pin_1* initialize_7(BareRuby::aot::Led_2*, BareRuby::aot::Pin_1*);
+        BareRuby::Nilable<int32_t> number_8(BareRuby::aot::Led_2*);
+        BareRuby::Nilable<int32_t> count_9();
+        BareRuby::Nilable<int32_t> pick_10(BareRuby::aot::Object*, bool);
+        BareRuby::aot::Pin_1* new_3(BareRuby::aot::Pin_1* region_12, int32_t forwarded_13) {
+          *region_12 = BareRuby::aot::Pin_1{};
+          BareRuby::aot::initialize_6(region_12, forwarded_13);
+          return region_12;
+        }
+        BareRuby::aot::Led_2* new_4(BareRuby::aot::Led_2* region_14, BareRuby::aot::Pin_1* forwarded_15) {
+          *region_14 = BareRuby::aot::Led_2{};
+          BareRuby::aot::initialize_7(region_14, forwarded_15);
+          return region_14;
+        }
+        BareRuby::Nilable<int32_t> number_5(BareRuby::aot::Pin_1* self_16) {
+          return self_16->number;
+        }
+        int32_t initialize_6(BareRuby::aot::Pin_1* self_17, int32_t number_18) {
+          return (self_17->number = BareRuby::Nilable<int32_t>{true, number_18}).value;
+        }
+        BareRuby::aot::Pin_1* initialize_7(BareRuby::aot::Led_2* self_19, BareRuby::aot::Pin_1* pin_20) {
+          return (self_19->pin = pin_20);
+        }
+        BareRuby::Nilable<int32_t> number_8(BareRuby::aot::Led_2* self_21) {
+          if (self_21->pin != nullptr) {
+            return BareRuby::aot::number_5(self_21->pin);
+          } else {
+            return BareRuby::Nilable<int32_t>{};
+          }
+        }
+        BareRuby::Nilable<int32_t> count_9() {
+          return count_11;
+        }
+        BareRuby::Nilable<int32_t> pick_10(BareRuby::aot::Object* self_22, bool c_23) {
+          BareRuby::aot::Led_2* led_24{};
+          BareRuby::aot::Led_2 region_25{};
+          BareRuby::aot::Pin_1 region_26{};
+          led_24 = BareRuby::aot::new_4(&region_25, BareRuby::aot::new_3(&region_26, 7));
+          if (c_23) {
+            led_24 = nullptr;
+          }
+          if (led_24 != nullptr) {
+            return BareRuby::aot::number_8(led_24);
+          } else {
+            return BareRuby::Nilable<int32_t>{};
+          }
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_27{&main_object};
+            BareRuby::Nilable<int32_t> a_28{};
+            BareRuby::Nilable<int32_t> b_29{};
+            BareRuby::Nilable<int32_t> c_30{};
+            BareRuby::Nilable<int32_t> d_31{};
+            {
+              BareRuby::aot::count_11 = BareRuby::Nilable<int32_t>{true, 6};
+            }
+            self_27->top = BareRuby::Nilable<int32_t>{true, 5};
+            BareRuby::aot::Pin_1 region_32{};
+            a_28 = BareRuby::aot::number_5(BareRuby::aot::new_3(&region_32, 4));
+            b_29 = BareRuby::aot::pick_10(self_27, true);
+            c_30 = BareRuby::aot::pick_10(self_27, false);
+            d_31 = BareRuby::aot::count_9();
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with arguments that return before the instance is created" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+          def maybe(n, c) = Primitive.new_instance(c ? (return nil) : n)
+          def copy(pin) = Primitive.new_instance((return pin))
+        end
+        class Pin
+          attr_reader :number
+          def initialize(number)
+            @number = number
+          end
+        end
+        def pick(c)
+          pin = Pin.new(if c then return 1 else 2 end)
+          pin.number
+        end
+        a = pick(true)
+        b = Pin.maybe(5, false)
+        c = Pin.copy(Pin.new(3)).number
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Pin_1;
+        struct Object {};
+        struct Pin_1 {
+          BareRuby::Nilable<int32_t> number{};
+        };
+        BareRuby::aot::Pin_1* new_2(BareRuby::aot::Pin_1*, int32_t);
+        BareRuby::aot::Pin_1* maybe_3(BareRuby::aot::Pin_1*, int32_t, bool);
+        BareRuby::aot::Pin_1* copy_4(BareRuby::aot::Pin_1*, BareRuby::aot::Pin_1*);
+        BareRuby::Nilable<int32_t> number_5(BareRuby::aot::Pin_1*);
+        int32_t initialize_6(BareRuby::aot::Pin_1*, int32_t);
+        BareRuby::Nilable<int32_t> pick_7(BareRuby::aot::Object*, bool);
+        BareRuby::aot::Pin_1* new_2(BareRuby::aot::Pin_1* region_8, int32_t forwarded_9) {
+          *region_8 = BareRuby::aot::Pin_1{};
+          BareRuby::aot::initialize_6(region_8, forwarded_9);
+          return region_8;
+        }
+        BareRuby::aot::Pin_1* maybe_3(BareRuby::aot::Pin_1* region_10, int32_t n_11, bool c_12) {
+          int32_t arg_13{};
+          if (c_12) {
+            return nullptr;
+          } else {
+            arg_13 = n_11;
+          }
+          *region_10 = BareRuby::aot::Pin_1{};
+          BareRuby::aot::initialize_6(region_10, arg_13);
+          return region_10;
+        }
+        BareRuby::aot::Pin_1* copy_4(BareRuby::aot::Pin_1* region_14, BareRuby::aot::Pin_1* pin_15) {
+          {
+            return pin_15;
+          }
+        }
+        BareRuby::Nilable<int32_t> number_5(BareRuby::aot::Pin_1* self_16) {
+          return self_16->number;
+        }
+        int32_t initialize_6(BareRuby::aot::Pin_1* self_17, int32_t number_18) {
+          return (self_17->number = BareRuby::Nilable<int32_t>{true, number_18}).value;
+        }
+        BareRuby::Nilable<int32_t> pick_7(BareRuby::aot::Object* self_19, bool c_20) {
+          BareRuby::aot::Pin_1* pin_21{};
+          int32_t arg_23{};
+          BareRuby::aot::Pin_1 region_22{};
+          if (c_20) {
+            return BareRuby::Nilable<int32_t>{true, 1};
+          } else {
+            arg_23 = 2;
+          }
+          pin_21 = BareRuby::aot::new_2(&region_22, arg_23);
+          return BareRuby::aot::number_5(pin_21);
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_24{&main_object};
+            BareRuby::Nilable<int32_t> a_25{};
+            BareRuby::aot::Pin_1* b_26{};
+            BareRuby::Nilable<int32_t> c_27{};
+            BareRuby::aot::Pin_1 region_28{};
+            a_25 = BareRuby::aot::pick_7(self_24, true);
+            b_26 = BareRuby::aot::maybe_3(&region_28, 5, false);
+            BareRuby::aot::Pin_1 region_29{};
+            BareRuby::aot::Pin_1 region_30{};
+            c_27 = BareRuby::aot::number_5(BareRuby::aot::copy_4(&region_29, BareRuby::aot::new_2(&region_30, 3)));
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end
