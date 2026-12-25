@@ -5488,6 +5488,190 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       end
     end
 
+    context "with block parameters without names in a method, a block and a lambda" do
+      let(:source) { <<~RUBY }
+        def m(&) = yield
+        m { |&| 1 }
+        ->(&) { 1 }
+      RUBY
+
+      let(:m_method) { statements.fetch(0) }
+      let(:m_method_scope) { children(m_method, :body).fetch(0) }
+      let(:return_value) { children(m_method_scope, :variables).fetch(1) }
+      let(:block_definition) { children(m_method_scope, :variables).fetch(2) }
+      let(:parameter_node) { children(m_method, :block_parameter).fetch(0) }
+      let(:variable_definition_node) { children(m_method_scope, :variables).fetch(0) }
+      let(:yield_node) { children(m_method_scope, :body).fetch(0) }
+      let(:m_call) { statements.fetch(1) }
+      let(:block_node) { children(m_call, :block).fetch(0) }
+      let(:block_scope) { children(block_node, :body).fetch(0) }
+      let(:return_value2) { children(block_scope, :variables).fetch(0) }
+      let(:block_definition2) { children(block_scope, :variables).fetch(1) }
+      let(:parameter_node2) { children(block_node, :block_parameter).fetch(0) }
+      let(:integer_node) { children(block_scope, :body).fetch(0) }
+      let(:lambda_node) { statements.fetch(2) }
+      let(:lambda_scope) { children(lambda_node, :body).fetch(0) }
+      let(:return_value3) { children(lambda_scope, :variables).fetch(0) }
+      let(:block_definition3) { children(lambda_scope, :variables).fetch(1) }
+      let(:parameter_node3) { children(lambda_node, :block_parameter).fetch(0) }
+      let(:integer_node2) { children(lambda_scope, :body).fetch(0) }
+
+      it do # rubocop:disable Metrics/BlockLength
+        expect(variable_definitions.size).to eq(1)
+
+        expect(self_definition[:kind]).to eq(:variable_definition)
+        expect(self_definition[:line]).to be_nil
+        expect(self_definition[:fields].compact.size).to eq(1)
+        expect(self_definition[:fields].fetch(:name)).to eq(:self)
+        expect(populated_blocks(self_definition)).to be_empty
+        expect(statements.size).to eq(3)
+
+        expect(m_method[:kind]).to eq(:method_definition)
+        expect(m_method[:line]).to eql(1)
+        expect(m_method[:fields].compact.size).to eq(4)
+        expect(m_method[:fields].fetch(:name)).to eq(:m)
+        expect(m_method[:fields].fetch(:kind)).to eq(:def)
+        expect(m_method[:fields].fetch(:forwarding)).to be(false)
+        expect(m_method[:fields].fetch(:return_variable)).to eql(return_value.fetch(:id))
+        expect(populated_blocks(m_method).keys).to contain_exactly(:block_parameter, :body)
+        expect(m_method[:blocks][:block_parameter][:reachable]).to be_nil
+        expect(children(m_method, :block_parameter).size).to eq(1)
+
+        expect(parameter_node[:kind]).to eq(:parameter)
+        expect(parameter_node[:line]).to eql(1)
+        expect(parameter_node[:fields].compact.size).to eq(1)
+        expect(parameter_node[:fields].fetch(:variable)).to eql(block_definition.fetch(:id))
+        expect(populated_blocks(parameter_node)).to be_empty
+        expect(m_method[:blocks][:body][:reachable]).to be_nil
+        expect(children(m_method, :body).size).to eq(1)
+
+        expect(m_method_scope[:kind]).to eq(:scope)
+        expect(m_method_scope[:line]).to eql(1)
+        expect(m_method_scope[:fields].compact).to be_empty
+        expect(populated_blocks(m_method_scope).keys).to contain_exactly(:variables, :body)
+        expect(m_method_scope[:blocks][:variables][:reachable]).to be_nil
+        expect(children(m_method_scope, :variables).size).to eq(3)
+
+        expect(variable_definition_node[:kind]).to eq(:variable_definition)
+        expect(variable_definition_node[:line]).to be_nil
+        expect(variable_definition_node[:fields].compact.size).to eq(1)
+        expect(variable_definition_node[:fields].fetch(:name)).to eq(:self)
+        expect(populated_blocks(variable_definition_node)).to be_empty
+
+        expect(return_value[:kind]).to eq(:variable_definition)
+        expect(return_value[:line]).to be_nil
+        expect(return_value[:fields].compact).to be_empty
+        expect(populated_blocks(return_value)).to be_empty
+
+        expect(block_definition[:kind]).to eq(:variable_definition)
+        expect(block_definition[:line]).to be_nil
+        expect(block_definition[:fields].compact).to be_empty
+        expect(populated_blocks(block_definition)).to be_empty
+        expect(m_method_scope[:blocks][:body][:reachable]).to be_nil
+        expect(children(m_method_scope, :body).size).to eq(1)
+
+        expect(yield_node[:kind]).to eq(:yield)
+        expect(yield_node[:line]).to eql(1)
+        expect(yield_node[:fields].compact.size).to eq(1)
+        expect(yield_node[:fields].fetch(:block_parameter)).to eql(block_definition.fetch(:id))
+        expect(populated_blocks(yield_node)).to be_empty
+
+        expect(m_call[:kind]).to eq(:call)
+        expect(m_call[:line]).to eql(2)
+        expect(m_call[:fields].compact.size).to eq(4)
+        expect(m_call[:fields].fetch(:name)).to eq(:m)
+        expect(m_call[:fields].fetch(:safe_navigation)).to be(false)
+        expect(m_call[:fields].fetch(:forwarding)).to be(false)
+        expect(m_call[:fields].fetch(:attribute_write)).to be(false)
+        expect(populated_blocks(m_call).keys).to contain_exactly(:block)
+        expect(m_call[:blocks][:block][:reachable]).to be_nil
+        expect(children(m_call, :block).size).to eq(1)
+
+        expect(block_node[:kind]).to eq(:block)
+        expect(block_node[:line]).to eql(2)
+        expect(block_node[:fields].compact.size).to eq(2)
+        expect(block_node[:fields].fetch(:trailing_comma)).to be(false)
+        expect(block_node[:fields].fetch(:return_variable)).to eql(return_value2.fetch(:id))
+        expect(populated_blocks(block_node).keys).to contain_exactly(:block_parameter, :body)
+        expect(block_node[:blocks][:block_parameter][:reachable]).to be_nil
+        expect(children(block_node, :block_parameter).size).to eq(1)
+
+        expect(parameter_node2[:kind]).to eq(:parameter)
+        expect(parameter_node2[:line]).to eql(2)
+        expect(parameter_node2[:fields].compact.size).to eq(1)
+        expect(parameter_node2[:fields].fetch(:variable)).to eql(block_definition2.fetch(:id))
+        expect(populated_blocks(parameter_node2)).to be_empty
+        expect(block_node[:blocks][:body][:reachable]).to be_nil
+        expect(children(block_node, :body).size).to eq(1)
+
+        expect(block_scope[:kind]).to eq(:scope)
+        expect(block_scope[:line]).to eql(2)
+        expect(block_scope[:fields].compact).to be_empty
+        expect(populated_blocks(block_scope).keys).to contain_exactly(:variables, :body)
+        expect(block_scope[:blocks][:variables][:reachable]).to be_nil
+        expect(children(block_scope, :variables).size).to eq(2)
+
+        expect(return_value2[:kind]).to eq(:variable_definition)
+        expect(return_value2[:line]).to be_nil
+        expect(return_value2[:fields].compact).to be_empty
+        expect(populated_blocks(return_value2)).to be_empty
+
+        expect(block_definition2[:kind]).to eq(:variable_definition)
+        expect(block_definition2[:line]).to be_nil
+        expect(block_definition2[:fields].compact).to be_empty
+        expect(populated_blocks(block_definition2)).to be_empty
+        expect(block_scope[:blocks][:body][:reachable]).to be_nil
+        expect(children(block_scope, :body).size).to eq(1)
+
+        expect(integer_node[:kind]).to eq(:integer)
+        expect(integer_node[:line]).to eql(2)
+        expect(integer_node[:fields].compact.size).to eq(1)
+        expect(integer_node[:fields].fetch(:value)).to eql(1)
+        expect(populated_blocks(integer_node)).to be_empty
+
+        expect(lambda_node[:kind]).to eq(:lambda)
+        expect(lambda_node[:line]).to eql(3)
+        expect(lambda_node[:fields].compact.size).to eq(1)
+        expect(lambda_node[:fields].fetch(:return_variable)).to eql(return_value3.fetch(:id))
+        expect(populated_blocks(lambda_node).keys).to contain_exactly(:block_parameter, :body)
+        expect(lambda_node[:blocks][:block_parameter][:reachable]).to be_nil
+        expect(children(lambda_node, :block_parameter).size).to eq(1)
+
+        expect(parameter_node3[:kind]).to eq(:parameter)
+        expect(parameter_node3[:line]).to eql(3)
+        expect(parameter_node3[:fields].compact.size).to eq(1)
+        expect(parameter_node3[:fields].fetch(:variable)).to eql(block_definition3.fetch(:id))
+        expect(populated_blocks(parameter_node3)).to be_empty
+        expect(lambda_node[:blocks][:body][:reachable]).to be_nil
+        expect(children(lambda_node, :body).size).to eq(1)
+
+        expect(lambda_scope[:kind]).to eq(:scope)
+        expect(lambda_scope[:line]).to eql(3)
+        expect(lambda_scope[:fields].compact).to be_empty
+        expect(populated_blocks(lambda_scope).keys).to contain_exactly(:variables, :body)
+        expect(lambda_scope[:blocks][:variables][:reachable]).to be_nil
+        expect(children(lambda_scope, :variables).size).to eq(2)
+
+        expect(return_value3[:kind]).to eq(:variable_definition)
+        expect(return_value3[:line]).to be_nil
+        expect(return_value3[:fields].compact).to be_empty
+        expect(populated_blocks(return_value3)).to be_empty
+
+        expect(block_definition3[:kind]).to eq(:variable_definition)
+        expect(block_definition3[:line]).to be_nil
+        expect(block_definition3[:fields].compact).to be_empty
+        expect(populated_blocks(block_definition3)).to be_empty
+        expect(lambda_scope[:blocks][:body][:reachable]).to be_nil
+        expect(children(lambda_scope, :body).size).to eq(1)
+
+        expect(integer_node2[:kind]).to eq(:integer)
+        expect(integer_node2[:line]).to eql(3)
+        expect(integer_node2[:fields].compact.size).to eq(1)
+        expect(integer_node2[:fields].fetch(:value)).to eql(1)
+        expect(populated_blocks(integer_node2)).to be_empty
+      end
+    end
+
     context "with block_given? in a method without a block parameter" do
       let(:source) { <<~RUBY }
         def m

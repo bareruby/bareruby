@@ -239,6 +239,10 @@ module BareRuby
                   @scopes.pop
                   @jump_targets.pop
                   definition
+                in Prism::BlockParameterNode[name: nil]
+                  variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: nil)
+                  @scopes.last.variables.insert_before(variable)
+                  Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, variable:)
                 in Prism::RequiredParameterNode | Prism::RequiredKeywordParameterNode | Prism::BlockParameterNode
                   variable = local_variable(prism_node.name, 0)
                   Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, variable:)
