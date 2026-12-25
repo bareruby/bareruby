@@ -1187,16 +1187,21 @@ module BareRuby
             def instance_storage(node)
               type = @self_variable.type
               return @storages.fetch([type, node.name]) { Storage.new(nil, node.type, nil) } if class_value?(type)
-              return frozen_storage(node, type) if type.match?(FROZEN_TYPES)
+              return frozen_storage(node, type) if frozen_variable?(type, node)
 
               Storage.new("#{@names.fetch(@self_variable)}->#{field_name(node.name)}", node.type, nil)
+            end
+
+            # A range is frozen too, but its ends are instance variables that hold something.
+            def frozen_variable?(type, node)
+              type.match?(FROZEN_TYPES) || (range?(type) && node.is_a?(Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode))
             end
 
             # Ruby freezes the values that have no storage of their own, so an instance variable of theirs is always
             # nil and an assignment to it always fails.
             def frozen_storage(node, type)
               if node.is_a?(Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode) && node.type
-                name = type.match?(/Int/) ? "Integer" : type.to_s.sub("nil", "NilClass")
+                name = { nil: "NilClass" }.fetch(type) { type.match?(/\AU?Int/) ? "Integer" : type[/\A\w+/] }
                 raise Compiler::Error, "#{node.span.path}:#{node.span.start_line}: can't modify frozen #{name}"
               end
 

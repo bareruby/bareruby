@@ -9194,5 +9194,85 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with an instance variable of a range that only an uncalled method assigns" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Range
+          def tag = @tag ? 1 : 2
+          def store(v)
+            @tag = v
+          end
+        end
+        a = (1..2).tag
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Range_1;
+        struct Object {};
+        struct Range_1 {
+          int32_t begin{};
+          int32_t end{};
+          bool exclude_end{};
+        };
+        int32_t tag_2(::BareRuby::aot::Range_1*);
+        int32_t tag_2(::BareRuby::aot::Range_1* self_3) {
+          return 2;
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_4{&main_object};
+            int32_t a_5{};
+            ::BareRuby::aot::Range_1 region_6{};
+            a_5 = ::BareRuby::aot::tag_2(&(region_6 = ::BareRuby::aot::Range_1{1, 2, false}));
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with a call that assigns an instance variable of a range" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Range
+          def store(v) = @tag = v
+        end
+        (1..2.5).store(1)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: can't modify frozen Range") }
+    end
+
+    context "with a call that assigns the beginning of a range" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Range
+          def move
+            @begin = 5
+          end
+        end
+        (1..2).move
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:7: can't modify frozen Range") }
+    end
   end
 end
