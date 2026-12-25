@@ -66,17 +66,22 @@ module BareRuby
 
               block = node.block.after
               block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node) && accepted?(node) &&
-                callee_expandable?(node.callee) && block_expandable?(block, node.callee)
+                callee_expandable?(node) && block_expandable?(block, node.callee)
             end
 
             # A call that its callee does not accept always fails, and expanding it would hide the failure.
             def accepted?(call)
-              passed = nodes(call.arguments).map(&:parameter)
-              callee = call.callee
-              parameters = [*nodes(callee.positional_parameters), *nodes(callee.keyword_parameters)]
-              required = parameters.select { it.value.after.terminal? }.map(&:variable)
-              passed.all? && (required - passed).empty?
+              nodes(call.arguments).all?(&:parameter) && omitted_parameters(call).none? { it.value.after.terminal? }
             end
+
+            def omitted_parameters(call)
+              passed = nodes(call.arguments).map(&:parameter)
+              parameters = nodes(call.callee.positional_parameters) + nodes(call.callee.keyword_parameters)
+              parameters.reject { passed.include?(it.variable) }
+            end
+
+            # An expanded call does not evaluate the default value of a parameter that it passes an argument for.
+            def evaluated_terminals(call) = [*omitted_parameters(call).map(&:value), call.callee.body.after.body]
 
             def block_expandable?(block, definition) = yields(definition).all? { binds?(block, it) }
 
@@ -104,11 +109,12 @@ module BareRuby
               !node.nil?
             end
 
-            def callee_expandable?(definition)
+            def callee_expandable?(call)
+              definition = call.callee
               parameter = definition.block_parameter.after
               return false if definition.forwarding || !(parameter.terminal? || parameter.variable.name.nil?)
 
-              body_nodes(definition.body.after.body, false).none? do |node, in_block|
+              evaluated_terminals(call).flat_map { body_nodes(it, false) }.none? do |node, in_block|
                 stops?(node, definition, in_block)
               end
             end
