@@ -403,6 +403,37 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.region).to equal(copied_referenced) }
       end
 
+      context "with the region that a CallNode receives" do
+        let(:flags) { { safe_navigation: false, forwarding: false, attribute_write: false } }
+        let(:referencing) { ast::CallNode.new(span:, name: :make, **flags).tap { it.received_region = referenced } }
+
+        it { expect(copied_referencing.received_region).to equal(copied_referenced) }
+      end
+
+      context "with the region that a SuperNode receives" do
+        let(:referencing) { ast::SuperNode.new(span:, forwarding: false).tap { it.received_region = referenced } }
+
+        it { expect(copied_referencing.received_region).to equal(copied_referenced) }
+      end
+
+      context "with the region that a NewInstanceNode receives" do
+        let(:referencing) { ast::NewInstanceNode.new(span:, forwarding: true).tap { it.received_region = referenced } }
+
+        it { expect(copied_referencing.received_region).to equal(copied_referenced) }
+      end
+
+      context "with the region of a MovedRegionNode" do
+        let(:referencing) { ast::MovedRegionNode.new(span:, region: referenced, destinations: []) }
+
+        it { expect(copied_referencing.region).to equal(copied_referenced) }
+      end
+
+      context "with the destinations of a MovedRegionNode" do
+        let(:referencing) { ast::MovedRegionNode.new(span:, region: nil, destinations: [referenced]) }
+
+        it { expect(copied_referencing.destinations).to match([equal(copied_referenced)]) }
+      end
+
       context "with the parameter of an ArgumentNode" do
         let(:referencing) { ast::ArgumentNode.new(span:, name: nil).tap { it.parameter = referenced } }
 

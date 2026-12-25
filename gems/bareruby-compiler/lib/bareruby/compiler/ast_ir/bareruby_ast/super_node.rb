@@ -9,12 +9,13 @@ module BareRuby
       class BareRubyAST
         class SuperNode < NodeBase
           attr_reader :forwarding
-          attr_accessor :callee
+          attr_accessor :callee, :received_region
 
           def initialize(span:, forwarding:)
             super(span:)
             @forwarding = forwarding
             @callee = nil
+            @received_region = nil
             @sub_code_blocks = {
               arguments: SubCodeBlockTerminalNode.new(self, :arguments),
               block: SubCodeBlockTerminalNode.new(self, :block),
@@ -29,11 +30,13 @@ module BareRuby
           def region_arguments = @sub_code_blocks[:region_arguments]
 
           def deconstruct_keys(_keys)
-            { span:, arguments:, block:, nil_argument_paths:, region_arguments:, forwarding:, callee: }
+            { span:, arguments:, block:, nil_argument_paths:, region_arguments:, forwarding:, callee:,
+              received_region: }
           end
 
           def redirect_references(copies)
             @callee = copies.fetch(@callee, @callee)
+            @received_region = copies.fetch(@received_region, @received_region)
             nil
           end
         end
