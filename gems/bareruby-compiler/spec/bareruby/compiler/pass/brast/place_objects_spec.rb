@@ -19,6 +19,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     end
   end
 
+  def received_region_of(call)
+    include(id: call.fetch(:fields).fetch(:received_region), fields: { name: nil, type: nil })
+  end
+
   describe "#run" do
     subject(:pass) { described_class.new(bareruby_ast).run }
 
@@ -935,9 +939,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         RUBY
 
         let(:fill_again) { method_definitions.find { it.fetch(:fields).fetch(:name) == :fill_again } }
-        let(:recursive_call) { nodes_of_kind(nodes_of_kind(fill_again, :if).fetch(0), :call).fetch(0) }
+        let(:fill_again_scope) { children(fill_again, :body).fetch(0) }
+        let(:fill_again_calls) { nodes_of_kind(fill_again, :call) }
+        let(:expected_regions) { [region_of(fill_again_calls.first), received_region_of(fill_again_calls.last)] }
 
-        it { expect(children(fill_again, :region_parameters)).to match([region_of(recursive_call)]) }
+        it { expect(region_declarations(fill_again_scope, :body)).to match(expected_regions) }
         it { expect(region_declarations(program_scope, :body).size).to eq(2) }
       end
 
@@ -1105,6 +1111,891 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         RUBY
 
         it { expect(region_declarations(tree, :programs)).to include(region_of(sites.last)) }
+      end
+    end
+
+    context "with objects that a called method returns" do
+      let(:returning_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Body
+          attr_accessor :rect
+        end
+        def make = Rect.new(1, 2)
+        flag = true
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:program_calls) { calls - method_definitions.flat_map { nodes_of_kind(it, :call) } }
+      let(:make_calls) { program_calls.select { it.fetch(:fields).fetch(:name) == :make } }
+
+      context "with an object that the method creates" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}rect = make
+          rect.w
+        RUBY
+
+        let(:make) { method_definitions.find { it.fetch(:fields).fetch(:name) == :make } }
+
+        it { expect(children(make, :region_parameters)).to match([region_of(nodes_of_kind(make, :call).fetch(0))]) }
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(make_calls.fetch(0))]) }
+      end
+
+      context "with two calls to the method" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}first = make
+          second = make
+          first.w
+          second.w
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match(make_calls.map { region_of(it) }) }
+      end
+
+      context "with an object read only in the body of an if" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}if flag
+            rect = make
+            rect.w
+          end
+        RUBY
+
+        let(:if_node) { nodes_of_kind(tree, :if).fetch(0) }
+
+        it { expect(region_declarations(if_node, :statements)).to match([region_of(make_calls.fetch(0))]) }
+      end
+
+      context "with a method that returns either its parameter or an object that it creates" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}def pick(rect, given)
+            return rect if given
+            Rect.new(3, 4)
+          end
+          rect = pick(Rect.new(1, 2), true)
+          rect.w
+        RUBY
+
+        let(:pick_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :pick } }
+        let(:new_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :new } }
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(pick_call), region_of(new_call)]) }
+      end
+
+      context "with an object that return passes out of the method" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}def early(flag)
+            return Rect.new(1, 2) if flag
+            nil
+          end
+          early(flag)
+          nil
+        RUBY
+
+        let(:early_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :early } }
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(early_call)]) }
+      end
+
+      context "with an object that another method returns" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}def make_through
+            rect = make
+            rect
+          end
+          rect = make_through
+          rect.w
+        RUBY
+
+        let(:through_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :make_through } }
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(through_call)]) }
+      end
+
+      context "with an object that the caller stores in an object in an outer chain" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}body = Body.new
+          if flag
+            body.rect = make
+            nil
+          end
+          body.rect
+          nil
+        RUBY
+
+        let(:body_site) { program_calls.find { it.fetch(:fields).fetch(:name) == :new } }
+        let(:expected_regions) { [region_of(body_site, :Body), region_of(make_calls.fetch(0))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object that the caller assigns to a global variable" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}$rect = make
+          nil
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(make_calls.fetch(0))]) }
+      end
+
+      context "with an object stored in the object that the method returns" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}def make_body
+            body = Body.new
+            body.rect = Rect.new(1, 2)
+            body
+          end
+          body = make_body
+          body.rect
+          nil
+        RUBY
+
+        let(:make_body_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :make_body } }
+
+        it { expect(region_declarations(program_scope, :body)).to match(regions_of(make_body_call, :Body, :Rect)) }
+      end
+
+      context "with an object that initialize creates as its value" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}class Holder
+            def initialize
+              Rect.new(1, 2)
+            end
+          end
+          Holder.new
+          nil
+        RUBY
+
+        let(:holder_site) { program_calls.find { it.fetch(:fields).fetch(:name) == :new } }
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(holder_site, :Holder)]) }
+      end
+
+      context "with an object that an attribute writer creates as its value" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}class Holder
+            def width=(value)
+              Rect.new(value, 2)
+            end
+          end
+          holder = Holder.new
+          width = (holder.width = 1)
+          width
+        RUBY
+
+        let(:write) { nodes_of_kind(program_scope, :write).last }
+        let(:writer_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :width= } }
+
+        it { expect(region_declarations(write, :value)).to match([region_of(writer_call)]) }
+      end
+    end
+
+    context "with a singleton method that creates an object through super" do
+      let(:square_prelude) { <<~RUBY }
+        #{prelude}class Square < Rect
+          def self.new(w) = super(w, w)
+        end
+      RUBY
+      let(:program_call) { calls.last }
+
+      context "with an object that the method returns" do
+        let(:source) { <<~RUBY }
+          #{square_prelude}Square.new(1)
+          nil
+        RUBY
+
+        let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+        let(:square_new) { method_definitions.find { nodes_of_kind(it, :super).any? } }
+        let(:super_node) { nodes_of_kind(square_new, :super).fetch(0) }
+
+        it { expect(children(square_new, :region_parameters)).to match([region_of(super_node, :Square)]) }
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(program_call, :Square)]) }
+      end
+
+      context "with an object that the method does not return" do
+        let(:source) { <<~RUBY }
+          #{square_prelude}class Square
+            def self.new(w)
+              square = super(w, w)
+              square.w
+            end
+          end
+          Square.new(1)
+        RUBY
+
+        let(:super_node) { nodes_of_kind(tree, :super).last }
+        let(:method_scope) { nodes_of_kind(tree, :scope).select { nodes_of_kind(it, :super).any? }.last }
+
+        it { expect(region_declarations(method_scope, :body)).to match([region_of(super_node, :Square)]) }
+        it { expect(children(program_call, :region_arguments)).to be_empty }
+      end
+    end
+
+    context "with an object that the default value of a parameter creates" do
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:measure) { method_definitions.find { it.fetch(:fields).fetch(:name) == :measure } }
+      let(:measure_scope) { children(measure, :body).fetch(0) }
+      let(:measure_call) { calls.last }
+      let(:default_site) { nodes_of_kind(measure, :call).find { it.fetch(:fields).fetch(:name) == :new } }
+
+      context "with a positional parameter" do
+        let(:source) { <<~RUBY }
+          #{prelude}def measure(rect = Rect.new(1, 2)) = rect.w
+          measure
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([region_of(default_site)]) }
+        it { expect(children(measure, :region_parameters)).to be_empty }
+      end
+
+      context "with a keyword parameter" do
+        let(:source) { <<~RUBY }
+          #{prelude}def measure(rect: Rect.new(1, 2)) = rect.w
+          measure
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([region_of(default_site)]) }
+      end
+
+      context "with an object read only in the default value" do
+        let(:source) { <<~RUBY }
+          #{prelude}def measure(width = Rect.new(1, 2).w) = width
+          measure
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([region_of(default_site)]) }
+      end
+
+      context "with a method that returns the parameter" do
+        let(:source) { <<~RUBY }
+          #{prelude}def measure(rect = Rect.new(1, 2)) = rect
+          measure
+          nil
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to match([region_of(default_site)]) }
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(measure_call)]) }
+      end
+    end
+
+    context "with a recursive method that creates at most one object that outlives it" do
+      let(:recursive_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Body
+          attr_accessor :rect, :other
+        end
+        flag = true
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:program_calls) { calls - method_definitions.flat_map { nodes_of_kind(it, :call) } }
+
+      context "with a call as the value of the method" do
+        let(:source) { <<~RUBY }
+          #{recursive_prelude}def make(done)
+            return Rect.new(1, 2) if done
+            make(true)
+          end
+          make(false)
+          nil
+        RUBY
+
+        let(:make) { method_definitions.find { it.fetch(:fields).fetch(:name) == :make } }
+        let(:make_calls) { nodes_of_kind(make, :call) }
+
+        it { expect(children(make, :region_parameters)).to match([region_of(make_calls.fetch(0))]) }
+        it { expect(children(make, :region_parameters)).to match([region_of(make_calls.fetch(1))]) }
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(program_calls.last)]) }
+      end
+
+      context "with an object that one branch stores in a parameter and a call in the other branch" do
+        let(:source) { <<~RUBY }
+          #{recursive_prelude}def fill(body, done)
+            if done
+              body.rect = Rect.new(1, 2)
+            else
+              fill(body, true)
+            end
+            nil
+          end
+          body = Body.new
+          fill(body, false)
+          body.rect
+          nil
+        RUBY
+
+        let(:fill) { method_definitions.find { it.fetch(:fields).fetch(:name) == :fill } }
+        let(:fill_call) { nodes_of_kind(fill, :call).last }
+
+        it { expect(children(fill, :region_parameters)).to match([region_of(fill_call)]) }
+      end
+
+      context "with a call to a second method that calls the method in each branch" do
+        let(:source) { <<~RUBY }
+          #{recursive_prelude}def make(done)
+            return Rect.new(1, 2) if done
+            make_through(done)
+          end
+          def make_through(done)
+            if done
+              make(done)
+            else
+              make(true)
+            end
+          end
+          make(false)
+          nil
+        RUBY
+
+        let(:make_through) { method_definitions.find { it.fetch(:fields).fetch(:name) == :make_through } }
+        let(:make_calls) { nodes_of_kind(make_through, :call) }
+
+        it { expect(children(make_through, :region_parameters)).to match([region_of(make_calls.fetch(0))]) }
+        it { expect(children(make_through, :region_parameters)).to match([region_of(make_calls.fetch(1))]) }
+      end
+
+      context "with a method that calls the recursive method twice" do
+        let(:source) { <<~RUBY }
+          #{recursive_prelude}def make(done)
+            return Rect.new(1, 2) if done
+            make(true)
+          end
+          def fill(body)
+            body.rect = make(false)
+            body.other = make(false)
+            nil
+          end
+          body = Body.new
+          fill(body)
+          body.rect
+          nil
+        RUBY
+
+        let(:fill) { method_definitions.find { it.fetch(:fields).fetch(:name) == :fill } }
+        let(:make_calls) { nodes_of_kind(fill, :call).select { it.fetch(:fields).fetch(:name) == :make } }
+
+        it { expect(children(fill, :region_parameters)).to match(make_calls.map { region_of(it) }) }
+      end
+    end
+
+    context "with a recursive method that creates objects that outlive it in each call" do
+      let(:node_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Node
+          attr_accessor :child, :other
+        end
+        flag = true
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:program_calls) { calls - method_definitions.flat_map { nodes_of_kind(it, :call) } }
+      let(:definition) { method_definitions.select { it.fetch(:fields).fetch(:name) == method_name }.last }
+      let(:definition_scope) { children(definition, :body).fetch(0) }
+      let(:definition_calls) { nodes_of_kind(definition, :call) }
+      let(:definition_sites) { definition_calls.select { it.fetch(:fields).fetch(:name) == :new } }
+      let(:recursive_calls) { definition_calls.select { it.fetch(:fields).fetch(:name) == method_name } }
+      let(:moved_regions) { children(definition, :moved_regions).map { it.fetch(:fields) } }
+
+      context "with a list that the method returns" do
+        let(:source) { <<~RUBY }
+          #{node_prelude}def build(done)
+            node = Node.new
+            node.child = build(true) unless done
+            node
+          end
+          list = build(false)
+          list.child
+          nil
+        RUBY
+
+        let(:method_name) { :build }
+        let(:site_region) { region_of(definition_sites.fetch(0), :Node) }
+        let(:expected_regions) { [site_region, received_region_of(recursive_calls.fetch(0))] }
+        let(:declared_regions) { region_declarations(definition_scope, :body) }
+
+        it { expect(declared_regions).to match(expected_regions) }
+        it { expect(moved_regions).to match(declared_regions.map { { region: it.fetch(:id), destinations: [] } }) }
+        it { expect(children(definition, :region_parameters)).to be_empty }
+        it { expect(region_declarations(program_scope, :body)).to match([received_region_of(program_calls.fetch(0))]) }
+      end
+
+      context "with a tree that the method returns" do
+        let(:source) { <<~RUBY }
+          #{node_prelude}def build(done)
+            return nil if done
+            left = build(true)
+            right = build(true)
+            node = Node.new
+            node.child = left
+            node.other = right
+            node
+          end
+          build(false)
+          nil
+        RUBY
+
+        let(:method_name) { :build }
+        let(:received_regions) { recursive_calls.map { received_region_of(it) } }
+        let(:expected_regions) { [*received_regions, region_of(definition_sites.fetch(0), :Node)] }
+
+        it { expect(region_declarations(definition_scope, :body)).to match(expected_regions) }
+        it { expect(moved_regions.size).to eq(3) }
+      end
+
+      context "with either of two objects that the method returns" do
+        let(:source) { <<~RUBY }
+          #{node_prelude}def best(done)
+            node = Node.new
+            return node if done
+            other = best(true)
+            done ? node : other
+          end
+          best(false)
+          nil
+        RUBY
+
+        let(:method_name) { :best }
+        let(:site_region) { region_of(definition_sites.fetch(0), :Node) }
+        let(:expected_regions) { [site_region, received_region_of(recursive_calls.fetch(0))] }
+
+        it { expect(region_declarations(definition_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with a call in the body of an if after the object" do
+        let(:source) { <<~RUBY }
+          #{node_prelude}def build(done)
+            if done
+              Node.new
+            else
+              node = Node.new
+              node.child = build(true)
+              node
+            end
+          end
+          build(false)
+          nil
+        RUBY
+
+        let(:method_name) { :build }
+
+        it { expect(region_declarations(definition_scope, :body).size).to eq(2) }
+        it { expect(moved_regions.size).to eq(2) }
+      end
+
+      context "with two methods that call each other" do
+        let(:source) { <<~RUBY }
+          #{node_prelude}def build(done)
+            node = Node.new
+            node.child = build_child(done)
+            node
+          end
+          def build_child(done)
+            return nil if done
+            build(true)
+          end
+          build(false)
+          nil
+        RUBY
+
+        let(:method_name) { :build_child }
+        let(:build_call) { definition_calls.fetch(0) }
+
+        it { expect(children(definition, :region_parameters)).to be_empty }
+        it { expect(region_declarations(definition_scope, :body)).to match([received_region_of(build_call)]) }
+        it { expect(moved_regions.size).to eq(1) }
+      end
+    end
+
+    context "with a recursive method whose paths evaluate the object and the call in each kind of structure" do
+      let(:path_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+          def raise(...) = Primitive.raise_exception(...)
+        end
+        class Exception
+          def initialize(message = nil) = nil
+        end
+        class StandardError < Exception
+        end
+        class Node
+          attr_accessor :child
+        end
+        flag = true
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:definition) { method_definitions.select { %i[build fill].include?(it.fetch(:fields).fetch(:name)) }.last }
+      let(:moved_regions) { children(definition, :moved_regions) }
+
+      context "with a branch of a case for each" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def build(done)
+            case
+            when done then Node.new
+            else build(true)
+            end
+          end
+          build(false)
+          nil
+        RUBY
+
+        it { expect(moved_regions).to be_empty }
+      end
+
+      context "with a branch of an unless for each" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def build(done)
+            unless done
+              build(true)
+            else
+              Node.new
+            end
+          end
+          build(false)
+          nil
+        RUBY
+
+        it { expect(moved_regions).to be_empty }
+      end
+
+      context "with the object in the body of an if before the call" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def fill(node, done)
+            if flag?
+              node.child = Node.new
+            end
+            fill(node, true) unless done
+            nil
+          end
+          def flag? = true
+          node = Node.new
+          fill(node, false)
+          node.child
+          nil
+        RUBY
+
+        it { expect(moved_regions.size).to eq(2) }
+      end
+
+      context "with a loop that only return leaves before the call" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def build(done)
+            while done
+              return Node.new
+            end
+            build(true)
+          end
+          build(false)
+          nil
+        RUBY
+
+        it { expect(moved_regions).to be_empty }
+      end
+
+      context "with a loop that break leaves before the call" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def fill(node, done)
+            while flag?
+              node.child = Node.new
+              break
+            end
+            fill(node, true) unless done
+            nil
+          end
+          def flag? = true
+          node = Node.new
+          fill(node, false)
+          node.child
+          nil
+        RUBY
+
+        it { expect(moved_regions.size).to eq(2) }
+      end
+
+      context "with the call in a rescue clause" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def build(done)
+            begin
+              node = Node.new
+              raise StandardError unless done
+              node
+            rescue StandardError
+              build(true)
+            end
+          end
+          build(false)
+          nil
+        RUBY
+
+        it { expect(moved_regions.size).to eq(2) }
+      end
+
+      context "with the object and the call in two rescue clauses" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}class FirstError < StandardError
+          end
+          def build(done)
+            begin
+              raise FirstError if done
+              raise StandardError
+            rescue FirstError
+              Node.new
+            rescue StandardError
+              build(true)
+            end
+          end
+          build(false)
+          nil
+        RUBY
+
+        it { expect(moved_regions).to be_empty }
+      end
+
+      context "with the call in an ensure clause after return" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def fill(node, done)
+            begin
+              return node.child = Node.new
+            ensure
+              fill(node, true) unless done
+            end
+          end
+          node = Node.new
+          fill(node, false)
+          node.child
+          nil
+        RUBY
+
+        it { expect(moved_regions.size).to eq(2) }
+      end
+
+      context "with the call on the right side of an and" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def fill(node, more)
+            node.child = Node.new
+            more && fill(node, false)
+            nil
+          end
+          node = Node.new
+          fill(node, true)
+          node.child
+          nil
+        RUBY
+
+        it { expect(moved_regions.size).to eq(2) }
+      end
+
+      context "with the object in the default value of a parameter" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def build(done, node = Node.new)
+            node.child = build(true) unless done
+            node
+          end
+          build(false)
+          nil
+        RUBY
+
+        it { expect(moved_regions.size).to eq(2) }
+      end
+    end
+
+    context "with a recursive method that stores an object in each call" do
+      let(:storing_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Node
+          attr_accessor :child
+        end
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:program_calls) { calls - method_definitions.flat_map { nodes_of_kind(it, :call) } }
+      let(:definition) { method_definitions.select { it.fetch(:fields).fetch(:name) == method_name }.last }
+      let(:definition_scope) { children(definition, :body).fetch(0) }
+      let(:definition_calls) { nodes_of_kind(definition, :call) }
+      let(:moved_regions) { children(definition, :moved_regions).map { it.fetch(:fields) } }
+      let(:destinations) { moved_regions.map { it.fetch(:destinations) } }
+
+      context "with a parameter that the objects are stored in" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def fill(done, node)
+            node.child = Node.new
+            fill(true, node) unless done
+            nil
+          end
+          node = Node.new
+          fill(false, node)
+          node.child
+          nil
+        RUBY
+
+        let(:method_name) { :fill }
+        let(:parameter) { children(definition, :positional_parameters).fetch(1).fetch(:fields).fetch(:variable) }
+        let(:fill_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :fill } }
+
+        it { expect(destinations).to match([[parameter], [parameter]]) }
+        it { expect(region_declarations(program_scope, :body)).to include(received_region_of(fill_call)) }
+      end
+
+      context "with self that the objects are stored in" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}class Node
+            def fill(done)
+              @child = Node.new
+              fill(true) unless done
+              nil
+            end
+          end
+          node = Node.new
+          node.fill(false)
+          node.child
+          nil
+        RUBY
+
+        let(:method_name) { :fill }
+        let(:self_variable) { children(definition_scope, :variables).fetch(0).fetch(:id) }
+
+        it { expect(destinations).to match([[self_variable], [self_variable]]) }
+      end
+
+      context "with a global variable that the objects are stored in" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def keep(done)
+            $node = Node.new
+            keep(true) unless done
+            nil
+          end
+          keep(false)
+          nil
+        RUBY
+
+        let(:method_name) { :keep }
+
+        it { expect(destinations).to match([[tree.fetch(:id)], [tree.fetch(:id)]]) }
+        it { expect(region_declarations(tree, :programs)).to match([received_region_of(program_calls.fetch(0))]) }
+      end
+
+      context "with a caller that returns only the nil that the method gives" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def fill(done, node)
+            node.child = Node.new
+            fill(true, node) unless done
+            nil
+          end
+          def measure
+            fill(false, Node.new)
+          end
+          measure
+        RUBY
+
+        let(:method_name) { :measure }
+
+        it { expect(moved_regions).to be_empty }
+      end
+
+      context "with initialize that creates an object of the same class" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}class Node
+            def initialize(done)
+              @child = Node.new(true) unless done
+            end
+          end
+          node = Node.new(false)
+          node.child
+          nil
+        RUBY
+
+        let(:method_name) { :initialize }
+        let(:self_variable) { children(definition_scope, :variables).fetch(0).fetch(:id) }
+        let(:site) { definition_calls.fetch(0) }
+        let(:expected_regions) { [region_of(site, :Node), received_region_of(site)] }
+        let(:node_new) { method_definitions.find { it.fetch(:id) == site.fetch(:fields).fetch(:callee) } }
+        let(:new_scope) { children(node_new, :body).fetch(0) }
+        let(:new_instance) { nodes_of_kind(node_new, :new_instance).fetch(0) }
+        let(:program_site) { program_calls.find { it.fetch(:fields).fetch(:name) == :new } }
+        let(:program_regions) { [region_of(program_site, :Node), received_region_of(program_site)] }
+        let(:received_region) { new_instance.fetch(:fields).fetch(:received_region) }
+        let(:new_moved_regions) { children(node_new, :moved_regions).map { it.fetch(:fields) } }
+
+        it { expect(region_declarations(definition_scope, :body)).to match(expected_regions) }
+        it { expect(destinations).to match([[self_variable], [self_variable]]) }
+        it { expect(children(node_new, :region_parameters)).to match([include(fields: { name: nil, type: :Node })]) }
+        it { expect(region_declarations(new_scope, :body)).to match([received_region_of(new_instance)]) }
+        it { expect(new_moved_regions).to match([{ region: received_region, destinations: [] }]) }
+        it { expect(region_declarations(program_scope, :body)).to match(program_regions) }
+      end
+    end
+
+    context "with a method that receives the objects of a recursion" do
+      let(:receiving_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Node
+          attr_accessor :child
+        end
+        def build(done)
+          node = Node.new
+          node.child = build(true) unless done
+          node
+        end
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:program_calls) { calls - method_definitions.flat_map { nodes_of_kind(it, :call) } }
+      let(:receive) { method_definitions.find { it.fetch(:fields).fetch(:name) == :receive } }
+      let(:receive_scope) { children(receive, :body).fetch(0) }
+      let(:build_call) { nodes_of_kind(receive, :call).find { it.fetch(:fields).fetch(:name) == :build } }
+      let(:receive_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :receive } }
+      let(:received_region) { build_call.fetch(:fields).fetch(:received_region) }
+      let(:moved_regions) { children(receive, :moved_regions).map { it.fetch(:fields) } }
+
+      context "with a method that returns them" do
+        let(:source) { <<~RUBY }
+          #{receiving_prelude}def receive = build(false)
+          node = receive
+          node.child
+          nil
+        RUBY
+
+        it { expect(region_declarations(receive_scope, :body)).to match([received_region_of(build_call)]) }
+        it { expect(moved_regions).to match([{ region: received_region, destinations: [] }]) }
+        it { expect(region_declarations(program_scope, :body)).to match([received_region_of(receive_call)]) }
+      end
+
+      context "with a method that stores them in a parameter" do
+        let(:source) { <<~RUBY }
+          #{receiving_prelude}def receive(node)
+            node.child = build(false)
+            nil
+          end
+          node = Node.new
+          receive(node)
+          node.child
+          nil
+        RUBY
+
+        let(:parameter) { children(receive, :positional_parameters).fetch(0).fetch(:fields).fetch(:variable) }
+
+        it { expect(moved_regions).to match([{ region: received_region, destinations: [parameter] }]) }
+      end
+
+      context "with a method that reads them only in the body of an if" do
+        let(:source) { <<~RUBY }
+          #{receiving_prelude}def receive(flag)
+            if flag
+              node = build(false)
+              node.child
+              nil
+            end
+          end
+          receive(true)
+        RUBY
+
+        let(:if_node) { nodes_of_kind(receive, :if).fetch(0) }
+
+        it { expect(region_declarations(if_node, :statements)).to match([received_region_of(build_call)]) }
+        it { expect(moved_regions).to be_empty }
+        it { expect(receive_call.fetch(:fields).fetch(:received_region)).to be_nil }
       end
     end
   end
