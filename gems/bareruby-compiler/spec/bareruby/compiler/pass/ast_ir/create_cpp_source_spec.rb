@@ -9378,6 +9378,18 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         struct Array {
           T* elements;
           int32_t length;
+          template <typename Index>
+          T* at(Index index) const {
+            const auto position = index < 0 ? index + length : index;
+            return position >= 0 && position < length ? elements + position : nullptr;
+          }
+          template <typename Index>
+          void store(Index index, T value) {
+            T* element = at(index);
+            if (element != nullptr) {
+              *element = value;
+            }
+          }
         };
         template <typename T, int32_t Capacity>
         struct ArrayRegion {
@@ -9658,6 +9670,410 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             e_25 = ::BareRuby::aot::end_4(::BareRuby::aot::span_6(self_20, &region_29, 9));
             ::BareRuby::ArrayRegion<int32_t, 1> region_30{};
             f_26 = ::BareRuby::aot::length_3(::BareRuby::aot::last_7(self_20, &region_30, false));
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with reads of the elements of arrays" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Array
+          def [](index) = Primitive.array_element(index)
+        end
+        a = [1, 2]
+        b = a[-1]
+        c = [2.5, nil][0]
+        d = [true][5]
+        e = [[1], nil][0]
+        f = [nil][0]
+        g = [][0]
+        h = [Object][0]
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "array.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        ::BareRuby::Nilable<int32_t> aref_1(::BareRuby::Array<int32_t>*, int32_t);
+        ::BareRuby::Nilable<float> aref_2(::BareRuby::Array<::BareRuby::Nilable<float>>*, int32_t);
+        uint8_t aref_3(::BareRuby::Array<bool>*, int32_t);
+        ::BareRuby::Array<int32_t>* aref_4(::BareRuby::Array<::BareRuby::Array<int32_t>*>*, int32_t);
+        void aref_5(::BareRuby::Array<bool>*, int32_t);
+        void aref_6(::BareRuby::Array<bool>*, int32_t);
+        bool aref_7(::BareRuby::Array<bool>*, int32_t);
+        ::BareRuby::Nilable<int32_t> aref_1(::BareRuby::Array<int32_t>* self_8, int32_t index_9) {
+          int32_t* element_10{};
+          return (element_10 = self_8->at(index_9), element_10 != nullptr ? ::BareRuby::Nilable<int32_t>{true, *element_10} : ::BareRuby::Nilable<int32_t>{});
+        }
+        ::BareRuby::Nilable<float> aref_2(::BareRuby::Array<::BareRuby::Nilable<float>>* self_11, int32_t index_12) {
+          ::BareRuby::Nilable<float>* element_13{};
+          return (element_13 = self_11->at(index_12), element_13 != nullptr ? *element_13 : ::BareRuby::Nilable<float>{});
+        }
+        uint8_t aref_3(::BareRuby::Array<bool>* self_14, int32_t index_15) {
+          bool* element_16{};
+          return (element_16 = self_14->at(index_15), element_16 != nullptr ? static_cast<uint8_t>(*element_16) : 2);
+        }
+        ::BareRuby::Array<int32_t>* aref_4(::BareRuby::Array<::BareRuby::Array<int32_t>*>* self_17, int32_t index_18) {
+          ::BareRuby::Array<int32_t>** element_19{};
+          return (element_19 = self_17->at(index_18), element_19 != nullptr ? *element_19 : nullptr);
+        }
+        void aref_5(::BareRuby::Array<bool>* self_20, int32_t index_21) {
+          static_cast<void>(self_20->at(index_21));
+        }
+        void aref_6(::BareRuby::Array<bool>* self_22, int32_t index_23) {
+          static_cast<void>(self_22->at(index_23));
+        }
+        bool aref_7(::BareRuby::Array<bool>* self_24, int32_t index_25) {
+          return self_24->at(index_25) != nullptr;
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_26{&main_object};
+            ::BareRuby::Array<int32_t>* a_27{};
+            ::BareRuby::Nilable<int32_t> b_28{};
+            ::BareRuby::Nilable<float> c_29{};
+            uint8_t d_30{2};
+            ::BareRuby::Array<int32_t>* e_31{};
+            bool h_32{};
+            ::BareRuby::ArrayRegion<int32_t, 2> region_33{};
+            ::BareRuby::ArrayRegion<::BareRuby::Array<int32_t>*, 2> region_34{};
+            ::BareRuby::ArrayRegion<int32_t, 1> region_35{};
+            ::BareRuby::ArrayRegion<bool, 1> region_36{};
+            a_27 = region_33.assign({1, 2});
+            b_28 = ::BareRuby::aot::aref_1(a_27, -1);
+            ::BareRuby::ArrayRegion<::BareRuby::Nilable<float>, 2> region_37{};
+            c_29 = ::BareRuby::aot::aref_2(region_37.assign({::BareRuby::Nilable<float>{true, 2.5f}, ::BareRuby::Nilable<float>{}}), 0);
+            ::BareRuby::ArrayRegion<bool, 1> region_38{};
+            d_30 = ::BareRuby::aot::aref_3(region_38.assign({true}), 5);
+            e_31 = ::BareRuby::aot::aref_4(region_34.assign({region_35.assign({1}), nullptr}), 0);
+            ::BareRuby::ArrayRegion<bool, 1> region_39{};
+            ::BareRuby::aot::aref_5(region_39.assign({false}), 0);
+            ::BareRuby::ArrayRegion<bool, 0> region_40{};
+            ::BareRuby::aot::aref_6(region_40.assign({}), 0);
+            h_32 = ::BareRuby::aot::aref_7(region_36.assign({false}), 0);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with assignments to the elements of arrays" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Array
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+        end
+        a = [1, 2]
+        a[-1] = 5
+        b = (a[3_000_000_000] = 6)
+        c = [2.5, nil]
+        c[0] = nil
+        c[1] = 3.5
+        d = [nil]
+        d[0] = nil
+        e = [a, nil]
+        e[1] = a
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "array.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t aset_1(::BareRuby::Array<int32_t>*, int64_t, int32_t);
+        void aset_2(::BareRuby::Array<::BareRuby::Nilable<float>>*, int32_t);
+        float aset_3(::BareRuby::Array<::BareRuby::Nilable<float>>*, int32_t, float);
+        void aset_4(::BareRuby::Array<bool>*, int32_t);
+        ::BareRuby::Array<int32_t>* aset_5(::BareRuby::Array<::BareRuby::Array<int32_t>*>*, int32_t, ::BareRuby::Array<int32_t>*);
+        int32_t aset_1(::BareRuby::Array<int32_t>* self_6, int64_t index_7, int32_t value_8) {
+          int64_t arg_9{};
+          int32_t arg_10{};
+          return (arg_9 = index_7, arg_10 = value_8, self_6->store(arg_9, arg_10), arg_10);
+        }
+        void aset_2(::BareRuby::Array<::BareRuby::Nilable<float>>* self_11, int32_t index_12) {
+          (self_11->store(index_12, ::BareRuby::Nilable<float>{}), static_cast<void>(0));
+        }
+        float aset_3(::BareRuby::Array<::BareRuby::Nilable<float>>* self_13, int32_t index_14, float value_15) {
+          int32_t arg_16{};
+          float arg_17{};
+          return (arg_16 = index_14, arg_17 = value_15, self_13->store(arg_16, ::BareRuby::Nilable<float>{true, arg_17}), arg_17);
+        }
+        void aset_4(::BareRuby::Array<bool>* self_18, int32_t index_19) {
+          (self_18->store(index_19, false), static_cast<void>(0));
+        }
+        ::BareRuby::Array<int32_t>* aset_5(::BareRuby::Array<::BareRuby::Array<int32_t>*>* self_20, int32_t index_21, ::BareRuby::Array<int32_t>* value_22) {
+          int32_t arg_23{};
+          ::BareRuby::Array<int32_t>* arg_24{};
+          return (arg_23 = index_21, arg_24 = value_22, self_20->store(arg_23, arg_24), arg_24);
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_25{&main_object};
+            ::BareRuby::Array<int32_t>* a_26{};
+            int32_t b_27{};
+            ::BareRuby::Array<::BareRuby::Nilable<float>>* c_28{};
+            ::BareRuby::Array<bool>* d_29{};
+            ::BareRuby::Array<::BareRuby::Array<int32_t>*>* e_30{};
+            ::BareRuby::Array<::BareRuby::Array<int32_t>*>* arg_35{};
+            ::BareRuby::Array<int32_t>* arg_36{};
+            ::BareRuby::ArrayRegion<int32_t, 2> region_31{};
+            ::BareRuby::ArrayRegion<::BareRuby::Nilable<float>, 2> region_32{};
+            ::BareRuby::ArrayRegion<bool, 1> region_33{};
+            ::BareRuby::ArrayRegion<::BareRuby::Array<int32_t>*, 2> region_34{};
+            a_26 = region_31.assign({1, 2});
+            ::BareRuby::aot::aset_1(a_26, static_cast<int64_t>(-1), 5);
+            b_27 = (::BareRuby::aot::aset_1(a_26, 3000000000, 6), 6);
+            c_28 = region_32.assign({::BareRuby::Nilable<float>{true, 2.5f}, ::BareRuby::Nilable<float>{}});
+            ::BareRuby::aot::aset_2(c_28, 0);
+            ::BareRuby::aot::aset_3(c_28, 1, 3.5f);
+            d_29 = region_33.assign({false});
+            ::BareRuby::aot::aset_4(d_29, 0);
+            e_30 = region_34.assign({a_26, nullptr});
+            (arg_35 = e_30, arg_36 = a_26, ::BareRuby::aot::aset_5(arg_35, 1, arg_36));
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with a Float and a value that may be nil as the index of an array" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Array
+          def [](index) = Primitive.array_element(index)
+        end
+        a = [[1], [2]][1.5]
+        b = [0.5][0]
+        c = [true][b]
+      RUBY
+
+      let(:expected_functions) { <<~CPP }
+        ::BareRuby::Array<int32_t>* aref_1(::BareRuby::Array<::BareRuby::Array<int32_t>*>* self_4, float index_5) {
+          ::BareRuby::Array<int32_t>** element_6{};
+          return (element_6 = self_4->at(static_cast<int32_t>(index_5)), element_6 != nullptr ? *element_6 : nullptr);
+        }
+        ::BareRuby::Nilable<float> aref_2(::BareRuby::Array<float>* self_7, int32_t index_8) {
+          float* element_9{};
+          return (element_9 = self_7->at(index_8), element_9 != nullptr ? ::BareRuby::Nilable<float>{true, *element_9} : ::BareRuby::Nilable<float>{});
+        }
+        uint8_t aref_3(::BareRuby::Array<bool>* self_10, ::BareRuby::Nilable<float> index_11) {
+          bool* element_12{};
+          return (element_12 = self_10->at(static_cast<int32_t>(index_11.value)), element_12 != nullptr ? static_cast<uint8_t>(*element_12) : 2);
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to include(expected_functions) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with methods whose names are operators" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Pin
+          def initialize = nil
+          def [](a) = 1
+          def []=(a, b)
+            2
+          end
+          def ==(a) = 3
+          def ===(a) = 4
+          def !=(a) = 5
+          def ! = 6
+          def =~(a) = 7
+          def !~(a) = 8
+          def <=>(a) = 9
+          def <(a) = 10
+          def <=(a) = 11
+          def >(a) = 12
+          def >=(a) = 13
+          def +(a) = 14
+          def -(a) = 15
+          def *(a) = 16
+          def /(a) = 17
+          def %(a) = 18
+          def **(a) = 19
+          def <<(a) = 20
+          def >>(a) = 21
+          def &(a) = 22
+          def |(a) = 23
+          def ^(a) = 24
+          def ~ = 25
+          def +@ = 26
+          def -@ = 27
+        end
+        a = Pin.new
+        b = a[1]
+        a[1] = 2
+        c = a == 1
+        d = a === 1
+        e = a != 1
+        f = !a
+        g = a =~ 1
+        h = a !~ 1
+        i = a <=> 1
+        j = a < 1
+        k = a <= 1
+        l = a > 1
+        m = a >= 1
+        n = a + 1
+        o = a - 1
+        p = a * 1
+        q = a / 1
+        r = a % 1
+        s = a**1
+        t = a << 1
+        u = a >> 1
+        v = a & 1
+        w = a | 1
+        x = a ^ 1
+        y = ~a
+        z = +a
+        aa = -a
+      RUBY
+
+      let(:function_names) { files.fetch("main.cpp").scan(/^int32_t (\w+)_\d+\(.*\);$/).flatten }
+
+      let(:expected_names) { <<~NAMES.split }
+        aref aset eq eqq not_equal not match not_match cmp lt le gt ge plus minus mul div modulo pow lshift rshift
+        and or xor comp uplus uminus
+      NAMES
+
+      it { expect(function_names).to eq(expected_names) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with a read of an array at nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Array
+          def [](index) = Primitive.array_element(index)
+        end
+        [1][nil]
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: no implicit conversion from nil to integer") }
+    end
+
+    context "with an assignment to an element of an array at nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Array
+          def set(value) = Primitive.array_store(nil, value)
+        end
+        [1].set(2)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:6: no implicit conversion from nil to integer") }
+    end
+
+    context "with a read of an array at nil that never runs" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Array
+          def [](index) = Primitive.array_element(index)
+        end
+        def pick(list)
+          return 1
+          list[nil]
+        end
+        a = pick([1])
+      RUBY
+
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with an array of elements that a method of an array reads" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Array
+          def length = Primitive.array_length
+          def ends = [Primitive.array_element(0), Primitive.array_element(-1), length].length
+        end
+        a = [1, 2].ends
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "array.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t length_1(::BareRuby::Array<int32_t>*);
+        int32_t length_2(::BareRuby::Array<::BareRuby::Nilable<int32_t>>*);
+        int32_t ends_3(::BareRuby::Array<int32_t>*);
+        int32_t length_1(::BareRuby::Array<int32_t>* self_4) {
+          return self_4->length;
+        }
+        int32_t length_2(::BareRuby::Array<::BareRuby::Nilable<int32_t>>* self_5) {
+          return self_5->length;
+        }
+        int32_t ends_3(::BareRuby::Array<int32_t>* self_6) {
+          int32_t* element_8{};
+          ::BareRuby::Nilable<int32_t> arg_9{};
+          int32_t* element_10{};
+          ::BareRuby::Nilable<int32_t> arg_11{};
+          ::BareRuby::Nilable<int32_t> arg_12{};
+          ::BareRuby::ArrayRegion<::BareRuby::Nilable<int32_t>, 3> region_7{};
+          return ::BareRuby::aot::length_2((arg_9 = (element_8 = self_6->at(0), element_8 != nullptr ? ::BareRuby::Nilable<int32_t>{true, *element_8} : ::BareRuby::Nilable<int32_t>{}), arg_11 = (element_10 = self_6->at(-1), element_10 != nullptr ? ::BareRuby::Nilable<int32_t>{true, *element_10} : ::BareRuby::Nilable<int32_t>{}), arg_12 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::length_1(self_6)}, region_7.assign({arg_9, arg_11, arg_12})));
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_13{&main_object};
+            int32_t a_14{};
+            ::BareRuby::ArrayRegion<int32_t, 2> region_15{};
+            a_14 = ::BareRuby::aot::ends_3(region_15.assign({1, 2}));
           }
         }
       CPP

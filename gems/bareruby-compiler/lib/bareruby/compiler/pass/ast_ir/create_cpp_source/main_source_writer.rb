@@ -53,6 +53,13 @@ module BareRuby
               static_cast struct switch template this thread_local throw true try typedef typeid typename typeof union
               unsigned using virtual void volatile wchar_t while xor xor_eq
             ].freeze
+            # The names that the C functions of these methods have in CRuby.
+            OPERATORS = {
+              :[] => "aref", :[]= => "aset", :== => "eq", :=== => "eqq", :!= => "not_equal", :! => "not",
+              :=~ => "match", :!~ => "not_match", :<=> => "cmp", :< => "lt", :<= => "le", :> => "gt", :>= => "ge",
+              :+ => "plus", :- => "minus", :* => "mul", :/ => "div", :% => "modulo", :** => "pow", :<< => "lshift",
+              :>> => "rshift", :& => "and", :| => "or", :^ => "xor", :~ => "comp", :+@ => "uplus", :-@ => "uminus"
+            }.freeze
             Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
             Storage = Data.define(:name, :type, :initialized)
 
@@ -176,7 +183,9 @@ module BareRuby
 
             def self_variable(scope) = variables(scope.variables).find { it.name == :self }
 
-            def function_name(name) = name.to_s.sub(/\?\z/, "_p").sub(/!\z/, "_bang").sub(/=\z/, "_set")
+            def function_name(name)
+              OPERATORS.fetch(name) { name.to_s.sub(/\?\z/, "_p").sub(/!\z/, "_bang").sub(/=\z/, "_set") }
+            end
 
             def namespace_lines
               functions = named_functions
@@ -1017,14 +1026,14 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::SingletonClassNode | Compiler::ASTIR::BareRubyAST::ArrayNode |
                  Compiler::ASTIR::BareRubyAST::RangeNode
                 node.type
-              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_length] then :Int32
+              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then primitive_type(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)
               in Compiler::ASTIR::BareRubyAST::ReturnNode then :never
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then instance_type(node)
               end
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength, Metrics/PerceivedComplexity -- one case writes every kind of expression
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case writes every kind of expression
             def expression(node)
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode then node.value.to_s
@@ -1041,8 +1050,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
               in Compiler::ASTIR::BareRubyAST::SuperNode then lowered_call(node, nil, value_used: true).last
               in _ if any_kind?(node, LITERALS) then lowered_literal(node, nil).last
-              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_length]
-                "#{@names.fetch(@self_variable)}->length"
+              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then lowered_primitive(node, nil).last
               in Compiler::ASTIR::BareRubyAST::IfNode then if_expression(node)
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_expression(node)
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
@@ -1505,7 +1513,7 @@ module BareRuby
 
             # A C++ expression cannot hold a jump or a loop, so an expression that has one is written as
             # the statements that run before it and the expression that reads what they left.
-            # rubocop:disable-next Metrics/CyclomaticComplexity -- one case lowers every kind of expression
+            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case lowers every kind of expression
             def lowered(node, indent)
               return [[], value_code(node)] unless stepwise?(node)
 
@@ -1514,6 +1522,7 @@ module BareRuby
               in _ unless @reachable_code.completes?(node) then interrupted(node, indent)
               in _ if any_kind?(node, CALLS) then lowered_call(node, indent, value_used: true)
               in _ if any_kind?(node, LITERALS) then lowered_literal(node, indent)
+              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then lowered_primitive(node, indent)
               in Compiler::ASTIR::BareRubyAST::WriteNode then [write_lines(node, indent), written_value(node)]
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode[receiver:]
                 [body_lines(receiver, nil, indent), constant_code(node)]
@@ -1574,6 +1583,63 @@ module BareRuby
                 *statements, last = chain(terminal)
                 [*statements.map { [it, it, :nil] }, *([[last, last, type]] if last)]
               end
+            end
+
+            def primitive_type(node)
+              case node.name
+              in :array_length then :Int32
+              in :array_element then element_read_type(element_type(@self_variable.type))
+              in :array_store then chain_type(node.arguments.before.value)
+              end
+            end
+
+            # An index outside the array reads nil.
+            def element_read_type(type)
+              return :nil if %i[never nil].include?(type)
+
+              nilable?(type) ? type : :"#{type}?"
+            end
+
+            def lowered_primitive(node, indent)
+              operands = argument_operands(node)
+              lines, codes, evaluations = lowered_operands(operands, indent)
+              arguments = operands.map { |key, _value, type| [codes[key], type] }
+              [lines, comma_code([*evaluations, *primitive_codes(node, arguments)])]
+            end
+
+            def primitive_codes(node, arguments)
+              array = @names.fetch(@self_variable)
+              case node.name
+              in :array_length then ["#{array}->length"]
+              in :array_element then [element_code(node, array, *arguments)]
+              in :array_store then store_codes(array, *arguments)
+              end
+            end
+
+            def element_code(node, array, index)
+              type = primitive_type(node)
+              found = "#{array}->at(#{index_code(*index)})"
+              return "static_cast<void>(#{found})" if valueless?(type)
+              return "#{found} != nullptr" if nilable_class?(type)
+
+              element = element_type(@self_variable.type)
+              name = numbered("element")
+              @temporaries << "#{cpp_type(element)}* #{name}{};"
+              read = convert("*#{name}", element, type)
+              "(#{name} = #{found}, #{name} != nullptr ? #{read} : #{convert(nil, :nil, type)})"
+            end
+
+            # The value of the assignment is the value assigned, whatever the element holds.
+            def store_codes(array, index, (code, type))
+              element = element_type(@self_variable.type)
+              value = valueless?(element) ? "false" : convert(code, type, element)
+              ["#{array}->store(#{index_code(*index)}, #{value})", code || "static_cast<void>(0)"]
+            end
+
+            # Ruby drops the fraction of a Float index.
+            def index_code(code, type)
+              index = non_nil_type(type)
+              index == :Float ? "static_cast<int32_t>(#{convert(code, type, index)})" : convert(code, type, index)
             end
 
             # An expression that does not complete leaves no value, and only the part of it that runs is written.
