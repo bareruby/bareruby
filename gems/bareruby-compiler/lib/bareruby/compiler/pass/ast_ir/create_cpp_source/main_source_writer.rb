@@ -19,11 +19,12 @@ module BareRuby
               *LOOPS, *CLASS_DEFINITIONS, Compiler::ASTIR::BareRubyAST::IfNode, Compiler::ASTIR::BareRubyAST::CaseNode,
               Compiler::ASTIR::BareRubyAST::AndNode, Compiler::ASTIR::BareRubyAST::OrNode,
               Compiler::ASTIR::BareRubyAST::StatementsNode, Compiler::ASTIR::BareRubyAST::AndWriteNode,
-              Compiler::ASTIR::BareRubyAST::OrWriteNode
+              Compiler::ASTIR::BareRubyAST::OrWriteNode, Compiler::ASTIR::BareRubyAST::BeginNode
             ].freeze
             STEPS = [
               *LOOPS, *CLASS_DEFINITIONS, Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
-              Compiler::ASTIR::BareRubyAST::NextNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode
+              Compiler::ASTIR::BareRubyAST::NextNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode,
+              Compiler::ASTIR::BareRubyAST::BeginNode
             ].freeze
             CALLS = [
               Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
@@ -546,6 +547,7 @@ module BareRuby
               in _ if loop?(node) then loop_lines(node, destination, indent)
               in _ if class_definition?(node) then class_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::StatementsNode then block_lines(node, destination, indent)
+              in Compiler::ASTIR::BareRubyAST::BeginNode then begin_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode
@@ -562,6 +564,17 @@ module BareRuby
               lines = ["#{indent}{", *body_lines(node.body, destination, "#{indent}  "), "#{indent}}"]
               lines << "#{indent}#{@labels.fetch(node)}:;" if @labels.key?(node)
               lines
+            end
+
+            def begin_lines(node, destination, indent)
+              ["#{indent}{", *protected_lines(node, destination, "#{indent}  "), "#{indent}}"]
+            end
+
+            def protected_lines(node, destination, indent)
+              return body_lines(node.statements, destination, indent) unless node.else_clause
+
+              lines = body_lines(node.statements, nil, indent)
+              completes?(node.statements) ? [*lines, *body_lines(node.else_clause, destination, indent)] : lines
             end
 
             def compound?(node) = any_kind?(node, COMPOUNDS) || branching_call?(node)
@@ -1025,7 +1038,7 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::CallNode | Compiler::ASTIR::BareRubyAST::SuperNode |
                  Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
                  Compiler::ASTIR::BareRubyAST::SingletonClassNode | Compiler::ASTIR::BareRubyAST::ArrayNode |
-                 Compiler::ASTIR::BareRubyAST::RangeNode
+                 Compiler::ASTIR::BareRubyAST::RangeNode | Compiler::ASTIR::BareRubyAST::BeginNode
                 node.type
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then primitive_type(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)

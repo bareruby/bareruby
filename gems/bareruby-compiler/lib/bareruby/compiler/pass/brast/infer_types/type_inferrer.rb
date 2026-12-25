@@ -755,7 +755,7 @@ module BareRuby
                 case_node = case_node.parent until case_node.is_a?(Compiler::ASTIR::BareRubyAST::CaseNode)
                 @subject_types[case_node]
               in Compiler::ASTIR::BareRubyAST::StatementsNode then node.type = infer_statements(node.body)
-              in Compiler::ASTIR::BareRubyAST::BeginNode then infer_begin(node)
+              in Compiler::ASTIR::BareRubyAST::BeginNode then node.type = infer_begin(node)
               in Compiler::ASTIR::BareRubyAST::RetryNode then infer_retry(node)
               in Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode
                 node.type = infer_loop(node)
