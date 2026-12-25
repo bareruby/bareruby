@@ -7,7 +7,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
   include BrastTree
 
   def region_declarations(node, name)
-    children(node, name).take_while { it.fetch(:kind) == :variable_definition }
+    children(node, name).take_while { %i[variable_definition exception_region].include?(it.fetch(:kind)) }
   end
 
   def region_of(site, type = :Rect) = regions_of(site, type).fetch(0)
@@ -21,6 +21,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
   def received_region_of(call)
     include(id: call.fetch(:fields).fetch(:received_region), fields: { name: nil, type: nil })
+  end
+
+  def received_exception_region_of(node)
+    include(id: node.fetch(:fields).fetch(:received_region), kind: :exception_region, fields: { type: nil })
+  end
+
+  def exception_regions_of(site, *types)
+    region_arguments = children(site, :region_arguments)
+    types.each_with_index.map do |type, index|
+      region = region_arguments.fetch(index).fetch(:fields).fetch(:region)
+      include(id: region, kind: :exception_region, fields: { type: })
+    end
+  end
+
+  def created_exception_region_of(raise_node, type)
+    include(id: raise_node.fetch(:fields).fetch(:region), kind: :exception_region, fields: { type: })
   end
 
   describe "#run" do
@@ -2160,6 +2176,1564 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_declarations(if_node, :statements)).to match([received_region_of(build_call)]) }
         it { expect(moved_regions).to be_empty }
         it { expect(receive_call.fetch(:fields).fetch(:received_region)).to be_nil }
+      end
+    end
+
+    context "with exceptions" do
+      let(:error_prelude) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class FirstError < StandardError
+        end
+        class SecondError < StandardError
+        end
+        class RectError < StandardError
+          attr_accessor :rect
+          def initialize(rect)
+            @rect = rect
+          end
+        end
+        flag = true
+      RUBY
+      let(:run) { nodes_of_kind(tree, :method_definition).find { it.fetch(:fields).fetch(:name) == :run } }
+      let(:run_scope) { children(run, :body).fetch(0) }
+      let(:run_sites) { nodes_of_kind(run, :call).select { it.fetch(:fields).fetch(:name) == :new } }
+      let(:raises) { nodes_of_kind(tree, :raise_exception) }
+
+      context "with a raise that creates the exception" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run
+            Primitive.raise_exception(FirstError)
+          end
+          begin
+            run
+          rescue FirstError
+            nil
+          end
+        RUBY
+
+        let(:expected_region) { created_exception_region_of(raises.fetch(0), :FirstError) }
+
+        it { expect(region_declarations(run_scope, :body)).to match([expected_region]) }
+      end
+
+      context "with a raise in an if that creates the exception" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run(flag)
+            if flag
+              Primitive.raise_exception(FirstError)
+            end
+          end
+          begin
+            run(flag)
+          rescue FirstError
+            nil
+          end
+        RUBY
+
+        let(:expected_region) { created_exception_region_of(raises.fetch(0), :FirstError) }
+
+        it { expect(region_declarations(nodes_of_kind(run, :if).fetch(0), :statements)).to match([expected_region]) }
+      end
+
+      context "with a raise whose initialize creates an object" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}class WideError < StandardError
+            attr_reader :rect
+            def initialize
+              @rect = Rect.new(1, 2)
+            end
+          end
+          def run
+            Primitive.raise_exception(WideError)
+          end
+          begin
+            run
+          rescue WideError
+            nil
+          end
+        RUBY
+
+        let(:created_region) { created_exception_region_of(raises.fetch(0), :WideError) }
+        let(:expected_regions) { [created_region, *exception_regions_of(raises.fetch(0), :Rect)] }
+
+        it { expect(region_declarations(run_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an exception that leaves the method that creates it" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run(flag)
+            error = RectError.new(Rect.new(1, 2))
+            return if flag
+            Primitive.raise_exception(error)
+          end
+          begin
+            run(flag)
+          rescue RectError => e
+            e.rect.w
+          end
+        RUBY
+
+        let(:error_region) { exception_regions_of(run_sites.fetch(0), :RectError) }
+        let(:rect_region) { exception_regions_of(run_sites.fetch(1), :Rect) }
+
+        it { expect(region_declarations(run_scope, :body)).to match([*error_region, *rect_region]) }
+      end
+
+      context "with an object assigned to an attribute of an exception that leaves the method" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run(flag)
+            error = RectError.new(nil)
+            if flag
+              error.rect = Rect.new(1, 2)
+              nil
+            end
+            Primitive.raise_exception(error)
+          end
+          begin
+            run(flag)
+          rescue RectError => e
+            nil
+          end
+        RUBY
+
+        let(:error_region) { exception_regions_of(run_sites.fetch(0), :RectError) }
+        let(:rect_region) { exception_regions_of(run_sites.fetch(1), :Rect) }
+
+        it { expect(region_declarations(run_scope, :body)).to match([*error_region, *rect_region]) }
+      end
+
+      context "with an exception raised in an inner chain of the method that creates it" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run(flag)
+            if flag
+              error = RectError.new(nil)
+              Primitive.raise_exception(error)
+            end
+          end
+          begin
+            run(flag)
+          rescue RectError
+            nil
+          end
+        RUBY
+
+        let(:if_statements) { region_declarations(nodes_of_kind(run, :if).fetch(0), :statements) }
+
+        it { expect(if_statements).to match(exception_regions_of(run_sites.fetch(0), :RectError)) }
+      end
+
+      context "with an exception that a method creates without raising it" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run
+            error = RectError.new(nil)
+            error.rect
+            nil
+          end
+          run
+        RUBY
+
+        it { expect(region_declarations(run_scope, :body)).to match([region_of(run_sites.fetch(0), :RectError)]) }
+      end
+
+      context "with an exception that a begin around its creation rescues" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run
+            begin
+              Primitive.raise_exception(RectError.new(Rect.new(1, 2)))
+            rescue RectError => e
+              e.rect.w
+            end
+          end
+          run
+        RUBY
+
+        let(:error_region) { region_of(run_sites.fetch(0), :RectError) }
+        let(:rect_region) { region_of(run_sites.fetch(1)) }
+
+        it { expect(region_declarations(run_scope, :body)).to match([error_region, rect_region]) }
+      end
+
+      context "with an exception that the second rescue clause of a begin rescues" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run(flag)
+            begin
+              Primitive.raise_exception(FirstError) if flag
+              Primitive.raise_exception(RectError.new(nil))
+            rescue FirstError
+              nil
+            rescue StandardError => e
+              nil
+            end
+          end
+          run(flag)
+        RUBY
+
+        it { expect(region_declarations(run_scope, :body)).to match([region_of(run_sites.fetch(0), :RectError)]) }
+      end
+
+      context "with an exception that a begin around its creation does not rescue" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run
+            begin
+              Primitive.raise_exception(RectError.new(nil))
+            rescue FirstError
+              nil
+            end
+          end
+          begin
+            run
+          rescue RectError
+            nil
+          end
+        RUBY
+
+        let(:begin_node) { nodes_of_kind(run, :begin).fetch(0) }
+        let(:expected_regions) { exception_regions_of(run_sites.fetch(0), :RectError) }
+
+        it { expect(region_declarations(begin_node, :statements)).to match(expected_regions) }
+      end
+
+      context "with an exception raised in a rescue clause of the begin that has a clause for it" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run
+            begin
+              Primitive.raise_exception(FirstError)
+            rescue FirstError
+              Primitive.raise_exception(RectError.new(nil))
+            rescue RectError
+              nil
+            end
+          end
+          begin
+            run
+          rescue RectError
+            nil
+          end
+        RUBY
+
+        let(:rescue_clause) { nodes_of_kind(run, :rescue).fetch(0) }
+        let(:expected_regions) { exception_regions_of(run_sites.fetch(0), :RectError) }
+
+        it { expect(region_declarations(rescue_clause, :statements)).to match(expected_regions) }
+      end
+
+      context "with an exception that no rescue clause of the program rescues" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}if flag
+            Primitive.raise_exception(RectError.new(Rect.new(1, 2)))
+          end
+        RUBY
+
+        let(:expected_regions) { [region_of(sites.fetch(0), :RectError), region_of(sites.fetch(1))] }
+
+        it { expect(region_declarations(tree, :programs)).to match(expected_regions) }
+      end
+
+      context "with an object that a rescue clause stores in an exception created around the begin" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run(flag)
+            begin
+              Primitive.raise_exception(RectError.new(nil))
+            rescue RectError => e
+              if flag
+                e.rect = Rect.new(1, 2)
+                nil
+              end
+              e.rect
+              nil
+            end
+          end
+          run(flag)
+        RUBY
+
+        let(:expected_regions) { [region_of(run_sites.fetch(0), :RectError), region_of(run_sites.fetch(1))] }
+
+        it { expect(region_declarations(run_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object that a rescue clause stores in an exception of another method" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def fail_with_rect
+            Primitive.raise_exception(RectError.new(nil))
+          end
+          def run(flag)
+            begin
+              fail_with_rect
+            rescue RectError => e
+              if flag
+                e.rect = Rect.new(1, 2)
+                nil
+              end
+              e.rect
+              nil
+            end
+          end
+          run(flag)
+        RUBY
+
+        let(:rescue_clause) { nodes_of_kind(run, :rescue).fetch(0) }
+
+        it { expect(region_declarations(rescue_clause, :statements)).to match([region_of(run_sites.fetch(0))]) }
+      end
+
+      context "with an exception that a called method raises" do
+        let(:raising_prelude) { <<~RUBY }
+          #{error_prelude}class RectError < StandardError
+            def fail_with_self = Primitive.raise_exception(self)
+          end
+          class Holder
+            attr_accessor :rect, :error
+            def initialize(error = nil)
+              @error = error
+            end
+            def fail_with_error = Primitive.raise_exception(@error)
+          end
+          class Object
+            def fail_with(error) = Primitive.raise_exception(error)
+          end
+        RUBY
+
+        context "with self that a begin around the call rescues" do
+          let(:source) { <<~RUBY }
+            #{raising_prelude}def run
+              begin
+                RectError.new(nil).fail_with_self
+              rescue RectError
+                nil
+              end
+            end
+            run
+          RUBY
+
+          it { expect(region_declarations(run_scope, :body)).to match([region_of(run_sites.fetch(0), :RectError)]) }
+        end
+
+        context "with an argument that leaves the calling method" do
+          let(:source) { <<~RUBY }
+            #{raising_prelude}def run
+              fail_with(RectError.new(nil))
+              nil
+            end
+            begin
+              run
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:expected_regions) { exception_regions_of(run_sites.fetch(0), :RectError) }
+
+          it { expect(region_declarations(run_scope, :body)).to match(expected_regions) }
+        end
+
+        context "with an object that the called method also stores in an argument" do
+          let(:source) { <<~RUBY }
+            #{raising_prelude}def store_and_fail(holder)
+              rect = Rect.new(1, 2)
+              holder.rect = rect
+              Primitive.raise_exception(RectError.new(rect))
+            end
+            def run
+              begin
+                holder = Holder.new
+                store_and_fail(holder)
+              rescue RectError => e
+                e.rect.w
+              end
+            end
+            run
+          RUBY
+
+          let(:begin_node) { nodes_of_kind(run, :begin).fetch(0) }
+          let(:storing_call) { calls.find { it.fetch(:fields).fetch(:name) == :store_and_fail } }
+
+          it { expect(region_declarations(run_scope, :body)).to match([region_of(storing_call)]) }
+          it { expect(region_declarations(begin_node, :statements)).to match([region_of(run_sites.fetch(0), :Holder)]) }
+        end
+
+        context "with an object that a rescue clause stores in an exception held by an argument" do
+          let(:source) { <<~RUBY }
+            #{raising_prelude}def run(flag)
+              holder = Holder.new(RectError.new(nil))
+              begin
+                holder.fail_with_error
+              rescue RectError => e
+                e.rect = Rect.new(1, 2)
+                nil
+              end
+              holder.error.rect
+              nil
+            end
+            run(flag)
+          RUBY
+
+          it { expect(region_declarations(run_scope, :body)).to include(region_of(run_sites.fetch(2))) }
+        end
+
+        context "with an object that a rescue clause stores in an exception of a global variable" do
+          let(:source) { <<~RUBY }
+            #{raising_prelude}$error = RectError.new(nil)
+            def fail_with_global = Primitive.raise_exception($error)
+            def run
+              begin
+                fail_with_global
+              rescue RectError => e
+                e.rect = Rect.new(1, 2)
+                nil
+              end
+            end
+            run
+          RUBY
+
+          let(:run_call) { calls.find { it.fetch(:fields).fetch(:name) == :run } }
+
+          it { expect(region_declarations(tree, :programs)).to include(region_of(run_call)) }
+        end
+      end
+
+      context "with a raise without an argument" do
+        let(:raising_prelude) { <<~RUBY }
+          #{error_prelude}class Object
+            def raise_again = Primitive.raise_exception
+          end
+        RUBY
+        let(:rescue_clause) { nodes_of_kind(run, :rescue).fetch(0) }
+
+        context "with a rescue clause that raises its exception out of the method" do
+          let(:source) { <<~RUBY }
+            #{raising_prelude}def run
+              begin
+                Primitive.raise_exception(RectError.new(nil))
+              rescue RectError
+                Primitive.raise_exception
+              end
+            end
+            begin
+              run
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:expected_regions) { exception_regions_of(run_sites.fetch(0), :RectError) }
+
+          it { expect(region_declarations(run_scope, :body)).to match(expected_regions) }
+        end
+
+        context "with a rescue clause that calls a method that raises the exception again" do
+          let(:source) { <<~RUBY }
+            #{raising_prelude}def run
+              begin
+                Primitive.raise_exception(RectError.new(nil))
+              rescue RectError
+                raise_again
+              end
+            end
+            begin
+              run
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:expected_regions) { exception_regions_of(run_sites.fetch(0), :RectError) }
+
+          it { expect(region_declarations(run_scope, :body)).to match(expected_regions) }
+        end
+
+        context "with an object stored in the exception that the rescue clause raises again" do
+          let(:source) { <<~RUBY }
+            #{raising_prelude}def fail_with_rect
+              Primitive.raise_exception(RectError.new(nil))
+            end
+            def run
+              begin
+                fail_with_rect
+              rescue RectError => e
+                e.rect = Rect.new(1, 2)
+                Primitive.raise_exception
+              end
+            end
+            begin
+              run
+            rescue RectError => e
+              e.rect.w
+            end
+          RUBY
+
+          let(:expected_regions) { exception_regions_of(run_sites.fetch(0), :Rect) }
+
+          it { expect(region_declarations(rescue_clause, :statements)).to match(expected_regions) }
+        end
+
+        context "with a rescue clause that no exception reaches" do
+          let(:source) { <<~RUBY }
+            #{raising_prelude}def run
+              begin
+                nil
+              rescue RectError => e
+                Primitive.raise_exception
+              end
+            end
+            run
+          RUBY
+
+          it { expect(region_declarations(run_scope, :body)).to be_empty }
+        end
+
+        context "with an object stored in the exception that the first of two clauses with one variable raises again" do
+          let(:source) { <<~RUBY }
+            #{raising_prelude}def fail_with_rect
+              Primitive.raise_exception(RectError.new(nil))
+            end
+            def run
+              begin
+                fail_with_rect
+              rescue RectError => e
+                e.rect = Rect.new(1, 2)
+                Primitive.raise_exception
+              end
+              begin
+                fail_with_rect
+              rescue RectError => e
+                nil
+              end
+              e = nil
+              e
+              nil
+            end
+            begin
+              run
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:expected_regions) { exception_regions_of(run_sites.fetch(0), :Rect) }
+
+          it { expect(region_declarations(run_scope, :body)).to match(expected_regions) }
+        end
+
+        context "with an object stored in the exception by a method that raises it again and rescues it" do
+          let(:source) { <<~RUBY }
+            #{raising_prelude}def run
+              begin
+                raise_again
+              rescue RectError => e
+                e.rect = Rect.new(1, 2)
+                nil
+              end
+            end
+            begin
+              Primitive.raise_exception(RectError.new(nil))
+            rescue RectError => e
+              run
+              e.rect.w
+            end
+          RUBY
+
+          let(:run_call) { calls.find { it.fetch(:fields).fetch(:name) == :run } }
+
+          it { expect(region_declarations(tree, :programs)).to include(region_of(run_call)) }
+        end
+      end
+
+      context "with the objects of a recursion" do
+        let(:recursion_prelude) { <<~RUBY }
+          #{error_prelude}class Node
+            attr_accessor :child
+            def initialize = nil
+          end
+          class NodeError < StandardError
+            attr_reader :node
+            def initialize(node)
+              @node = node
+            end
+          end
+          def build(done)
+            node = Node.new
+            node.child = build(true) unless done
+            node
+          end
+        RUBY
+
+        context "with a raise that takes an exception that holds them" do
+          let(:source) { <<~RUBY }
+            #{recursion_prelude}def run
+              Primitive.raise_exception(NodeError.new(build(false)))
+              nil
+            end
+            begin
+              run
+            rescue NodeError
+              nil
+            end
+          RUBY
+
+          let(:build_call) { nodes_of_kind(run, :call).find { it.fetch(:fields).fetch(:name) == :build } }
+          let(:error_regions) { exception_regions_of(run_sites.fetch(0), :NodeError) }
+          let(:expected_regions) { [*error_regions, received_exception_region_of(build_call)] }
+
+          it { expect(region_declarations(run_scope, :body)).to match(expected_regions) }
+        end
+
+        context "with a raise that creates an exception whose initialize receives them" do
+          let(:source) { <<~RUBY }
+            #{recursion_prelude}class BuildError < StandardError
+              attr_reader :node
+              def initialize
+                @node = build(false)
+              end
+            end
+            def run
+              Primitive.raise_exception(BuildError)
+            end
+            begin
+              run
+            rescue BuildError
+              nil
+            end
+          RUBY
+
+          let(:raise_node) { nodes_of_kind(run, :raise_exception).fetch(0) }
+          let(:created_region) { created_exception_region_of(raise_node, :BuildError) }
+          let(:expected_regions) { [created_region, received_exception_region_of(raise_node)] }
+
+          it { expect(region_declarations(run_scope, :body)).to match(expected_regions) }
+        end
+
+        context "with a recursion that raises an object that it also returns" do
+          let(:source) { <<~RUBY }
+            #{recursion_prelude}def run(done)
+              node = Node.new
+              Primitive.raise_exception(NodeError.new(node)) if done
+              node.child = run(true)
+              node
+            end
+            begin
+              run(false)
+            rescue NodeError
+              nil
+            end
+          RUBY
+
+          let(:node_regions) { exception_regions_of(run_sites.fetch(0), :Node) }
+          let(:node_region) { children(run_sites.fetch(0), :region_arguments).fetch(0).fetch(:fields).fetch(:region) }
+          let(:moved_regions) { children(run, :moved_regions).map { it.fetch(:fields).fetch(:region) } }
+
+          it { expect(region_declarations(run_scope, :body)).to include(*node_regions) }
+          it { expect(moved_regions).to include(node_region) }
+        end
+      end
+
+      context "with an exception that the program uses after its rescue clause" do
+        let(:export_prelude) { <<~RUBY }
+          #{error_prelude}class Object
+            def initialize = nil
+            def fail_with_rect = Primitive.raise_exception(RectError.new(Rect.new(1, 2)))
+            def raise_error(error) = Primitive.raise_exception(error)
+            def width_of(error) = error.rect.w
+            def same(error) = error
+            def repeat(flag) = (yield while flag)
+          end
+          class RectError < StandardError
+            attr_accessor :other
+          end
+          class Holder
+            attr_accessor :error
+          end
+          class Array
+            def []=(index, value)
+              Primitive.array_store(index, value)
+            end
+          end
+        RUBY
+
+        context "with an exception that the method returns" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                return e
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:56: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an object of an exception that the method returns" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                return e.rect
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:56: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an exception that is the value of the method" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                e
+              end
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:56: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an exception that an outer variable keeps" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              kept = nil
+              begin
+                fail_with_rect
+              rescue RectError => e
+                kept = e
+              end
+              kept
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:59: the exception rescued at line 56 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an object of an exception that an outer variable keeps" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              kept = nil
+              begin
+                fail_with_rect
+              rescue RectError => e
+                kept = e.rect
+              end
+              kept.w
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:59: the exception rescued at line 56 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an exception that its variable keeps after the begin" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                nil
+              end
+              e
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:58: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an exception that a variable takes as the value of the begin" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              kept = begin
+                fail_with_rect
+                nil
+              rescue RectError => e
+                e
+              end
+              kept
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:59: the exception rescued at line 56 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an exception that a called method returns" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              kept = nil
+              begin
+                fail_with_rect
+              rescue RectError => e
+                kept = same(e)
+              end
+              kept
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:59: the exception rescued at line 56 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an object of an exception that the next iteration of a loop reads" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              kept = nil
+              while flag
+                kept.w if kept
+                begin
+                  fail_with_rect
+                rescue RectError => e
+                  kept = e.rect
+                end
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:55: the exception rescued at line 58 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an object of an exception that the begin reads after a retry" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              kept = nil
+              begin
+                kept.w if kept
+                fail_with_rect
+              rescue RectError => e
+                kept = e.rect
+                retry
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:55: the exception rescued at line 57 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an exception stored in an argument" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                holder.error = e
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:56: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an exception stored in an object created before the begin" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              local = Holder.new
+              begin
+                fail_with_rect
+              rescue RectError => e
+                local.error = e
+                nil
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:57: the exception rescued at line 56 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an exception stored in a global variable" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                $kept = e
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:56: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an exception stored in an array created before the begin" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              errors = [nil]
+              begin
+                fail_with_rect
+              rescue RectError => e
+                errors[0] = e
+                nil
+              end
+              errors
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:60: the exception rescued at line 56 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a second variable of the clause that reads the exception" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                same = e
+                same.rect.w
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with a called method that reads the exception" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                width_of(e)
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with a number read out of the exception and used after the begin" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              width = 0
+              begin
+                fail_with_rect
+              rescue RectError => e
+                width = e.rect.w
+              end
+              width
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with the variable set to nil and read after the begin" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                e.rect.w
+              end
+              e = nil
+              e
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with the ensure clause of the begin that reads the exception" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                nil
+              ensure
+                e.rect.w if e
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with a raise that takes the exception" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                Primitive.raise_exception(e)
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with a called method that raises the exception" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                raise_error(e)
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with the exception stored in itself" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                Primitive.raise_exception(RectError.new(nil))
+              rescue RectError => e
+                e.other = e
+                nil
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with the exception stored in an object created in the clause" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                local = Holder.new
+                local.error = e
+                local.error.rect.w
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with the exception as a value that an if discards" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              if flag
+                begin
+                  fail_with_rect
+                rescue RectError => e
+                  e
+                end
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with an object with the same name as the variable read before the begin" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              e = RectError.new(nil)
+              e.rect
+              begin
+                fail_with_rect
+              rescue RectError => e
+                e.rect.w
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with an earlier variable that reads the raised object after the begin" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              error = RectError.new(Rect.new(1, 2))
+              begin
+                Primitive.raise_exception(error)
+              rescue RectError => e
+                e.rect.w
+              end
+              error.rect.w
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with two clauses that share one variable" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                e.rect.w
+              end
+              begin
+                fail_with_rect
+              rescue RectError => e
+                e.rect.w
+              end
+              e = nil
+              e
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with a rescue clause at the end of a class body whose value nothing uses" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}class Reader
+              begin
+                Primitive.raise_exception(RectError.new(Rect.new(1, 2)))
+              rescue RectError => e
+                e
+              end
+            end
+            nil
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with an ensure clause that reads the exception of the round before a retry" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect if flag
+              rescue RectError => e
+                retry
+              ensure
+                e.rect.w if e
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:58: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an ensure clause that reads the exception of the previous iteration" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              while flag
+                begin
+                  fail_with_rect if flag
+                rescue RectError => e
+                  nil
+                ensure
+                  e.rect.w if e
+                end
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:59: the exception rescued at line 56 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a rescue clause that reads the exception of the previous iteration" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              kept = nil
+              while flag
+                begin
+                  fail_with_rect
+                rescue RectError => e
+                  kept.rect.w if kept
+                  kept = e
+                end
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:58: the exception rescued at line 57 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a rescue clause in a loop that assigns the exception to a variable before it reads it" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              while flag
+                begin
+                  fail_with_rect
+                rescue RectError => e
+                  same = e
+                  same.rect.w
+                end
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with an ensure clause in a block that a loop calls" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              repeat(flag) do
+                begin
+                  fail_with_rect if flag
+                rescue RectError => e
+                  nil
+                ensure
+                  e.rect.w if e
+                end
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with an ensure clause in a lambda" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}class Proc
+              def call(...) = Primitive.proc_call(...)
+            end
+            def run(flag, holder)
+              look = -> do
+                begin
+                  fail_with_rect if flag
+                  nil
+                rescue RectError => e
+                  nil
+                ensure
+                  e.rect.w if e
+                end
+              end
+              look.call
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with a read after an inner rescue clause that takes its exception in the variable of the same name" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                begin
+                  fail_with_rect if flag
+                rescue RectError => e
+                  nil
+                end
+                e.rect.w
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:61: the exception rescued at line 58 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an ensure clause that reads a variable after an inner rescue clause takes its exception in it" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect if flag
+              rescue RectError => e
+                begin
+                  fail_with_rect if flag
+                rescue RectError => e
+                  nil
+                end
+              ensure
+                e.rect.w if e
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:62: the exception rescued at line 58 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a read after an inner rescue clause that takes its exception in another variable" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                begin
+                  fail_with_rect if flag
+                rescue RectError => other
+                  other.rect.w
+                end
+                e.rect.w
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with a read before an inner rescue clause that takes its exception in the variable of the same name" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                e.rect.w
+                begin
+                  fail_with_rect if flag
+                rescue RectError => e
+                  e.rect.w
+                end
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
       end
     end
   end
