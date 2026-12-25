@@ -7064,13 +7064,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             int32_t d_25{};
             ::BareRuby::aot::Pin_1 region_26{};
             ::BareRuby::aot::Pin_1 region_27{};
+            ::BareRuby::aot::Pin_1 region_28{};
             pin_21 = ::BareRuby::aot::make_2(&region_26);
             a_22 = true;
             b_23 = true;
             while (a_22) {
               a_22 = b_23;
               b_23 = false;
-              pin_21 = ::BareRuby::aot::make_3(&region_27, pin_21);
+              pin_21 = ::BareRuby::aot::make_3(&region_28, pin_21);
               c_24 = ::BareRuby::aot::mark_4(pin_21);
               ::BareRuby::aot::mark_set_5(pin_21, 1);
             }

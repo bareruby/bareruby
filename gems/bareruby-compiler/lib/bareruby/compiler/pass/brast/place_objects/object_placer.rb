@@ -1,7 +1,10 @@
 # frozen_string_literal: true
 
 require_relative "../../../ast_ir/bareruby_ast"
+require_relative "holding_places"
 require_relative "loop_keepers"
+require_relative "object_references"
+require_relative "region_holder_builder"
 require_relative "use_counter"
 
 module BareRuby
@@ -68,7 +71,11 @@ module BareRuby
               @passed = {}.compare_by_identity
               @givers = {}.compare_by_identity
               @holders = {}.compare_by_identity
-              @keepers = LoopKeepers.new(root)
+              @variables = {}.compare_by_identity
+              @keepers = LoopKeepers.new
+              @references = ObjectReferences.new(root)
+              @places = HoldingPlaces.new(@references, @keepers)
+              @holder_builder = RegionHolderBuilder.new(@references)
             end
 
             def place
@@ -97,6 +104,8 @@ module BareRuby
             def collect(node)
               @order[node] = @order.size
               case node
+              when Compiler::ASTIR::BareRubyAST::VariableDefinitionNode
+                (@variables[enclosing_method(node)] ||= []) << node
               when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then (@reads[node.variable] ||= []) << node
               when Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode
                 (@reads[self_variable(node)] ||= []) << node if ObjectReferences.reference?(node.type)
@@ -718,26 +727,24 @@ module BareRuby
             end
 
             def holders(call)
-              return [] if LITERALS.include?(call.class) || @keepers.enclosing_loops(call).empty?
+              return [] if LITERALS.include?(call.class)
 
               flows = []
               each_region(call) { flows << [it, region_flow(call, it)] }
               return [] unless flows.any? { |_, flow| kept_by_loop?(call, flow) }
 
-              flows.flat_map { |parameter, (_, reached, _)| holding_variables(call, parameter, reached) }.uniq
-            end
-
-            def holding_variables(call, parameter, reached)
-              variables = reached.keys.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
-              @keepers.holders(call, variables, created_objects(call, parameter))
+              places = flows.map do |parameter, (_, reached, stored)|
+                @places.find(call, reached, stored, created_objects(call, parameter))
+              end
+              places.include?(nil) ? [] : places.flatten(1).uniq
             end
 
             def kept_by_loop?(call, flow)
-              _, reached, stored = flow
-              return true if stored.key?(@root) || outlives?(enclosing_method(call), reached, stored)
-
               loop_node = @keepers.enclosing_loops(call).first
               return false unless loop_node
+
+              _, reached, stored = flow
+              return true if stored.key?(@root) || outlives?(enclosing_method(call), reached, stored)
 
               terminal = reading_chain(call, flow)
               enclosing_chains(loop_node).any? { it.equal?(terminal) }
@@ -868,10 +875,24 @@ module BareRuby
             def received_flow(call) = kept_flow(call, @moved.slice(*methods_called(call)))
 
             def kept_flow(call, kept)
+              positions, reached, stored, raised = flow(*kept_destinations(call, kept))
+              aliases(call, stored.keys).each { reached[it] = true }
+              [positions, reached, stored, raised]
+            end
+
+            def kept_destinations(call, kept)
               containers = kept.flat_map { |method, keepers| keepers.keys.flat_map { passed_values(call, method, it) } }
               returned = gives_return_value?(call) && kept.any? { |method, keepers| keepers.key?(method) }
               raised = kept.each_value.flat_map { exceptions_among(it.keys) }
-              flow(*join([[returned ? [call] : [], containers, []], throw_each(call, raised)]))
+              join([[returned ? [call] : [], containers, []], throw_each(call, raised)])
+            end
+
+            # A variable can take the object from what keeps it by a way that the flow does not follow, such as another
+            # read of a global variable or another parameter that refers to the same container.
+            def aliases(call, holders)
+              return [] if holders.empty?
+
+              @variables.fetch(enclosing_method(call), []).select { @references.shares?(it, holders) }
             end
 
             def exceptions_among(keepers)
@@ -970,7 +991,7 @@ module BareRuby
                 regions = @passed.dig(call, parameter) || declare_regions(call, parameter)
                 pass_regions_to(call, parameter, regions)
               end
-              @holders.fetch(call, []).each { call.region_holders.insert_before(region_holder(call, it)) }
+              place_holders(call)
               call.received_region = declare_region(call, nil, received_flow(call)) if receives?(call)
             end
 
@@ -986,16 +1007,12 @@ module BareRuby
               regions.each { call.region_arguments.insert_before(region_argument(call, parameter, it)) }
             end
 
-            def region_argument(call, parameter, region)
-              Compiler::ASTIR::BareRubyAST::RegionArgumentNode.new(span: call.span, parameter:, region:)
+            def place_holders(call)
+              @holders.fetch(call, []).each { call.region_holders.insert_before(@holder_builder.build(call.span, *it)) }
             end
 
-            def region_holder(call, variable)
-              base = Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span: call.span, variable:)
-              base.type = variable.type
-              holder = Compiler::ASTIR::BareRubyAST::RegionHolderNode.new(span: call.span, path: [])
-              holder.base.insert_before(base)
-              holder
+            def region_argument(call, parameter, region)
+              Compiler::ASTIR::BareRubyAST::RegionArgumentNode.new(span: call.span, parameter:, region:)
             end
 
             def declare_regions(call, parameter)

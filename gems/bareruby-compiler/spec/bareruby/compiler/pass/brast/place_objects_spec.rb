@@ -43,15 +43,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     include(id: raise_node.fetch(:fields).fetch(:region), kind: :exception_region, fields: { type: })
   end
 
-  def region_choices_of(site)
+  def region_choices_of(site, *types)
     ids = children(site, :region_arguments).map { it.fetch(:fields).fetch(:region) }
-    ids.map { include(id: it, fields: { name: nil, type: :Rect }) }
+    ids.each_with_index.map { |id, index| include(id:, fields: { name: nil, type: types.fetch(index, :Rect) }) }
   end
 
   def holders_of(site)
     children(site, :region_holders).map do |holder|
-      base = children(holder, :base).fetch(0)
-      [base.fetch(:fields).fetch(:variable), *holder.fetch(:fields).fetch(:path)]
+      base = children(holder, :base).fetch(0).fetch(:fields)
+      [base.fetch(:variable) { base.fetch(:name) }, *holder.fetch(:fields).fetch(:path)]
     end
   end
 
@@ -4230,7 +4230,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           end
         RUBY
 
-        let(:declarations) { [region_of(sites.fetch(0), :Holder), region_of(sites.fetch(1))] }
+        let(:declarations) { [region_of(sites.fetch(0), :Holder), *region_choices_of(sites.fetch(1))] }
 
         it { expect(region_declarations(program_scope, :body)).to match(declarations) }
       end
@@ -4338,6 +4338,54 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(holders_of(site)).to eq([[variable_id(program_scope, :r)]]) }
       end
 
+      context "with an earlier argument that a method makes from the variable" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}def same(value) = value
+          def pick(a, b, flag) = flag ? a : b
+          r = Rect.new(3, 4)
+          while flag
+            r = pick(same(r), Rect.new(1, 2), flag)
+          end
+        RUBY
+
+        let(:site) { sites.fetch(1) }
+
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(holders_of(site)).to eq([[variable_id(program_scope, :r)]]) }
+      end
+
+      context "with a receiver that the call replaces" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}class Rect
+            def scaled = Rect.new(w, 2)
+          end
+          r = Rect.new(3, 4)
+          while flag
+            r = r.scaled
+          end
+        RUBY
+
+        let(:site) { calls.find { it.fetch(:fields).fetch(:name) == :scaled } }
+
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(holders_of(site)).to eq([[variable_id(program_scope, :r)]]) }
+      end
+
+      context "with a loop that break leaves in the first run" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}max = nil
+          while flag
+            max = Rect.new(1, 2)
+            max.w
+            break
+          end
+          max.w
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(site)]) }
+        it { expect(region_choices_of(site).size).to eq(1) }
+      end
+
       context "with a method that creates the object" do
         let(:source) { <<~RUBY }
           #{loop_prelude}def make = Rect.new(1, 2)
@@ -4392,6 +4440,228 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(region_declarations(while_node, :statements)).to match([region_of(site)]) }
         it { expect(holders_of(site)).to be_empty }
+      end
+    end
+
+    context "with an object that another object keeps while a loop creates the next one" do
+      let(:keeping_prelude) { <<~RUBY }
+        #{prelude}class NilClass
+          def w = 0
+        end
+        class Object
+          def initialize = nil
+        end
+        class Holder
+          attr_accessor :rect
+          def replace(flag)
+            while flag
+              @rect.w
+              @rect = Rect.new(1, 2)
+            end
+          end
+        end
+        class Array
+          def [](index) = Primitive.array_element(index)
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+        end
+        flag = true
+      RUBY
+      let(:method_name) { ->(node) { node.fetch(:fields).fetch(:name) } }
+      let(:while_node) { nodes_of_kind(tree, :while).last }
+      let(:site) { nodes_of_kind(while_node, :call).find { method_name.call(it) == :new } }
+
+      context "with an instance variable of self" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}Holder.new.replace(flag)
+        RUBY
+
+        let(:replace) { nodes_of_kind(tree, :method_definition).find { method_name.call(it) == :replace } }
+        let(:replace_call) { calls.find { method_name.call(it) == :replace } }
+        let(:self_id) { variable_id(children(replace, :body).fetch(0), :self) }
+        let(:site) { nodes_of_kind(replace, :call).find { method_name.call(it) == :new } }
+
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(children(replace, :region_parameters)).to match(region_choices_of(site)) }
+        it { expect(holders_of(site)).to eq([[self_id, :@rect]]) }
+        it { expect(region_choices_of(replace_call).size).to eq(2) }
+      end
+
+      context "with an instance variable of an object that a variable refers to" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}holder = Holder.new
+          while flag
+            holder.rect.w
+            holder.rect = Rect.new(1, 2)
+          end
+        RUBY
+
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(region_declarations(program_scope, :body).drop(1)).to match(region_choices_of(site)) }
+        it { expect(holders_of(site)).to eq([[variable_id(program_scope, :holder), :@rect]]) }
+      end
+
+      context "with an instance variable that a second instance variable leads to" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Frame
+            attr_reader :holder
+            def initialize(holder)
+              @holder = holder
+            end
+          end
+          frame = Frame.new(Holder.new)
+          while flag
+            frame.holder.rect.w
+            frame.holder.rect = Rect.new(1, 2)
+          end
+        RUBY
+
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(holders_of(site)).to eq([[variable_id(program_scope, :frame), :@holder, :@rect]]) }
+      end
+
+      context "with the elements of an array" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}rects = [Rect.new(1, 2), Rect.new(3, 4)]
+          while flag
+            rects[0].w
+            rects[0] = Rect.new(5, 6)
+          end
+        RUBY
+
+        let(:holders) { [0, 1].map { [variable_id(program_scope, :rects), it] } }
+
+        it { expect(region_choices_of(site).size).to eq(3) }
+        it { expect(holders_of(site)).to match_array(holders) }
+      end
+
+      context "with a global variable" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}$rect = nil
+          while flag
+            $rect.w
+            $rect = Rect.new(1, 2)
+          end
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match(region_choices_of(site)) }
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(holders_of(site)).to eq([[:$rect]]) }
+      end
+
+      context "with a class variable" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Keeper
+            @@rect = nil
+            def keep
+              @@rect = Rect.new(1, 2)
+              nil
+            end
+          end
+          keeper = Keeper.new
+          while flag
+            keeper.keep
+          end
+        RUBY
+
+        let(:site) { nodes_of_kind(while_node, :call).find { method_name.call(it) == :keep } }
+
+        it { expect(region_declarations(tree, :programs)).to match(region_choices_of(site)) }
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(holders_of(site)).to eq([[:@@rect]]) }
+      end
+
+      context "with an instance variable of a class" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Keeper
+            def self.keep
+              @rect = Rect.new(1, 2)
+              nil
+            end
+          end
+          while flag
+            Keeper.keep
+          end
+        RUBY
+
+        let(:site) { nodes_of_kind(while_node, :call).find { method_name.call(it) == :keep } }
+
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(holders_of(site)).to eq([%i[Keeper @rect]]) }
+      end
+
+      context "with a method that creates an object and an object that it keeps" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}def make
+            holder = Holder.new
+            holder.rect = Rect.new(1, 2)
+            holder
+          end
+          kept = nil
+          while flag
+            holder = make
+            kept = holder if flag
+          end
+          kept
+          nil
+        RUBY
+
+        let(:site) { nodes_of_kind(while_node, :call).find { method_name.call(it) == :make } }
+        let(:types) { [*[:Holder] * 3, *[:Rect] * 3] }
+        let(:kept_id) { variable_id(program_scope, :kept) }
+
+        it { expect(region_declarations(program_scope, :body)).to match(region_choices_of(site, *types)) }
+        it { expect(holders_of(site)).to match_array([[kept_id], [kept_id, :@rect]]) }
+      end
+    end
+
+    context "with an object that a variable takes from what keeps the object" do
+      let(:definitions) { nodes_of_kind(tree, :variable_definition) }
+      let(:rect) { definitions.find { it.fetch(:fields).fetch(:name) == :rect } }
+      let(:site) { calls.select { it.fetch(:fields).fetch(:name) == :new }.last }
+
+      context "with a global variable" do
+        let(:source) { <<~RUBY }
+          #{prelude}flag = true
+          $rect = nil
+          rect = nil
+          while flag
+            rect
+            $rect = Rect.new(1, 2)
+            rect = $rect if flag
+          end
+        RUBY
+
+        it { expect(holders_of(site)).to contain_exactly([rect.fetch(:id)], [:$rect]) }
+      end
+
+      context "with another parameter that refers to the same object" do
+        let(:source) { <<~RUBY }
+          #{prelude}class Holder
+            attr_accessor :rect
+          end
+          class Object
+            def replace(first, second, flag)
+              rect = nil
+              while flag
+                rect
+                first.rect = Rect.new(1, 2)
+                rect = second.rect if flag
+              end
+              nil
+            end
+          end
+          holder = Holder.new
+          replace(holder, holder, flag = true)
+          holder.rect
+        RUBY
+
+        let(:site) { calls.find { it.fetch(:fields).slice(:name, :type) == { name: :new, type: :Rect } } }
+        let(:first) { definitions.find { it.fetch(:fields).fetch(:name) == :first } }
+        let(:holders) { [[rect.fetch(:id)], [first.fetch(:id), :@rect]] }
+
+        it { expect(holders_of(site)).to include(*holders) }
       end
     end
   end

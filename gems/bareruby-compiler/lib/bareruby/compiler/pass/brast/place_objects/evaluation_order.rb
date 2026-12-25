@@ -11,6 +11,7 @@ module BareRuby
           # uncertain, the order has it, so a variable can seem to be read later but never the other way around.
           # EvaluationOrder stays one class because every step links to the steps that arrive at it.
           class EvaluationOrder # rubocop:disable Metrics/ClassLength
+            # rubocop:disable-next Metrics/MethodLength -- one line makes each table that the steps fill
             def initialize(frame)
               @following = []
               @read = {}
@@ -19,6 +20,7 @@ module BareRuby
               @jumps = []
               @evaluated = {}.compare_by_identity
               @started = {}.compare_by_identity
+              @returning = {}.compare_by_identity
               @captured = {}.compare_by_identity
               step
               frame.sub_code_blocks.each_value { chain(it) }
@@ -28,6 +30,20 @@ module BareRuby
 
             # A loop starts at each run of its body, and a begin starts again at retry.
             def read_from_start?(node, variable) = read?([@started.fetch(node)], variable)
+
+            # A loop that every run leaves and a begin without retry never start again.
+            def starts_again?(node)
+              visited = {}
+              steps = [@started.fetch(node)]
+              until steps.empty?
+                current = steps.shift
+                next if visited.key?(current)
+
+                visited[current] = true
+                steps.concat(@following.fetch(current))
+              end
+              @returning.fetch(node).any? { visited.key?(it) }
+            end
 
             private
 
@@ -195,7 +211,10 @@ module BareRuby
               @arriving += jumps_to(node, :next)
             end
 
-            def start_again(node, steps) = steps.each { @following.fetch(it) << @started.fetch(node) }
+            def start_again(node, steps)
+              @returning[node] = steps
+              steps.each { @following.fetch(it) << @started.fetch(node) }
+            end
 
             # An exception can leave the statements at any step.
             def interrupted_steps
