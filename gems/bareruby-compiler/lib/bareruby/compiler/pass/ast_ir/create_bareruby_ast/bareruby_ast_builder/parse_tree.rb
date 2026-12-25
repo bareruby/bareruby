@@ -425,6 +425,11 @@ module BareRuby
                   @scopes.pop
                   lambda_node.body.insert_before(scope)
                   lambda_node
+                in Prism::BlockArgumentNode[expression: nil]
+                  block_argument = Compiler::ASTIR::BareRubyAST::BlockArgumentNode.new(span:)
+                  read = Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:, variable: block_parameter)
+                  block_argument.expression.insert_before(read)
+                  block_argument
                 in Prism::BlockArgumentNode[expression:]
                   block_argument = Compiler::ASTIR::BareRubyAST::BlockArgumentNode.new(span:)
                   statements(expression).each { block_argument.expression.insert_before(it) }

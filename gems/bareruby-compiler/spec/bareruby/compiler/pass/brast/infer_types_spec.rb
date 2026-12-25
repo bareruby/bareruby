@@ -4355,6 +4355,31 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
       end
     end
 
+    context "with a method that passes its block on with & to a method that yields" do
+      let(:source) { <<~RUBY }
+        #{prelude}def g = yield
+        def f(&) = g(&)
+        x = f { 2.5 }
+      RUBY
+
+      let(:g_method_scope) { children(statements.fetch(2), :body).fetch(0) }
+      let(:g_block_definition) { children(g_method_scope, :variables).fetch(2) }
+      let(:yield_node) { children(g_method_scope, :body).fetch(0) }
+      let(:f_method_scope) { children(statements.fetch(3), :body).fetch(0) }
+      let(:g_call) { children(f_method_scope, :body).fetch(0) }
+      let(:local_variable_read_node) { nodes_of_kind(g_call, :local_variable_read).fetch(0) }
+      let(:block_node) { nodes_of_kind(statements.fetch(4), :block).fetch(0) }
+      let(:x_definition) { variable_definitions.fetch(1) }
+
+      it do
+        expect(local_variable_read_node[:fields].fetch(:type)).to eq(:"Proc[() -> Float]")
+        expect(g_block_definition[:fields].fetch(:type)).to eq(:"Proc[() -> Float]")
+        expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(g_call[:fields].fetch(:type)).to eq(:Float)
+        expect(x_definition[:fields].fetch(:type)).to eq(:Float)
+      end
+    end
+
     context "with || whose left side is an integer and whose right side is a float" do
       let(:source) { <<~RUBY }
         v = 1
