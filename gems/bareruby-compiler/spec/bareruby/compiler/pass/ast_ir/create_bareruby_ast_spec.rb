@@ -2970,6 +2970,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       end
     end
 
+    context "with a native method definition whose types are paths of constants" do
+      let(:source) { <<~RUBY }
+        Primitive.native_def :swap, function: :swap, returns: ::Led, parameters: { self: Board::Led, other: ::Board::Led }
+      RUBY
+
+      let(:scope_node) { children(statements.fetch(0), :body).fetch(0) }
+      let(:types) { children(scope_node, :variables).to_h { [it[:fields].fetch(:name), it[:fields].fetch(:type)] } }
+
+      it { expect(types).to eq({ self: :"Board::Led", other: :"::Board::Led", nil => :"::Led" }) }
+    end
+
     context "with a native method definition that returns nil without the type of self" do
       let(:source) { <<~RUBY }
         Primitive.native_def :puts, function: :puts_int, returns: nil, parameters: { value: Int }

@@ -143,6 +143,7 @@ module BareRuby
                   type_nodes.each do |type_node|
                     case type_node
                     in Prism::ConstantReadNode | Prism::CallNode then type_names << type_node.name
+                    in Prism::ConstantPathNode then type_names << type_node.full_name.to_sym
                     in Prism::NilNode then type_names << :nil
                     end
                   end
