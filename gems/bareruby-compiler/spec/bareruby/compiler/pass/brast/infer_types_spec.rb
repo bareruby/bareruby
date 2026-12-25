@@ -4336,6 +4336,25 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
       end
     end
 
+    context "with a call that passes a block to a method whose block parameter has no name" do
+      let(:source) { <<~RUBY }
+        #{prelude}def f(&) = 1
+        x = f { 2.5 }
+      RUBY
+
+      let(:f_method) { statements.fetch(2) }
+      let(:f_method_scope) { children(f_method, :body).fetch(0) }
+      let(:return_value) { children(f_method_scope, :variables).fetch(1) }
+      let(:block_definition) { children(f_method_scope, :variables).fetch(2) }
+      let(:x_definition) { variable_definitions.fetch(1) }
+
+      it do
+        expect(return_value[:fields].fetch(:type)).to eq(:Int32)
+        expect(block_definition[:fields].fetch(:type)).to eq(:"Proc[() -> Float]")
+        expect(x_definition[:fields].fetch(:type)).to eq(:Int32)
+      end
+    end
+
     context "with || whose left side is an integer and whose right side is a float" do
       let(:source) { <<~RUBY }
         v = 1
