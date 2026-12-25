@@ -283,12 +283,56 @@ module BareRuby
             end
 
             def check_clause(clause)
+              stale = stale_ensure_read(clause)
+              fail_export(clause, stale.span.start_line) if stale
               @reads.fetch(clause.variable, []).each do |read|
                 next unless followed?(read, clause)
 
                 line = inside?(read, clause) ? exporting_line(read, clause) : read.span.start_line
                 fail_export(clause, line) if line
               end
+            end
+
+            # When the begin runs again, its ensure clause reads the exception of an earlier round. InferTypes gives
+            # every rescue clause its own variable, so the ensure clause reads another variable of the same name.
+            def stale_ensure_read(clause)
+              reads = @reads.values.flatten.grep(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode)
+              reads.find do |read|
+                read.variable.name == clause.variable.name && in_ensure_clause?(read, clause.parent) &&
+                  reads_earlier_round?(read, clause)
+              end
+            end
+
+            def in_ensure_clause?(node, begin_node)
+              node = node.parent until node.nil? || node.parent.equal?(begin_node)
+              !node.nil? && node.sub_code_block_name == :ensure_clause
+            end
+
+            # A variable keeps its value from the round before unless the round assigns it first.
+            def reads_earlier_round?(read, clause)
+              repeating_nodes(clause).any? do |node|
+                inside?(read, node) && !inside?(read.variable, node) && !assigned_before?(read, node)
+              end
+            end
+
+            def assigned_before?(read, repeating_node)
+              node = read
+              until node.equal?(repeating_node)
+                previous = node.before
+                until previous.terminal?
+                  return true if assigns?(previous, read.variable)
+
+                  previous = previous.before
+                end
+                node = node.parent
+              end
+              false
+            end
+
+            def assigns?(node, variable)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::WriteNode) &&
+                node.target.after.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode) &&
+                node.target.after.variable.equal?(variable)
             end
 
             # The line is the first use after the clause. An object that the program made before the clause and that the
@@ -308,7 +352,8 @@ module BareRuby
             end
 
             def uses_later?(node, clause)
-              return false if PASSING_NODES.include?(node.class) || inside?(node, clause)
+              return reads_earlier_exception?(node, clause) if inside?(node, clause)
+              return false if PASSING_NODES.include?(node.class)
 
               !node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) && followed?(node, clause)
             end
@@ -323,15 +368,18 @@ module BareRuby
               end
             end
 
+            def reads_earlier_exception?(node, clause)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode) && reference?(node.type) &&
+                !reads_exception?(node, clause) && reads_earlier_round?(node, clause)
+            end
+
             # Two rescue clauses can take their exceptions in one variable.
             def reads_other_exception?(read, clause)
               @clauses.fetch(read.variable, []).any? { inside?(read, it) && !inside?(clause, it) }
             end
 
             def runs_after?(node, clause)
-              return true if repeating_nodes(clause).any? { inside?(node, it) }
-
-              follows?(node, clause) && !inside?(node, clause.parent)
+              reads_earlier_round?(node, clause) || (follows?(node, clause) && !inside?(node, clause.parent))
             end
 
             def follows?(node, clause) = @order.fetch(node) > @order.fetch(clause)

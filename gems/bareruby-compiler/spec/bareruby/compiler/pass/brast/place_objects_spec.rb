@@ -2838,6 +2838,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             def raise_error(error) = Primitive.raise_exception(error)
             def width_of(error) = error.rect.w
             def same(error) = error
+            def repeat(flag) = (yield while flag)
           end
           class RectError < StandardError
             attr_accessor :other
@@ -2869,7 +2870,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             end
           RUBY
 
-          let(:message) { "main.rb:55: the exception rescued at line 54 is used after its rescue clause" }
+          let(:message) { "main.rb:56: the exception rescued at line 55 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
@@ -2891,7 +2892,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             end
           RUBY
 
-          let(:message) { "main.rb:55: the exception rescued at line 54 is used after its rescue clause" }
+          let(:message) { "main.rb:56: the exception rescued at line 55 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
@@ -2912,7 +2913,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             end
           RUBY
 
-          let(:message) { "main.rb:55: the exception rescued at line 54 is used after its rescue clause" }
+          let(:message) { "main.rb:56: the exception rescued at line 55 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
@@ -2936,7 +2937,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             end
           RUBY
 
-          let(:message) { "main.rb:58: the exception rescued at line 55 is used after its rescue clause" }
+          let(:message) { "main.rb:59: the exception rescued at line 56 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
@@ -2960,7 +2961,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             end
           RUBY
 
-          let(:message) { "main.rb:58: the exception rescued at line 55 is used after its rescue clause" }
+          let(:message) { "main.rb:59: the exception rescued at line 56 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
@@ -2983,7 +2984,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             end
           RUBY
 
-          let(:message) { "main.rb:57: the exception rescued at line 54 is used after its rescue clause" }
+          let(:message) { "main.rb:58: the exception rescued at line 55 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
@@ -3007,7 +3008,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             end
           RUBY
 
-          let(:message) { "main.rb:58: the exception rescued at line 55 is used after its rescue clause" }
+          let(:message) { "main.rb:59: the exception rescued at line 56 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
@@ -3031,7 +3032,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             end
           RUBY
 
-          let(:message) { "main.rb:58: the exception rescued at line 55 is used after its rescue clause" }
+          let(:message) { "main.rb:59: the exception rescued at line 56 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
@@ -3057,7 +3058,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             end
           RUBY
 
-          let(:message) { "main.rb:54: the exception rescued at line 57 is used after its rescue clause" }
+          let(:message) { "main.rb:55: the exception rescued at line 58 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
@@ -3082,7 +3083,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             end
           RUBY
 
-          let(:message) { "main.rb:54: the exception rescued at line 56 is used after its rescue clause" }
+          let(:message) { "main.rb:55: the exception rescued at line 57 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
@@ -3104,7 +3105,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             end
           RUBY
 
-          let(:message) { "main.rb:55: the exception rescued at line 54 is used after its rescue clause" }
+          let(:message) { "main.rb:56: the exception rescued at line 55 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
@@ -3128,7 +3129,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             end
           RUBY
 
-          let(:message) { "main.rb:56: the exception rescued at line 55 is used after its rescue clause" }
+          let(:message) { "main.rb:57: the exception rescued at line 56 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
@@ -3150,7 +3151,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             end
           RUBY
 
-          let(:message) { "main.rb:55: the exception rescued at line 54 is used after its rescue clause" }
+          let(:message) { "main.rb:56: the exception rescued at line 55 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
@@ -3175,7 +3176,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             end
           RUBY
 
-          let(:message) { "main.rb:59: the exception rescued at line 55 is used after its rescue clause" }
+          let(:message) { "main.rb:60: the exception rescued at line 56 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
@@ -3472,6 +3473,158 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
               end
             end
             nil
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with an ensure clause that reads the exception of the round before a retry" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect if flag
+              rescue RectError => e
+                retry
+              ensure
+                e.rect.w if e
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:58: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an ensure clause that reads the exception of the previous iteration" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              while flag
+                begin
+                  fail_with_rect if flag
+                rescue RectError => e
+                  nil
+                ensure
+                  e.rect.w if e
+                end
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:59: the exception rescued at line 56 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a rescue clause that reads the exception of the previous iteration" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              kept = nil
+              while flag
+                begin
+                  fail_with_rect
+                rescue RectError => e
+                  kept.rect.w if kept
+                  kept = e
+                end
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:58: the exception rescued at line 57 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a rescue clause in a loop that assigns the exception to a variable before it reads it" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              while flag
+                begin
+                  fail_with_rect
+                rescue RectError => e
+                  same = e
+                  same.rect.w
+                end
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with an ensure clause in a block that a loop calls" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              repeat(flag) do
+                begin
+                  fail_with_rect if flag
+                rescue RectError => e
+                  nil
+                ensure
+                  e.rect.w if e
+                end
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with an ensure clause in a lambda" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}class Proc
+              def call(...) = Primitive.proc_call(...)
+            end
+            def run(flag, holder)
+              look = -> do
+                begin
+                  fail_with_rect if flag
+                  nil
+                rescue RectError => e
+                  nil
+                ensure
+                  e.rect.w if e
+                end
+              end
+              look.call
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
           RUBY
 
           it { expect { subject }.not_to raise_error }
