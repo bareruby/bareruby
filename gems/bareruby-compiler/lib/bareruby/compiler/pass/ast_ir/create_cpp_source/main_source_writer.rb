@@ -1274,9 +1274,9 @@ module BareRuby
               case node
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode |
-                 Compiler::ASTIR::BareRubyAST::ClassVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then true
-              in Compiler::ASTIR::BareRubyAST::ConstantReadNode then chain(node.receiver).all? { pure?(it) }
+              in Compiler::ASTIR::BareRubyAST::ConstantReadNode
+                always_initialized?(node) && chain(node.receiver).all? { pure?(it) }
               else constant?(node)
               end
             end
@@ -1373,7 +1373,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then read(node)
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then read_constant(node)
               in Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode then read_global_variable(node)
-              in Compiler::ASTIR::BareRubyAST::ClassVariableReadNode then candidate_code(storages(node), node.type)
+              in Compiler::ASTIR::BareRubyAST::ClassVariableReadNode then read_class_variable(node)
               in Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then read_instance_variable(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
@@ -1413,12 +1413,57 @@ module BareRuby
             end
 
             def constant_code(node)
-              candidate_code(storages(node), node.type) unless valueless?(node.type)
+              return if always_initialized?(node) && valueless?(node.type)
+
+              candidate_code(node, storages(node).map { read_code(it, node.type) })
             end
 
-            # The last candidate is read without looking at its state, since no other one is left to read.
-            def candidate_code(storages, type)
-              choice_code(storages.map { [it.initialized, convert(storage_code(it), it.type, type)] })
+            def always_initialized?(node) = storages(node).last.initialized == "true"
+
+            def read_code(storage, type)
+              valueless?(type) ? "static_cast<void>(0)" : convert(storage_code(storage), storage.type, type)
+            end
+
+            # Ruby fails when no candidate has a value yet.
+            def candidate_code(node, codes)
+              choices = storages(node).map(&:initialized).zip(codes)
+              choices << [nil, failing_value(:NameError, node.type)] unless always_initialized?(node)
+              choice_code(choices)
+            end
+
+            # Ruby fails when both a class and an ancestor of it have the variable.
+            def read_class_variable(node)
+              storages = storages(node)
+              codes = storages.each_with_index.map do |storage, index|
+                others = storages.drop(index + 1).map(&:initialized).join(" || ")
+                code = read_code(storage, node.type)
+                others.empty? ? code : "(#{others} ? #{failing_value(:RuntimeError, node.type)} : #{code})"
+              end
+              candidate_code(node, codes)
+            end
+
+            # The conditions on which an access to a variable of several classes, or to one without a value, fails.
+            def access_failures(node, reads:)
+              target = node.target.after
+              states = storages(target).map(&:initialized)
+              [*(overtaken_failure(states) if chosen_write?(target)), *(missing_failure(states) if reads)]
+            end
+
+            def overtaken_failure(states)
+              pairs = states.combination(2).map { it.join(" && ") }
+              [[pairs.one? ? pairs.first : pairs.map { "(#{it})" }.join(" || "), :RuntimeError]]
+            end
+
+            def missing_failure(states)
+              states.last == "true" ? [] : [[states.map { "!#{it}" }.join(" && "), :NameError]]
+            end
+
+            def access_check_lines(node, indent, reads:)
+              access_failures(node, reads:).map { |condition, class_name| check_line(condition, class_name, indent) }
+            end
+
+            def access_check_codes(node, reads:)
+              access_failures(node, reads:).map { |condition, class_name| check_code("!(#{condition})", class_name) }
             end
 
             def choice_code(choices)
@@ -1458,7 +1503,7 @@ module BareRuby
               type = chain_type(node.value)
               value = "#{temporary(node, type, "assigned")} = #{value}" unless valueless?(type)
               choices = storage_choices(node).map { |state, codes| [state, "static_cast<void>(#{comma_code(codes)})"] }
-              [value, choice_code(choices)].compact
+              [value, *access_check_codes(node, reads: false), choice_code(choices)].compact
             end
 
             def chosen_write_lines(node, indent)
@@ -1469,7 +1514,8 @@ module BareRuby
                 ["#{"} else " unless index.zero?}if (#{state}) {", *codes.map { "  #{it};" }]
               end
               lines = [*arms, "} else {", *origin_codes.map { "  #{it};" }, "}"]
-              [*body_lines(node.value, destination, indent), *lines.map { "#{indent}#{it}" }]
+              [*body_lines(node.value, destination, indent), *access_check_lines(node, indent, reads: false),
+               *lines.map { "#{indent}#{it}" }]
             end
 
             def storage_choices(node)
@@ -1492,6 +1538,8 @@ module BareRuby
             def logical_write_lines(node, destination, indent)
               receiver = receiver_lines(node, indent)
               return receiver unless completes?(node.target)
+
+              receiver += access_check_lines(node, indent, reads: and_write?(node))
               return [*receiver, *unwritten_lines(node, destination, indent)] if node.value.reachable == false
 
               condition = logical_write_condition(node)
@@ -1525,7 +1573,8 @@ module BareRuby
             end
 
             def logical_write_expression(node)
-              comma_code([receiver_code(node.target.after), logical_write_value(node)])
+              checks = access_check_codes(node, reads: and_write?(node))
+              comma_code([receiver_code(node.target.after), *checks, logical_write_value(node)])
             end
 
             def logical_write_value(node)
@@ -2276,7 +2325,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode
                 node.variable.name == :self || valueless?(node.type)
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode
-                valueless?(node.type) && chain(node.receiver).all? { constant?(it) }
+                valueless?(node.type) && always_initialized?(node) && chain(node.receiver).all? { constant?(it) }
               else false
               end
             end
