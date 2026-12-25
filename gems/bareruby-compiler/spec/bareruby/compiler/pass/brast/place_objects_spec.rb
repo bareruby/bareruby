@@ -4079,5 +4079,160 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         end
       end
     end
+
+    context "with an object that a variable keeps until the next run of the body of a loop" do
+      let(:loop_prelude) { <<~RUBY }
+        #{prelude}class NilClass
+          def w = 0
+        end
+        flag = true
+        r = nil
+      RUBY
+
+      context "with a read before the assignment in the body of a while" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}while flag
+            r.w
+            r = Rect.new(1, 2)
+          end
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+      end
+
+      context "with a read before the assignment in the body of an until" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}until flag
+            r.w
+            r = Rect.new(1, 2)
+          end
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+      end
+
+      context "with a read before the assignment in a block that a loop of the called method runs" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}def run(flag)
+            while flag
+              yield
+            end
+          end
+          run(true) do
+            r.w
+            r = Rect.new(1, 2)
+          end
+        RUBY
+
+        let(:expansion) { nodes_of_kind(program_scope, :statements).fetch(0) }
+
+        it { expect(region_declarations(expansion, :body)).to match([region_of(sites.fetch(0))]) }
+        it { expect(nodes_of_kind(expansion, :while).map { region_declarations(it, :statements) }).to eq([[]]) }
+      end
+
+      context "with a read before the assignment in the body of a begin that retry runs again" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}class Exception
+          end
+          class StandardError < Exception
+          end
+          class Object
+            def raise(...) = Primitive.raise_exception(...)
+          end
+          def check(value) = raise(StandardError)
+          begin
+            r.w
+            r = Rect.new(1, 2)
+            check(1)
+          rescue StandardError
+            retry
+          end
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+      end
+
+      context "with a read in the condition of the loop" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}while r.w < 1
+            r = Rect.new(1, 2)
+          end
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+      end
+
+      context "with an assignment that only some runs of the body evaluate" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}while flag
+            r = Rect.new(1, 2) if flag
+            r.w
+          end
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+      end
+
+      context "with a next before the assignment of every run" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}while flag
+            s = r
+            next if flag
+            r = Rect.new(1, 2)
+            s.w
+          end
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+      end
+
+      context "with an inner loop that keeps the object and an outer loop that does not" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}while flag
+            r = nil
+            until flag
+              r.w
+              r = Rect.new(1, 2)
+            end
+          end
+        RUBY
+
+        let(:outer) { nodes_of_kind(tree, :while).fetch(0) }
+
+        it { expect(region_declarations(outer, :statements)).to match([region_of(sites.fetch(0))]) }
+      end
+
+      context "with an object that stores the object" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}class Holder
+            attr_accessor :rect
+          end
+          holder = Holder.new
+          while flag
+            holder.rect.w
+            holder.rect = Rect.new(1, 2)
+          end
+        RUBY
+
+        let(:declarations) { [region_of(sites.fetch(0), :Holder), region_of(sites.fetch(1))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(declarations) }
+      end
+    end
+
+    context "with an object that a variable keeps only in one run of the body of a loop" do
+      let(:source) { <<~RUBY }
+        #{prelude}flag = true
+        while flag
+          r = Rect.new(1, 2)
+          r.w
+          r = nil if flag
+        end
+      RUBY
+
+      let(:while_node) { nodes_of_kind(tree, :while).fetch(0) }
+
+      it { expect(region_declarations(while_node, :statements)).to match([region_of(sites.fetch(0))]) }
+    end
   end
 end

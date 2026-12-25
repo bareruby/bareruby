@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../ast_ir/bareruby_ast"
+require_relative "evaluation_order"
 require_relative "use_counter"
 
 module BareRuby
@@ -68,6 +69,7 @@ module BareRuby
               @kept = {}.compare_by_identity
               @moved = {}.compare_by_identity
               @passed = {}.compare_by_identity
+              @orders = {}.compare_by_identity
             end
 
             def place
@@ -924,20 +926,21 @@ module BareRuby
             end
 
             def declare_region(call, type, flow)
-              positions, reached, stored, raised = flow
+              _, reached, stored, raised = flow
               region = region_for(call, type, stored, raised)
               method = enclosing_method(call)
               if outlives?(method, reached, stored)
                 insert_region(method.body.after.body, region)
                 add_moved_region(method, region, stored.keys)
               else
-                insert_region(region_chain(call, positions, permanent?(stored, raised)), region)
+                insert_region(region_chain(call, flow), region)
               end
               region
             end
 
-            def region_chain(call, positions, permanent)
-              permanent && !failure?(call) ? @root.programs : innermost_chain([call, *positions])
+            def region_chain(call, flow)
+              _, _, stored, raised = flow
+              permanent?(stored, raised) && !failure?(call) ? @root.programs : reading_chain(call, flow)
             end
 
             def region_for(call, type, stored, raised)
@@ -950,6 +953,55 @@ module BareRuby
 
             def exception_region(call, type)
               Compiler::ASTIR::BareRubyAST::ExceptionRegionNode.new(span: call.span, type:)
+            end
+
+            def reading_chain(call, flow)
+              positions, reached = flow
+              innermost_chain([call, *positions, *keeping_loops(call, reached)])
+            end
+
+            # A loop keeps the object when the next run of its body can read a variable that refers to it, so the region
+            # cannot be in the body.
+            def keeping_loops(call, reached)
+              variables = reached.keys.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              frame = enclosing_frame(call)
+              order = @orders[frame] ||= EvaluationOrder.new(frame)
+              enclosing_loops(call, frame).select { |node| variables.any? { order.read_from_start?(node, it) } }
+            end
+
+            def enclosing_frame(node)
+              node = node.parent
+              node = node.parent until node.parent.nil? || frame?(node)
+              node
+            end
+
+            def frame?(node)
+              case node
+              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
+                   Compiler::ASTIR::BareRubyAST::LambdaNode
+                true
+              else false
+              end
+            end
+
+            # Retry runs only the statements of a begin again.
+            def enclosing_loops(node, frame)
+              loops = []
+              until node.equal?(frame)
+                name = node.sub_code_block_name
+                node = node.parent
+                loops << node if repeats?(node, name)
+              end
+              loops
+            end
+
+            def repeats?(node, name)
+              case node
+              when Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode then true
+              else
+                name == :statements && (node.is_a?(Compiler::ASTIR::BareRubyAST::ForNode) ||
+                                        node.is_a?(Compiler::ASTIR::BareRubyAST::BeginNode))
+              end
             end
 
             def insert_region(terminal, region)
