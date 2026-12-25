@@ -86,6 +86,8 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::NewInstanceNode then @created.fetch(enclosing_method(node), [])
               when Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode then [node]
               when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then raised_value(node)
+              when Compiler::ASTIR::BareRubyAST::BlockNode, Compiler::ASTIR::BareRubyAST::LambdaNode
+                [node.environment].compact
               when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then primitive_value(node)
               when Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
                    Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode,
@@ -210,6 +212,8 @@ module BareRuby
                 keep(node, :@begin, last_value(node.left))
                 keep(node, :@end, last_value(node.right))
               when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then store_element(node) if node.name == :array_store
+              when Compiler::ASTIR::BareRubyAST::EnvironmentNode
+                keep(node, :captured, [*node.variables.flat_map { objects_of(it) }, *node.outer])
               when Compiler::ASTIR::BareRubyAST::ScopeNode
                 refer(node.variables.after, permanent_self(node))
                 refer(node.parent, last_value(node.body))
@@ -290,16 +294,27 @@ module BareRuby
             end
 
             def give_arguments(call)
-              methods_called(call).reject { it.body.after.terminal? }.each do |method|
+              methods_called(call).each do |method|
+                next if method.body.after.terminal?
+
                 refer(method.body.after.variables.after, receiver_value(call))
                 nodes(call.arguments).each { give_argument(call, method, it) }
+                give_block(call, method)
               end
+            end
+
+            def give_block(call, method)
+              nodes(method.block_parameter).each { refer(it.variable, block_value(call)) }
             end
 
             # The tree keeps no parameter of nil_callee for an argument, so the argument can be any parameter.
             def give_argument(call, method, argument)
               taking = method.equal?(call.callee) ? [argument.parameter].compact : parameters(method)
               taking.each { refer(it, last_value(argument.value)) }
+            end
+
+            def block_value(call)
+              creates_receiver?(call) ? [] : last_value(call.block)
             end
 
             # These nodes call initialize of the object that they create.
@@ -333,7 +348,8 @@ module BareRuby
               return last_value(call.arguments.before.value) if attribute_write?(call)
               return [call] if creates?(call)
 
-              methods_called(call).flat_map { objects_of(it) }
+              gives_block = methods_called(call).any? { it in { kind: :builtin_def, name: :proc | :lambda } }
+              gives_block ? last_value(call.block) : methods_called(call).flat_map { objects_of(it) }
             end
 
             def attribute_write?(call)

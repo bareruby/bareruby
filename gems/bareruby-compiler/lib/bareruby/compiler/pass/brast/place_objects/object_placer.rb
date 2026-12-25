@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../ast_ir/bareruby_ast"
+require_relative "environment_builder"
 require_relative "holding_places"
 require_relative "loop_keepers"
 require_relative "object_references"
@@ -76,6 +77,9 @@ module BareRuby
               @variables = {}.compare_by_identity
               @unbounded = {}.compare_by_identity
               @packed = {}.compare_by_identity
+              @literals = []
+              @captors = {}.compare_by_identity
+              @environments = EnvironmentBuilder.new(root).build.environments
               @keepers = LoopKeepers.new
               @references = ObjectReferences.new(root)
               @places = HoldingPlaces.new(@references, @keepers)
@@ -84,6 +88,7 @@ module BareRuby
 
             def place
               collect(@root)
+              find_captors
               find_callees
               find_flows
               check_exports
@@ -103,7 +108,7 @@ module BareRuby
 
             def add_region_parameters
               @taken.each do |definition, parameters|
-                next if LITERALS.include?(definition.class)
+                next if takes_own_region?(definition)
 
                 parameters.each { definition.region_parameters.insert_before(it) }
               end
@@ -132,7 +137,7 @@ module BareRuby
                 end
               when Compiler::ASTIR::BareRubyAST::RetryNode then @retried[node.target] = true
               when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode
-                @sources.concat(parameter_variables(node))
+                @sources.concat(parameter_variables(node), block_variables(node))
               when Compiler::ASTIR::BareRubyAST::ScopeNode
                 if node.variables.after in { name: :self, type: }
                   @sources << node.variables.after
@@ -148,6 +153,11 @@ module BareRuby
                 (@reads[self_variable(node)] ||= []) << node unless receiver(node)
                 @calls << node
                 add_created_region(node.callee) if creates?(node)
+              when Compiler::ASTIR::BareRubyAST::EnvironmentNode
+                @calls << node
+                add_environment_region(node)
+              when Compiler::ASTIR::BareRubyAST::BlockNode, Compiler::ASTIR::BareRubyAST::LambdaNode
+                @literals << node
               when Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode,
                    Compiler::ASTIR::BareRubyAST::ProcCallNode
                 @sources << node
@@ -190,6 +200,23 @@ module BareRuby
                 scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
               end
               scope.variables.after
+            end
+
+            # A literal refers to its environment and to the environments around that one, so whatever refers to the
+            # literal also refers to them and to the variables in them.
+            def find_captors
+              @literals.each do |literal|
+                environment = literal.environment
+                while environment
+                  [environment, *environment.variables].each { (@captors[it] ||= []) << literal }
+                  environment = environment.outer
+                end
+              end
+            end
+
+            def block_variables(method)
+              parameter = method.block_parameter.after
+              parameter.terminal? ? [] : [parameter.variable]
             end
 
             def parameter_variables(method)
@@ -466,6 +493,7 @@ module BareRuby
                 source.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
             end
 
+            # rubocop:disable-next Metrics/MethodLength -- one case covers every node that a value reaches
             def destinations(carrier)
               case carrier
               when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then [[], [], [], []]
@@ -473,11 +501,19 @@ module BareRuby
               # The clause stands for the exception that it takes, and its own value goes straight to the begin.
               when Compiler::ASTIR::BareRubyAST::RescueNode then clause_destinations(carrier)
               when Compiler::ASTIR::BareRubyAST::VariableDefinitionNode then variable_destinations(carrier)
+              when Compiler::ASTIR::BareRubyAST::EnvironmentNode
+                [ensured_nodes(carrier), @captors.fetch(carrier, []), [], []]
               when Compiler::ASTIR::BareRubyAST::NewInstanceNode
                 read, carriers = value_destinations(carrier)
                 [read, carriers, *pass(carrier, nil).drop(1)]
               else value_destinations(carrier)
               end
+            end
+
+            # The ensure clause after a rescue clause can read the variable of the rescue clause from its environment.
+            def ensured_nodes(environment)
+              clause = environment.parent
+              clause.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode) ? [clause.parent] : []
             end
 
             def variable_destinations(variable)
@@ -487,7 +523,7 @@ module BareRuby
               end
               passed = calls.map { pass(it, nil) }
               passed += @clauses.fetch(variable, []).map { raise_again(it) }
-              [reads, *join([[values, [], []], *passed])]
+              [reads, *join([[values + @captors.fetch(variable, []), [], []], *passed])]
             end
 
             def clause_destinations(clause)
@@ -555,6 +591,8 @@ module BareRuby
               in [Compiler::ASTIR::BareRubyAST::ParameterNode, _] then [[], [owner.variable], [], []]
               in [Compiler::ASTIR::BareRubyAST::CallNode, :receiver] then [[owner], *pass(owner, nil)]
               in [Compiler::ASTIR::BareRubyAST::ArgumentNode, _] then [[owner.parent], *pass(owner.parent, owner)]
+              in [Compiler::ASTIR::BareRubyAST::CallNode | Compiler::ASTIR::BareRubyAST::SuperNode, :block]
+                [[owner], *pass(owner, node)]
               else [[owner], [owner], [], []]
               end
             end
@@ -576,6 +614,7 @@ module BareRuby
               containers = []
               exceptions = []
               methods.compact.each do |method|
+                returned ||= gives_block?(method, argument)
                 next if method.body.after.terminal?
 
                 gives_reference = ObjectReferences.reference?(method.return_variable.type)
@@ -592,8 +631,15 @@ module BareRuby
               join([[returned ? [call] : [], containers, []], throw_each(call, exceptions)])
             end
 
+            def gives_block?(method, argument)
+              return false if argument.nil? || argument.is_a?(Compiler::ASTIR::BareRubyAST::ArgumentNode)
+
+              method in { kind: :builtin_def, name: :proc | :lambda }
+            end
+
             def passed_variables(call, method, argument)
               return [method.body.after.variables.after] unless argument
+              return block_variables(method) unless argument.is_a?(Compiler::ASTIR::BareRubyAST::ArgumentNode)
               return [argument.parameter].compact if method.equal?(call.callee)
 
               # The tree keeps no parameter of nil_callee for an argument, so the argument can be any parameter.
@@ -611,6 +657,8 @@ module BareRuby
 
                 return [receiver(call) || self_variable(call)]
               end
+              return block_values(call) if block_variables(method).any? { it.equal?(variable) }
+
               values = []
               argument = call.arguments.after
               until argument.terminal?
@@ -618,6 +666,12 @@ module BareRuby
                 argument = argument.after
               end
               values
+            end
+
+            def block_values(call)
+              return [] if creates_receiver?(call) || call.block.after.terminal?
+
+              [call.block.before]
             end
 
             # Follows an exception outward from the node to the rescue clauses that take it. The exception is the node
@@ -703,6 +757,12 @@ module BareRuby
               new_instance.region = make_region(new_instance.span, method.return_variable.type)
               @created[new_instance.region] = new_instance
               @takers[new_instance.region] = method
+            end
+
+            def add_environment_region(environment)
+              region = make_region(environment.span, :"Environment{#{environment.number}}")
+              @created[region] = environment
+              @takers[region] = environment
             end
 
             # A literal in a method that nothing calls has no type and creates no object.
@@ -791,7 +851,7 @@ module BareRuby
 
             # Only new can store the object before it returns it.
             def stored_in(node)
-              return {}.compare_by_identity if LITERALS.include?(node.class)
+              return {}.compare_by_identity if takes_own_region?(node)
 
               flow([node], []).last(2).reduce(:merge)
             end
@@ -856,9 +916,12 @@ module BareRuby
               end
             end
 
-            # A literal creates its object in the region that it takes itself.
+            def takes_own_region?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode) || LITERALS.include?(node.class)
+            end
+
             def methods_called(call)
-              return [call] if LITERALS.include?(call.class)
+              return [call] if takes_own_region?(call)
 
               methods = [call.callee]
               methods << call.nil_callee if call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode)
@@ -1033,6 +1096,7 @@ module BareRuby
             end
 
             def pass_regions_to(call, parameter, regions)
+              return call.regions = regions if call.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
               return call.region = regions.first if LITERALS.include?(call.class)
 
               regions.each { call.region_arguments.insert_before(region_argument(call, parameter, it)) }

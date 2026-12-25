@@ -61,6 +61,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
   def region_ids(node, name) = region_declarations(node, name).map { it.fetch(:id) }
 
+  def region_ids_of_parameters(definition) = children(definition, :region_parameters).map { it.fetch(:id) }
+
   def variable_id(scope, name)
     children(scope, :variables).find { it.fetch(:fields).fetch(:name) == name }.fetch(:id)
   end
@@ -4918,6 +4920,183 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
+    context "with the environment of a closure" do
+      let(:closure_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+          def store(&block)
+            @block = block
+            nil
+          end
+        end
+        class NilClass
+          def call = nil
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Runner
+          def run
+            @running = true
+            yield
+          end
+        end
+      RUBY
+      let(:environments) { nodes_of_kind(tree, :environment) }
+      let(:environment) { environments.fetch(0) }
+      let(:environment_types) { environments.map { :"Environment{#{it.fetch(:fields).fetch(:number)}}" } }
+      let(:regions) { environment.fetch(:fields).fetch(:regions) }
+      let(:literals) { nodes_of_kind(tree, :block) + nodes_of_kind(tree, :lambda) }
+      let(:literal_environments) { literals.map { it.fetch(:fields).fetch(:environment) } }
+      let(:make) { nodes_of_kind(tree, :method_definition).find { it.fetch(:fields).fetch(:name) == :make } }
+      let(:make_scope) { children(make, :body).fetch(0) }
+      let(:make_call) { calls.find { it.fetch(:fields).fetch(:name) == :make } }
+
+      context "with a block that the called method does not keep" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}x = 1
+          Runner.new.run { x = 2 }
+        RUBY
+
+        let(:declarations) { [include(id: regions.fetch(0), fields: { name: nil, type: :"Environment{1}" })] }
+
+        it { expect(environment.fetch(:fields)).to include(number: 1, variables: [variable_id(program_scope, :x)]) }
+        it { expect(region_declarations(program_scope, :body)).to include(*declarations) }
+        it { expect(literal_environments).to eq([environment.fetch(:id)]) }
+      end
+
+      context "with a lambda that the method returns" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def make
+            count = 0
+            -> { count = 1 }
+          end
+          make.call
+        RUBY
+
+        let(:choices) { region_choices_of(make_call, :"Environment{1}") }
+
+        it { expect(region_ids_of_parameters(make)).to eq(regions) }
+        it { expect(region_declarations(program_scope, :body)).to match(choices) }
+        it { expect(environment.fetch(:fields).fetch(:variables)).to eq([variable_id(make_scope, :count)]) }
+      end
+
+      context "with a block that the called method stores in self" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def make
+            count = 0
+            store { count = 1 }
+          end
+          make
+        RUBY
+
+        it { expect(region_ids_of_parameters(make)).to eq(regions) }
+        it { expect(region_declarations(tree, :programs)).to match(region_choices_of(make_call, :"Environment{1}")) }
+      end
+
+      context "with an object that the returned lambda reads" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def make
+            r = Rect.new(1, 2)
+            -> { r.w }
+          end
+          make.call
+        RUBY
+
+        let(:types) { %i[Environment{1} Rect] }
+
+        it { expect(children(make, :region_parameters).map { it.fetch(:fields).fetch(:type) }).to match_array(types) }
+      end
+
+      context "with two lambdas that one run of the method makes" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def make
+            count = 0
+            other = -> { count }
+            other.call
+            -> { count = 1 }
+          end
+          make.call
+        RUBY
+
+        it { expect(literal_environments).to eq([environment.fetch(:id)] * 2) }
+        it { expect(environments.size).to eq(1) }
+      end
+
+      context "with a lambda that captures the variables of a lambda and of the method" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def make
+            first = 1
+            -> do
+              second = 2
+              inner = -> { second = first }
+              inner.call
+            end
+          end
+          make.call
+        RUBY
+
+        let(:ids) { environments.map { it.fetch(:id) } }
+
+        it { expect(literal_environments).to eq(ids) }
+        it { expect(environments.map { it.fetch(:fields).fetch(:outer) }).to eq([nil, ids.fetch(0)]) }
+        it { expect(environments.map { it.fetch(:fields).fetch(:number) }).to eq([1, 2]) }
+      end
+
+      context "with a lambda that reads an instance variable" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def make = -> { @value }
+          make.call
+        RUBY
+
+        it { expect(environment.fetch(:fields).fetch(:variables)).to eq([variable_id(make_scope, :self)]) }
+      end
+
+      context "with a lambda that calls the block of the method" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def make
+            run = -> { yield }
+            run.call
+          end
+          make { 1 }
+        RUBY
+
+        let(:block_variable) { children(make, :block_parameter).fetch(0).fetch(:fields).fetch(:variable) }
+
+        it { expect(environment.fetch(:fields).fetch(:variables)).to eq([block_variable]) }
+      end
+
+      context "with a lambda that captures nothing" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def make = -> { 1 }
+          make.call
+        RUBY
+
+        it { expect(environments).to be_empty }
+        it { expect(literal_environments).to eq([nil]) }
+      end
+
+      context "with a closure of an earlier run of a loop that a variable keeps" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def make
+            count = 0
+            -> { count = 1 }
+          end
+          flag = true
+          last = nil
+          while flag
+            closure = make
+            last = closure if flag
+          end
+          last.call
+        RUBY
+
+        it { expect(region_choices_of(make_call).size).to eq(2) }
+        it { expect(holders_of(make_call)).to eq([[variable_id(program_scope, :last)]]) }
+      end
+    end
+
     context "with an exception in a loop" do
       let(:raising_prelude) { <<~RUBY }
         #{prelude}class Object
@@ -5076,6 +5255,63 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         let(:error) { nodes_of_kind(clause, :variable_definition).find { it.fetch(:fields).fetch(:name) == :e } }
 
         it { expect(holders_of(clause_site)).to eq([[error.fetch(:id), :@rect]]) }
+      end
+    end
+
+    context "with a block that captures the variable of a rescue clause" do
+      let(:capturing_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class NilClass
+          def w = 0
+          def call = nil
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class RectError < StandardError
+          attr_reader :rect
+          def initialize(rect)
+            @rect = rect
+          end
+        end
+        class Runner
+          def run
+            @running = true
+            yield
+          end
+        end
+        flag = true
+        runner = Runner.new
+        later = nil
+      RUBY
+      let(:clause) { nodes_of_kind(tree, :rescue).fetch(0) }
+      let(:environment) { nodes_of_kind(clause, :environment).fetch(0) }
+
+      context "with a block that reads the exception in the clause" do
+        let(:source) { <<~RUBY }
+          #{capturing_prelude}while flag
+            begin
+              Primitive.raise_exception(RectError.new(Rect.new(1, 2)))
+            rescue RectError => e
+              runner.run { e.rect.w }
+            end
+          end
+        RUBY
+
+        let(:error) { nodes_of_kind(clause, :variable_definition).find { it.fetch(:fields).fetch(:name) == :e } }
+        let(:while_node) { nodes_of_kind(tree, :while).fetch(0) }
+        let(:raising_sites) { nodes_of_kind(while_node, :call).select { it.fetch(:fields).fetch(:name) == :new } }
+
+        it { expect(environment.fetch(:fields).fetch(:variables)).to eq([error.fetch(:id)]) }
+        it { expect(region_ids(while_node, :statements)).to include(*environment.fetch(:fields).fetch(:regions)) }
+        it { expect(raising_sites.map { holders_of(it) }).to all(be_empty) }
       end
     end
   end

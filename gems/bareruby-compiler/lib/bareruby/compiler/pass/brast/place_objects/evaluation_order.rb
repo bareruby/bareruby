@@ -11,8 +11,9 @@ module BareRuby
           # uncertain, the order has it, so a variable can seem to be read later but never the other way around.
           # EvaluationOrder stays one class because every step links to the steps that arrive at it.
           class EvaluationOrder # rubocop:disable Metrics/ClassLength
-            # rubocop:disable-next Metrics/MethodLength -- one line makes each table that the steps fill
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one line makes each table that the steps fill
             def initialize(frame)
+              @frame = frame
               @following = []
               @read = {}
               @written = {}
@@ -23,6 +24,8 @@ module BareRuby
               @returning = {}.compare_by_identity
               @runs = {}.compare_by_identity
               @captured = {}.compare_by_identity
+              @clauses = {}.compare_by_identity
+              @assigned_in_literals = {}.compare_by_identity
               step
               frame.sub_code_blocks.each_value { chain(it) }
             end
@@ -31,6 +34,9 @@ module BareRuby
 
             # A loop starts at each run of its body, and a begin starts again at retry.
             def read_from_start?(node, variable) = read?([@started.fetch(node)], variable)
+
+            # Any call can run a block or a lambda that assigns the variable.
+            def assigned_in_literal?(variable) = @assigned_in_literals.key?(variable)
 
             # A variable that something can read once the run of a loop or of the statements of a begin is over.
             def read_after_run?(node, variable)
@@ -42,9 +48,10 @@ module BareRuby
 
             private
 
-            # A block or a lambda can run at any time, so a variable that it reads can always be read later.
+            # A block or a lambda can run at any time, so a variable that it reads can always be read later. The same
+            # goes for a variable outside the frame. The variable of a rescue clause ends with the clause.
             def read?(steps, variable)
-              return true if @captured.key?(variable)
+              return true if always_read?(variable)
 
               visited = {}
               until steps.empty?
@@ -52,11 +59,25 @@ module BareRuby
                 next if visited.key?(current)
 
                 visited[current] = true
-                return true if @read[current].equal?(variable)
+                return true if reads?(current, variable)
 
                 steps += @following.fetch(current) unless @written[current].equal?(variable)
               end
               false
+            end
+
+            def always_read?(variable)
+              !inside?(variable) || (@captured.key?(variable) && !@clauses.key?(variable))
+            end
+
+            def reads?(step, variable)
+              @read[step].equal?(variable) || (@captured.key?(variable) && @clauses.fetch(variable).cover?(step))
+            end
+
+            def inside?(variable)
+              node = variable
+              node = node.parent until node.nil? || node.equal?(@frame)
+              !node.nil?
             end
 
             def steps_after(run, start)
@@ -112,6 +133,8 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode,
                    Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode
                 @captured[node.variable] = true
+                assigned = node.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode)
+                @assigned_in_literals[node.variable] = true if assigned
               end
               node.sub_code_blocks.each_value { |terminal| nodes(terminal).each { capture(it) } }
             end
@@ -264,10 +287,20 @@ module BareRuby
               jumps = @jumps.size
               steps = interrupted_steps do
                 chain(clause.exceptions)
-                @written[step] = clause.variable if clause.variable
+                take_exception(clause.variable) if clause.variable
                 chain(clause.statements)
               end
               ensure_paths(nodes(clause.ensure_clauses), steps, jumps)
+              release_exception(clause.variable) if clause.variable
+            end
+
+            def take_exception(variable)
+              @written[step] = variable
+              @clauses[variable] = (@following.size..)
+            end
+
+            def release_exception(variable)
+              @clauses[variable] = @clauses.fetch(variable).begin...@following.size
             end
 
             # Every way out of the statements evaluates one of the clauses and goes on where it would go without them.

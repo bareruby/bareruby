@@ -53,6 +53,8 @@ module BareRuby
             def ending(objects) = objects.intersect?(@objects) ? [[]] : []
 
             def steps(objects, field)
+              # No variable outside a closure can name what the closure keeps.
+              return if field == :captured
               return [field] unless field == :element
 
               arrays = objects.select { @references.contents(it, :element).any? }

@@ -88,7 +88,8 @@ module BareRuby
             # The value comes from the variables that it reads and from what they keep, so the places name it as long as
             # nothing assigns those before the call.
             def found_again?(call, value, owner, places)
-              return false if variables_read(value).any? { writes?(owner, it) }
+              order = @keepers.order(call)
+              return false if variables_read(value).any? { writes?(owner, it) || order.assigned_in_literal?(it) }
 
               names = places.flat_map(&:last).map { it.is_a?(Integer) ? :element : it }
               !names.intersect?(@assigned.of(owner, running_calls(call, owner)))
