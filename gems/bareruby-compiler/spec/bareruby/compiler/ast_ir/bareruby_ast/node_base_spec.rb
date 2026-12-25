@@ -385,6 +385,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.callee).to equal(copied_referenced) }
       end
 
+      context "with the region of an ArrayNode" do
+        let(:referencing) { ast::ArrayNode.new(span:).tap { it.region = referenced } }
+
+        it { expect(copied_referencing.region).to equal(copied_referenced) }
+      end
+
+      context "with the region of a RangeNode" do
+        let(:referencing) { ast::RangeNode.new(span:, exclude_end: false).tap { it.region = referenced } }
+
+        it { expect(copied_referencing.region).to equal(copied_referenced) }
+      end
+
       context "with the region of a NewInstanceNode" do
         let(:referencing) { ast::NewInstanceNode.new(span:, forwarding: true).tap { it.region = referenced } }
 

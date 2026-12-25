@@ -7,7 +7,8 @@ module BareRuby
     module Pass
       module BRAST
         class PlaceObjects
-          # Counts how many of the given calls one path through a method can evaluate. The body of a loop counts once.
+          # Counts how many of the given calls and literals one path through a method can evaluate. The body of a loop
+          # counts once.
           # Where the paths are not told apart, the count is the larger one.
           # UseCounter stays one class because the count of every node depends on the paths that arrive at it.
           class UseCounter # rubocop:disable Metrics/ClassLength

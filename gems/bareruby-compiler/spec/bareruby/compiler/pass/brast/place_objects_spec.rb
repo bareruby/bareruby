@@ -12,6 +12,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
   def region_of(site, type = :Rect) = regions_of(site, type).fetch(0)
 
+  def literal_region(literal, type)
+    include(id: literal.fetch(:fields).fetch(:region), fields: { name: nil, type: })
+  end
+
   def regions_of(site, *types)
     region_arguments = children(site, :region_arguments)
     types.each_with_index.map do |type, index|
@@ -73,6 +77,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     let(:tree) { pass.result.to_tree }
     let(:calls) { nodes_of_kind(tree, :call) }
     let(:sites) { calls.select { it.fetch(:fields).fetch(:name) == :new } }
+    let(:arrays) { nodes_of_kind(tree, :array) }
     let(:program_scope) { children(children(tree, :programs).fetch(0), :scope).fetch(0) }
 
     context "with an object read in the whole method and one read only in the body of an if" do
@@ -327,7 +332,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         rects
       RUBY
 
-      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+      let(:array_region) { literal_region(arrays.fetch(0), :"Array[Rect]") }
+
+      it { expect(region_declarations(program_scope, :body)).to match([array_region, *sites.map { region_of(it) }]) }
     end
 
     context "with an object that break passes to the variable that takes the value of a loop" do
@@ -408,7 +415,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         nil
       RUBY
 
-      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+      let(:array_region) { literal_region(arrays.fetch(0), :"Array[Rect?]") }
+
+      it { expect(region_declarations(program_scope, :body)).to match([array_region, *sites.map { region_of(it) }]) }
     end
 
     context "with an object passed to a method that returns the parameter only through a recursive call" do
@@ -435,7 +444,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         nil
       RUBY
 
-      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+      let(:array_region) { literal_region(arrays.fetch(0), :"Array[Rect]") }
+
+      it { expect(region_declarations(program_scope, :body)).to match([array_region, *sites.map { region_of(it) }]) }
     end
 
     context "with an object that receives a call to a method that returns self through super" do
@@ -717,7 +728,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           nil
         RUBY
 
-        it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+        let(:array_region) { literal_region(arrays.fetch(0), :"Array[Rect]") }
+
+        it { expect(region_declarations(program_scope, :body)).to match([array_region, *sites.map { region_of(it) }]) }
       end
 
       context "with an object assigned to an element through a second variable" do
@@ -732,7 +745,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           nil
         RUBY
 
-        it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+        let(:array_region) { literal_region(arrays.fetch(0), :"Array[Rect?]") }
+
+        it { expect(region_declarations(program_scope, :body)).to match([array_region, region_of(sites.fetch(0))]) }
       end
 
       context "with an element read after the last read of the array" do
@@ -746,7 +761,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           nil
         RUBY
 
-        it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+        let(:array_region) { literal_region(arrays.fetch(0), :"Array[Rect]") }
+
+        it { expect(region_declarations(program_scope, :body)).to match([array_region, region_of(sites.fetch(0))]) }
       end
 
       context "with a number read out of an array after the last read of an object" do
@@ -763,6 +780,255 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         let(:array) { nodes_of_kind(nodes_of_kind(tree, :if).fetch(0), :array).fetch(0) }
 
         it { expect(region_declarations(array, :elements)).to match([region_of(sites.fetch(0))]) }
+      end
+    end
+
+    context "with array and range literals" do
+      let(:array_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Array
+          def length = Primitive.array_length
+          def [](index) = Primitive.array_element(index)
+        end
+        flag = true
+      RUBY
+      let(:ranges) { nodes_of_kind(tree, :range) }
+      let(:program_body) { region_declarations(program_scope, :body) }
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+
+      context "with an array and a range read after the if that creates them and ones read only in the if" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}outer = nil
+          range = nil
+          if flag
+            outer = [1, 2]
+            range = 1..2.5
+            inner = [1.5]
+            inner.length
+            (3..)
+            nil
+          end
+          [outer, nil]
+          range
+          nil
+        RUBY
+
+        let(:if_node) { nodes_of_kind(tree, :if).fetch(0) }
+        let(:outer_region) { literal_region(arrays.fetch(0), :"Array[Int32]") }
+        let(:inner_region) { literal_region(arrays.fetch(1), :"Array[Float]") }
+        let(:last_region) { literal_region(arrays.fetch(2), :"Array[Array[Int32]?]") }
+        let(:range_region) { literal_region(ranges.fetch(0), :"Range[Int32, Float]") }
+        let(:inner_range_region) { literal_region(ranges.fetch(1), :"Range[Int32, nil]") }
+
+        it { expect(program_body).to match([outer_region, range_region, last_region]) }
+        it { expect(region_declarations(if_node, :statements)).to match([inner_region, inner_range_region]) }
+      end
+
+      context "with an array in an array whose element a variable takes" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}inner = nil
+          if flag
+            outer = [[1]]
+            inner = outer[0]
+          end
+          inner
+          nil
+        RUBY
+
+        let(:outer_region) { literal_region(arrays.fetch(0), :"Array[Array[Int32]]") }
+        let(:inner_region) { literal_region(arrays.fetch(1), :"Array[Int32]") }
+
+        it { expect(program_body).to match([outer_region, inner_region]) }
+      end
+
+      context "with an array and a range that initialize stores" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}class Holder
+            def initialize
+              @list = [1, 2]
+              @range = 1..2
+            end
+          end
+          holder = Holder.new
+          holder
+          nil
+        RUBY
+
+        let(:holder_initialize) { method_definitions.find { nodes_of_kind(it, :array).any? } }
+        let(:list_region) { literal_region(arrays.fetch(0), :"Array[Int32]") }
+        let(:range_region) { literal_region(ranges.fetch(0), :"Range[Int32, Int32]") }
+        let(:holder_regions) { regions_of(sites.last, :Holder, :"Array[Int32]", :"Range[Int32, Int32]") }
+
+        it { expect(children(holder_initialize, :region_parameters)).to match([list_region, range_region]) }
+        it { expect(program_body).to match(holder_regions) }
+      end
+
+      context "with an array and a range that a method assigns to global variables" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}def keep
+            $list = [1, 2]
+            $range = 1..2
+            nil
+          end
+          keep
+        RUBY
+
+        let(:keep_call) { calls.last }
+        let(:kept_regions) { regions_of(keep_call, :"Array[Int32]", :"Range[Int32, Int32]") }
+
+        it { expect(region_declarations(tree, :programs)).to match(kept_regions) }
+      end
+
+      context "with an array and a range in a method that nothing calls" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}def unused
+            [1, 2]
+            1..2
+          end
+        RUBY
+
+        it { expect([*arrays, *ranges].map { it.fetch(:fields).fetch(:region) }).to match([nil, nil]) }
+      end
+
+      context "with an array and a range that a method returns through another method" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}def make = [1, 2]
+          def span
+            range = 1..2
+            range
+          end
+          def pick = make
+          a = pick
+          b = pick
+          c = span
+          nil
+        RUBY
+
+        let(:make) { method_definitions.find { it.fetch(:fields).fetch(:name) == :make } }
+        let(:span) { method_definitions.find { it.fetch(:fields).fetch(:name) == :span } }
+        let(:pick) { method_definitions.find { it.fetch(:fields).fetch(:name) == :pick } }
+        let(:pick_call) { nodes_of_kind(pick, :call).fetch(0) }
+        let(:program_calls) { calls - method_definitions.flat_map { nodes_of_kind(it, :call) } }
+        let(:list_region) { literal_region(arrays.fetch(0), :"Array[Int32]") }
+        let(:range_region) { literal_region(ranges.fetch(0), :"Range[Int32, Int32]") }
+        let(:pick_regions) { program_calls.first(2).map { region_of(it, :"Array[Int32]") } }
+        let(:span_region) { region_of(program_calls.fetch(2), :"Range[Int32, Int32]") }
+
+        it { expect(children(make, :region_parameters)).to match([list_region]) }
+        it { expect(children(span, :region_parameters)).to match([range_region]) }
+        it { expect(children(pick, :region_parameters)).to match([region_of(pick_call, :"Array[Int32]")]) }
+        it { expect(program_body).to match([*pick_regions, span_region]) }
+      end
+
+      context "with arrays that a method returns inside another array" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}def row(n) = [n]
+          def table = [row(1), row(2)]
+          a = table
+          nil
+        RUBY
+
+        let(:table) { method_definitions.find { it.fetch(:fields).fetch(:name) == :table } }
+        let(:row_regions) { nodes_of_kind(table, :call).map { region_of(it, :"Array[Int32]") } }
+        let(:table_region) { literal_region(arrays.fetch(1), :"Array[Array[Int32]]") }
+
+        it { expect(children(table, :region_parameters)).to match([table_region, *row_regions]) }
+      end
+
+      context "with a recursive method that returns an array only from its last call" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}def make(done)
+            return [1, 2] if done
+            make(true)
+          end
+          a = make(false)
+          nil
+        RUBY
+
+        let(:make) { method_definitions.find { it.fetch(:fields).fetch(:name) == :make } }
+        let(:make_call) { nodes_of_kind(make, :call).fetch(0) }
+        let(:list_region) { literal_region(arrays.fetch(0), :"Array[Int32]") }
+
+        it { expect(children(make, :region_parameters)).to match([list_region]) }
+        it { expect(children(make, :region_parameters)).to match([region_of(make_call, :"Array[Int32]")]) }
+        it { expect(children(make, :moved_regions)).to be_empty }
+      end
+
+      context "with a recursive method that returns an array of its own after another call of itself" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}def make(list, done)
+            return list if done
+            make([1], true)
+            [2]
+          end
+          a = make([3], false)
+          nil
+        RUBY
+
+        let(:make) { method_definitions.find { it.fetch(:fields).fetch(:name) == :make } }
+        let(:make_call) { nodes_of_kind(make, :call).fetch(0) }
+        let(:own_region) { literal_region(arrays.fetch(1), :"Array[Int32]") }
+        let(:passed_region) { children(make_call, :region_arguments).fetch(0).fetch(:fields).fetch(:region) }
+
+        it { expect(children(make, :region_parameters)).to match([own_region]) }
+        it { expect(children(make, :moved_regions)).to be_empty }
+        it { expect(passed_region).not_to eq(arrays.fetch(1).fetch(:fields).fetch(:region)) }
+      end
+
+      context "with a recursive method that returns the array of each call inside the one before it" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}class Node
+            attr_accessor :child, :list
+          end
+          def build(done)
+            node = Node.new
+            node.list = [1, 2]
+            node.child = build(true) unless done
+            node
+          end
+          a = build(false)
+          nil
+        RUBY
+
+        let(:build) { method_definitions.find { it.fetch(:fields).fetch(:name) == :build } }
+        let(:build_scope) { children(build, :body).fetch(0) }
+        let(:list_region) { literal_region(arrays.fetch(0), :"Array[Int32]") }
+
+        it { expect(region_declarations(build_scope, :body)).to include(list_region) }
+        it { expect(children(build, :region_parameters)).to be_empty }
+        it { expect(children(build, :moved_regions).size).to eq(3) }
+      end
+
+      context "with a recursive method that stores an array in a parameter in each call" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}class Node
+            attr_accessor :list
+          end
+          def fill(node, done)
+            node.list = [1, 2]
+            fill(node, true) unless done
+            nil
+          end
+          node = Node.new
+          fill(node, false)
+          nil
+        RUBY
+
+        let(:fill) { method_definitions.find { it.fetch(:fields).fetch(:name) == :fill } }
+        let(:fill_scope) { children(fill, :body).fetch(0) }
+        let(:fill_calls) { calls.select { it.fetch(:fields).fetch(:name) == :fill } }
+        let(:recursive_call) { fill_calls.find { nodes_of_kind(fill, :call).include?(it) } }
+        let(:program_call) { (fill_calls - [recursive_call]).fetch(0) }
+        let(:received_region) { received_region_of(recursive_call) }
+        let(:list_region) { literal_region(arrays.fetch(0), :"Array[Int32]") }
+        let(:node_parameter) { children(fill, :positional_parameters).fetch(0).fetch(:fields).fetch(:variable) }
+        let(:destinations) { children(fill, :moved_regions).map { it.fetch(:fields).fetch(:destinations) } }
+
+        it { expect(region_declarations(fill_scope, :body)).to match([list_region, received_region]) }
+        it { expect(destinations).to match([[node_parameter], [node_parameter]]) }
+        it { expect(program_body).to include(received_region_of(program_call)) }
       end
     end
 
@@ -2261,6 +2527,56 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         let(:expected_regions) { [created_region, *exception_regions_of(raises.fetch(0), :Rect)] }
 
         it { expect(region_declarations(run_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an array and a range that an exception takes out of the method" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}class ListError < StandardError
+            attr_reader :list
+            def initialize(list)
+              @list = list
+              @range = 1..2
+            end
+          end
+          def run
+            Primitive.raise_exception(ListError.new([1, 2]))
+          end
+          begin
+            run
+          rescue ListError
+            nil
+          end
+        RUBY
+
+        let(:list_region) { arrays.fetch(0).fetch(:fields).fetch(:region) }
+        let(:exception_regions) { nodes_of_kind(run, :exception_region).map { it.values_at(:id, :fields) } }
+        let(:types) { exception_regions.map { it.fetch(1).fetch(:type) } }
+
+        it { expect(exception_regions).to include([list_region, { type: :"Array[Int32]" }]) }
+        it { expect(types).to contain_exactly(:"Array[Int32]", :ListError, :"Range[Int32, Int32]") }
+      end
+
+      context "with an array that an exception holds only until its own method rescues it" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}class ListError < StandardError
+            def initialize(list)
+              @list = list
+            end
+          end
+          def run
+            begin
+              Primitive.raise_exception(ListError.new([1, 2]))
+            rescue ListError
+              nil
+            end
+          end
+          run
+        RUBY
+
+        let(:list_region) { literal_region(arrays.fetch(0), :"Array[Int32]") }
+
+        it { expect(region_declarations(run_scope, :body)).to include(list_region) }
+        it { expect(children(run, :region_parameters)).to be_empty }
       end
 
       context "with an exception that leaves the method that creates it" do
