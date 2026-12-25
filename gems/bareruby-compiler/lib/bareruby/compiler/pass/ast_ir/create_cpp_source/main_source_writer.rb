@@ -17,7 +17,10 @@ module BareRuby
               *LOOPS, Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
               Compiler::ASTIR::BareRubyAST::NextNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode
             ].freeze
-            CALLS = [Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode].freeze
+            CALLS = [
+              Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
+              Compiler::ASTIR::BareRubyAST::NewInstanceNode
+            ].freeze
             FUNCTION_KINDS = %i[def attr_reader attr_writer].freeze
             NAMED_DEFINITIONS = [
               Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode
@@ -891,6 +894,7 @@ module BareRuby
                 node.type
               in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)
               in Compiler::ASTIR::BareRubyAST::ReturnNode then :never
+              in Compiler::ASTIR::BareRubyAST::SuperNode then node.callee.return_variable.type
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then instance_type(node)
               end
             end
@@ -910,6 +914,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then read_instance_variable(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
+              in Compiler::ASTIR::BareRubyAST::SuperNode then lowered_call(node, nil, value_used: true).last
               in Compiler::ASTIR::BareRubyAST::IfNode then if_expression(node)
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_expression(node)
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
@@ -1416,6 +1421,9 @@ module BareRuby
               case node
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode[region:]
                 [new_instance_lines(node, indent), (region_code(region) if value_used)]
+              in Compiler::ASTIR::BareRubyAST::SuperNode
+                lines, codes, evaluations = lowered_operands(argument_pairs(node), indent)
+                [lines, comma_code([*evaluations, invocation(node, node.callee, codes)])]
               in _ if skipped_call?(node) then lowered(node.receiver.before, indent)
               else lowered_method_call(node, indent, value_used:)
               end
