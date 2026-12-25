@@ -1,11 +1,15 @@
 # frozen_string_literal: true
 
+require_relative "cpp_types"
+
 module BareRuby
   module Compiler
     module Pass
       module ASTIR
         class CreateCppSource
           class MainSourceWriter # rubocop:disable Metrics/ClassLength -- one class writes every kind of node into main.cpp
+            include CppTypes
+
             LOOPS = [Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode].freeze
             NAMED_DEFINITIONS = [
               Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode
@@ -52,9 +56,10 @@ module BareRuby
             Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
             Storage = Data.define(:name, :type, :initialized)
 
-            def initialize(root, reachable_code)
+            def initialize(root, reachable_code, native_headers)
               @root = root
               @reachable_code = reachable_code
+              @native_headers = native_headers
               @program = nil
               @names = {}.compare_by_identity
               @structs = { Object: "Object" }
@@ -65,7 +70,8 @@ module BareRuby
             end
 
             def source
-              lines = ["#include <cstdint>", "#include \"nilable.hpp\"", "", *namespace_lines, ""]
+              headers = ["nilable.hpp", *@native_headers.names].map { "#include \"#{it}\"" }
+              lines = ["#include <cstdint>", *headers, "", *namespace_lines, ""]
               lines.push("int main() {", "  ::BareRuby::aot::Object main_object{};")
               lines.concat(region_lines(@root.programs, "  "))
               evaluated(@root.programs).each { lines.concat(program_lines(it)) }
@@ -300,15 +306,18 @@ module BareRuby
             # Calls that pass different parameters call different copies of a method, so a parameter that no
             # argument of the program passes is a local variable that always takes its default value.
             def bound_variables(method)
+              return [self_variable(method.body.after), *parameters(method).map(&:variable)] if native?(method)
+
               passed = parameters(method).map(&:variable).select { @passed_variables.key?(it) }
               [self_variable(method.body.after), *variables(method.region_parameters), *passed]
             end
 
+            def native?(method) = method.kind == :native_def
+
             def parameter_variables(method) = bound_variables(method).reject { valueless?(it.type) }
 
             def function_header(method, parameters)
-              type = method.return_variable.type
-              "#{valueless?(type) ? "void" : cpp_type(type)} #{@names.fetch(method)}(#{parameters.join(", ")})"
+              "#{return_type(method)} #{@names.fetch(method)}(#{parameters.join(", ")})"
             end
 
             def function_lines(method)
@@ -845,33 +854,12 @@ module BareRuby
               "2" if variable.type == :Bool?
             end
 
-            def cpp_type(type)
-              case type
-              in _ if instance?(type) then "#{struct_type(type)}*"
-              in :Float then "float"
-              in :Bool | /\A#<Class:.*\?\z/ then "bool"
-              in :Bool? then "uint8_t"
-              in /\?\z/ then "::BareRuby::Nilable<#{cpp_type(non_nil_type(type))}>"
-              in /\AU?Int\d+\z/ then "#{type.downcase}_t"
-              end
-            end
-
             def struct_type(type) = "::BareRuby::aot::#{@structs.fetch(non_nil_type(type))}"
 
             # An instance is a pointer to its struct, and nil is the null pointer.
             def instance?(type) = @structs.key?(non_nil_type(type))
 
-            def nilable?(type) = type.end_with?("?")
-
-            def non_nil_type(type) = type.to_s.delete_suffix("?").to_sym
-
-            def class_value?(type) = type.start_with?("#<Class:") && !nilable?(type)
-
             def nilable_class?(type) = nilable?(type) && class_value?(non_nil_type(type))
-
-            # The type alone tells which class or module a value is, so it has no C++ value to store or pass.
-            # A method whose type is never gives no value either.
-            def valueless?(type) = %i[nil never].include?(type) || class_value?(type)
 
             # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case gives the type of every kind of expression
             def expression_type(node)
@@ -1163,7 +1151,8 @@ module BareRuby
             def invocation(node, callee, codes)
               codes = codes.merge(chain(node.region_arguments).to_h { [it.parameter, region_code(it.region)] })
               arguments = parameter_variables(callee).map { codes.fetch(it) { @names.fetch(@self_variable) } }
-              "::BareRuby::aot::#{@names.fetch(callee)}(#{arguments.join(", ")})"
+              function = native?(callee) ? @native_headers.function_name(callee) : "::BareRuby::aot::#{@names.fetch(callee)}"
+              "#{function}(#{arguments.join(", ")})"
             end
 
             # A chain written inside an expression has no line for the declaration of its region, so the region is
@@ -1318,7 +1307,7 @@ module BareRuby
               invocation(node, callee, codes)
             end
 
-            def passed_code(value, codes, type) = convert(codes[value], expression_type(value), type)
+            def passed_code(value, codes, type) = argument_code(codes[value], expression_type(value), type)
 
             # A C++ expression cannot hold a jump or a loop, so an expression that has one is written as
             # the statements that run before it and the expression that reads what they left.
@@ -1462,7 +1451,7 @@ module BareRuby
             end
 
             def held_operand(value, type, indent)
-              return [convert(value_code(value), expression_type(value), type), []] if constant?(value)
+              return [argument_code(value_code(value), expression_type(value), type), []] if constant?(value)
               return [nil, statement_lines(value, nil, indent)] if valueless?(type)
 
               name = temporary(value, type)
@@ -1482,7 +1471,9 @@ module BareRuby
               receiver = node.receiver.before
               return argument_pairs(node) if receiver.terminal?
 
-              [[self_variable(node.callee.body.after), receiver, expression_type(receiver)], *argument_pairs(node)]
+              variable = self_variable(node.callee.body.after)
+              type = native?(node.callee) ? variable.type : expression_type(receiver)
+              [[variable, receiver, type], *argument_pairs(node)]
             end
 
             def argument_pairs(node)
@@ -1507,7 +1498,7 @@ module BareRuby
             end
 
             def operand_code(value, type, held)
-              code = convert(value_code(value), expression_type(value), type)
+              code = argument_code(value_code(value), expression_type(value), type)
               return [nil, (code unless constant?(value) || pure?(value))] if valueless?(type)
               return [code, nil] unless held && !constant?(value)
 
@@ -1550,6 +1541,15 @@ module BareRuby
               return "(#{code} == 1)" if storage_type == :Bool?
 
               "#{code}.value"
+            end
+
+            # A native method may take an integer wider than the value passed to it.
+            def argument_code(code, from_type, to_type)
+              converted = convert(code, from_type, to_type)
+              value_type = non_nil_type(from_type)
+              return converted if value_type == to_type || ![value_type, to_type].all?(/\AU?Int\d+\z/)
+
+              "static_cast<#{cpp_type(to_type)}>(#{converted})"
             end
 
             def convert(code, from_type, to_type)

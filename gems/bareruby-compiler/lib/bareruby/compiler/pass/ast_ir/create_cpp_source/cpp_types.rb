@@ -1,0 +1,42 @@
+# frozen_string_literal: true
+
+module BareRuby
+  module Compiler
+    module Pass
+      module ASTIR
+        class CreateCppSource
+          # The class that includes this module tells which classes have a struct by instance? and struct_type.
+          module CppTypes
+            private
+
+            def cpp_type(type)
+              case type
+              in _ if instance?(type) then "#{struct_type(type)}*"
+              in :Float then "float"
+              in :Bool | /\A#<Class:.*\?\z/ then "bool"
+              in :Bool? then "uint8_t"
+              in /\?\z/ then "::BareRuby::Nilable<#{cpp_type(non_nil_type(type))}>"
+              in /\AU?Int\d+\z/ then "#{type.downcase}_t"
+              end
+            end
+
+            def return_type(method)
+              type = method.return_variable.type
+              valueless?(type) ? "void" : cpp_type(type)
+            end
+
+            def nilable?(type) = type.end_with?("?")
+
+            def non_nil_type(type) = type.to_s.delete_suffix("?").to_sym
+
+            def class_value?(type) = type.start_with?("#<Class:") && !nilable?(type)
+
+            # The type alone tells which class or module a value is, so it has no C++ value to store or pass.
+            # A method whose type is never gives no value either, and a native method without self: has no type for it.
+            def valueless?(type) = [nil, :nil, :never].include?(type) || class_value?(type)
+          end
+        end
+      end
+    end
+  end
+end

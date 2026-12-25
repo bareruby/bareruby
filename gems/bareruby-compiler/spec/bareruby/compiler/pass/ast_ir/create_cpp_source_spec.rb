@@ -7857,5 +7857,300 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with native methods that take and return integers, Floats and Bools" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :+, function: :plus_ovl_int, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :+, function: :plus_ovl_float, returns: Float, parameters: { self: Int, other: Float }
+          Primitive.native_def :<=>, function: :cmp_ovl_float, returns: Int?, parameters: { self: Int, other: Float }
+        end
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int, line: Bool }
+        end
+        a = 1 + 2
+        b = a + 1.5
+        c = a <=> b
+        show(a + 4, true)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_1{&main_object};
+            int32_t a_2{};
+            float b_3{};
+            ::BareRuby::Nilable<int32_t> c_4{};
+            int32_t arg_5{};
+            float arg_6{};
+            a_2 = ::BareRuby::Integer::plus_ovl_int(1, 2);
+            b_3 = ::BareRuby::Integer::plus_ovl_float(a_2, 1.5f);
+            c_4 = (arg_5 = a_2, arg_6 = b_3, ::BareRuby::Integer::cmp_ovl_float(arg_5, arg_6));
+            ::BareRuby::Object::show(::BareRuby::Integer::plus_ovl_int(a_2, 4), true);
+          }
+        }
+      CPP
+
+      let(:expected_header) { <<~CPP }
+        #pragma once
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::Integer {
+        int32_t plus_ovl_int(int32_t, int32_t);
+        float plus_ovl_float(int32_t, float);
+        ::BareRuby::Nilable<int32_t> cmp_ovl_float(int32_t, float);
+        }
+        namespace BareRuby::Object {
+        void show(int32_t, bool);
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        int32_t BareRuby::Integer::plus_ovl_int(int32_t self, int32_t other) { return self + other; }
+        float BareRuby::Integer::plus_ovl_float(int32_t self, float other) { return self + other; }
+        BareRuby::Nilable<int32_t> BareRuby::Integer::cmp_ovl_float(int32_t self, float other) {
+          return {true, self < other ? -1 : self > other};
+        }
+        void BareRuby::Object::show(int32_t value, bool line) { std::printf(line ? "%d\\n" : "%d", value); }
+      CPP
+
+      it { expect(files.keys).to contain_exactly("main.cpp", "nilable.hpp", "main.native.hpp") }
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(files.fetch("main.native.hpp")).to eq(expected_header) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("7\n") }
+    end
+
+    context "with native methods that take integers wider than the receiver and the arguments" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :add, function: :add, returns: Int64, parameters: { self: Int64, other: Int64 }
+          Primitive.native_def :one, function: :one, returns: Int, parameters: {}
+          Primitive.native_def :low, function: :low, returns: Byte, parameters: { self: Int }
+          Primitive.native_def :mask, function: :mask, returns: UInt32, parameters: { self: UInt32, other: UInt32 }
+        end
+        def maybe(c) = c ? 5 : nil
+        a = 1.add(2)
+        b = 1.one.add(2.one)
+        c = maybe(true)&.add(3)
+        d = 1.low
+        e = d.mask(d)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        ::BareRuby::Nilable<int32_t> maybe_1(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> maybe_1(::BareRuby::aot::Object* self_2, bool c_3) {
+          if (c_3) {
+            return ::BareRuby::Nilable<int32_t>{true, 5};
+          } else {
+            return ::BareRuby::Nilable<int32_t>{};
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_4{&main_object};
+            int64_t a_5{};
+            int64_t b_6{};
+            ::BareRuby::Nilable<int64_t> c_7{};
+            uint8_t d_8{};
+            uint32_t e_9{};
+            int64_t arg_10{};
+            int64_t arg_11{};
+            ::BareRuby::Nilable<int32_t> arg_12{};
+            uint32_t arg_13{};
+            uint32_t arg_14{};
+            a_5 = ::BareRuby::Integer::add(static_cast<int64_t>(1), static_cast<int64_t>(2));
+            b_6 = (arg_10 = static_cast<int64_t>(::BareRuby::Integer::one()), \
+        arg_11 = static_cast<int64_t>(::BareRuby::Integer::one()), ::BareRuby::Integer::add(arg_10, arg_11));
+            arg_12 = ::BareRuby::aot::maybe_1(self_4, true);
+            if (arg_12.present) {
+              c_7 = ::BareRuby::Nilable<int64_t>{true, \
+        ::BareRuby::Integer::add(static_cast<int64_t>(arg_12.value), static_cast<int64_t>(3))};
+            } else {
+              c_7 = ::BareRuby::Nilable<int64_t>{};
+            }
+            d_8 = ::BareRuby::Integer::low(1);
+            e_9 = (arg_13 = static_cast<uint32_t>(d_8), arg_14 = static_cast<uint32_t>(d_8), \
+        ::BareRuby::Integer::mask(arg_13, arg_14));
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with calls of native methods that do not take their receiver" do
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :next, function: :next, returns: Int, parameters: { self: Int }
+          Primitive.native_def :zero, function: :zero, returns: Int, parameters: {}
+          Primitive.native_def :pick, function: :pick, returns: Int, parameters: { other: Int }
+        end
+        a = 1
+        b = a.zero
+        c = a.next.zero
+        d = a.next.pick(a.next)
+        a.next.pick(b.next)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_1{&main_object};
+            int32_t a_2{};
+            int32_t b_3{};
+            int32_t c_4{};
+            int32_t d_5{};
+            int32_t arg_6{};
+            int32_t arg_7{};
+            a_2 = 1;
+            b_3 = ::BareRuby::Integer::zero();
+            c_4 = (::BareRuby::Integer::next(a_2), ::BareRuby::Integer::zero());
+            d_5 = (::BareRuby::Integer::next(a_2), arg_6 = ::BareRuby::Integer::next(a_2), \
+        ::BareRuby::Integer::pick(arg_6));
+            (::BareRuby::Integer::next(a_2), arg_7 = ::BareRuby::Integer::next(b_3), ::BareRuby::Integer::pick(arg_7));
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with native methods that no call reaches, that a method replaces and that name a namespace" do
+      let(:source) { <<~RUBY }
+        module Board
+          class Led
+            Primitive.native_def :on, function: :on, returns: nil, parameters: { level: Int }
+            Primitive.native_def :off, function: :off, namespace: "BareRuby::Board", returns: nil, parameters: {}
+            Primitive.namespace = "BareRuby::Pwm"
+            Primitive.native_def :dim, function: :dim, returns: Bool?, parameters: { level: Byte, state: nil }
+            def on(level) = level
+          end
+        end
+        Primitive.native_def :tick, function: :tick, returns: nil, parameters: {}
+        tick
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_1{&main_object};
+            ::BareRuby::Object::tick();
+          }
+        }
+      CPP
+
+      let(:expected_header) { <<~CPP }
+        #pragma once
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::Board::Led {
+        void on(int32_t);
+        }
+        namespace BareRuby::Board {
+        void off();
+        }
+        namespace BareRuby::Pwm {
+        uint8_t dim(uint8_t);
+        }
+        namespace BareRuby::Object {
+        void tick();
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(files.fetch("main.native.hpp")).to eq(expected_header) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with native methods in files of the same name and in the file of the program" do
+      let(:pin_source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :high, function: :high, returns: nil, parameters: { self: Int }
+        end
+      RUBY
+      let(:pwm_source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :duty, function: :duty, returns: nil, parameters: { self: Int, level: Int }
+        end
+      RUBY
+      let(:source) { <<~RUBY }
+        class Integer
+          Primitive.native_def :wait, function: :wait, returns: nil, parameters: { self: Int }
+        end
+        1.high
+        2.duty(50)
+        3.wait
+      RUBY
+
+      before do
+        { "pin/led.rb" => pin_source, "pwm/led.rb" => pwm_source }.each do |path, text|
+          Dir.mkdir(File.dirname(path))
+          File.write(path, text)
+          program = BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new(path).run.result.root.programs.after.detach
+          created_ast.root.programs.insert_before(program)
+        end
+      end
+
+      let(:expected_includes) { "#include \"main.native.hpp\"\n#include \"led.native.hpp\"\n" }
+      let(:led_header) { <<~CPP }
+        #pragma once
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::Integer {
+        void high(int32_t);
+        void duty(int32_t, int32_t);
+        }
+      CPP
+
+      it { expect(files.keys).to contain_exactly("main.cpp", "nilable.hpp", "main.native.hpp", "led.native.hpp") }
+      it { expect(files.fetch("main.cpp")).to include(expected_includes) }
+      it { expect(files.fetch("led.native.hpp")).to eq(led_header) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end
