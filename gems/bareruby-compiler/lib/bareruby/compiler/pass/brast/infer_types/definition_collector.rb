@@ -168,7 +168,8 @@ module BareRuby
                 includes << name unless includes.include?(name)
                 argument = argument.before
               end
-              call.delete
+              # Deleting the call would make the statement before it the value of the body.
+              call.replace(Compiler::ASTIR::BareRubyAST::NilNode.new(span: call.span))
             end
 
             def replace_undef_method(owner, call)

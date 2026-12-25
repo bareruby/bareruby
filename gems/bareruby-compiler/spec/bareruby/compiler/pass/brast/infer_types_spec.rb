@@ -150,7 +150,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
       let(:constant_read_node2) { children(a_class, :constant_path).fetch(0) }
       let(:scope_node2) { children(a_class, :body).fetch(0) }
       let(:variable_definition_node2) { children(scope_node2, :variables).fetch(0) }
-      let(:constant_read_node3) { children(scope_node2, :body).fetch(0) }
+      let(:nil_node) { children(scope_node2, :body).fetch(0) }
+      let(:nil_node2) { children(scope_node2, :body).fetch(1) }
+      let(:constant_read_node3) { children(scope_node2, :body).fetch(2) }
 
       it do # rubocop:disable Metrics/BlockLength
         expect(variable_definitions.size).to eq(1)
@@ -224,7 +226,17 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
         expect(variable_definition_node2[:fields].fetch(:type)).to eq(:"#<Class:A>")
         expect(populated_blocks(variable_definition_node2)).to be_empty
         expect(scope_node2[:blocks][:body][:reachable]).to be_nil
-        expect(children(scope_node2, :body).size).to eq(1)
+        expect(children(scope_node2, :body).size).to eq(3)
+
+        expect(nil_node[:kind]).to eq(:nil)
+        expect(nil_node[:line]).to eql(9)
+        expect(nil_node[:fields].compact).to be_empty
+        expect(populated_blocks(nil_node)).to be_empty
+
+        expect(nil_node2[:kind]).to eq(:nil)
+        expect(nil_node2[:line]).to eql(10)
+        expect(nil_node2[:fields].compact).to be_empty
+        expect(populated_blocks(nil_node2)).to be_empty
 
         expect(constant_read_node3[:kind]).to eq(:constant_read)
         expect(constant_read_node3[:line]).to eql(11)

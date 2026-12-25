@@ -3062,6 +3062,75 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(gxx_errors(files)).to be_empty }
     end
 
+    context "with definitions whose bodies end with an include or an extend and whose values are used" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        module M
+        end
+        $a = 6
+        $a = class Foo
+          3
+          include M
+        end
+        $b = 7
+        $b = module Util
+          3
+          extend M
+        end
+        $c = 8
+        $c = class << Foo
+          3
+          include M
+        end
+        d = if class Foo; true; extend M; end then 1 else 2 end
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        ::BareRuby::Nilable<int32_t> a_1{};
+        ::BareRuby::Nilable<int32_t> b_2{};
+        ::BareRuby::Nilable<int32_t> c_3{};
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_4{&main_object};
+            int32_t d_5{};
+            ::BareRuby::aot::a_1 = ::BareRuby::Nilable<int32_t>{true, 6};
+            {
+              3;
+              ::BareRuby::aot::a_1 = ::BareRuby::Nilable<int32_t>{};
+            }
+            ::BareRuby::aot::b_2 = ::BareRuby::Nilable<int32_t>{true, 7};
+            {
+              3;
+              ::BareRuby::aot::b_2 = ::BareRuby::Nilable<int32_t>{};
+            }
+            ::BareRuby::aot::c_3 = ::BareRuby::Nilable<int32_t>{true, 8};
+            {
+              3;
+              ::BareRuby::aot::c_3 = ::BareRuby::Nilable<int32_t>{};
+            }
+            {
+              true;
+            }
+            d_5 = 2;
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
     context "with methods of a class and a module themselves and with values that are a class" do
       let(:source) { <<~RUBY }
         class BasicObject
