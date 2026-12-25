@@ -27459,6 +27459,26 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       end
     end
 
+    context "with an or-assignment of a class and an and-assignment of nil to the constant of the class" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Foo
+        end
+        Foo ||= Foo
+        Foo &&= nil
+      RUBY
+
+      let(:or_write_node) { statements.fetch(3) }
+      let(:and_write_node) { statements.fetch(4) }
+
+      it do
+        expect(or_write_node[:kind]).to eq(:or_write)
+        expect(or_write_node[:fields].fetch(:type)).to eq(:"#<Class:Foo>")
+
+        expect(and_write_node[:kind]).to eq(:and_write)
+        expect(and_write_node[:fields].fetch(:type)).to eq(:nil)
+      end
+    end
+
     context "with an or-assignment, an and-assignment and an operator assignment to constants of a class" do
       let(:source) { <<~RUBY }
         #{prelude}class Integer

@@ -788,7 +788,7 @@ module BareRuby
 
             def widen_constant(owner, name, type_name)
               key = [owner, name]
-              type = least_upper_bound(constant_type([owner], name), type_name)
+              type = least_upper_bound(@constant_types[key] || constant_type([owner], name), type_name)
               return if @constant_types.key?(key) && type == @constant_types[key]
 
               @constant_types[key] = type
