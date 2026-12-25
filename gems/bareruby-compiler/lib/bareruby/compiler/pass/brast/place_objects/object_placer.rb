@@ -11,6 +11,7 @@ module BareRuby
           # ObjectPlacer stays one class because the search for the returned and stored parameters, the check of the
           # rescued exceptions, and the placement of the regions follow a value through the same tables.
           class ObjectPlacer # rubocop:disable Metrics/ClassLength
+            LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
             ELEMENT_CHAINS = %i[elements conditions rescue_clauses].freeze
             # These nodes only pass a value on, so an exception that reaches one of them is not used there.
             PASSING_NODES = [
@@ -62,6 +63,7 @@ module BareRuby
               @origins = {}.compare_by_identity
               @added = {}.compare_by_identity
               @repeated = {}.compare_by_identity
+              @literals = {}.compare_by_identity
               @taken = {}.compare_by_identity
               @kept = {}.compare_by_identity
               @moved = {}.compare_by_identity
@@ -73,8 +75,10 @@ module BareRuby
               @calls.each { (@callees[enclosing_method(it)] ||= []).concat(methods_called(it)) }
               find_flows
               check_exports
+              place_literals
               pass_regions
-              @taken.each { |method, parameters| parameters.each { method.region_parameters.insert_before(it) } }
+              add_region_parameters
+              place_moved_literals
               @calls.each { place_regions(it) }
               nil
             end
@@ -119,7 +123,7 @@ module BareRuby
                 @calls << node
                 add_created_region(node.callee) if creates?(node)
               when Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode,
-                   Compiler::ASTIR::BareRubyAST::ProcCallNode, Compiler::ASTIR::BareRubyAST::ArrayNode
+                   Compiler::ASTIR::BareRubyAST::ProcCallNode, *LITERALS
                 @sources << node
                 @calls << node if node.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
               end
@@ -659,6 +663,33 @@ module BareRuby
               @takers[new_instance.region] = method
             end
 
+            # A literal in a method that nothing calls has no type and creates no object.
+            def place_literals
+              literals = @sources.select { LITERALS.include?(it.class) }
+              literals.each { place_literal(it, flow([it], [])) if it.type }
+            end
+
+            def place_literal(literal, flow)
+              method = enclosing_method(literal)
+              _, reached, stored = flow
+              if outlives?(method, reached, stored)
+                literal.region = make_region(literal.span, literal.type)
+                @takers[literal.region] = method
+                @literals[literal] = flow
+              else
+                literal.region = declare_region(literal, literal.type, flow)
+              end
+            end
+
+            def add_region_parameters
+              @taken.each { |method, parameters| parameters.each { method.region_parameters.insert_before(it) } }
+            end
+
+            def place_moved_literals
+              moved = @literals.select { |literal, _| @repeated.key?(literal) }
+              moved.each { |literal, flow| literal.region = declare_region(literal, literal.type, flow) }
+            end
+
             def make_region(span, type)
               region = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span:, name: nil)
               region.type = type
@@ -673,6 +704,7 @@ module BareRuby
               loop do
                 [@taken, @moved, @passed].each(&:clear)
                 created.each { |region, stored| take_created_region(region, stored) }
+                @literals.each { |literal, flow| keep_literal(literal, flow) }
                 find_passed_regions
                 repeated = repeated_regions
                 break if repeated.empty?
@@ -685,6 +717,17 @@ module BareRuby
               method = @takers.fetch(region)
               take_region(method, region)
               @kept[region].merge!(stored)[method] = true
+            end
+
+            # A literal uses its region as a call uses the regions that it passes.
+            def keep_literal(literal, flow)
+              region = literal.region
+              method = @takers.fetch(region)
+              return keep(moved_keepers(method), method, *flow.drop(1)) if @repeated.key?(literal)
+
+              take_region(method, region)
+              @passed[literal] = { region => region }.compare_by_identity
+              keep(@kept.fetch(region), method, *flow.drop(1))
             end
 
             # A region that a method takes adds a region to every call of the method, and the caller can take that one

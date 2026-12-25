@@ -1692,7 +1692,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(range_node[:kind]).to eq(:range)
         expect(range_node[:line]).to eql(4)
-        expect(range_node[:fields].compact.size).to eq(1)
+        expect(range_node[:fields].compact.size).to eq(2)
+        expect(range_node[:fields].fetch(:type)).to eq(:"Range[Int32, Float]")
         expect(range_node[:fields].fetch(:exclude_end)).to be(false)
         expect(populated_blocks(range_node).keys).to contain_exactly(:left, :right)
         expect(range_node[:blocks][:left][:reachable]).to be_nil
@@ -1729,7 +1730,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(range_node2[:kind]).to eq(:range)
         expect(range_node2[:line]).to eql(5)
-        expect(range_node2[:fields].compact.size).to eq(1)
+        expect(range_node2[:fields].compact.size).to eq(2)
+        expect(range_node2[:fields].fetch(:type)).to eq(:"Range[Int32, nil]")
         expect(range_node2[:fields].fetch(:exclude_end)).to be(true)
         expect(populated_blocks(range_node2).keys).to contain_exactly(:left)
         expect(range_node2[:blocks][:left][:reachable]).to be_nil
@@ -1758,7 +1760,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(range_node3[:kind]).to eq(:range)
         expect(range_node3[:line]).to eql(6)
-        expect(range_node3[:fields].compact.size).to eq(1)
+        expect(range_node3[:fields].compact.size).to eq(2)
+        expect(range_node3[:fields].fetch(:type)).to eq(:"Range[nil, Int32]")
         expect(range_node3[:fields].fetch(:exclude_end)).to be(false)
         expect(populated_blocks(range_node3).keys).to contain_exactly(:right)
         expect(range_node3[:blocks][:right][:reachable]).to be_nil
@@ -1799,7 +1802,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(range_node4[:kind]).to eq(:range)
         expect(range_node4[:line]).to eql(7)
-        expect(range_node4[:fields].compact.size).to eq(1)
+        expect(range_node4[:fields].compact.size).to eq(2)
+        expect(range_node4[:fields].fetch(:type)).to eq(:"Range[Int32, Int32]")
         expect(range_node4[:fields].fetch(:exclude_end)).to be(false)
         expect(populated_blocks(range_node4).keys).to contain_exactly(:left, :right)
         expect(range_node4[:blocks][:left][:reachable]).to be_nil
@@ -1992,7 +1996,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(range_node[:kind]).to eq(:range)
         expect(range_node[:line]).to eql(6)
-        expect(range_node[:fields].compact.size).to eq(1)
+        expect(range_node[:fields].compact.size).to eq(2)
+        expect(range_node[:fields].fetch(:type)).to eq(:"Range[nil, Int32]")
         expect(range_node[:fields].fetch(:exclude_end)).to be(false)
         expect(populated_blocks(range_node).keys).to contain_exactly(:left, :right)
         expect(range_node[:blocks][:left][:reachable]).to be_nil
@@ -2154,7 +2159,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node[:kind]).to eq(:array)
         expect(array_node[:line]).to eql(1)
-        expect(array_node[:fields].compact).to be_empty
+        expect(array_node[:fields].compact.size).to eq(1)
+        expect(array_node[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node).keys).to contain_exactly(:elements)
         expect(array_node[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node, :elements).size).to eq(2)
@@ -2188,7 +2194,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node2[:kind]).to eq(:array)
         expect(array_node2[:line]).to eql(2)
-        expect(array_node2[:fields].compact).to be_empty
+        expect(array_node2[:fields].compact.size).to eq(1)
+        expect(array_node2[:fields].fetch(:type)).to eq(:"Array[Int32?]")
         expect(populated_blocks(array_node2).keys).to contain_exactly(:elements)
         expect(array_node2[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node2, :elements).size).to eq(2)
@@ -2221,7 +2228,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node3[:kind]).to eq(:array)
         expect(array_node3[:line]).to eql(3)
-        expect(array_node3[:fields].compact).to be_empty
+        expect(array_node3[:fields].compact.size).to eq(1)
+        expect(array_node3[:fields].fetch(:type)).to eq(:"Array[never]")
         expect(populated_blocks(array_node3)).to be_empty
 
         expect(write_d[:kind]).to eq(:write)
@@ -2241,7 +2249,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node4[:kind]).to eq(:array)
         expect(array_node4[:line]).to eql(4)
-        expect(array_node4[:fields].compact).to be_empty
+        expect(array_node4[:fields].compact.size).to eq(1)
+        expect(array_node4[:fields].fetch(:type)).to eq(:"Array[String]")
         expect(populated_blocks(array_node4).keys).to contain_exactly(:elements)
         expect(array_node4[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node4, :elements).size).to eq(2)
@@ -2275,7 +2284,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node5[:kind]).to eq(:array)
         expect(array_node5[:line]).to eql(5)
-        expect(array_node5[:fields].compact).to be_empty
+        expect(array_node5[:fields].compact.size).to eq(1)
+        expect(array_node5[:fields].fetch(:type)).to eq(:"Array[Array[String]]")
         expect(populated_blocks(array_node5).keys).to contain_exactly(:elements)
         expect(array_node5[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node5, :elements).size).to eq(1)
@@ -2388,7 +2398,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node[:kind]).to eq(:array)
         expect(array_node[:line]).to eql(6)
-        expect(array_node[:fields].compact).to be_empty
+        expect(array_node[:fields].compact.size).to eq(1)
+        expect(array_node[:fields].fetch(:type)).to eq(:"Array[nil]")
         expect(populated_blocks(array_node).keys).to contain_exactly(:elements)
         expect(array_node[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node, :elements).size).to eq(1)
@@ -2563,7 +2574,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node[:kind]).to eq(:array)
         expect(array_node[:line]).to eql(1)
-        expect(array_node[:fields].compact).to be_empty
+        expect(array_node[:fields].compact.size).to eq(1)
+        expect(array_node[:fields].fetch(:type)).to eq(:"Array[Int32?]")
         expect(populated_blocks(array_node).keys).to contain_exactly(:elements)
         expect(array_node[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node, :elements).size).to eq(1)
@@ -2591,7 +2603,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node2[:kind]).to eq(:array)
         expect(array_node2[:line]).to eql(2)
-        expect(array_node2[:fields].compact).to be_empty
+        expect(array_node2[:fields].compact.size).to eq(1)
+        expect(array_node2[:fields].fetch(:type)).to eq(:"Array[Int32?]")
         expect(populated_blocks(array_node2).keys).to contain_exactly(:elements)
         expect(array_node2[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node2, :elements).size).to eq(1)
@@ -2618,7 +2631,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node3[:kind]).to eq(:array)
         expect(array_node3[:line]).to eql(3)
-        expect(array_node3[:fields].compact).to be_empty
+        expect(array_node3[:fields].compact.size).to eq(1)
+        expect(array_node3[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node3).keys).to contain_exactly(:elements)
         expect(array_node3[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node3, :elements).size).to eq(1)
@@ -2713,14 +2727,16 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node4[:kind]).to eq(:array)
         expect(array_node4[:line]).to eql(6)
-        expect(array_node4[:fields].compact).to be_empty
+        expect(array_node4[:fields].compact.size).to eq(1)
+        expect(array_node4[:fields].fetch(:type)).to eq(:"Array[Array[Int32]]")
         expect(populated_blocks(array_node4).keys).to contain_exactly(:elements)
         expect(array_node4[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node4, :elements).size).to eq(2)
 
         expect(array_node5[:kind]).to eq(:array)
         expect(array_node5[:line]).to eql(6)
-        expect(array_node5[:fields].compact).to be_empty
+        expect(array_node5[:fields].compact.size).to eq(1)
+        expect(array_node5[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node5).keys).to contain_exactly(:elements)
         expect(array_node5[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node5, :elements).size).to eq(1)
@@ -2733,7 +2749,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node6[:kind]).to eq(:array)
         expect(array_node6[:line]).to eql(6)
-        expect(array_node6[:fields].compact).to be_empty
+        expect(array_node6[:fields].compact.size).to eq(1)
+        expect(array_node6[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node6)).to be_empty
       end
     end
@@ -3321,7 +3338,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node[:kind]).to eq(:array)
         expect(array_node[:line]).to eql(12)
-        expect(array_node[:fields].compact).to be_empty
+        expect(array_node[:fields].compact.size).to eq(1)
+        expect(array_node[:fields].fetch(:type)).to eq(:"Array[Int32?]")
         expect(populated_blocks(array_node).keys).to contain_exactly(:elements)
         expect(array_node[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node, :elements).size).to eq(1)
@@ -3580,7 +3598,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node2[:kind]).to eq(:array)
         expect(array_node2[:line]).to eql(18)
-        expect(array_node2[:fields].compact).to be_empty
+        expect(array_node2[:fields].compact.size).to eq(1)
+        expect(array_node2[:fields].fetch(:type)).to eq(:"Array[never]")
         expect(populated_blocks(array_node2)).to be_empty
         expect(call_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(call_node2, :arguments).size).to eq(1)
@@ -4075,7 +4094,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node[:kind]).to eq(:array)
         expect(array_node[:line]).to eql(11)
-        expect(array_node[:fields].compact).to be_empty
+        expect(array_node[:fields].compact.size).to eq(1)
+        expect(array_node[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node)).to be_empty
 
         expect(mk_method2[:kind]).to eq(:method_definition)
@@ -4128,7 +4148,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node2[:kind]).to eq(:array)
         expect(array_node2[:line]).to eql(11)
-        expect(array_node2[:fields].compact).to be_empty
+        expect(array_node2[:fields].compact.size).to eq(1)
+        expect(array_node2[:fields].fetch(:type)).to eq(:"Array[Float]")
         expect(populated_blocks(array_node2)).to be_empty
 
         expect(write_a[:kind]).to eq(:write)
@@ -4712,7 +4733,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node[:kind]).to eq(:array)
         expect(array_node[:line]).to eql(8)
-        expect(array_node[:fields].compact).to be_empty
+        expect(array_node[:fields].compact.size).to eq(1)
+        expect(array_node[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node).keys).to contain_exactly(:elements)
         expect(array_node[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node, :elements).size).to eq(2)
@@ -4793,7 +4815,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node2[:kind]).to eq(:array)
         expect(array_node2[:line]).to eql(8)
-        expect(array_node2[:fields].compact).to be_empty
+        expect(array_node2[:fields].compact.size).to eq(1)
+        expect(array_node2[:fields].fetch(:type)).to eq(:"Array[Float]")
         expect(populated_blocks(array_node2).keys).to contain_exactly(:elements)
         expect(array_node2[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node2, :elements).size).to eq(2)
@@ -5429,7 +5452,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node[:kind]).to eq(:array)
         expect(array_node[:line]).to eql(9)
-        expect(array_node[:fields].compact).to be_empty
+        expect(array_node[:fields].compact.size).to eq(1)
+        expect(array_node[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node).keys).to contain_exactly(:elements)
         expect(array_node[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node, :elements).size).to eq(1)
@@ -5618,7 +5642,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node2[:kind]).to eq(:array)
         expect(array_node2[:line]).to eql(9)
-        expect(array_node2[:fields].compact).to be_empty
+        expect(array_node2[:fields].compact.size).to eq(1)
+        expect(array_node2[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node2).keys).to contain_exactly(:elements)
         expect(array_node2[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node2, :elements).size).to eq(1)
@@ -5807,7 +5832,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node3[:kind]).to eq(:array)
         expect(array_node3[:line]).to eql(9)
-        expect(array_node3[:fields].compact).to be_empty
+        expect(array_node3[:fields].compact.size).to eq(1)
+        expect(array_node3[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node3).keys).to contain_exactly(:elements)
         expect(array_node3[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node3, :elements).size).to eq(1)
@@ -5906,7 +5932,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node4[:kind]).to eq(:array)
         expect(array_node4[:line]).to eql(10)
-        expect(array_node4[:fields].compact).to be_empty
+        expect(array_node4[:fields].compact.size).to eq(1)
+        expect(array_node4[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node4).keys).to contain_exactly(:elements)
         expect(array_node4[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node4, :elements).size).to eq(1)
@@ -6241,7 +6268,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node[:kind]).to eq(:array)
         expect(array_node[:line]).to eql(5)
-        expect(array_node[:fields].compact).to be_empty
+        expect(array_node[:fields].compact.size).to eq(1)
+        expect(array_node[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node).keys).to contain_exactly(:elements)
         expect(array_node[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node, :elements).size).to eq(2)
@@ -6322,7 +6350,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node2[:kind]).to eq(:array)
         expect(array_node2[:line]).to eql(5)
-        expect(array_node2[:fields].compact).to be_empty
+        expect(array_node2[:fields].compact.size).to eq(1)
+        expect(array_node2[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node2).keys).to contain_exactly(:elements)
         expect(array_node2[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node2, :elements).size).to eq(2)
@@ -6404,7 +6433,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node3[:kind]).to eq(:array)
         expect(array_node3[:line]).to eql(5)
-        expect(array_node3[:fields].compact).to be_empty
+        expect(array_node3[:fields].compact.size).to eq(1)
+        expect(array_node3[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node3).keys).to contain_exactly(:elements)
         expect(array_node3[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node3, :elements).size).to eq(2)
@@ -6485,7 +6515,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node4[:kind]).to eq(:array)
         expect(array_node4[:line]).to eql(5)
-        expect(array_node4[:fields].compact).to be_empty
+        expect(array_node4[:fields].compact.size).to eq(1)
+        expect(array_node4[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node4).keys).to contain_exactly(:elements)
         expect(array_node4[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node4, :elements).size).to eq(2)
@@ -6566,7 +6597,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node5[:kind]).to eq(:array)
         expect(array_node5[:line]).to eql(5)
-        expect(array_node5[:fields].compact).to be_empty
+        expect(array_node5[:fields].compact.size).to eq(1)
+        expect(array_node5[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node5).keys).to contain_exactly(:elements)
         expect(array_node5[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node5, :elements).size).to eq(2)
@@ -6669,7 +6701,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node6[:kind]).to eq(:array)
         expect(array_node6[:line]).to eql(6)
-        expect(array_node6[:fields].compact).to be_empty
+        expect(array_node6[:fields].compact.size).to eq(1)
+        expect(array_node6[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node6).keys).to contain_exactly(:elements)
         expect(array_node6[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node6, :elements).size).to eq(1)
@@ -6745,7 +6778,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node7[:kind]).to eq(:array)
         expect(array_node7[:line]).to eql(7)
-        expect(array_node7[:fields].compact).to be_empty
+        expect(array_node7[:fields].compact.size).to eq(1)
+        expect(array_node7[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node7).keys).to contain_exactly(:elements)
         expect(array_node7[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node7, :elements).size).to eq(2)
@@ -83978,7 +84012,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(array_node[:kind]).to eq(:array)
         expect(array_node[:line]).to eql(18)
-        expect(array_node[:fields].compact).to be_empty
+        expect(array_node[:fields].compact.size).to eq(1)
+        expect(array_node[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(array_node).keys).to contain_exactly(:elements)
         expect(array_node[:blocks][:elements][:reachable]).to be_nil
         expect(children(array_node, :elements).size).to eq(1)

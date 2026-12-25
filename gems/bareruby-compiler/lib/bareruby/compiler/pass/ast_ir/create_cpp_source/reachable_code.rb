@@ -87,6 +87,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::SuperNode then reach_super(node)
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then reach_new_instance(node)
               in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then reach_raise(node)
+              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then reach_primitive_call(node)
               in Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode then reach_embedded_statements(node)
               in Compiler::ASTIR::BareRubyAST::YieldNode | Compiler::ASTIR::BareRubyAST::ProcCallNode
                 reach_invocation(node)
@@ -301,6 +302,15 @@ module BareRuby
 
               reach_callee(node, "no definition of 'initialize' accepts this call")
               !never?([node.callee].compact)
+            end
+
+            def reach_primitive_call(node)
+              return false unless reach_chain(node.arguments)
+
+              index = node.arguments.after.value.before if %i[array_element array_store].include?(node.name)
+              nil_index = (index in Compiler::ASTIR::BareRubyAST::NilNode | { type: :nil })
+              stop(node, "no implicit conversion from nil to integer") if nil_index
+              true
             end
 
             def reach_raise(node)
