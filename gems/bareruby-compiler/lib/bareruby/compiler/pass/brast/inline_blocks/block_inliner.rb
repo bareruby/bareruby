@@ -66,7 +66,7 @@ module BareRuby
 
               block = node.block.after
               block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node) && accepted?(node) &&
-                callee_expandable?(node) && block_expandable?(block, node.callee)
+                callee_expandable?(node) && block_expandable?(block, node)
             end
 
             # A call that its callee does not accept always fails, and expanding it would hide the failure.
@@ -83,10 +83,11 @@ module BareRuby
             # An expanded call does not evaluate the default value of a parameter that it passes an argument for.
             def evaluated_terminals(call) = [*omitted_parameters(call).map(&:value), call.callee.body.after.body]
 
-            def block_expandable?(block, definition) = yields(definition).all? { binds?(block, it) }
+            def block_expandable?(block, call) = yields(call).all? { binds?(block, it) }
 
-            def yields(definition)
-              body_nodes(definition.body.after.body, false).map(&:first).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
+            def yields(call)
+              found = evaluated_terminals(call).flat_map { body_nodes(it, false) }
+              found.map(&:first).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
             end
 
             def binds?(block, yield_node)

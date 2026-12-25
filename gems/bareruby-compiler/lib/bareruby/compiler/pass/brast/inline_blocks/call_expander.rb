@@ -20,12 +20,12 @@ module BareRuby
             def expand
               restore_callees
               write_receivers
+              yield_nodes = evaluated_yields
               writes = entry_writes
               statements = new_statements(@call.type)
               add_environment(statements, move_variables, @definition)
-              replacements = replace_yields(statements)
-              writes.each { statements.body.insert_before(it) }
-              move_chain(callee_scope.body, statements.body)
+              replacements = replace_yields(yield_nodes, statements)
+              [*writes, *detach_chain(callee_scope.body)].each { statements.body.insert_before(it) }
               update_references(statements, replacements)
               statements
             end
@@ -61,10 +61,11 @@ module BareRuby
             end
 
             def entry_writes
+              default_value_writes = default_writes
               receiver_write = write(callee_scope.variables.after, receiver_values)
               arguments = detach_chain(@call.arguments)
               argument_writes = arguments.map { write(duplicated(it.parameter), detach_chain(it.value)) }
-              [receiver_write, *argument_writes, *nil_writes(locals), *default_writes(argument_writes)]
+              [receiver_write, *argument_writes, *nil_writes(locals), *default_value_writes]
             end
 
             def duplicated(variable)
@@ -72,11 +73,16 @@ module BareRuby
               nodes(callee_scope.variables).fetch(index)
             end
 
-            def default_writes(argument_writes)
-              passed = argument_writes.map { it.target.after.variable }
-              parameters.reject { |parameter| passed.include?(parameter.variable) }
-                        .map { write(it.variable, detach_chain(it.value)) }
+            def default_writes = omitted_parameters.map { write(it.variable, detach_chain(it.value)) }
+
+            def omitted_parameters
+              passed = nodes(@call.arguments).map { duplicated(it.parameter) }
+              parameters.reject { passed.include?(it.variable) }
             end
+
+            def evaluated_terminals = [*omitted_parameters.map(&:value), callee_scope.body]
+
+            def evaluated_yields = evaluated_terminals.flat_map { yields(it) }
 
             def parameters = nodes(@definition.positional_parameters) + nodes(@definition.keyword_parameters)
 
@@ -133,8 +139,8 @@ module BareRuby
               nil
             end
 
-            def replace_yields(statements)
-              yields(callee_scope.body).map do |yield_node|
+            def replace_yields(yield_nodes, statements)
+              yield_nodes.map do |yield_node|
                 body = block_body(yield_node, statements)
                 yield_node.replace(body)
                 [yield_node, body]
@@ -353,11 +359,6 @@ module BareRuby
             end
 
             def detach_chain(terminal) = nodes(terminal).map(&:detach)
-
-            def move_chain(from_terminal, to_terminal)
-              detach_chain(from_terminal).each { to_terminal.insert_before(it) }
-              nil
-            end
           end
         end
       end
