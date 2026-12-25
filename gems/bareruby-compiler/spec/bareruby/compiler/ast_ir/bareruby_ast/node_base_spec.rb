@@ -397,6 +397,13 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.region).to equal(copied_referenced) }
       end
 
+      context "with the received region of a RaiseExceptionNode" do
+        let(:raise_node) { ast::RaiseExceptionNode.new(span:, forwarding: false) }
+        let(:referencing) { raise_node.tap { it.received_region = referenced } }
+
+        it { expect(copied_referencing.received_region).to equal(copied_referenced) }
+      end
+
       context "with the parameter of a RegionArgumentNode" do
         let(:referencing) { ast::RegionArgumentNode.new(span:, parameter: referenced, region: nil) }
 

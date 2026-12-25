@@ -23,6 +23,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     include(id: call.fetch(:fields).fetch(:received_region), fields: { name: nil, type: nil })
   end
 
+  def received_exception_region_of(node)
+    include(id: node.fetch(:fields).fetch(:received_region), kind: :exception_region, fields: { type: nil })
+  end
+
   def exception_regions_of(site, *types)
     region_arguments = children(site, :region_arguments)
     types.each_with_index.map do |type, index|
@@ -2735,6 +2739,94 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           let(:run_call) { calls.find { it.fetch(:fields).fetch(:name) == :run } }
 
           it { expect(region_declarations(tree, :programs)).to include(region_of(run_call)) }
+        end
+      end
+
+      context "with the objects of a recursion" do
+        let(:recursion_prelude) { <<~RUBY }
+          #{error_prelude}class Node
+            attr_accessor :child
+            def initialize = nil
+          end
+          class NodeError < StandardError
+            attr_reader :node
+            def initialize(node)
+              @node = node
+            end
+          end
+          def build(done)
+            node = Node.new
+            node.child = build(true) unless done
+            node
+          end
+        RUBY
+
+        context "with a raise that takes an exception that holds them" do
+          let(:source) { <<~RUBY }
+            #{recursion_prelude}def run
+              Primitive.raise_exception(NodeError.new(build(false)))
+              nil
+            end
+            begin
+              run
+            rescue NodeError
+              nil
+            end
+          RUBY
+
+          let(:build_call) { nodes_of_kind(run, :call).find { it.fetch(:fields).fetch(:name) == :build } }
+          let(:error_regions) { exception_regions_of(run_sites.fetch(0), :NodeError) }
+          let(:expected_regions) { [*error_regions, received_exception_region_of(build_call)] }
+
+          it { expect(region_declarations(run_scope, :body)).to match(expected_regions) }
+        end
+
+        context "with a raise that creates an exception whose initialize receives them" do
+          let(:source) { <<~RUBY }
+            #{recursion_prelude}class BuildError < StandardError
+              attr_reader :node
+              def initialize
+                @node = build(false)
+              end
+            end
+            def run
+              Primitive.raise_exception(BuildError)
+            end
+            begin
+              run
+            rescue BuildError
+              nil
+            end
+          RUBY
+
+          let(:raise_node) { nodes_of_kind(run, :raise_exception).fetch(0) }
+          let(:created_region) { created_exception_region_of(raise_node, :BuildError) }
+          let(:expected_regions) { [created_region, received_exception_region_of(raise_node)] }
+
+          it { expect(region_declarations(run_scope, :body)).to match(expected_regions) }
+        end
+
+        context "with a recursion that raises an object that it also returns" do
+          let(:source) { <<~RUBY }
+            #{recursion_prelude}def run(done)
+              node = Node.new
+              Primitive.raise_exception(NodeError.new(node)) if done
+              node.child = run(true)
+              node
+            end
+            begin
+              run(false)
+            rescue NodeError
+              nil
+            end
+          RUBY
+
+          let(:node_regions) { exception_regions_of(run_sites.fetch(0), :Node) }
+          let(:node_region) { children(run_sites.fetch(0), :region_arguments).fetch(0).fetch(:fields).fetch(:region) }
+          let(:moved_regions) { children(run, :moved_regions).map { it.fetch(:fields).fetch(:region) } }
+
+          it { expect(region_declarations(run_scope, :body)).to include(*node_regions) }
+          it { expect(moved_regions).to include(node_region) }
         end
       end
     end
