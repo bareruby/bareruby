@@ -19,6 +19,11 @@ module BareRuby
           def parts = @sub_code_blocks[:parts]
 
           def deconstruct_keys(_keys) = { span:, parts:, region: }
+
+          def redirect_references(copies)
+            @region = copies.fetch(@region, @region)
+            nil
+          end
         end
       end
     end

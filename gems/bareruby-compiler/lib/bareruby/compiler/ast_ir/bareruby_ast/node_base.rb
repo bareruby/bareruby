@@ -92,10 +92,15 @@ module BareRuby
             @before = nil
             @after = nil
             @sub_code_blocks = source.sub_code_blocks.to_h do |name, terminal_node|
-              copy = SubCodeBlockTerminalNode.new(self, name)
-              copy.reachable = terminal_node.reachable
-              [name, copy]
+              [name, copy_terminal_node(name, terminal_node)]
             end
+          end
+
+          def copy_terminal_node(name, terminal_node)
+            copy = SubCodeBlockTerminalNode.new(self, name)
+            copy.reachable = terminal_node.reachable
+            copy.restores_stack_position = terminal_node.restores_stack_position
+            copy
           end
         end
       end

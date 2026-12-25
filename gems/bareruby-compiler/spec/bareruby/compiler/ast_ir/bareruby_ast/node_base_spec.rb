@@ -234,6 +234,17 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
       it { expect(copy.sub_code_blocks[:body].before.statements.reachable).to be(false) }
     end
 
+    context "when a sub code block restores the position of the stack" do
+      let(:if_node) { BareRuby::Compiler::ASTIR::BareRubyAST::IfNode.new(span:) }
+
+      before do
+        if_node.statements.restores_stack_position = true
+        parent.sub_code_blocks[:body].insert_before(if_node)
+      end
+
+      it { expect(copy.sub_code_blocks[:body].before.statements.restores_stack_position).to be(true) }
+    end
+
     context "when a node refers to a node outside the duplicated node" do
       let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
       let(:referencing) { ast::ReturnNode.new(span:, target: new_node) }
@@ -443,6 +454,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
 
       context "with the region that a NewInstanceNode receives" do
         let(:referencing) { ast::NewInstanceNode.new(span:, forwarding: true).tap { it.received_region = referenced } }
+
+        it { expect(copied_referencing.received_region).to equal(copied_referenced) }
+      end
+
+      context "with the region of an InterpolatedStringNode" do
+        let(:referencing) { ast::InterpolatedStringNode.new(span:).tap { it.region = referenced } }
+
+        it { expect(copied_referencing.region).to equal(copied_referenced) }
+      end
+
+      context "with the region that an EmbeddedStatementsNode receives" do
+        let(:referencing) { ast::EmbeddedStatementsNode.new(span:).tap { it.received_region = referenced } }
 
         it { expect(copied_referencing.received_region).to equal(copied_referenced) }
       end
