@@ -233,11 +233,11 @@ module BareRuby
                   statements(receiver).each { definition.receiver.insert_before(it) }
                   definition.body.insert_before(scope)
                   @jump_targets << definition
-                  # Not in the order of the source, since a yield in a default value looks for the block parameter.
-                  declared_block_parameter(parameters, scope).each { definition.block_parameter.insert_before(it) }
                   parameter_nodes = parameters(parameters, scope)
                   parameter_nodes[:positional_parameters].each { definition.positional_parameters.insert_before(it) }
                   parameter_nodes[:keyword_parameters].each { definition.keyword_parameters.insert_before(it) }
+                  parameter_nodes[:block_parameter].each { definition.block_parameter.insert_before(it) }
+                  default_values(parameters, parameter_nodes, scope)
                   @scopes << scope
                   statements(body).each { scope.body.insert_before(it) }
                   @scopes.pop
@@ -247,14 +247,10 @@ module BareRuby
                   variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: nil)
                   @scopes.last.variables.insert_before(variable)
                   Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, variable:)
-                in Prism::RequiredParameterNode | Prism::RequiredKeywordParameterNode | Prism::BlockParameterNode
+                in Prism::RequiredParameterNode | Prism::OptionalParameterNode | Prism::RequiredKeywordParameterNode |
+                   Prism::OptionalKeywordParameterNode | Prism::BlockParameterNode
                   variable = local_variable(prism_node.name, 0)
                   Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, variable:)
-                in Prism::OptionalParameterNode | Prism::OptionalKeywordParameterNode
-                  variable = local_variable(prism_node.name, 0)
-                  parameter = Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, variable:)
-                  statements(prism_node.value).each { parameter.value.insert_before(it) }
-                  parameter
                 in Prism::IfNode[predicate:, statements: if_statements, subsequent:]
                   if_node = Compiler::ASTIR::BareRubyAST::IfNode.new(span:)
                   statements(predicate).each { if_node.predicate.insert_before(it) }
@@ -403,10 +399,11 @@ module BareRuby
                   scope = scope_node(span, locals, with_self: false)
                   return_variable = return_variable(scope)
                   block = Compiler::ASTIR::BareRubyAST::BlockNode.new(span:, trailing_comma:, return_variable:)
-                  declared_block_parameter(parameters, scope).each { block.block_parameter.insert_before(it) }
                   parameter_nodes = parameters(parameters, scope)
                   parameter_nodes[:positional_parameters].each { block.positional_parameters.insert_before(it) }
                   parameter_nodes[:keyword_parameters].each { block.keyword_parameters.insert_before(it) }
+                  parameter_nodes[:block_parameter].each { block.block_parameter.insert_before(it) }
+                  default_values(parameters, parameter_nodes, scope)
                   @scopes << scope
                   @jump_targets << block
                   statements(body).each { scope.body.insert_before(it) }
@@ -418,10 +415,11 @@ module BareRuby
                   scope = scope_node(span, locals, with_self: false)
                   return_variable = return_variable(scope)
                   lambda_node = Compiler::ASTIR::BareRubyAST::LambdaNode.new(span:, return_variable:)
-                  declared_block_parameter(parameters, scope).each { lambda_node.block_parameter.insert_before(it) }
                   parameter_nodes = parameters(parameters, scope)
                   parameter_nodes[:positional_parameters].each { lambda_node.positional_parameters.insert_before(it) }
                   parameter_nodes[:keyword_parameters].each { lambda_node.keyword_parameters.insert_before(it) }
+                  parameter_nodes[:block_parameter].each { lambda_node.block_parameter.insert_before(it) }
+                  default_values(parameters, parameter_nodes, scope)
                   @scopes << scope
                   @jump_targets << lambda_node
                   statements(body).each { scope.body.insert_before(it) }
@@ -513,21 +511,33 @@ module BareRuby
                 argument_nodes
               end
 
-              def declared_block_parameter(prism_parameters, scope_node)
-                prism_parameters = prism_parameters.parameters if prism_parameters in Prism::BlockParametersNode
-                @scopes << scope_node
-                statements(prism_parameters&.block).tap { @scopes.pop }
-              end
-
               def parameters(prism_parameters, scope_node)
                 case prism_parameters
-                in nil then { positional_parameters: [], keyword_parameters: [] }
+                in nil then { positional_parameters: [], keyword_parameters: [], block_parameter: [] }
                 in Prism::BlockParametersNode[parameters:] then parameters(parameters, scope_node)
-                in Prism::ParametersNode[requireds:, optionals:, posts:, keywords:]
+                in Prism::ParametersNode[requireds:, optionals:, posts:, keywords:, block:]
                   @scopes << scope_node
                   { positional_parameters: [*requireds, *optionals, *posts].map { node(it) },
-                    keyword_parameters: keywords.map { node(it) } }.tap { @scopes.pop }
+                    keyword_parameters: keywords.map { node(it) },
+                    block_parameter: statements(block) }.tap { @scopes.pop }
                 end
+              end
+
+              # Not a part of the conversion of each parameter, since a super or a yield in a default value looks for
+              # the parameters of the method.
+              def default_values(prism_parameters, parameter_nodes, scope_node)
+                prism_parameters = prism_parameters.parameters if prism_parameters in Prism::BlockParametersNode
+                return unless prism_parameters in Prism::ParametersNode[requireds:, optionals:, posts:, keywords:]
+
+                prism_nodes = [*requireds, *optionals, *posts, *keywords]
+                @scopes << scope_node
+                prism_nodes.zip(parameter_nodes.values.flatten) do |prism_node, parameter|
+                  next unless prism_node in Prism::OptionalParameterNode | Prism::OptionalKeywordParameterNode
+
+                  statements(prism_node.value).each { parameter.value.insert_before(it) }
+                end
+                @scopes.pop
+                nil
               end
 
               # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every Prism assignment kind

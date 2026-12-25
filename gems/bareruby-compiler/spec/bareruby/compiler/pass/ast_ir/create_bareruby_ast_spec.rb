@@ -5772,6 +5772,32 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       end
     end
 
+    context "with super without arguments and parentheses in the default values of methods" do
+      let(:source) { <<~RUBY }
+        def f(a, x = super, y = 5, k: 1) = x
+        def g(a, x = 1, k: super, j: 2) = k
+        def h(x = super, z, k:) = x
+        def i(x = f(1) { super }, y = 5) = x
+      RUBY
+
+      let(:method_scopes) { statements.map { |method| children(method, :body).fetch(0) } }
+      let(:variables) { method_scopes.flat_map { |method_scope| children(method_scope, :variables) } }
+      let(:variable_names) { variables.to_h { |variable| [variable.fetch(:id), variable[:fields].fetch(:name)] } }
+      let(:super_nodes) { statements.map { |method| nodes_of_kind(method, :super).fetch(0) } }
+      let(:argument_lists) { super_nodes.map { |super_node| children(super_node, :arguments) } }
+      let(:arguments) { argument_lists.flatten }
+      let(:read_nodes) { arguments.map { |argument| children(argument, :value).fetch(0) } }
+      let(:read_names) { read_nodes.map { |node| variable_names.fetch(node[:fields].fetch(:variable)) } }
+
+      it do
+        expect(argument_lists.map(&:size)).to eq([4, 4, 3, 2])
+        expect(arguments.map { |argument| argument[:fields].fetch(:name) })
+          .to eq([nil, nil, nil, :k, nil, nil, :k, :j, nil, nil, :k, nil, nil])
+        expect(read_nodes.map { |node| node[:kind] }).to all(eq(:local_variable_read))
+        expect(read_names).to eq(%i[a x y k a x k j x z k x y])
+      end
+    end
+
     context "with & without an expression in a call, in a call in a block and in super" do
       let(:source) { <<~RUBY }
         def f(&) = g(&)
