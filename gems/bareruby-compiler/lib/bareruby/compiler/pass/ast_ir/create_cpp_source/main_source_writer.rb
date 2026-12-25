@@ -187,6 +187,8 @@ module BareRuby
               nested = @native_headers.exposed_types.select { enclosing_types(it).last == type }
               lines = [*nested.map { "  struct #{it.to_s.split("::").last};" }, *fields(members.fetch(type, []))]
               name = @structs.fetch(type)
+              base = @native_headers.exposed_ancestors(type).last
+              name += " : #{struct_type(base)}" if base
               lines.empty? ? ["struct #{name} {};"] : ["struct #{name} {", *lines, "};"]
             end
 
@@ -197,7 +199,7 @@ module BareRuby
 
                 visited << type
                 pointed = members.fetch(type, []).map { non_nil_type(it.type) }.select { @native_headers.exposed?(it) }
-                outer = [type, *pointed].flat_map { enclosing_types(it) }
+                outer = [*@native_headers.exposed_ancestors(type), *[type, *pointed].flat_map { enclosing_types(it) }]
                 [*definition_order(outer, members, visited), type]
               end
             end
@@ -207,10 +209,39 @@ module BareRuby
               types.map { |name, type| "  #{declaration(name, type)}" }
             end
 
-            # A variable whose type holds no C++ value has no data member.
             def instance_variables
+              nodes = stored_variables
+              places = nodes.select { in_method?(it) }.to_h { [[lexical_class(it), it.name], true] }
+              nodes.group_by { member_owner(enclosing_self(it).type, it.name, places) }.each_value { check_types(it) }
+            end
+
+            # A variable whose type holds no C++ value has no data member.
+            def stored_variables
               nodes = descendants(@root.programs).select { any_kind?(it, INSTANCE_VARIABLES) }
-              nodes.reject { it.type.nil? || valueless?(it.type) }.group_by { enclosing_self(it).type }
+              nodes.reject { it.type.nil? || valueless?(it.type) }
+            end
+
+            # The statements of the top level run on one object only, so the subclasses do not have their variables.
+            def in_method?(node)
+              enclosing_self(node).parent.parent.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+            end
+
+            # A function that takes an instance of an ancestor reads the variables that the methods of the ancestor use.
+            def member_owner(type, name, places)
+              @native_headers.exposed_ancestors(type).find do |ancestor|
+                @native_headers.ancestors(ancestor).any? { places.key?([it, name]) }
+              end || type
+            end
+
+            # One struct has one type for each data member, whatever subclass the instance is of.
+            def check_types(nodes)
+              nodes.group_by(&:name).each do |name, same|
+                types = same.map(&:type).uniq
+                next if types.one?
+
+                span = same.find { it.type != types.first }.span
+                raise Compiler::Error, "#{span.path}:#{span.start_line}: #{name} has the types #{types.join(", ")}"
+              end
             end
 
             # The self of the default value of a parameter is the self of the method, whose scope is not around it.

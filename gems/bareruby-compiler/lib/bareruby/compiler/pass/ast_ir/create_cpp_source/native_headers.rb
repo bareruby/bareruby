@@ -17,10 +17,16 @@ module BareRuby
 
             def initialize(root)
               @rows = rows(root)
+              @ancestors = class_nodes(root).to_h { [it.ancestors.first, it.ancestors] }
               @exposed_types = collect_exposed_types
             end
 
             def exposed?(type) = @exposed_types.include?(type)
+
+            # The classes from the one farthest from the type, since a data member belongs to the first that has it.
+            def exposed_ancestors(type) = (ancestors(type).drop(1) & @exposed_types).reverse
+
+            def ancestors(type) = @ancestors.fetch(type, [type])
 
             def files = names.to_h { |name| [name, header(@rows.select { file_name(it) == name })] }
 
@@ -39,6 +45,11 @@ module BareRuby
               return [node] if node in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode[kind: :native_def]
 
               node.sub_code_blocks.each_value.flat_map { |terminal| nodes(terminal).flat_map { rows(it) } }
+            end
+
+            def class_nodes(node)
+              inner = node.sub_code_blocks.each_value.flat_map { nodes(it) }.flat_map { class_nodes(it) }
+              node.is_a?(Compiler::ASTIR::BareRubyAST::ClassNode) ? [node, *inner] : inner
             end
 
             def nodes(terminal)

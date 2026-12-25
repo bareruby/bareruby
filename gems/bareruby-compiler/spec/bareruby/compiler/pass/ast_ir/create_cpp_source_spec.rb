@@ -8607,14 +8607,16 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         end
         class Wire
           Primitive.native_def :join, function: :join, returns: nil, parameters: { self: Wire, node: Node }
+          def initialize(node)
+            @node = node
+          end
+        end
+        module Kit
           class Tag
             Primitive.native_def :read, function: :read, returns: Int, parameters: { self: Tag }
             def initialize(id)
               @id = id
             end
-          end
-          def initialize(node)
-            @node = node
           end
         end
         class Node
@@ -8627,7 +8629,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             @tag = tag
           end
         end
-        @tag = Wire::Tag.new(8)
+        @tag = Kit::Tag.new(8)
         node = Node.new(@tag, self)
         Wire.new(node).join(node)
         show
@@ -8641,18 +8643,20 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         namespace BareRuby::aot {
         struct Node;
         struct Object;
-        struct Wire {
+        struct Kit {
           struct Tag;
-          ::BareRuby::aot::Node* node{};
         };
         struct Object {
-          ::BareRuby::aot::Wire::Tag* tag{};
+          ::BareRuby::aot::Kit::Tag* tag{};
         };
-        struct Node {
-          ::BareRuby::aot::Wire::Tag* tag{};
+        struct Wire : ::BareRuby::aot::Object {
+          ::BareRuby::aot::Node* node{};
+        };
+        struct Node : ::BareRuby::aot::Object {
+          ::BareRuby::aot::Kit::Tag* tag{};
           ::BareRuby::aot::Object* owner{};
         };
-        struct Wire::Tag {
+        struct Kit::Tag : ::BareRuby::aot::Object {
           ::BareRuby::Nilable<int32_t> id{};
         };
         }
@@ -8669,6 +8673,237 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect(files.fetch("objects.hpp")).to eq(expected_objects) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("joined\n8\n") }
+    end
+
+    context "with native methods of a class called on instances of its subclasses" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        module Named
+          def name=(number)
+            @name = number
+          end
+        end
+        module Board
+          class Pin
+            include Named
+            Primitive.native_def :sum, function: :sum, returns: Int, parameters: { self: Pin, other: Pin }
+            def initialize(number)
+              @number = number
+            end
+          end
+        end
+        class Led < Board::Pin
+          Primitive.native_def :level, function: :level, returns: Int, parameters: { self: Led }
+          def level=(level)
+            @level = level
+          end
+        end
+        class Red < Led
+          def pair=(pair)
+            @number = 5
+            @pair = pair
+          end
+        end
+        red = Red.new(3)
+        red.name = 40
+        red.level = 600
+        red.pair = Led.new(7)
+        show(red.sum(Board::Pin.new(1000)))
+        show(red.level)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Red_1;
+        struct Object {};
+        struct Red_1 : ::BareRuby::aot::Led {
+          ::BareRuby::aot::Led* pair{};
+        };
+        ::BareRuby::aot::Red_1* new_2(::BareRuby::aot::Red_1*, int32_t);
+        ::BareRuby::aot::Led* new_3(::BareRuby::aot::Led*, int32_t);
+        ::BareRuby::aot::Board::Pin* new_4(::BareRuby::aot::Board::Pin*, int32_t);
+        int32_t name_set_5(::BareRuby::aot::Red_1*, int32_t);
+        int32_t initialize_6(::BareRuby::aot::Red_1*, int32_t);
+        int32_t initialize_7(::BareRuby::aot::Led*, int32_t);
+        int32_t initialize_8(::BareRuby::aot::Board::Pin*, int32_t);
+        int32_t level_set_9(::BareRuby::aot::Red_1*, int32_t);
+        ::BareRuby::aot::Led* pair_set_10(::BareRuby::aot::Red_1*, ::BareRuby::aot::Led*);
+        ::BareRuby::aot::Red_1* new_2(::BareRuby::aot::Red_1* region_11, int32_t forwarded_12) {
+          *region_11 = ::BareRuby::aot::Red_1{};
+          ::BareRuby::aot::initialize_6(region_11, forwarded_12);
+          return region_11;
+        }
+        ::BareRuby::aot::Led* new_3(::BareRuby::aot::Led* region_13, int32_t forwarded_14) {
+          *region_13 = ::BareRuby::aot::Led{};
+          ::BareRuby::aot::initialize_7(region_13, forwarded_14);
+          return region_13;
+        }
+        ::BareRuby::aot::Board::Pin* new_4(::BareRuby::aot::Board::Pin* region_15, int32_t forwarded_16) {
+          *region_15 = ::BareRuby::aot::Board::Pin{};
+          ::BareRuby::aot::initialize_8(region_15, forwarded_16);
+          return region_15;
+        }
+        int32_t name_set_5(::BareRuby::aot::Red_1* self_17, int32_t number_18) {
+          return (self_17->name = ::BareRuby::Nilable<int32_t>{true, number_18}).value;
+        }
+        int32_t initialize_6(::BareRuby::aot::Red_1* self_19, int32_t number_20) {
+          return (self_19->number = ::BareRuby::Nilable<int32_t>{true, number_20}).value;
+        }
+        int32_t initialize_7(::BareRuby::aot::Led* self_21, int32_t number_22) {
+          return (self_21->number = ::BareRuby::Nilable<int32_t>{true, number_22}).value;
+        }
+        int32_t initialize_8(::BareRuby::aot::Board::Pin* self_23, int32_t number_24) {
+          return (self_23->number = ::BareRuby::Nilable<int32_t>{true, number_24}).value;
+        }
+        int32_t level_set_9(::BareRuby::aot::Red_1* self_25, int32_t level_26) {
+          return (self_25->level = ::BareRuby::Nilable<int32_t>{true, level_26}).value;
+        }
+        ::BareRuby::aot::Led* pair_set_10(::BareRuby::aot::Red_1* self_27, ::BareRuby::aot::Led* pair_28) {
+          self_27->number = ::BareRuby::Nilable<int32_t>{true, 5};
+          return (self_27->pair = pair_28);
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_29{&main_object};
+            ::BareRuby::aot::Red_1* red_30{};
+            ::BareRuby::aot::Red_1* arg_33{};
+            ::BareRuby::aot::Led* arg_34{};
+            ::BareRuby::aot::Board::Pin* arg_35{};
+            ::BareRuby::aot::Board::Pin region_36{};
+            ::BareRuby::aot::Board::Pin* arg_37{};
+            ::BareRuby::aot::Red_1 region_31{};
+            ::BareRuby::aot::Led region_32{};
+            red_30 = ::BareRuby::aot::new_2(&region_31, 3);
+            ::BareRuby::aot::name_set_5(red_30, 40);
+            ::BareRuby::aot::level_set_9(red_30, 600);
+            (arg_33 = red_30, arg_34 = ::BareRuby::aot::new_3(&region_32, 7), ::BareRuby::aot::pair_set_10(arg_33, \
+        arg_34));
+            ::BareRuby::Object::show((arg_35 = red_30, arg_37 = ::BareRuby::aot::new_4(&region_36, 1000), \
+        ::BareRuby::Board::Pin::sum(arg_35, arg_37)));
+            ::BareRuby::Object::show(::BareRuby::Led::level(red_30));
+          }
+        }
+      CPP
+
+      let(:expected_objects) { <<~CPP }
+        #pragma once
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Board {
+          struct Pin;
+        };
+        struct Board::Pin {
+          ::BareRuby::Nilable<int32_t> name{};
+          ::BareRuby::Nilable<int32_t> number{};
+        };
+        struct Led : ::BareRuby::aot::Board::Pin {
+          ::BareRuby::Nilable<int32_t> level{};
+        };
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        int32_t BareRuby::Board::Pin::sum(BareRuby::aot::Board::Pin* self, BareRuby::aot::Board::Pin* other) {
+          return self->number.value + self->name.value + other->number.value;
+        }
+        int32_t BareRuby::Led::level(BareRuby::aot::Led* self) { return self->level.value + self->number.value; }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(files.fetch("objects.hpp")).to eq(expected_objects) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1045\n605\n") }
+    end
+
+    context "with instance variables of one name in the top level and in a subclass of a class with native methods" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { self: Object, value: Int }
+          def mark(value) = @mark = value
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Pin
+          def initialize(count)
+            @count = count
+          end
+          def count = @count
+        end
+        @count = 2.5
+        pin = Pin.new(3)
+        mark(4)
+        pin.mark(5)
+        pin.show(6)
+      RUBY
+
+      let(:expected_objects) { <<~CPP }
+        #pragma once
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {
+          ::BareRuby::Nilable<int32_t> mark{};
+          ::BareRuby::Nilable<float> count{};
+        };
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(BareRuby::aot::Object* self, int32_t value) {
+          std::printf("%d\\n", self->mark.value + value);
+        }
+      CPP
+
+      it { expect(files.fetch("objects.hpp")).to eq(expected_objects) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("11\n") }
+    end
+
+    context "with an instance variable of different types in the instances of a class with native methods" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Pin
+          Primitive.native_def :low?, function: :low, returns: Bool, parameters: { self: Pin }
+          def initialize(level)
+            @level = level
+          end
+        end
+        class Led < Pin
+        end
+        Pin.new(3)
+        Led.new(2.5)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:11: @level has the types Int32?, Float?") }
     end
   end
 end
