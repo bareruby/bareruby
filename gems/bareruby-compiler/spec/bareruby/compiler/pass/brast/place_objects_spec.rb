@@ -963,6 +963,133 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
+    context "with an object that takes a value and that a second object stores" do
+      let(:value_prelude) { <<~RUBY }
+        #{prelude}class Detail
+          def initialize(value)
+            @value = value
+          end
+        end
+        class Holder
+          def initialize(detail)
+            @detail = detail
+          end
+        end
+      RUBY
+      let(:measure) { nodes_of_kind(tree, :method_definition).find { it.fetch(:fields).fetch(:name) == :measure } }
+      let(:measure_scope) { children(measure, :body).fetch(0) }
+      let(:measure_sites) { nodes_of_kind(measure_scope, :call).select { it.fetch(:fields).fetch(:name) == :new } }
+      let(:holder_region) { region_of(measure_sites.fetch(0), :Holder) }
+      let(:detail_region) { region_of(measure_sites.fetch(1), :Detail) }
+
+      context "with a number that a parameter gives" do
+        let(:source) { <<~RUBY }
+          #{value_prelude}def measure(value)
+            Holder.new(Detail.new(value))
+            nil
+          end
+          measure(3)
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([holder_region, detail_region]) }
+      end
+
+      context "with a number or nil that a parameter gives" do
+        let(:source) { <<~RUBY }
+          #{value_prelude}def measure(value)
+            Holder.new(Detail.new(value))
+            nil
+          end
+          flag = true
+          value = nil
+          value = 3 if flag
+          measure(value)
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([holder_region, detail_region]) }
+      end
+
+      context "with a number that a parameter of a recursive method gives" do
+        let(:source) { <<~RUBY }
+          #{value_prelude}def measure(value, again)
+            Holder.new(Detail.new(value))
+            measure(value, false) if again
+            nil
+          end
+          measure(3, true)
+        RUBY
+
+        it { expect(children(measure, :moved_regions)).to be_empty }
+      end
+
+      context "with a number that self gives" do
+        let(:source) { <<~RUBY }
+          #{value_prelude}class Integer
+            def measure
+              Holder.new(Detail.new(self))
+              nil
+            end
+          end
+          3.measure
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([holder_region, detail_region]) }
+      end
+
+      context "with a number that && gives after it reads an object that a parameter gives" do
+        let(:source) { <<~RUBY }
+          #{value_prelude}def measure(rect)
+            Holder.new(Detail.new(rect && 3))
+            nil
+          end
+          measure(Rect.new(1, 2))
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([holder_region, detail_region]) }
+      end
+
+      context "with a number that a global variable gives" do
+        let(:source) { <<~RUBY }
+          #{value_prelude}$value = 3
+          def measure
+            Holder.new(Detail.new($value))
+            nil
+          end
+          measure
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([holder_region, detail_region]) }
+      end
+
+      context "with a number that a constant gives" do
+        let(:source) { <<~RUBY }
+          #{value_prelude}VALUE = 3
+          def measure
+            Holder.new(Detail.new(VALUE))
+            nil
+          end
+          measure
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([holder_region, detail_region]) }
+      end
+
+      context "with a number that a class variable gives" do
+        let(:source) { <<~RUBY }
+          #{value_prelude}class Rect
+            @@value = 3
+            def measure
+              Holder.new(Detail.new(@@value))
+              nil
+            end
+          end
+          Rect.new(1, 2).measure
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([holder_region, detail_region]) }
+      end
+    end
+
     context "with objects stored until the program ends" do
       let(:kept_prelude) { <<~RUBY }
         #{prelude}class Object

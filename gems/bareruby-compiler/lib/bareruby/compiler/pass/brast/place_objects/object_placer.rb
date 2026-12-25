@@ -12,7 +12,7 @@ module BareRuby
           # the regions follow a value through the same tables.
           class ObjectPlacer # rubocop:disable Metrics/ClassLength
             ELEMENT_CHAINS = %i[elements conditions rescue_clauses].freeze
-            # A value of these types is not a reference, so reading it out of an object does not keep the object.
+            # A value of these types is not a reference, so the placement does not follow it.
             VALUE_TYPES = %w[Bool Float Symbol never nil Int8 Int16 Int32 Int64 UInt8 UInt16 UInt32 UInt64].freeze
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one line makes each table that the placement reads
@@ -152,7 +152,7 @@ module BareRuby
               values += store(containers, stored)
               until values.empty?
                 carrier = values.shift
-                next if reached.key?(carrier)
+                next if reached.key?(carrier) || ((carrier in { type: Symbol => type }) && !reference?(type))
 
                 reached[carrier] = true
                 read, carriers, containers = destinations(carrier)
