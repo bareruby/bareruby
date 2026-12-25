@@ -95,12 +95,26 @@ module BareRuby
 
             private
 
-            # The region of an array has room for the elements of its literal.
-            def capacities = @capacities ||= literal_capacities
+            # The region of an array has room for the elements of its literal, which a method may write into a region
+            # that its callers pass.
+            def capacities = @capacities ||= pass_capacities(literal_capacities, region_arguments)
 
             def literal_capacities
               arrays = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::ArrayNode).select(&:region)
               arrays.to_h { [it.region, chain(it.elements).size] }.compare_by_identity
+            end
+
+            def region_arguments
+              calls = descendants(@root.programs).select { any_kind?(it, CALLS) }
+              calls.flat_map { chain(it.region_arguments) }
+            end
+
+            def pass_capacities(capacities, arguments)
+              passed, waiting = arguments.partition { capacities.key?(it.parameter) }
+              return capacities if passed.empty?
+
+              passed.each { capacities[it.region] = capacities[it.parameter] }
+              pass_capacities(capacities, waiting)
             end
 
             # A declaration in a chain is not one of the statements or elements of the chain.
@@ -388,7 +402,7 @@ module BareRuby
             end
 
             def function_declaration(method)
-              "#{function_header(method, parameter_variables(method).map { cpp_type(it.type) })};"
+              "#{function_header(method, parameter_variables(method).map { parameter_type(it) })};"
             end
 
             def parameters(method) = [*chain(method.positional_parameters), *chain(method.keyword_parameters)]
@@ -414,7 +428,7 @@ module BareRuby
               scope = method.body.after
               type = method.return_variable.type
               destination = [:return, type] unless valueless?(type)
-              parameters = name_variables(parameter_variables(method)).map { "#{cpp_type(it.type)} #{@names[it]}" }
+              parameters = name_variables(parameter_variables(method)).map { "#{parameter_type(it)} #{@names[it]}" }
               lines = scope_lines(scope, local_variables(method), "  ") { method_lines(method, destination) }
               ["#{function_header(method, parameters)} {", *lines, "}"]
             end
@@ -948,6 +962,10 @@ module BareRuby
               return "&main_object" if variable.equal?(@self_variable)
 
               "2" if variable.type == :Bool?
+            end
+
+            def parameter_type(variable)
+              capacities.key?(variable) ? "#{region_type(variable)}*" : cpp_type(variable.type)
             end
 
             def struct_type(type)
@@ -1534,7 +1552,9 @@ module BareRuby
             end
 
             def array_code(node, codes)
-              "#{region_object(node.region)}.assign({#{codes.map { it || "false" }.join(", ")}})"
+              region = region_code(node.region)
+              object = region.start_with?("&") ? "#{region.delete_prefix("&")}." : "#{region}->"
+              "#{object}assign({#{codes.map { it || "false" }.join(", ")}})"
             end
 
             def lowered_range(node, indent)
@@ -1544,12 +1564,8 @@ module BareRuby
 
             def range_code(node, codes)
               value = "#{struct_type(node.type)}{#{[*codes.compact, node.exclude_end].join(", ")}}"
-              "&(#{region_object(node.region)} = #{value})"
-            end
-
-            def region_object(region)
-              code = region_code(region)
-              code.start_with?("&") ? code.delete_prefix("&") : "(*#{code})"
+              region = region_code(node.region)
+              "&(#{region.start_with?("&") ? region.delete_prefix("&") : "*#{region}"} = #{value})"
             end
 
             # An end is written in parentheses, so statements may run before the one that gives its value.

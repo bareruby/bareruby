@@ -9467,5 +9467,203 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("objects.hpp")).to eq(expected_objects) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("2 8 3\n") }
     end
+
+    context "with an array and a range that a method two calls away keeps in the instance the program creates" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Array
+          def length = Primitive.array_length
+        end
+        class Range
+          attr_reader :end
+        end
+        class Strip
+          def initialize = store
+          def store
+            @levels = [1, 2]
+            @limits = 0..9
+            nil
+          end
+          def size = @levels.length
+          def last = @limits.end
+        end
+        strip = Strip.new
+        a = strip.size
+        b = strip.last
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "array.hpp"
+
+        namespace BareRuby::aot {
+        struct Strip_1;
+        struct Range_2;
+        struct Object {};
+        struct Strip_1 {
+          ::BareRuby::Array<int32_t>* levels{};
+          ::BareRuby::aot::Range_2* limits{};
+        };
+        struct Range_2 {
+          int32_t begin{};
+          int32_t end{};
+          bool exclude_end{};
+        };
+        ::BareRuby::aot::Strip_1* new_3(::BareRuby::aot::Strip_1*, ::BareRuby::ArrayRegion<int32_t, 2>*, ::BareRuby::aot::Range_2*);
+        int32_t length_4(::BareRuby::Array<int32_t>*);
+        int32_t end_5(::BareRuby::aot::Range_2*);
+        void initialize_6(::BareRuby::aot::Strip_1*, ::BareRuby::ArrayRegion<int32_t, 2>*, ::BareRuby::aot::Range_2*);
+        void store_7(::BareRuby::aot::Strip_1*, ::BareRuby::ArrayRegion<int32_t, 2>*, ::BareRuby::aot::Range_2*);
+        int32_t size_8(::BareRuby::aot::Strip_1*);
+        int32_t last_9(::BareRuby::aot::Strip_1*);
+        ::BareRuby::aot::Strip_1* new_3(::BareRuby::aot::Strip_1* region_10, ::BareRuby::ArrayRegion<int32_t, 2>* region_11, ::BareRuby::aot::Range_2* region_12) {
+          *region_10 = ::BareRuby::aot::Strip_1{};
+          ::BareRuby::aot::initialize_6(region_10, region_11, region_12);
+          return region_10;
+        }
+        int32_t length_4(::BareRuby::Array<int32_t>* self_13) {
+          return self_13->length;
+        }
+        int32_t end_5(::BareRuby::aot::Range_2* self_14) {
+          return self_14->end;
+        }
+        void initialize_6(::BareRuby::aot::Strip_1* self_15, ::BareRuby::ArrayRegion<int32_t, 2>* region_16, ::BareRuby::aot::Range_2* region_17) {
+          ::BareRuby::aot::store_7(self_15, region_16, region_17);
+        }
+        void store_7(::BareRuby::aot::Strip_1* self_18, ::BareRuby::ArrayRegion<int32_t, 2>* region_19, ::BareRuby::aot::Range_2* region_20) {
+          self_18->levels = region_19->assign({1, 2});
+          self_18->limits = &(*region_20 = ::BareRuby::aot::Range_2{0, 9, false});
+        }
+        int32_t size_8(::BareRuby::aot::Strip_1* self_21) {
+          return ::BareRuby::aot::length_4(self_21->levels);
+        }
+        int32_t last_9(::BareRuby::aot::Strip_1* self_22) {
+          return ::BareRuby::aot::end_5(self_22->limits);
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_23{&main_object};
+            ::BareRuby::aot::Strip_1* strip_24{};
+            int32_t a_25{};
+            int32_t b_26{};
+            ::BareRuby::aot::Strip_1 region_27{};
+            ::BareRuby::ArrayRegion<int32_t, 2> region_28{};
+            ::BareRuby::aot::Range_2 region_29{};
+            strip_24 = ::BareRuby::aot::new_3(&region_27, &region_28, &region_29);
+            a_25 = ::BareRuby::aot::size_8(strip_24);
+            b_26 = ::BareRuby::aot::last_9(strip_24);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with arrays and a range that methods create and return, once through a call of the method itself" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Array
+          def length = Primitive.array_length
+        end
+        class Range
+          attr_reader :end
+        end
+        def pair(n) = [n, 2]
+        def span(n) = 1..n
+        def last(done)
+          return [7] if done
+          last(true)
+        end
+        a = pair(3)
+        b = pair(4)
+        c = a.length
+        d = b.length
+        e = span(9).end
+        f = last(false).length
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "array.hpp"
+
+        namespace BareRuby::aot {
+        struct Range_1;
+        struct Object {};
+        struct Range_1 {
+          int32_t begin{};
+          int32_t end{};
+          bool exclude_end{};
+        };
+        int32_t length_2(::BareRuby::Array<int32_t>*);
+        int32_t length_3(::BareRuby::Array<int32_t>*);
+        int32_t end_4(::BareRuby::aot::Range_1*);
+        ::BareRuby::Array<int32_t>* pair_5(::BareRuby::aot::Object*, ::BareRuby::ArrayRegion<int32_t, 2>*, int32_t);
+        ::BareRuby::aot::Range_1* span_6(::BareRuby::aot::Object*, ::BareRuby::aot::Range_1*, int32_t);
+        ::BareRuby::Array<int32_t>* last_7(::BareRuby::aot::Object*, ::BareRuby::ArrayRegion<int32_t, 1>*, bool);
+        int32_t length_2(::BareRuby::Array<int32_t>* self_8) {
+          return self_8->length;
+        }
+        int32_t length_3(::BareRuby::Array<int32_t>* self_9) {
+          return self_9->length;
+        }
+        int32_t end_4(::BareRuby::aot::Range_1* self_10) {
+          return self_10->end;
+        }
+        ::BareRuby::Array<int32_t>* pair_5(::BareRuby::aot::Object* self_11, ::BareRuby::ArrayRegion<int32_t, 2>* region_12, int32_t n_13) {
+          return region_12->assign({n_13, 2});
+        }
+        ::BareRuby::aot::Range_1* span_6(::BareRuby::aot::Object* self_14, ::BareRuby::aot::Range_1* region_15, int32_t n_16) {
+          return &(*region_15 = ::BareRuby::aot::Range_1{1, n_16, false});
+        }
+        ::BareRuby::Array<int32_t>* last_7(::BareRuby::aot::Object* self_17, ::BareRuby::ArrayRegion<int32_t, 1>* region_18, bool done_19) {
+          if (done_19) {
+            return region_18->assign({7});
+          }
+          return ::BareRuby::aot::last_7(self_17, region_18, true);
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_20{&main_object};
+            ::BareRuby::Array<int32_t>* a_21{};
+            ::BareRuby::Array<int32_t>* b_22{};
+            int32_t c_23{};
+            int32_t d_24{};
+            int32_t e_25{};
+            int32_t f_26{};
+            ::BareRuby::ArrayRegion<int32_t, 2> region_27{};
+            ::BareRuby::ArrayRegion<int32_t, 2> region_28{};
+            a_21 = ::BareRuby::aot::pair_5(self_20, &region_27, 3);
+            b_22 = ::BareRuby::aot::pair_5(self_20, &region_28, 4);
+            c_23 = ::BareRuby::aot::length_2(a_21);
+            d_24 = ::BareRuby::aot::length_2(b_22);
+            ::BareRuby::aot::Range_1 region_29{};
+            e_25 = ::BareRuby::aot::end_4(::BareRuby::aot::span_6(self_20, &region_29, 9));
+            ::BareRuby::ArrayRegion<int32_t, 1> region_30{};
+            f_26 = ::BareRuby::aot::length_3(::BareRuby::aot::last_7(self_20, &region_30, false));
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end
