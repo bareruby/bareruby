@@ -8,8 +8,8 @@ module BareRuby
       module BRAST
         class PlaceObjects
           # Finds which objects each variable can refer to, and which objects each of those objects keeps. An object
-          # stands for every object that one call of new or one array literal creates. A variable takes the objects of
-          # every value that any call or assignment gives it, so it can seem to refer to more objects but never fewer.
+          # stands for every object that one call of new or one literal creates. A variable takes the objects of every
+          # value that any call or assignment gives it, so it can seem to refer to more objects but never fewer.
           # The tree has no node that creates the main object, a class, or the place of the global variables, so a
           # Symbol stands for each of them. A class keeps its class variables and constants.
           # ObjectReferences stays one class because the value of every node depends on the same table.
@@ -95,7 +95,9 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then objects_of(node.variable)
               when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode then call_value(node)
               when Compiler::ASTIR::BareRubyAST::NewInstanceNode then @created.fetch(enclosing_method(node), [])
-              when Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode then [node]
+              when Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode,
+                   Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
+                [node]
               when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then raised_value(node)
               when Compiler::ASTIR::BareRubyAST::BlockNode, Compiler::ASTIR::BareRubyAST::LambdaNode
                 [node.environment].compact

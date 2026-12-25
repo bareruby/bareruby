@@ -8,14 +8,17 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class InterpolatedStringNode < NodeBase
+          attr_accessor :region
+
           def initialize(span:)
             super
+            @region = nil
             @sub_code_blocks = { parts: SubCodeBlockTerminalNode.new(self, :parts) }
           end
 
           def parts = @sub_code_blocks[:parts]
 
-          def deconstruct_keys(_keys) = { span:, parts: }
+          def deconstruct_keys(_keys) = { span:, parts:, region: }
         end
       end
     end

@@ -16,7 +16,10 @@ module BareRuby
           # ObjectPlacer stays one class because the search for the returned and stored parameters, the check of the
           # rescued exceptions, and the placement of the regions follow a value through the same tables.
           class ObjectPlacer # rubocop:disable Metrics/ClassLength
-            LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
+            LITERALS = [
+              Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode,
+              Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
+            ].freeze
             ELEMENT_CHAINS = %i[elements conditions rescue_clauses].freeze
             CLAUSE_CHAINS = %i[rescue_clauses ensure_clauses].freeze
             # Stands for every variable outside a block or a lambda that keeps an object from inside it.
@@ -172,9 +175,13 @@ module BareRuby
                 @sources << node
                 @calls << node
                 (@results[closure(node)] ||= []) << node if literal_call?(node)
-              when *LITERALS
+              when Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode
                 @sources << node
-                add_literal_region(node)
+                # A literal in a method that nothing calls has no type and creates no object.
+                add_literal_region(node, node.type) if node.type
+              when Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
+                @sources << node
+                add_literal_region(node, :String)
               end
               node.sub_code_blocks.each_value do |terminal|
                 child = terminal.after
@@ -939,12 +946,9 @@ module BareRuby
               @takers[region] = environment
             end
 
-            # A literal in a method that nothing calls has no type and creates no object.
-            def add_literal_region(literal)
-              return unless literal.type
-
+            def add_literal_region(literal, type)
               @calls << literal
-              region = make_region(literal.span, literal.type)
+              region = make_region(literal.span, type)
               @created[region] = literal
               @takers[region] = literal
             end
