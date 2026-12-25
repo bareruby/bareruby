@@ -42,7 +42,10 @@ module BareRuby
               find_flows
               pass_regions
               @taken.each { |method, parameters| parameters.each { method.region_parameters.insert_before(it) } }
-              @calls.each { place_regions(it) }
+              @calls.each do |call|
+                place_created_exception(call) if call.is_a?(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode)
+                place_regions(call)
+              end
               nil
             end
 
@@ -57,6 +60,8 @@ module BareRuby
                 (@reads[self_variable(node)] ||= []) << node if reference?(node.type)
               when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode
                 (@reads[self_variable(node)] ||= []) << node if node.name == :array_element
+              when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
+                @calls << node if node.exception_class
               when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode
                 @sources.concat(parameter_variables(node))
               when Compiler::ASTIR::BareRubyAST::ScopeNode
@@ -100,6 +105,12 @@ module BareRuby
               return false unless call.callee
 
               call.callee.body.after.sub_code_blocks[:body]&.before.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
+            end
+
+            # These nodes call initialize of the object that they create.
+            def creates_receiver?(call)
+              call.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode) ||
+                call.is_a?(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode)
             end
 
             def self_variable(node)
@@ -182,7 +193,9 @@ module BareRuby
 
             def destinations(carrier)
               case carrier
-              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then [[], [], []]
+              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode,
+                   Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
+                [[], [], []]
               when Compiler::ASTIR::BareRubyAST::VariableDefinitionNode then variable_destinations(carrier)
               when Compiler::ASTIR::BareRubyAST::NewInstanceNode
                 read, carriers = value_destinations(carrier)
@@ -262,7 +275,8 @@ module BareRuby
               methods =
                 case call
                 in Compiler::ASTIR::BareRubyAST::CallNode then [call.callee, call.nil_callee]
-                in Compiler::ASTIR::BareRubyAST::SuperNode | Compiler::ASTIR::BareRubyAST::NewInstanceNode
+                in Compiler::ASTIR::BareRubyAST::SuperNode | Compiler::ASTIR::BareRubyAST::NewInstanceNode |
+                   Compiler::ASTIR::BareRubyAST::RaiseExceptionNode[exception_class: Symbol]
                   [call.callee]
                 in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_store]
                   return [[call], [self_variable(call)]]
@@ -282,7 +296,7 @@ module BareRuby
               if call in Compiler::ASTIR::BareRubyAST::CallNode[attribute_write: true]
                 returned = argument&.after&.terminal?
               end
-              returned = false if call.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
+              returned = false if creates_receiver?(call)
               [returned ? [call] : [], containers]
             end
 
@@ -301,7 +315,7 @@ module BareRuby
               return [] unless variable.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
 
               if variable.equal?(method.body.after.variables.after)
-                return [call] if call.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
+                return [call] if creates_receiver?(call)
 
                 return [receiver(call) || self_variable(call)]
               end
@@ -472,6 +486,7 @@ module BareRuby
             def gives_return_value?(call)
               case call
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode |
+                 Compiler::ASTIR::BareRubyAST::RaiseExceptionNode |
                  Compiler::ASTIR::BareRubyAST::CallNode[attribute_write: true]
                 false
               else true
@@ -544,9 +559,15 @@ module BareRuby
               call.received_region = declare_region(call, nil, received_flow(call)) if receives?(call)
             end
 
+            # The callee creates the exception only to raise it, so the region is not a region parameter of the method.
+            def place_created_exception(raise_node)
+              raise_node.region = exception_region(raise_node, raise_node.exception_class)
+              insert_region(innermost_chain([raise_node]), raise_node.region)
+            end
+
             def declare_region(call, type, flow)
-              region = make_region(call.span, type)
               positions, reached, stored = flow
+              region = region_for(call, type, stored)
               method = enclosing_method(call)
               if outlives?(method, reached, stored)
                 insert_region(method.body.after.body, region)
@@ -557,9 +578,23 @@ module BareRuby
               region
             end
 
+            def region_for(call, type, stored)
+              return make_region(call.span, type) if stored.key?(@root)
+              return make_region(call.span, type) unless call.is_a?(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode)
+
+              exception_region(call, type)
+            end
+
+            def exception_region(call, type)
+              Compiler::ASTIR::BareRubyAST::ExceptionRegionNode.new(span: call.span, type:)
+            end
+
             def insert_region(terminal, region)
               following = terminal.after
-              following = following.after while following.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              while following.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) ||
+                    following.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
+                following = following.after
+              end
               following.insert_before(region)
             end
 

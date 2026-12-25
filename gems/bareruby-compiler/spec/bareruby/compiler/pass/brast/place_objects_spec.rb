@@ -7,7 +7,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
   include BrastTree
 
   def region_declarations(node, name)
-    children(node, name).take_while { it.fetch(:kind) == :variable_definition }
+    children(node, name).take_while { %i[variable_definition exception_region].include?(it.fetch(:kind)) }
   end
 
   def region_of(site, type = :Rect) = regions_of(site, type).fetch(0)
@@ -21,6 +21,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
   def received_region_of(call)
     include(id: call.fetch(:fields).fetch(:received_region), fields: { name: nil, type: nil })
+  end
+
+  def exception_regions_of(site, *types)
+    region_arguments = children(site, :region_arguments)
+    types.each_with_index.map do |type, index|
+      region = region_arguments.fetch(index).fetch(:fields).fetch(:region)
+      include(id: region, kind: :exception_region, fields: { type: })
+    end
+  end
+
+  def created_exception_region_of(raise_node, type)
+    include(id: raise_node.fetch(:fields).fetch(:region), kind: :exception_region, fields: { type: })
   end
 
   describe "#run" do
@@ -2160,6 +2172,91 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_declarations(if_node, :statements)).to match([received_region_of(build_call)]) }
         it { expect(moved_regions).to be_empty }
         it { expect(receive_call.fetch(:fields).fetch(:received_region)).to be_nil }
+      end
+    end
+
+    context "with exceptions" do
+      let(:error_prelude) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class FirstError < StandardError
+        end
+        class SecondError < StandardError
+        end
+        class RectError < StandardError
+          attr_accessor :rect
+          def initialize(rect)
+            @rect = rect
+          end
+        end
+        flag = true
+      RUBY
+      let(:run) { nodes_of_kind(tree, :method_definition).find { it.fetch(:fields).fetch(:name) == :run } }
+      let(:run_scope) { children(run, :body).fetch(0) }
+      let(:run_sites) { nodes_of_kind(run, :call).select { it.fetch(:fields).fetch(:name) == :new } }
+      let(:raises) { nodes_of_kind(tree, :raise_exception) }
+
+      context "with a raise that creates the exception" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run
+            Primitive.raise_exception(FirstError)
+          end
+          begin
+            run
+          rescue FirstError
+            nil
+          end
+        RUBY
+
+        let(:expected_region) { created_exception_region_of(raises.fetch(0), :FirstError) }
+
+        it { expect(region_declarations(run_scope, :body)).to match([expected_region]) }
+      end
+
+      context "with a raise in an if that creates the exception" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run(flag)
+            if flag
+              Primitive.raise_exception(FirstError)
+            end
+          end
+          begin
+            run(flag)
+          rescue FirstError
+            nil
+          end
+        RUBY
+
+        let(:expected_region) { created_exception_region_of(raises.fetch(0), :FirstError) }
+
+        it { expect(region_declarations(nodes_of_kind(run, :if).fetch(0), :statements)).to match([expected_region]) }
+      end
+
+      context "with a raise whose initialize creates an object" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}class WideError < StandardError
+            attr_reader :rect
+            def initialize
+              @rect = Rect.new(1, 2)
+            end
+          end
+          def run
+            Primitive.raise_exception(WideError)
+          end
+          begin
+            run
+          rescue WideError
+            nil
+          end
+        RUBY
+
+        let(:created_region) { created_exception_region_of(raises.fetch(0), :WideError) }
+        let(:expected_regions) { [created_region, *exception_regions_of(raises.fetch(0), :Rect)] }
+
+        it { expect(region_declarations(run_scope, :body)).to match(expected_regions) }
       end
     end
   end

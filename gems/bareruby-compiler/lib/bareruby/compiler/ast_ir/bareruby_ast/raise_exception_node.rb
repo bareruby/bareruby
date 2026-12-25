@@ -9,19 +9,26 @@ module BareRuby
       class BareRubyAST
         class RaiseExceptionNode < NodeBase
           attr_reader :forwarding
-          attr_accessor :exception_class, :callee
+          attr_accessor :exception_class, :callee, :region
 
           def initialize(span:, forwarding:)
             super(span:)
             @forwarding = forwarding
             @exception_class = nil
             @callee = nil
-            @sub_code_blocks = { arguments: SubCodeBlockTerminalNode.new(self, :arguments) }
+            @region = nil
+            @sub_code_blocks = {
+              arguments: SubCodeBlockTerminalNode.new(self, :arguments),
+              region_arguments: SubCodeBlockTerminalNode.new(self, :region_arguments)
+            }
           end
 
           def arguments = @sub_code_blocks[:arguments]
+          def region_arguments = @sub_code_blocks[:region_arguments]
 
-          def deconstruct_keys(_keys) = { span:, arguments:, forwarding:, exception_class:, callee: }
+          def deconstruct_keys(_keys)
+            { span:, arguments:, region_arguments:, forwarding:, exception_class:, callee:, region: }
+          end
 
           def redirect_references(copies)
             @callee = copies.fetch(@callee, @callee)
