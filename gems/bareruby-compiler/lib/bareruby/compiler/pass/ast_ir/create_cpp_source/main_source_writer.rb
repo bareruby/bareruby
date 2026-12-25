@@ -29,7 +29,7 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
               Compiler::ASTIR::BareRubyAST::NewInstanceNode
             ].freeze
-            LITERALS = [Compiler::ASTIR::BareRubyAST::RangeNode].freeze
+            LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
             FUNCTION_KINDS = %i[def attr_reader attr_writer].freeze
             INSTANCE_VARIABLES = [
               Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
@@ -72,7 +72,7 @@ module BareRuby
             end
 
             def source
-              headers = ["nilable.hpp", *@native_headers.names].map { "#include \"#{it}\"" }
+              headers = ["nilable.hpp", *("array.hpp" if arrays?), *@native_headers.names].map { "#include \"#{it}\"" }
               lines = ["#include <cstdint>", *headers, "", *namespace_lines, ""]
               lines.push("int main() {", "  ::BareRuby::aot::Object main_object{};")
               lines.concat(region_lines(@root.programs, "  "))
@@ -81,17 +81,27 @@ module BareRuby
               "#{lines.join("\n")}\n"
             end
 
+            def arrays? = capacities.any?
+
             # The functions written by hand read and write the data members of these structs.
             def objects_header
               members = instance_variables
               types = definition_order(@native_headers.exposed_types, members)
-              pointed = types.flat_map { members.fetch(it, []) }.map { non_nil_type(it.type) } & @structs.keys
-              declarations = @structs.values_at(*pointed).grep_v(/::/).map { "struct #{it};" }
               definitions = types.flat_map { struct_definition(it, members) }
-              header_text(["", "namespace BareRuby::aot {", *declarations, *definitions, "}"])
+              includes = ["#include \"array.hpp\""] if arrays?
+              lines = ["namespace BareRuby::aot {", *pointed_declarations(types, members), *definitions, "}"]
+              header_text([*includes, "", *lines])
             end
 
             private
+
+            # The region of an array has room for the elements of its literal.
+            def capacities = @capacities ||= literal_capacities
+
+            def literal_capacities
+              arrays = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::ArrayNode).select(&:region)
+              arrays.to_h { [it.region, chain(it.elements).size] }.compare_by_identity
+            end
 
             # A declaration in a chain is not one of the statements or elements of the chain.
             def chain(terminal) = nodes(terminal).grep_v(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
@@ -196,13 +206,18 @@ module BareRuby
               lines.empty? ? ["struct #{name} {};"] : ["struct #{name} {", *lines, "};"]
             end
 
+            def pointed_declarations(types, members)
+              pointed = types.flat_map { members.fetch(it, []) }.map { pointed_type(it.type) } & @structs.keys
+              @structs.values_at(*pointed).grep_v(/::/).map { "struct #{it};" }
+            end
+
             # C++ names a nested struct only after the definition of the struct around it.
             def definition_order(types, members, visited = [])
               types.flat_map do |type|
                 next [] if visited.include?(type)
 
                 visited << type
-                pointed = members.fetch(type, []).map { non_nil_type(it.type) }.select { @native_headers.exposed?(it) }
+                pointed = members.fetch(type, []).map { pointed_type(it.type) }.select { @native_headers.exposed?(it) }
                 outer = [*@native_headers.exposed_ancestors(type), *[type, *pointed].flat_map { enclosing_types(it) }]
                 [*definition_order(outer, members, visited), type]
               end
@@ -472,7 +487,13 @@ module BareRuby
 
             def region_declaration(region)
               name_variables([region])
-              "#{struct_type(region.type)} #{@names[region]}{};"
+              "#{region_type(region)} #{@names[region]}{};"
+            end
+
+            def region_type(region)
+              return struct_type(region.type) unless array?(region.type)
+
+              "::BareRuby::ArrayRegion<#{element_cpp_type(region.type)}, #{capacities.fetch(region)}>"
             end
 
             def statement_lines(node, destination, indent)
@@ -929,10 +950,27 @@ module BareRuby
               "2" if variable.type == :Bool?
             end
 
-            def struct_type(type) = "::BareRuby::aot::#{@structs.fetch(non_nil_type(type))}"
+            def struct_type(type)
+              return "::BareRuby::Array<#{element_cpp_type(type)}>" if array?(type)
+
+              "::BareRuby::aot::#{@structs.fetch(non_nil_type(type))}"
+            end
+
+            # An element without a C++ value still counts in the length, so a bool takes its place.
+            def element_cpp_type(type)
+              element = element_type(type)
+              valueless?(element) ? "bool" : cpp_type(element)
+            end
 
             # An instance is a pointer to its struct, and nil is the null pointer.
-            def instance?(type) = @structs.key?(non_nil_type(type))
+            def instance?(type) = array?(type) || @structs.key?(non_nil_type(type))
+
+            def array?(type) = type.start_with?("Array[")
+
+            def element_type(type) = type[/\AArray\[(.*)\]\??\z/, 1].to_sym
+
+            # An array points to its elements, whose struct needs a declaration too.
+            def pointed_type(type) = array?(type) ? pointed_type(element_type(type)) : non_nil_type(type)
 
             def range?(type) = type.start_with?("Range[")
 
@@ -958,15 +996,17 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode |
                  Compiler::ASTIR::BareRubyAST::CallNode | Compiler::ASTIR::BareRubyAST::SuperNode |
                  Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
-                 Compiler::ASTIR::BareRubyAST::SingletonClassNode | Compiler::ASTIR::BareRubyAST::RangeNode
+                 Compiler::ASTIR::BareRubyAST::SingletonClassNode | Compiler::ASTIR::BareRubyAST::ArrayNode |
+                 Compiler::ASTIR::BareRubyAST::RangeNode
                 node.type
+              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_length] then :Int32
               in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)
               in Compiler::ASTIR::BareRubyAST::ReturnNode then :never
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then instance_type(node)
               end
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case writes every kind of expression
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength, Metrics/PerceivedComplexity -- one case writes every kind of expression
             def expression(node)
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode then node.value.to_s
@@ -983,6 +1023,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
               in Compiler::ASTIR::BareRubyAST::SuperNode then lowered_call(node, nil, value_used: true).last
               in _ if any_kind?(node, LITERALS) then lowered_literal(node, nil).last
+              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_length]
+                "#{@names.fetch(@self_variable)}->length"
               in Compiler::ASTIR::BareRubyAST::IfNode then if_expression(node)
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_expression(node)
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
@@ -1481,11 +1523,33 @@ module BareRuby
 
             # A literal writes a new value into its region every time it is evaluated.
             def lowered_literal(node, indent)
+              array = node.is_a?(Compiler::ASTIR::BareRubyAST::ArrayNode)
+              array ? lowered_array(node, indent) : lowered_range(node, indent)
+            end
+
+            def lowered_array(node, indent)
+              type = element_type(node.type)
+              lines, codes, evaluations = lowered_operands(chain(node.elements).map { [it, it, type] }, indent)
+              [lines, comma_code([*evaluations, array_code(node, codes.values)])]
+            end
+
+            def array_code(node, codes)
+              "#{region_object(node.region)}.assign({#{codes.map { it || "false" }.join(", ")}})"
+            end
+
+            def lowered_range(node, indent)
               lines, codes, evaluations = lowered_operands(range_operands(node), indent)
-              region = region_code(node.region)
-              object = region.start_with?("&") ? region.delete_prefix("&") : "*#{region}"
-              value = "#{struct_type(node.type)}{#{[*codes.values.compact, node.exclude_end].join(", ")}}"
-              [lines, comma_code([*evaluations, "&(#{object} = #{value})"])]
+              [lines, comma_code([*evaluations, range_code(node, codes.values)])]
+            end
+
+            def range_code(node, codes)
+              value = "#{struct_type(node.type)}{#{[*codes.compact, node.exclude_end].join(", ")}}"
+              "&(#{region_object(node.region)} = #{value})"
+            end
+
+            def region_object(region)
+              code = region_code(region)
+              code.start_with?("&") ? code.delete_prefix("&") : "(*#{code})"
             end
 
             # An end is written in parentheses, so statements may run before the one that gives its value.

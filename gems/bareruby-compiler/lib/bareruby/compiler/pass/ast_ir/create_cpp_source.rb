@@ -22,6 +22,29 @@ module BareRuby
             }
           CPP
 
+          ARRAY_HEADER = <<~CPP
+            #pragma once
+            #include <array>
+            #include <cstdint>
+            namespace BareRuby {
+            template <typename T>
+            struct Array {
+              T* elements;
+              int32_t length;
+            };
+            template <typename T, int32_t Capacity>
+            struct ArrayRegion {
+              std::array<T, Capacity> elements;
+              Array<T> array;
+              Array<T>* assign(const std::array<T, Capacity>& values) {
+                elements = values;
+                array = {elements.data(), Capacity};
+                return &array;
+              }
+            };
+            }
+          CPP
+
           attr_reader :result
 
           def initialize(bareruby_ast)
@@ -34,6 +57,7 @@ module BareRuby
             writer = MainSourceWriter.new(root, ReachableCode.new(root).trace, native_headers)
             @result = { "main.cpp" => writer.source, "nilable.hpp" => NILABLE_HEADER, **native_headers.files }
             @result["objects.hpp"] = writer.objects_header if native_headers.exposed_types.any?
+            @result["array.hpp"] = ARRAY_HEADER if writer.arrays?
 
             self
           end
