@@ -14,8 +14,7 @@ module BareRuby
               @call = call
               @definition = call.callee.duplicate
               @copies = literal_pairs(call.callee, @definition)
-              @scope = call.parent
-              @scope = @scope.parent until @scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
+              @scope = enclosing_scope
             end
 
             def expand
@@ -34,6 +33,15 @@ module BareRuby
             private
 
             def callee_scope = @definition.body.after
+
+            def enclosing_scope
+              scope = @call.parent
+              until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
+                scope = scope.parent
+                scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              end
+              scope
+            end
 
             def new_statements(type)
               statements = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span: @call.span)

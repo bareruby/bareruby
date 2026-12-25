@@ -613,6 +613,27 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with a call that passes a block in a default value of a method" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        def d(x = m { a = 1; a }) = x
+        d
+      RUBY
+
+      let(:method_definition) { statements.fetch(3) }
+      let(:method_scope) { children(method_definition, :body).fetch(0) }
+      let(:method_variables) { children(method_scope, :variables) }
+      let(:parameter) { children(method_definition, :positional_parameters).fetch(0) }
+      let(:inlined) { children(parameter, :value).fetch(0) }
+      let(:targets) { nodes_of_kind(inlined, :local_variable_target) }
+
+      it do
+        expect(variable_definitions.map { it[:fields].fetch(:name) }).to eq(%i[self])
+        expect(method_variables.map { it[:fields].fetch(:name) }).to eq([:self, :x, nil, :self, :a])
+        expect(targets.map { it[:fields].fetch(:variable) }).to eql(method_variables.last(2).map { it.fetch(:id) })
+      end
+    end
+
     context "with a call that passes a block that reads self" do
       let(:source) { <<~RUBY }
         #{prelude}def m = yield
