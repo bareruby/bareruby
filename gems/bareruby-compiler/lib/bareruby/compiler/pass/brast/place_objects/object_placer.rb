@@ -24,6 +24,7 @@ module BareRuby
               @stored = {}.compare_by_identity
               @permanent = {}.compare_by_identity
               @calls = []
+              @clauses = {}.compare_by_identity
               @callees = {}.compare_by_identity
               @created = {}.compare_by_identity
               @takers = {}.compare_by_identity
@@ -62,6 +63,11 @@ module BareRuby
                 (@reads[self_variable(node)] ||= []) << node if node.name == :array_element
               when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
                 @calls << node if node.exception_class
+              when Compiler::ASTIR::BareRubyAST::RescueNode
+                if node.variable
+                  @sources << node.variable
+                  @clauses[node.variable] = node
+                end
               when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode
                 @sources.concat(parameter_variables(node))
               when Compiler::ASTIR::BareRubyAST::ScopeNode
@@ -187,8 +193,10 @@ module BareRuby
             end
 
             # The caller gives the region of the object that a NewInstanceNode creates, so the caller also gives the
-            # regions of what the object stores.
+            # regions of what the object stores. The variable of a rescue clause takes an exception that already exists.
             def keeps?(source)
+              return false if @clauses.key?(source)
+
               source.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) ||
                 source.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
             end
@@ -196,7 +204,9 @@ module BareRuby
             def destinations(carrier)
               case carrier
               when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then [[], [], []]
-              when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then [[], [], [], [carrier]]
+              when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then [[], *throw_from(carrier, carrier)]
+              # The clause stands for the exception that it takes, and its own value goes straight to the begin.
+              when Compiler::ASTIR::BareRubyAST::RescueNode then [[carrier.parent], [carrier.variable].compact, []]
               when Compiler::ASTIR::BareRubyAST::VariableDefinitionNode then variable_destinations(carrier)
               when Compiler::ASTIR::BareRubyAST::NewInstanceNode
                 read, carriers = value_destinations(carrier)
@@ -245,7 +255,8 @@ module BareRuby
               ]
                 [[], [], []]
               in [_, :predicate | :conditions] then [[owner], [], []]
-              in [Compiler::ASTIR::BareRubyAST::WhenNode, :statements] then [[owner.parent], [owner.parent], []]
+              in [Compiler::ASTIR::BareRubyAST::WhenNode, :statements] | [Compiler::ASTIR::BareRubyAST::RescueNode, _]
+                [[owner.parent], [owner.parent], []]
               in [Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode, _]
                 [[owner.target], [owner.target], []]
               in [
@@ -327,6 +338,51 @@ module BareRuby
                 argument = argument.after
               end
               values
+            end
+
+            # Follows an exception outward from the node to the rescue clauses that take it.
+            def throw_from(node, raise_node)
+              type = exception_type(raise_node)
+              clauses = []
+              until node.parent.nil?
+                taking = clauses_taking(node, type)
+                clauses.concat(taking)
+                return [clauses, [], []] if type && taking.any?
+
+                node = node.parent
+                return [clauses, [], [raise_node]] if leaves_frame?(node)
+              end
+              [clauses, [@root], []]
+            end
+
+            def exception_type(raise_node)
+              return raise_node.exception_class if raise_node.exception_class
+
+              case raise_node.arguments.after.value.before
+              in { type: Symbol => type } then type.name.delete_suffix("?").to_sym
+              else nil
+              end
+            end
+
+            # InferTypes gives a class to every clause that an exception can reach. An exception of an unknown class can
+            # reach all of them.
+            def clauses_taking(node, type)
+              begin_node = node.parent
+              return [] unless begin_node.is_a?(Compiler::ASTIR::BareRubyAST::BeginNode)
+              return [] unless node.sub_code_block_name == :statements
+
+              clauses = []
+              clause = begin_node.rescue_clauses.after
+              until clause.terminal?
+                clauses << clause if clause.exception_class && [nil, clause.exception_class].include?(type)
+                clause = clause.after
+              end
+              clauses
+            end
+
+            def leaves_frame?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) ||
+                node.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) || node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
             end
 
             def innermost_chain(nodes) = nodes.map { enclosing_chains(it) }.reduce(:&).first

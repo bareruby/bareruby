@@ -2334,6 +2334,147 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(region_declarations(run_scope, :body)).to match([region_of(run_sites.fetch(0), :RectError)]) }
       end
+
+      context "with an exception that a begin around its creation rescues" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run
+            begin
+              Primitive.raise_exception(RectError.new(Rect.new(1, 2)))
+            rescue RectError => e
+              e.rect.w
+            end
+          end
+          run
+        RUBY
+
+        let(:error_region) { region_of(run_sites.fetch(0), :RectError) }
+        let(:rect_region) { region_of(run_sites.fetch(1)) }
+
+        it { expect(region_declarations(run_scope, :body)).to match([error_region, rect_region]) }
+      end
+
+      context "with an exception that the second rescue clause of a begin rescues" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run(flag)
+            begin
+              Primitive.raise_exception(FirstError) if flag
+              Primitive.raise_exception(RectError.new(nil))
+            rescue FirstError
+              nil
+            rescue StandardError => e
+              nil
+            end
+          end
+          run(flag)
+        RUBY
+
+        it { expect(region_declarations(run_scope, :body)).to match([region_of(run_sites.fetch(0), :RectError)]) }
+      end
+
+      context "with an exception that a begin around its creation does not rescue" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run
+            begin
+              Primitive.raise_exception(RectError.new(nil))
+            rescue FirstError
+              nil
+            end
+          end
+          begin
+            run
+          rescue RectError
+            nil
+          end
+        RUBY
+
+        let(:begin_node) { nodes_of_kind(run, :begin).fetch(0) }
+        let(:expected_regions) { exception_regions_of(run_sites.fetch(0), :RectError) }
+
+        it { expect(region_declarations(begin_node, :statements)).to match(expected_regions) }
+      end
+
+      context "with an exception raised in a rescue clause of the begin that has a clause for it" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run
+            begin
+              Primitive.raise_exception(FirstError)
+            rescue FirstError
+              Primitive.raise_exception(RectError.new(nil))
+            rescue RectError
+              nil
+            end
+          end
+          begin
+            run
+          rescue RectError
+            nil
+          end
+        RUBY
+
+        let(:rescue_clause) { nodes_of_kind(run, :rescue).fetch(0) }
+        let(:expected_regions) { exception_regions_of(run_sites.fetch(0), :RectError) }
+
+        it { expect(region_declarations(rescue_clause, :statements)).to match(expected_regions) }
+      end
+
+      context "with an exception that no rescue clause of the program rescues" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}if flag
+            Primitive.raise_exception(RectError.new(Rect.new(1, 2)))
+          end
+        RUBY
+
+        let(:expected_regions) { [region_of(sites.fetch(0), :RectError), region_of(sites.fetch(1))] }
+
+        it { expect(region_declarations(tree, :programs)).to match(expected_regions) }
+      end
+
+      context "with an object that a rescue clause stores in an exception created around the begin" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run(flag)
+            begin
+              Primitive.raise_exception(RectError.new(nil))
+            rescue RectError => e
+              if flag
+                e.rect = Rect.new(1, 2)
+                nil
+              end
+              e.rect
+              nil
+            end
+          end
+          run(flag)
+        RUBY
+
+        let(:expected_regions) { [region_of(run_sites.fetch(0), :RectError), region_of(run_sites.fetch(1))] }
+
+        it { expect(region_declarations(run_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object that a rescue clause stores in an exception of another method" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def fail_with_rect
+            Primitive.raise_exception(RectError.new(nil))
+          end
+          def run(flag)
+            begin
+              fail_with_rect
+            rescue RectError => e
+              if flag
+                e.rect = Rect.new(1, 2)
+                nil
+              end
+              e.rect
+              nil
+            end
+          end
+          run(flag)
+        RUBY
+
+        let(:rescue_clause) { nodes_of_kind(run, :rescue).fetch(0) }
+
+        it { expect(region_declarations(rescue_clause, :statements)).to match([region_of(run_sites.fetch(0))]) }
+      end
     end
   end
 end
