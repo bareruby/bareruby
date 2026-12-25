@@ -30,6 +30,7 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::NewInstanceNode
             ].freeze
             LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
+            OPERATIONS = [*CALLS, *LITERALS, Compiler::ASTIR::BareRubyAST::PrimitiveCallNode].freeze
             FUNCTION_KINDS = %i[def attr_reader attr_writer].freeze
             INSTANCE_VARIABLES = [
               Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
@@ -1645,20 +1646,28 @@ module BareRuby
             # An expression that does not complete leaves no value, and only the part of it that runs is written.
             def interrupted(node, indent)
               case node
-              in _ if any_kind?(node, CALLS) then interrupted_call(node, indent)
+              in _ if any_kind?(node, OPERATIONS) then interrupted_operation(node, indent)
               in Compiler::ASTIR::BareRubyAST::WriteNode then [write_lines(node, indent), nil]
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode[receiver:] then [body_lines(receiver, nil, indent), nil]
               else [statement_lines(node, nil, indent), nil]
               end
             end
 
-            def interrupted_call(node, indent)
-              operands = chain(node.arguments).map(&:value)
-              operands.unshift(node.receiver) if node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode)
+            def interrupted_operation(node, indent)
+              operands = operands(node)
               stop = operands.index { !completes?(it) }
               return [unfinished_call_lines(node, indent), nil] unless stop
 
               [operands.take(stop + 1).flat_map { effect_lines(it, indent) }, nil]
+            end
+
+            def operands(node)
+              case node
+              in Compiler::ASTIR::BareRubyAST::ArrayNode then [node.elements]
+              in Compiler::ASTIR::BareRubyAST::RangeNode then [node.left, node.right]
+              in Compiler::ASTIR::BareRubyAST::CallNode then [node.receiver, *chain(node.arguments).map(&:value)]
+              else chain(node.arguments).map(&:value)
+              end
             end
 
             # The method of the call never returns, so the call gives no value.

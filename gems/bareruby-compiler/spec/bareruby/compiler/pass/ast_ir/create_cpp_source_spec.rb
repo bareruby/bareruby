@@ -10081,5 +10081,262 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with array elements and range ends that return" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Array
+          def [](index) = Primitive.array_element(index)
+        end
+        class Range
+          attr_reader :end
+        end
+        def pick(n, c)
+          list = [n, (c ? (return 7) : 8), n]
+          list[1]
+        end
+        def last(n, c)
+          range = n..(return 5 if c; 4)
+          range.end
+        end
+        def never(n)
+          [n, (return 6; n), n]
+          0
+        end
+        a = pick(1, true)
+        b = pick(1, false)
+        c = last(1, true)
+        d = last(1, false)
+        e = never(1)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "array.hpp"
+
+        namespace BareRuby::aot {
+        struct Range_1;
+        struct Object {};
+        struct Range_1 {
+          int32_t begin{};
+          int32_t end{};
+          bool exclude_end{};
+        };
+        ::BareRuby::Nilable<int32_t> aref_2(::BareRuby::Array<int32_t>*, int32_t);
+        int32_t end_3(::BareRuby::aot::Range_1*);
+        ::BareRuby::Nilable<int32_t> pick_4(::BareRuby::aot::Object*, int32_t, bool);
+        int32_t last_5(::BareRuby::aot::Object*, int32_t, bool);
+        int32_t never_6(::BareRuby::aot::Object*, int32_t);
+        ::BareRuby::Nilable<int32_t> aref_2(::BareRuby::Array<int32_t>* self_7, int32_t index_8) {
+          int32_t* element_9{};
+          return (element_9 = self_7->at(index_8), element_9 != nullptr ? ::BareRuby::Nilable<int32_t>{true, *element_9} : ::BareRuby::Nilable<int32_t>{});
+        }
+        int32_t end_3(::BareRuby::aot::Range_1* self_10) {
+          return self_10->end;
+        }
+        ::BareRuby::Nilable<int32_t> pick_4(::BareRuby::aot::Object* self_11, int32_t n_12, bool c_13) {
+          ::BareRuby::Array<int32_t>* list_14{};
+          int32_t arg_16{};
+          int32_t arg_17{};
+          ::BareRuby::ArrayRegion<int32_t, 3> region_15{};
+          arg_16 = n_12;
+          {
+            if (c_13) {
+              return ::BareRuby::Nilable<int32_t>{true, 7};
+            } else {
+              arg_17 = 8;
+            }
+          }
+          list_14 = region_15.assign({arg_16, arg_17, n_12});
+          return ::BareRuby::aot::aref_2(list_14, 1);
+        }
+        int32_t last_5(::BareRuby::aot::Object* self_18, int32_t n_19, bool c_20) {
+          ::BareRuby::aot::Range_1* range_21{};
+          int32_t arg_23{};
+          ::BareRuby::aot::Range_1 region_22{};
+          arg_23 = n_19;
+          if (c_20) {
+            return 5;
+          }
+          range_21 = &(region_22 = ::BareRuby::aot::Range_1{arg_23, 4, false});
+          return ::BareRuby::aot::end_3(range_21);
+        }
+        int32_t never_6(::BareRuby::aot::Object* self_24, int32_t n_25) {
+          ::BareRuby::ArrayRegion<::BareRuby::Nilable<int32_t>, 3> region_26{};
+          {
+            return 6;
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_27{&main_object};
+            ::BareRuby::Nilable<int32_t> a_28{};
+            ::BareRuby::Nilable<int32_t> b_29{};
+            int32_t c_30{};
+            int32_t d_31{};
+            int32_t e_32{};
+            a_28 = ::BareRuby::aot::pick_4(self_27, 1, true);
+            b_29 = ::BareRuby::aot::pick_4(self_27, 1, false);
+            c_30 = ::BareRuby::aot::last_5(self_27, 1, true);
+            d_31 = ::BareRuby::aot::last_5(self_27, 1, false);
+            e_32 = ::BareRuby::aot::never_6(self_27, 1);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with an array and a range that a loop creates again from the ones before them" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Array
+          def [](index) = Primitive.array_element(index)
+        end
+        class Range
+          attr_reader :begin, :end
+        end
+        list = [1, 2]
+        range = 1..2
+        i = true
+        while i
+          list = [list[1], list[0]]
+          range = range.end..range.begin
+          i = false
+        end
+        a = list[0]
+        b = range.begin
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "array.hpp"
+
+        namespace BareRuby::aot {
+        struct Range_1;
+        struct Object {};
+        struct Range_1 {
+          int32_t begin{};
+          int32_t end{};
+          bool exclude_end{};
+        };
+        ::BareRuby::Nilable<int32_t> aref_2(::BareRuby::Array<::BareRuby::Nilable<int32_t>>*, int32_t);
+        int32_t begin_3(::BareRuby::aot::Range_1*);
+        int32_t end_4(::BareRuby::aot::Range_1*);
+        ::BareRuby::Nilable<int32_t> aref_2(::BareRuby::Array<::BareRuby::Nilable<int32_t>>* self_5, int32_t index_6) {
+          ::BareRuby::Nilable<int32_t>* element_7{};
+          return (element_7 = self_5->at(index_6), element_7 != nullptr ? *element_7 : ::BareRuby::Nilable<int32_t>{});
+        }
+        int32_t begin_3(::BareRuby::aot::Range_1* self_8) {
+          return self_8->begin;
+        }
+        int32_t end_4(::BareRuby::aot::Range_1* self_9) {
+          return self_9->end;
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_10{&main_object};
+            ::BareRuby::Array<::BareRuby::Nilable<int32_t>>* list_11{};
+            ::BareRuby::aot::Range_1* range_12{};
+            bool i_13{};
+            ::BareRuby::Nilable<int32_t> a_14{};
+            int32_t b_15{};
+            ::BareRuby::Nilable<int32_t> arg_20{};
+            ::BareRuby::Nilable<int32_t> arg_21{};
+            int32_t arg_22{};
+            int32_t arg_23{};
+            ::BareRuby::ArrayRegion<::BareRuby::Nilable<int32_t>, 2> region_16{};
+            ::BareRuby::aot::Range_1 region_17{};
+            ::BareRuby::ArrayRegion<::BareRuby::Nilable<int32_t>, 2> region_18{};
+            ::BareRuby::aot::Range_1 region_19{};
+            list_11 = region_16.assign({::BareRuby::Nilable<int32_t>{true, 1}, ::BareRuby::Nilable<int32_t>{true, 2}});
+            range_12 = &(region_17 = ::BareRuby::aot::Range_1{1, 2, false});
+            i_13 = true;
+            while (i_13) {
+              list_11 = (arg_20 = ::BareRuby::aot::aref_2(list_11, 1), arg_21 = ::BareRuby::aot::aref_2(list_11, 0), region_18.assign({arg_20, arg_21}));
+              range_12 = (arg_22 = ::BareRuby::aot::end_4(range_12), arg_23 = ::BareRuby::aot::begin_3(range_12), &(region_19 = ::BareRuby::aot::Range_1{arg_22, arg_23, false}));
+              i_13 = false;
+            }
+            a_14 = ::BareRuby::aot::aref_2(list_11, 0);
+            b_15 = ::BareRuby::aot::begin_3(range_12);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with indexes of an array and a beginning of a range that never have a value" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Array
+          def first = Primitive.array_element((return 1; 0))
+          def fill = Primitive.array_store((return 2; 0), 3)
+        end
+        class Object
+          def ends(n)
+            (return n; n)..n
+            0
+          end
+        end
+        a = [5].first
+        b = [5].fill
+        c = ends(6)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "array.hpp"
+
+        namespace BareRuby::aot {
+        struct Range_1;
+        struct Object {};
+        struct Range_1 {
+          int32_t end{};
+          bool exclude_end{};
+        };
+        ::BareRuby::Nilable<int32_t> first_2(::BareRuby::Array<int32_t>*);
+        int32_t fill_3(::BareRuby::Array<int32_t>*);
+        int32_t ends_4(::BareRuby::aot::Object*, int32_t);
+        ::BareRuby::Nilable<int32_t> first_2(::BareRuby::Array<int32_t>* self_5) {
+          {
+            return ::BareRuby::Nilable<int32_t>{true, 1};
+          }
+        }
+        int32_t fill_3(::BareRuby::Array<int32_t>* self_6) {
+          {
+            return 2;
+          }
+        }
+        int32_t ends_4(::BareRuby::aot::Object* self_7, int32_t n_8) {
+          ::BareRuby::aot::Range_1 region_9{};
+          return n_8;
+        }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to include(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end
