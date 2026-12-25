@@ -4071,29 +4071,29 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         int main() {
           ::BareRuby::aot::Object main_object{};
           {
-            ::BareRuby::aot::Object* self_25{&main_object};
-            int32_t d_26{};
-            int32_t e_27{};
-            int32_t a_28{};
-            int32_t b_29{};
-            int32_t f_30{};
-            int32_t g_31{};
-            d_26 = ::BareRuby::aot::get_4(true);
-            e_27 = ::BareRuby::aot::get_4(false);
+            ::BareRuby::aot::Object* self_26{&main_object};
+            int32_t d_27{};
+            int32_t e_28{};
+            int32_t a_29{};
+            int32_t b_30{};
+            int32_t f_31{};
+            int32_t g_32{};
+            d_27 = ::BareRuby::aot::get_4(true);
+            e_28 = ::BareRuby::aot::get_4(false);
             {
-              int32_t assigned_32{};
-              assigned_32 = 1;
+              int32_t assigned_33{};
+              assigned_33 = 1;
               if (::BareRuby::aot::value_8_initialized) {
-                ::BareRuby::aot::value_8 = assigned_32;
+                ::BareRuby::aot::value_8 = assigned_33;
               } else {
-                ::BareRuby::aot::value_9 = assigned_32;
+                ::BareRuby::aot::value_9 = assigned_33;
                 ::BareRuby::aot::value_9_initialized = true;
               }
             }
-            a_28 = ::BareRuby::aot::set_1(self_25, true);
-            b_29 = ::BareRuby::aot::set_1(self_25, false);
-            f_30 = ::BareRuby::aot::put_5(false, 1);
-            g_31 = ::BareRuby::aot::fill_6(false, 1);
+            a_29 = ::BareRuby::aot::set_1(self_26, true);
+            b_30 = ::BareRuby::aot::set_1(self_26, false);
+            f_31 = ::BareRuby::aot::put_5(false, 1);
+            g_32 = ::BareRuby::aot::fill_6(false, 1);
           }
         }
       CPP
@@ -9018,6 +9018,181 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("add 8\n1\nadd_nil 4\n2\n6\n") }
+    end
+
+    context "with ranges with both ends, without an end, with nil as an end and without a beginning" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Range
+          attr_reader :begin, :end
+          def exclude_end? = @exclude_end
+        end
+        def first(range) = range.begin
+        a = 1..2.5
+        b = first(a)
+        c = a.end
+        d = (3...)
+        e = d.exclude_end?
+        f = (3..nil).begin
+        g = (..4).end
+        h = (i = 5; i)..6
+        j = h.end
+        k = d.end
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Range_1;
+        struct Range_2;
+        struct Range_3;
+        struct Range_4;
+        struct Object {};
+        struct Range_1 {
+          int32_t begin{};
+          float end{};
+          bool exclude_end{};
+        };
+        struct Range_2 {
+          int32_t begin{};
+          bool exclude_end{};
+        };
+        struct Range_3 {
+          int32_t end{};
+          bool exclude_end{};
+        };
+        struct Range_4 {
+          int32_t begin{};
+          int32_t end{};
+          bool exclude_end{};
+        };
+        int32_t begin_5(::BareRuby::aot::Range_1*);
+        int32_t begin_6(::BareRuby::aot::Range_2*);
+        float end_7(::BareRuby::aot::Range_1*);
+        int32_t end_8(::BareRuby::aot::Range_3*);
+        int32_t end_9(::BareRuby::aot::Range_4*);
+        void end_10(::BareRuby::aot::Range_2*);
+        bool exclude_end_p_11(::BareRuby::aot::Range_2*);
+        int32_t first_12(::BareRuby::aot::Object*, ::BareRuby::aot::Range_1*);
+        int32_t begin_5(::BareRuby::aot::Range_1* self_13) {
+          return self_13->begin;
+        }
+        int32_t begin_6(::BareRuby::aot::Range_2* self_14) {
+          return self_14->begin;
+        }
+        float end_7(::BareRuby::aot::Range_1* self_15) {
+          return self_15->end;
+        }
+        int32_t end_8(::BareRuby::aot::Range_3* self_16) {
+          return self_16->end;
+        }
+        int32_t end_9(::BareRuby::aot::Range_4* self_17) {
+          return self_17->end;
+        }
+        void end_10(::BareRuby::aot::Range_2* self_18) {
+        }
+        bool exclude_end_p_11(::BareRuby::aot::Range_2* self_19) {
+          return self_19->exclude_end;
+        }
+        int32_t first_12(::BareRuby::aot::Object* self_20, ::BareRuby::aot::Range_1* range_21) {
+          return ::BareRuby::aot::begin_5(range_21);
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_22{&main_object};
+            ::BareRuby::aot::Range_1* a_23{};
+            int32_t b_24{};
+            float c_25{};
+            ::BareRuby::aot::Range_2* d_26{};
+            bool e_27{};
+            int32_t f_28{};
+            int32_t g_29{};
+            ::BareRuby::aot::Range_4* h_30{};
+            int32_t i_31{};
+            int32_t j_32{};
+            int32_t arg_38{};
+            ::BareRuby::aot::Range_1 region_33{};
+            ::BareRuby::aot::Range_2 region_34{};
+            ::BareRuby::aot::Range_4 region_35{};
+            a_23 = &(region_33 = ::BareRuby::aot::Range_1{1, 2.5f, false});
+            b_24 = ::BareRuby::aot::first_12(self_22, a_23);
+            c_25 = ::BareRuby::aot::end_7(a_23);
+            d_26 = &(region_34 = ::BareRuby::aot::Range_2{3, true});
+            e_27 = ::BareRuby::aot::exclude_end_p_11(d_26);
+            ::BareRuby::aot::Range_2 region_36{};
+            f_28 = ::BareRuby::aot::begin_6(&(region_36 = ::BareRuby::aot::Range_2{3, false}));
+            ::BareRuby::aot::Range_3 region_37{};
+            g_29 = ::BareRuby::aot::end_8(&(region_37 = ::BareRuby::aot::Range_3{4, false}));
+            h_30 = ((i_31 = 5), arg_38 = i_31, &(region_35 = ::BareRuby::aot::Range_4{arg_38, 6, false}));
+            j_32 = ::BareRuby::aot::end_9(h_30);
+            ::BareRuby::aot::end_10(d_26);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with two ranges passed to one method" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Range
+          attr_reader :end
+        end
+        def second(first, second) = second.end
+        a = second(1..2, 3..4)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Range_1;
+        struct Object {};
+        struct Range_1 {
+          int32_t begin{};
+          int32_t end{};
+          bool exclude_end{};
+        };
+        int32_t end_2(::BareRuby::aot::Range_1*);
+        int32_t second_3(::BareRuby::aot::Object*, ::BareRuby::aot::Range_1*, ::BareRuby::aot::Range_1*);
+        int32_t end_2(::BareRuby::aot::Range_1* self_4) {
+          return self_4->end;
+        }
+        int32_t second_3(::BareRuby::aot::Object* self_5, ::BareRuby::aot::Range_1* first_6, ::BareRuby::aot::Range_1* second_7) {
+          return ::BareRuby::aot::end_2(second_7);
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_8{&main_object};
+            int32_t a_9{};
+            ::BareRuby::aot::Range_1* arg_12{};
+            ::BareRuby::aot::Range_1* arg_13{};
+            ::BareRuby::aot::Range_1 region_10{};
+            ::BareRuby::aot::Range_1 region_11{};
+            a_9 = (arg_12 = &(region_10 = ::BareRuby::aot::Range_1{1, 2, false}), arg_13 = &(region_11 = ::BareRuby::aot::Range_1{3, 4, false}), ::BareRuby::aot::second_3(self_8, arg_12, arg_13));
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
     end
   end
 end
