@@ -38,7 +38,9 @@ module BareRuby
               scope = @call.parent
               until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
                 scope = scope.parent
-                scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+                scope = scope.body.after if scope in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode |
+                                                     Compiler::ASTIR::BareRubyAST::BlockNode |
+                                                     Compiler::ASTIR::BareRubyAST::LambdaNode
               end
               scope
             end
