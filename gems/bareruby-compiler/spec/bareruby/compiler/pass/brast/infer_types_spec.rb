@@ -66,7 +66,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(class_node[:kind]).to eq(:class)
         expect(class_node[:line]).to eql(1)
-        expect(class_node[:fields]).to eq(type: :nil)
+        expect(class_node[:fields].compact.size).to eq(2)
+        expect(class_node[:fields].fetch(:type)).to eq(:nil)
+        expect(class_node[:fields].fetch(:ancestors)).to eq(%i[BasicObject])
         expect(populated_blocks(class_node).keys).to contain_exactly(:constant_path, :body)
         expect(class_node[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(class_node, :constant_path).size).to eq(1)
@@ -96,7 +98,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(class_node2[:kind]).to eq(:class)
         expect(class_node2[:line]).to eql(3)
-        expect(class_node2[:fields]).to eq(type: :nil)
+        expect(class_node2[:fields].compact.size).to eq(2)
+        expect(class_node2[:fields].fetch(:type)).to eq(:nil)
+        expect(class_node2[:fields].fetch(:ancestors)).to eq(%i[Object BasicObject])
         expect(populated_blocks(class_node2).keys).to contain_exactly(:constant_path, :body)
         expect(class_node2[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(class_node2, :constant_path).size).to eq(1)
@@ -191,7 +195,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(a_class[:kind]).to eq(:class)
         expect(a_class[:line]).to eql(8)
-        expect(a_class[:fields].compact).to be_empty
+        expect(a_class[:fields].compact.size).to eq(1)
+        expect(a_class[:fields].fetch(:ancestors)).to eq(%i[A M Object BasicObject])
         expect(populated_blocks(a_class).keys).to contain_exactly(:constant_path, :body)
         expect(a_class[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(a_class, :constant_path).size).to eq(1)
@@ -294,7 +299,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(class_node[:kind]).to eq(:class)
         expect(class_node[:line]).to eql(7)
-        expect(class_node[:fields]).to eq(type: :nil)
+        expect(class_node[:fields].compact.size).to eq(2)
+        expect(class_node[:fields].fetch(:type)).to eq(:nil)
+        expect(class_node[:fields].fetch(:ancestors)).to eq(%i[M::C Object BasicObject])
         expect(populated_blocks(class_node).keys).to contain_exactly(:constant_path, :body)
         expect(class_node[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(class_node, :constant_path).size).to eq(1)
@@ -978,7 +985,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(integer_class[:kind]).to eq(:class)
         expect(integer_class[:line]).to eql(6)
-        expect(integer_class[:fields].compact).to be_empty
+        expect(integer_class[:fields].compact.size).to eq(1)
+        expect(integer_class[:fields].fetch(:ancestors)).to eq(%i[Integer Object BasicObject])
         expect(populated_blocks(integer_class).keys).to contain_exactly(:constant_path, :body)
         expect(integer_class[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(integer_class, :constant_path).size).to eq(1)
@@ -1492,7 +1500,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(module_class[:kind]).to eq(:class)
         expect(module_class[:line]).to eql(6)
-        expect(module_class[:fields]).to eq(type: :nil)
+        expect(module_class[:fields].compact.size).to eq(2)
+        expect(module_class[:fields].fetch(:type)).to eq(:nil)
+        expect(module_class[:fields].fetch(:ancestors)).to eq(%i[Module Object BasicObject])
         expect(populated_blocks(module_class).keys).to contain_exactly(:constant_path, :body)
         expect(module_class[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(module_class, :constant_path).size).to eq(1)
@@ -1522,7 +1532,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(class_class[:kind]).to eq(:class)
         expect(class_class[:line]).to eql(8)
-        expect(class_class[:fields]).to eq(type: :nil)
+        expect(class_class[:fields].compact.size).to eq(2)
+        expect(class_class[:fields].fetch(:type)).to eq(:nil)
+        expect(class_class[:fields].fetch(:ancestors)).to eq(%i[Class Module Object BasicObject])
         expect(populated_blocks(class_class).keys).to contain_exactly(:constant_path, :body)
         expect(class_class[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(class_class, :constant_path).size).to eq(1)
@@ -1643,7 +1655,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(a_class[:kind]).to eq(:class)
         expect(a_class[:line]).to eql(12)
-        expect(a_class[:fields]).to eq(type: :"#<Class:A>")
+        expect(a_class[:fields].compact.size).to eq(2)
+        expect(a_class[:fields].fetch(:type)).to eq(:"#<Class:A>")
+        expect(a_class[:fields].fetch(:ancestors)).to eq(%i[A Object BasicObject])
         expect(populated_blocks(a_class).keys).to contain_exactly(:constant_path, :body)
         expect(a_class[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(a_class, :constant_path).size).to eq(1)
@@ -1726,7 +1740,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(a_class2[:kind]).to eq(:class)
         expect(a_class2[:line]).to eql(6)
-        expect(a_class2[:fields]).to eq(type: :Int32)
+        expect(a_class2[:fields].compact.size).to eq(2)
+        expect(a_class2[:fields].fetch(:type)).to eq(:Int32)
+        expect(a_class2[:fields].fetch(:ancestors)).to eq(%i[A Object BasicObject])
         expect(populated_blocks(a_class2).keys).to contain_exactly(:constant_path, :body)
         expect(a_class2[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(a_class2, :constant_path).size).to eq(1)
@@ -1769,7 +1785,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(a_class[:kind]).to eq(:class)
         expect(a_class[:line]).to eql(9)
-        expect(a_class[:fields].compact).to be_empty
+        expect(a_class[:fields].compact.size).to eq(1)
+        expect(a_class[:fields].fetch(:ancestors)).to eq(%i[A Object BasicObject])
         expect(populated_blocks(a_class).keys).to contain_exactly(:constant_path, :body)
         expect(a_class[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(a_class, :constant_path).size).to eq(1)
@@ -1918,7 +1935,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(module_class[:kind]).to eq(:class)
         expect(module_class[:line]).to eql(6)
-        expect(module_class[:fields]).to eq(type: :nil)
+        expect(module_class[:fields].compact.size).to eq(2)
+        expect(module_class[:fields].fetch(:type)).to eq(:nil)
+        expect(module_class[:fields].fetch(:ancestors)).to eq(%i[Module Object BasicObject])
         expect(populated_blocks(module_class).keys).to contain_exactly(:constant_path, :body)
         expect(module_class[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(module_class, :constant_path).size).to eq(1)
@@ -1948,7 +1967,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(class_class2[:kind]).to eq(:class)
         expect(class_class2[:line]).to eql(8)
-        expect(class_class2[:fields]).to eq(type: :nil)
+        expect(class_class2[:fields].compact.size).to eq(2)
+        expect(class_class2[:fields].fetch(:type)).to eq(:nil)
+        expect(class_class2[:fields].fetch(:ancestors)).to eq(%i[Class Module Object BasicObject])
         expect(populated_blocks(class_class2).keys).to contain_exactly(:constant_path, :body)
         expect(class_class2[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(class_class2, :constant_path).size).to eq(1)
@@ -1978,7 +1999,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(class_class[:kind]).to eq(:class)
         expect(class_class[:line]).to eql(10)
-        expect(class_class[:fields].compact).to be_empty
+        expect(class_class[:fields].compact.size).to eq(1)
+        expect(class_class[:fields].fetch(:ancestors)).to eq(%i[Class Module Object BasicObject])
         expect(populated_blocks(class_class).keys).to contain_exactly(:constant_path, :body)
         expect(class_class[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(class_class, :constant_path).size).to eq(1)
@@ -2063,7 +2085,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(a_class[:kind]).to eq(:class)
         expect(a_class[:line]).to eql(13)
-        expect(a_class[:fields]).to eq(type: :Int32)
+        expect(a_class[:fields].compact.size).to eq(2)
+        expect(a_class[:fields].fetch(:type)).to eq(:Int32)
+        expect(a_class[:fields].fetch(:ancestors)).to eq(%i[A Object BasicObject])
         expect(populated_blocks(a_class).keys).to contain_exactly(:constant_path, :body)
         expect(a_class[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(a_class, :constant_path).size).to eq(1)
@@ -2311,7 +2335,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(module_class2[:kind]).to eq(:class)
         expect(module_class2[:line]).to eql(6)
-        expect(module_class2[:fields]).to eq(type: :nil)
+        expect(module_class2[:fields].compact.size).to eq(2)
+        expect(module_class2[:fields].fetch(:type)).to eq(:nil)
+        expect(module_class2[:fields].fetch(:ancestors)).to eq(%i[Module Object BasicObject])
         expect(populated_blocks(module_class2).keys).to contain_exactly(:constant_path, :body)
         expect(module_class2[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(module_class2, :constant_path).size).to eq(1)
@@ -2341,7 +2367,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(class_class2[:kind]).to eq(:class)
         expect(class_class2[:line]).to eql(8)
-        expect(class_class2[:fields]).to eq(type: :nil)
+        expect(class_class2[:fields].compact.size).to eq(2)
+        expect(class_class2[:fields].fetch(:type)).to eq(:nil)
+        expect(class_class2[:fields].fetch(:ancestors)).to eq(%i[Class Module Object BasicObject])
         expect(populated_blocks(class_class2).keys).to contain_exactly(:constant_path, :body)
         expect(class_class2[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(class_class2, :constant_path).size).to eq(1)
@@ -2371,7 +2399,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(module_class[:kind]).to eq(:class)
         expect(module_class[:line]).to eql(10)
-        expect(module_class[:fields].compact).to be_empty
+        expect(module_class[:fields].compact.size).to eq(1)
+        expect(module_class[:fields].fetch(:ancestors)).to eq(%i[Module Object BasicObject])
         expect(populated_blocks(module_class).keys).to contain_exactly(:constant_path, :body)
         expect(module_class[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(module_class, :constant_path).size).to eq(1)
@@ -2448,7 +2477,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(class_class[:kind]).to eq(:class)
         expect(class_class[:line]).to eql(13)
-        expect(class_class[:fields].compact).to be_empty
+        expect(class_class[:fields].compact.size).to eq(1)
+        expect(class_class[:fields].fetch(:ancestors)).to eq(%i[Class Module Object BasicObject])
         expect(populated_blocks(class_class).keys).to contain_exactly(:constant_path, :body)
         expect(class_class[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(class_class, :constant_path).size).to eq(1)
@@ -2555,7 +2585,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(parent_class[:kind]).to eq(:class)
         expect(parent_class[:line]).to eql(18)
-        expect(parent_class[:fields]).to eq(type: :nil)
+        expect(parent_class[:fields].compact.size).to eq(2)
+        expect(parent_class[:fields].fetch(:type)).to eq(:nil)
+        expect(parent_class[:fields].fetch(:ancestors)).to eq(%i[Parent Object BasicObject])
         expect(populated_blocks(parent_class).keys).to contain_exactly(:constant_path, :body)
         expect(parent_class[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(parent_class, :constant_path).size).to eq(1)
@@ -2585,7 +2617,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
         expect(child_class[:kind]).to eq(:class)
         expect(child_class[:line]).to eql(20)
-        expect(child_class[:fields]).to eq(type: :nil)
+        expect(child_class[:fields].compact.size).to eq(2)
+        expect(child_class[:fields].fetch(:type)).to eq(:nil)
+        expect(child_class[:fields].fetch(:ancestors)).to eq(%i[Child Parent Object BasicObject])
         expect(populated_blocks(child_class).keys).to contain_exactly(:constant_path, :body)
         expect(child_class[:blocks][:constant_path][:reachable]).to be_nil
         expect(children(child_class, :constant_path).size).to eq(1)

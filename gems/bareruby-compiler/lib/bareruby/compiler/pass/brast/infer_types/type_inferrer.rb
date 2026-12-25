@@ -386,7 +386,7 @@ module BareRuby
               nodes = [@root]
               until nodes.empty?
                 node = nodes.pop
-                node.type = final_type_name(node.type) if node.respond_to?(:type=)
+                finalize_fields(node)
                 node.sub_code_blocks.each_value do |terminal_node|
                   child = terminal_node.after
                   until child.terminal?
@@ -396,6 +396,17 @@ module BareRuby
                 end
               end
               nil
+            end
+
+            def finalize_fields(node)
+              node.type = final_type_name(node.type) if node.respond_to?(:type=)
+              node.ancestors = ancestors(opened_class(node)) if node.is_a?(Compiler::ASTIR::BareRubyAST::ClassNode)
+              nil
+            end
+
+            def opened_class(class_node)
+              self_type = class_node.body.after.variables.after.type
+              self_type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method writes the element of an Array type and the parameters and the return value of a Proc type
