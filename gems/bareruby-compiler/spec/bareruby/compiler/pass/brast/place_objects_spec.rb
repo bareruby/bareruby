@@ -1925,5 +1925,78 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_declarations(program_scope, :body)).to match(program_regions) }
       end
     end
+
+    context "with a method that receives the objects of a recursion" do
+      let(:receiving_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Node
+          attr_accessor :child
+        end
+        def build(done)
+          node = Node.new
+          node.child = build(true) unless done
+          node
+        end
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:program_calls) { calls - method_definitions.flat_map { nodes_of_kind(it, :call) } }
+      let(:receive) { method_definitions.find { it.fetch(:fields).fetch(:name) == :receive } }
+      let(:receive_scope) { children(receive, :body).fetch(0) }
+      let(:build_call) { nodes_of_kind(receive, :call).find { it.fetch(:fields).fetch(:name) == :build } }
+      let(:receive_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :receive } }
+      let(:received_region) { build_call.fetch(:fields).fetch(:received_region) }
+      let(:moved_regions) { children(receive, :moved_regions).map { it.fetch(:fields) } }
+
+      context "with a method that returns them" do
+        let(:source) { <<~RUBY }
+          #{receiving_prelude}def receive = build(false)
+          node = receive
+          node.child
+          nil
+        RUBY
+
+        it { expect(region_declarations(receive_scope, :body)).to match([received_region_of(build_call)]) }
+        it { expect(moved_regions).to match([{ region: received_region, destinations: [] }]) }
+        it { expect(region_declarations(program_scope, :body)).to match([received_region_of(receive_call)]) }
+      end
+
+      context "with a method that stores them in a parameter" do
+        let(:source) { <<~RUBY }
+          #{receiving_prelude}def receive(node)
+            node.child = build(false)
+            nil
+          end
+          node = Node.new
+          receive(node)
+          node.child
+          nil
+        RUBY
+
+        let(:parameter) { children(receive, :positional_parameters).fetch(0).fetch(:fields).fetch(:variable) }
+
+        it { expect(moved_regions).to match([{ region: received_region, destinations: [parameter] }]) }
+      end
+
+      context "with a method that reads them only in the body of an if" do
+        let(:source) { <<~RUBY }
+          #{receiving_prelude}def receive(flag)
+            if flag
+              node = build(false)
+              node.child
+              nil
+            end
+          end
+          receive(true)
+        RUBY
+
+        let(:if_node) { nodes_of_kind(receive, :if).fetch(0) }
+
+        it { expect(region_declarations(if_node, :statements)).to match([received_region_of(build_call)]) }
+        it { expect(moved_regions).to be_empty }
+        it { expect(receive_call.fetch(:fields).fetch(:received_region)).to be_nil }
+      end
+    end
   end
 end
