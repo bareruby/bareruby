@@ -508,7 +508,17 @@ module BareRuby
 
             def infer_range(range)
               ends = [infer_statements(range.left), infer_statements(range.right)]
+              raise_failures([:ArgumentError], source: range) if unordered_ends?(range, ends)
               :"Range[#{ends.map { it == :never ? :nil : it }.join(", ")}]" unless ends.include?(nil)
+            end
+
+            # A Float that is not a number has no order with the other end. A literal is always a number.
+            def unordered_ends?(range, ends)
+              return false if ends.intersect?([nil, :nil, :never])
+
+              [range.left, range.right].zip(ends).any? do |terminal, type|
+                non_nil_type(type) == :Float && !terminal.before.is_a?(Compiler::ASTIR::BareRubyAST::FloatNode)
+              end
             end
 
             def proc_members(type_name)

@@ -84549,6 +84549,40 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(failures.map { it[:fields].fetch(:exception_class) }).to eq(%i[TypeError IndexError RangeError]) }
     end
 
+    context "with a range from a Float that a variable holds" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class ArgumentError < Exception
+        end
+        a = 1.5
+        a..2
+      RUBY
+
+      let(:failures) { children(tree, :failures) }
+
+      it { expect(failures.map { it[:fields].fetch(:exception_class) }).to eq(%i[ArgumentError]) }
+    end
+
+    context "with ranges that have a literal, an integer or no value at each end" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class ArgumentError < Exception
+        end
+        a = 1.5
+        b = 1
+        1.5..2.5
+        b..2.5
+        nil..a
+        a..
+      RUBY
+
+      it { expect(children(tree, :failures)).to be_empty }
+    end
+
     context "with a raise without arguments directly inside a rescue clause" do
       let(:source) { <<~RUBY }
         #{prelude}class Exception

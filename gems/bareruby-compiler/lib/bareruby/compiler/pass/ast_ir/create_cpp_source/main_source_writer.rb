@@ -1993,8 +1993,36 @@ module BareRuby
             end
 
             def lowered_range(node, indent)
-              lines, codes, evaluations = lowered_operands(range_operands(node), indent)
-              [lines, comma_code([*evaluations, range_code(node, codes.values)])]
+              ends = checked_ends(node)
+              lines, codes, evaluations = lowered_operands(range_operands(node), indent, ends.map(&:first))
+              [lines, comma_code([*evaluations, *order_checks(ends, codes), range_code(node, codes.values)])]
+            end
+
+            # A Float that is not a number has no order with the other end. A literal is always a number.
+            def checked_ends(node)
+              ends = [node.left, node.right].map { chain(it).last }.zip(end_types(node.type))
+              return [] if ends.any? { |_value, type| type == :nil } || ends.none? { number_test?(*it) }
+
+              ends.select { |value, type| nilable?(type) || number_test?(value, type) }
+            end
+
+            def number_test?(value, type)
+              non_nil_type(type) == :Float && !value.is_a?(Compiler::ASTIR::BareRubyAST::FloatNode)
+            end
+
+            def order_checks(ends, codes)
+              return [] if ends.empty?
+
+              present = ends.select { |_value, type| nilable?(type) }
+              conditions = present.map { |value, type| present_code(codes.fetch(value), type) }
+              [check_code("!(#{[*conditions, number_code(ends, codes)].join(" && ")})", :ArgumentError)]
+            end
+
+            # Only a Float that is not a number differs from itself.
+            def number_code(ends, codes)
+              numbers = ends.select { number_test?(*it) }
+              tests = numbers.map { |value, type| convert(codes.fetch(value), type, :Float) }.map { "#{it} != #{it}" }
+              "(#{tests.join(" || ")})"
             end
 
             def range_code(node, codes)
