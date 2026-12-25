@@ -6544,6 +6544,123 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(region_declarations(program_strings.fetch(0), :parts)).to match([region_of(part)]) }
       end
+
+      context "with a string that a method returns through another method" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}def outer_label(name) = label(name)
+          outer_label("a").size
+        RUBY
+
+        let(:names) { %i[label outer_label] }
+        let(:definitions) { method_definitions.select { names.include?(it.fetch(:fields).fetch(:name)) } }
+        let(:moved_regions) { definitions.map { children(it, :moved_regions) } }
+        let(:region_parameters) { definitions.map { children(it, :region_parameters).fetch(0).fetch(:id) } }
+        let(:expected_regions) { region_parameters.map { [include(fields: { region: it, destinations: [] })] } }
+
+        it { expect(moved_regions).to match(expected_regions) }
+      end
+
+      context "with a string that a method only stores in its receiver" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}label = Label.new
+          label.rename("a")
+          label.name
+          nil
+        RUBY
+
+        let(:rename) { method_definitions.find { it.fetch(:fields).fetch(:name) == :rename } }
+        let(:region) { children(rename, :region_parameters).fetch(0).fetch(:id) }
+
+        it { expect(children(rename, :moved_regions)).to match([include(fields: { region:, destinations: [] })]) }
+      end
+
+      context "with a string that initialize stores" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Tag
+            def initialize(name)
+              @name = "tag \#{name}"
+            end
+          end
+          Tag.new("a")
+          nil
+        RUBY
+
+        let(:tag_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :new } }
+        let(:new_method) { method_definitions.find { it.fetch(:id) == tag_call.fetch(:fields).fetch(:callee) } }
+        let(:region) { children(new_method, :region_parameters).fetch(1).fetch(:id) }
+
+        it { expect(children(new_method, :moved_regions)).to match([include(fields: { region:, destinations: [] })]) }
+      end
+
+      context "with a method that returns an object of a fixed size" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}def make = Rect.new(1, 2)
+          make.w
+        RUBY
+
+        let(:make) { method_definitions.find { it.fetch(:fields).fetch(:name) == :make } }
+
+        it { expect(children(make, :moved_regions)).to be_empty }
+      end
+
+      context "with the strings of a block" do
+        let(:block_prelude) { <<~RUBY }
+          #{string_prelude}class NilClass
+            def size = 0
+          end
+          class Runner
+            def run
+              @running = true
+              yield 1
+              nil
+            end
+            def result
+              @running = true
+              yield 1
+            end
+          end
+        RUBY
+        let(:block) { nodes_of_kind(tree, :block).last }
+        let(:string) { nodes_of_kind(block, :interpolated_string).fetch(0) }
+        let(:string_region) { string.fetch(:fields).fetch(:region) }
+        let(:block_scope) { children(block, :body).fetch(0) }
+
+        context "with a string that is the value of the block" do
+          let(:source) { <<~RUBY }
+            #{block_prelude}Runner.new.result { |v| "a \#{v.size}" }.size
+          RUBY
+
+          it { expect(region_ids_of_parameters(block)).to eq([string_region]) }
+          it { expect(moves_of(block)).to eq([[string_region, []]]) }
+        end
+
+        context "with a string that a captured variable keeps" do
+          let(:source) { <<~RUBY }
+            #{block_prelude}last = nil
+            Runner.new.run { |v| last = "a \#{v.size}" }
+            last.size
+          RUBY
+
+          let(:yield_node) { nodes_of_kind(tree, :yield).fetch(0) }
+
+          it { expect(region_ids(block_scope, :body)).to eq([string_region]) }
+          it { expect(moves_of(block)).to eq([[string_region, [variable_id(program_scope, :last)]]]) }
+          it { expect(yield_node.fetch(:fields).fetch(:received_region)).not_to be_nil }
+        end
+
+        context "with a string that a called method makes for a captured variable" do
+          let(:source) { <<~RUBY }
+            #{block_prelude}last = nil
+            Runner.new.run { |v| last = label("a") }
+            last.size
+          RUBY
+
+          let(:label_call) { nodes_of_kind(block, :call).find { it.fetch(:fields).fetch(:name) == :label } }
+
+          it { expect(region_declarations(block_scope, :body)).to match([region_of(label_call, :String)]) }
+          it { expect(moves_of(block).map(&:last)).to eq([[variable_id(program_scope, :last)]]) }
+        end
+      end
     end
   end
 end

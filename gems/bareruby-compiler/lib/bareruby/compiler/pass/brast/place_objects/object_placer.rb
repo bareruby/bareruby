@@ -121,8 +121,14 @@ module BareRuby
               @taken.each do |definition, parameters|
                 next if takes_own_region?(definition)
 
-                parameters.each { definition.region_parameters.insert_before(it) }
+                parameters.each { add_region_parameter(definition, it) }
               end
+            end
+
+            # The caller holds a String itself, but its bytes stay in the frame of the definition until it moves them.
+            def add_region_parameter(definition, region)
+              definition.region_parameters.insert_before(region)
+              add_moved_region(definition, region, []) if region.type == :String
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one traversal fills every table that the placement reads
@@ -1074,6 +1080,8 @@ module BareRuby
               _, reached, stored = flow
               crossed = crossed_literals(call, parameter, flow)
               return if separate_environments?(crossed, flow) || environment_in_use?(call, crossed)
+              # The method that calls a literal has no name for a region outside it, so it cannot pass the bytes on.
+              return if crossed.any? && parameter.type == :String
 
               lasting = crossed.to_h { [it, lasts?(it)] }.compare_by_identity
               @places.find(call, reached, stored, created_objects(call, parameter), lasting)
