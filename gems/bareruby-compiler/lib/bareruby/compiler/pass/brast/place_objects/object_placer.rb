@@ -25,6 +25,9 @@ module BareRuby
               @permanent = {}.compare_by_identity
               @calls = []
               @clauses = {}.compare_by_identity
+              @raises = []
+              @raised = {}.compare_by_identity
+              @raising_again = {}.compare_by_identity
               @callees = {}.compare_by_identity
               @created = {}.compare_by_identity
               @takers = {}.compare_by_identity
@@ -62,11 +65,13 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode
                 (@reads[self_variable(node)] ||= []) << node if node.name == :array_element
               when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
+                @raises << node
                 @calls << node if node.exception_class
               when Compiler::ASTIR::BareRubyAST::RescueNode
-                if node.variable
+                # A clause without a class takes no exception.
+                if node.variable && node.exception_class
                   @sources << node.variable
-                  @clauses[node.variable] = node
+                  (@clauses[node.variable] ||= []) << node
                 end
               when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode
                 @sources.concat(parameter_variables(node))
@@ -145,40 +150,84 @@ module BareRuby
             def find_flows
               loop do
                 size = flows_size
-                @sources.each do |source|
-                  _, reached, containers = flow([source], [])
-                  reached.each_key { (@reaching[it] ||= {}.compare_by_identity)[source] = true }
-                  @stored[source] = containers
-                end
+                @sources.each { follow(it) }
                 @calls.each { @permanent[it] = true if gives_permanent?(it) }
+                find_raises_again
+                find_permanent_exceptions
                 break if flows_size == size
               end
             end
 
-            def flows_size = @permanent.size + [@reaching, @stored].sum { |table| table.each_value.sum(&:size) }
+            def follow(source)
+              _, reached, @stored[source], @raised[source] = flow([source], [])
+              reached.each_key { (@reaching[it] ||= {}.compare_by_identity)[source] = true }
+            end
+
+            def flows_size
+              [@permanent, @raising_again].sum(&:size) +
+                [@reaching, @stored, @raised].sum { |table| table.each_value.sum(&:size) }
+            end
 
             def gives_permanent?(call)
-              methods_called(call).any? { |method| @reaching.fetch(method, {}).each_key.any? { @permanent.key?(it) } }
+              methods_called(call).any? { permanent_reaches?(it) }
+            end
+
+            def permanent_reaches?(node) = @reaching.fetch(node, {}).each_key.any? { @permanent.key?(it) }
+
+            # A method raises the exception that its caller handles when it has a raise without an argument outside its
+            # rescue clauses. The caller can read what a clause around such a raise stores in the exception.
+            def find_raises_again
+              raises_again.each do |node|
+                next if handling_clause(node)
+
+                method = enclosing_method(node)
+                @raising_again[method] = true if method
+                keep_stored_objects(throw_from(node, nil).first)
+              end
+            end
+
+            def raises_again
+              raises = @raises.select { it.exception_class.nil? && it.arguments.after.terminal? }
+              raises + @calls.select { |call| methods_called(call).any? { @raising_again.key?(it) } }
+            end
+
+            def handling_clause(node)
+              until leaves_frame?(node) || node.parent.nil?
+                name = node.sub_code_block_name
+                node = node.parent
+                return node if node.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode) && name == :statements
+              end
+            end
+
+            # The tree does not tell which method raised the exception of a clause, so every clause of the class of an
+            # exception that is read until the program ends can take it.
+            def find_permanent_exceptions
+              types = @raises.select { permanent_reaches?(it) }.map { exception_type(it) }
+              clauses = @clauses.values.flatten
+              keep_stored_objects(clauses.select { types.include?(nil) || types.include?(it.exception_class) })
+            end
+
+            def keep_stored_objects(clauses)
+              clauses.filter_map(&:variable).each { @permanent[it] = true }
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop follows the values until they reach no new node
-            def flow(values, containers)
+            def flow(values, containers, exceptions = [])
               positions = []
               reached = {}.compare_by_identity
               stored = {}.compare_by_identity
-              raised = {}.compare_by_identity
               values += store(containers, stored)
               until values.empty?
                 carrier = values.shift
                 next if reached.key?(carrier) || ((carrier in { type: Symbol => type }) && !reference?(type))
 
                 reached[carrier] = true
-                read, carriers, containers, exceptions = destinations(carrier)
+                read, carriers, containers, raised = destinations(carrier)
                 positions.concat(read)
                 values.concat(carriers, store(containers, stored))
-                exceptions&.each { raised[it] = true }
+                exceptions += raised
               end
-              [positions, reached, stored, raised]
+              [positions, reached, stored, exceptions.to_h { [it, true] }.compare_by_identity]
             end
 
             # Records what keeps a value stored in the containers, and gives what the containers can come from.
@@ -203,14 +252,14 @@ module BareRuby
 
             def destinations(carrier)
               case carrier
-              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then [[], [], []]
+              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then [[], [], [], []]
               when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then [[], *throw_from(carrier, carrier)]
               # The clause stands for the exception that it takes, and its own value goes straight to the begin.
-              when Compiler::ASTIR::BareRubyAST::RescueNode then [[carrier.parent], [carrier.variable].compact, []]
+              when Compiler::ASTIR::BareRubyAST::RescueNode then clause_destinations(carrier)
               when Compiler::ASTIR::BareRubyAST::VariableDefinitionNode then variable_destinations(carrier)
               when Compiler::ASTIR::BareRubyAST::NewInstanceNode
                 read, carriers = value_destinations(carrier)
-                [read, carriers, pass(carrier, nil).last]
+                [read, carriers, *pass(carrier, nil).drop(1)]
               else value_destinations(carrier)
               end
             end
@@ -221,7 +270,20 @@ module BareRuby
                 read.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) || read.is_a?(Compiler::ASTIR::BareRubyAST::SuperNode)
               end
               passed = calls.map { pass(it, nil) }
-              [reads, values + passed.flat_map(&:first), passed.flat_map(&:last)]
+              passed += @clauses.fetch(variable, []).map { raise_again(it) }
+              [reads, *join([[values, [], []], *passed])]
+            end
+
+            def clause_destinations(clause)
+              [[clause.parent], *join([[[clause.variable].compact, [], []], raise_again(clause)])]
+            end
+
+            def raise_again(clause)
+              join(raises_again.select { handling_clause(it).equal?(clause) }.map { throw_from(it, clause) })
+            end
+
+            def join(destinations)
+              destinations.reduce([[], [], []]) { |joined, each| joined.zip(each).map { |left, right| left + right } }
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every position of a value
@@ -229,21 +291,21 @@ module BareRuby
             def value_destinations(node)
               owner = node.parent
               name = node.sub_code_block_name
-              return [[], [], []] unless node.after.terminal? || ELEMENT_CHAINS.include?(name)
+              return [[], [], [], []] unless node.after.terminal? || ELEMENT_CHAINS.include?(name)
 
               case [owner, name]
               in [Compiler::ASTIR::BareRubyAST::ScopeNode, :body]
                 case owner.parent
                 in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
                    Compiler::ASTIR::BareRubyAST::SingletonClassNode => definition
-                  [[definition], [definition], []]
-                in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode => method then [[], [method], []]
-                else [[], [], []]
+                  [[definition], [definition], [], []]
+                in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode => method then [[], [method], [], []]
+                else [[], [], [], []]
                 end
               in [Compiler::ASTIR::BareRubyAST::ReturnNode[
                     target: Compiler::ASTIR::BareRubyAST::MethodDefinitionNode => method
                   ], _]
-                [[], [method], []]
+                [[], [method], [], []]
               in [
                 Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode |
                   Compiler::ASTIR::BareRubyAST::ForNode, :statements
@@ -253,31 +315,31 @@ module BareRuby
                           Compiler::ASTIR::BareRubyAST::ForNode
                 ], _
               ]
-                [[], [], []]
-              in [_, :predicate | :conditions] then [[owner], [], []]
+                [[], [], [], []]
+              in [_, :predicate | :conditions] then [[owner], [], [], []]
               in [Compiler::ASTIR::BareRubyAST::WhenNode, :statements] | [Compiler::ASTIR::BareRubyAST::RescueNode, _]
-                [[owner.parent], [owner.parent], []]
+                [[owner.parent], [owner.parent], [], []]
               in [Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode, _]
-                [[owner.target], [owner.target], []]
+                [[owner.target], [owner.target], [], []]
               in [
                 Compiler::ASTIR::BareRubyAST::WriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode |
                   Compiler::ASTIR::BareRubyAST::AndWriteNode, :value
               ]
                 case owner.target.after
                 in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable:]
-                  [[owner], [owner, variable], []]
+                  [[owner], [owner, variable], [], []]
                 in Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
-                  [[owner], [owner], [self_variable(owner)]]
+                  [[owner], [owner], [self_variable(owner)], []]
                 in Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode |
                    Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode |
                    Compiler::ASTIR::BareRubyAST::ConstantTargetNode
-                  [[owner], [owner], [@root]]
-                else [[owner], [owner], []]
+                  [[owner], [owner], [@root], []]
+                else [[owner], [owner], [], []]
                 end
-              in [Compiler::ASTIR::BareRubyAST::ParameterNode, _] then [[], [owner.variable], []]
+              in [Compiler::ASTIR::BareRubyAST::ParameterNode, _] then [[], [owner.variable], [], []]
               in [Compiler::ASTIR::BareRubyAST::CallNode, :receiver] then [[owner], *pass(owner, nil)]
               in [Compiler::ASTIR::BareRubyAST::ArgumentNode, _] then [[owner.parent], *pass(owner.parent, owner)]
-              else [[owner], [owner], []]
+              else [[owner], [owner], [], []]
               end
             end
 
@@ -291,11 +353,12 @@ module BareRuby
                    Compiler::ASTIR::BareRubyAST::RaiseExceptionNode[exception_class: Symbol]
                   [call.callee]
                 in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_store]
-                  return [[call], [self_variable(call)]]
-                else return [[call], []]
+                  return [[call], [self_variable(call)], []]
+                else return [[call], [], []]
                 end
               returned = false
               containers = []
+              exceptions = []
               methods.compact.each do |method|
                 next if method.body.after.terminal?
 
@@ -303,13 +366,14 @@ module BareRuby
                 passed_variables(call, method, argument).each do |variable|
                   returned ||= gives_reference && @reaching.fetch(method, {}).key?(variable)
                   containers.concat(@stored.fetch(variable, {}).keys.flat_map { passed_values(call, method, it) })
+                  exceptions.concat(@raised.fetch(variable, {}).keys)
                 end
               end
               if call in Compiler::ASTIR::BareRubyAST::CallNode[attribute_write: true]
                 returned = argument&.after&.terminal?
               end
               returned = false if creates_receiver?(call)
-              [returned ? [call] : [], containers]
+              join([[returned ? [call] : [], containers, []], throw_each(call, exceptions)])
             end
 
             def passed_variables(call, method, argument)
@@ -340,9 +404,10 @@ module BareRuby
               values
             end
 
-            # Follows an exception outward from the node to the rescue clauses that take it.
-            def throw_from(node, raise_node)
-              type = exception_type(raise_node)
+            # Follows an exception outward from the node to the rescue clauses that take it. The exception is the node
+            # that raises it, the clause that raises it again, or nil when a caller handles it.
+            def throw_from(node, exception)
+              type = exception_type(exception)
               clauses = []
               until node.parent.nil?
                 taking = clauses_taking(node, type)
@@ -350,15 +415,19 @@ module BareRuby
                 return [clauses, [], []] if type && taking.any?
 
                 node = node.parent
-                return [clauses, [], [raise_node]] if leaves_frame?(node)
+                return [clauses, [], [exception]] if leaves_frame?(node)
               end
               [clauses, [@root], []]
             end
 
-            def exception_type(raise_node)
-              return raise_node.exception_class if raise_node.exception_class
+            def throw_each(call, exceptions) = join(exceptions.map { throw_from(call, it) })
 
-              case raise_node.arguments.after.value.before
+            # A raise that takes an object gives the type of the object. The type is nil when the tree does not tell it.
+            def exception_type(exception)
+              return if exception.nil?
+              return exception.exception_class if exception.exception_class
+
+              case exception.arguments.after.value.before
               in { type: Symbol => type } then type.name.delete_suffix("?").to_sym
               else nil
               end
@@ -425,7 +494,7 @@ module BareRuby
             # method, and the method moves the objects to its caller. A moved region changes what the callers pass, so
             # the search starts again until no path uses a region twice.
             def pass_regions
-              created = @created.transform_values { flow([it], []).fetch(2) }
+              created = @created.transform_values { flow([it], []).last(2).reduce(:merge) }
               loop do
                 [@taken, @moved, @passed].each(&:clear)
                 created.each { |region, stored| take_created_region(region, stored) }
@@ -498,28 +567,28 @@ module BareRuby
 
             def keep_region(call, parameter)
               method = enclosing_method(call)
-              _, reached, stored = region_flow(call, parameter)
+              _, reached, stored, raised = region_flow(call, parameter)
               return unless outlives?(method, reached, stored)
 
               repeated = @repeated.dig(call, parameter)
               keepers = repeated ? moved_keepers(method) : @kept.fetch(passed_region(call, method, parameter))
-              keep(keepers, method, reached, stored)
+              keep(keepers, method, reached, stored, raised)
             end
 
             def keep_received_region(call)
               method = enclosing_method(call)
               return unless receives?(call)
 
-              _, reached, stored = received_flow(call)
-              keep(moved_keepers(method), method, reached, stored) if outlives?(method, reached, stored)
+              _, reached, stored, raised = received_flow(call)
+              keep(moved_keepers(method), method, reached, stored, raised) if outlives?(method, reached, stored)
             end
 
             def outlives?(method, reached, stored) = !method.nil? && (stored.any? || reached.key?(method))
 
             def moved_keepers(method) = @moved[method] ||= {}.compare_by_identity
 
-            def keep(keepers, method, reached, stored)
-              keepers.merge!(stored)
+            def keep(keepers, method, reached, stored, raised)
+              keepers.merge!(stored, raised)
               keepers[method] = true if reached.key?(method)
             end
 
@@ -537,7 +606,15 @@ module BareRuby
             def kept_flow(call, kept)
               containers = kept.flat_map { |method, keepers| keepers.keys.flat_map { passed_values(call, method, it) } }
               returned = gives_return_value?(call) && kept.any? { |method, keepers| keepers.key?(method) }
-              flow(returned ? [call] : [], containers)
+              raised = kept.each_value.flat_map { exceptions_among(it.keys) }
+              flow(*join([[returned ? [call] : [], containers, []], throw_each(call, raised)]))
+            end
+
+            def exceptions_among(keepers)
+              keepers.select do |keeper|
+                keeper.is_a?(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode) ||
+                  keeper.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode)
+              end
             end
 
             def gives_return_value?(call)
