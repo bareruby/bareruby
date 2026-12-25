@@ -31,6 +31,9 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::NewInstanceNode
             ].freeze
             LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
+            CREATIONS = [
+              *LITERALS, Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
+            ].freeze
             OPERATIONS = [*CALLS, *LITERALS, Compiler::ASTIR::BareRubyAST::PrimitiveCallNode].freeze
             FUNCTION_KINDS = %i[def attr_reader attr_writer].freeze
             INSTANCE_VARIABLES = [
@@ -84,6 +87,7 @@ module BareRuby
             end
 
             def source
+              @terminates = false
               namespace = namespace_lines
               regions = region_lines(@root.programs, "  ")
               main = ["int main() {", "  ::BareRuby::aot::Object main_object{};", *regions, *program_block_lines, "}"]
@@ -129,14 +133,17 @@ module BareRuby
 
             def collect_nodes
               @structs = struct_names
+              @failures = chain(@root.failures).reject(&:failure_class).to_h { [it.exception_class, it] }
               @used_regions = used_regions.to_h { [it, true] }.compare_by_identity
               @passed_variables = passed_variables(@root).to_h { [it, true] }.compare_by_identity
             end
 
             def include_lines
-              provided = ["nilable.hpp", *("exception.hpp" if raises?), *("array.hpp" if arrays?)]
+              exceptions = raises?
+              provided = ["nilable.hpp", *("exception.hpp" if exceptions), *("array.hpp" if arrays?)]
               names = [*provided, *@native_headers.names]
-              ["#include <cstdint>", *names.map { "#include \"#{it}\"" }]
+              standard = ["#include <cstdint>", *("#include <exception>" if @terminates && !exceptions)]
+              [*standard, *names.map { "#include \"#{it}\"" }]
             end
 
             # C++ may stop the program without leaving the functions an exception goes through, so main takes every
@@ -148,7 +155,9 @@ module BareRuby
               ["  try {", *lines.map { "  #{it}" }, "  } catch (...) {", "    std::terminate();", "  }"]
             end
 
-            def raises? = descendants(@root.programs).any? { raising?(it) }
+            def raises?
+              @failures.any? || descendants(@root.programs).any? { raising?(it) }
+            end
 
             # A C++ function raises the exceptions that its native_def names.
             def raising?(node)
@@ -230,12 +239,18 @@ module BareRuby
             end
 
             def namespace_lines
+              failures = named_failures
               functions = named_functions
               add_storages
-              declarations = [*struct_lines, *storage_lines, *functions.map { function_declaration(it) }]
-              definitions = functions.flat_map { function_lines(it) }
+              lines = [*struct_lines, *storage_lines, *region_lines(@root.failures, "")]
+              lines.concat(callable_lines(failures, functions))
               qualify_storages
-              ["namespace BareRuby::aot {", *declarations, *definitions, "}"]
+              ["namespace BareRuby::aot {", *lines, "}"]
+            end
+
+            def callable_lines(failures, functions)
+              declarations = [*failures.map { "#{failure_header(it)};" }, *functions.map { function_declaration(it) }]
+              [*declarations, *failures.flat_map { failure_lines(it) }, *functions.flat_map { function_lines(it) }]
             end
 
             # Each class whose instances the program creates has its own struct, and so does each pair of types of the
@@ -243,7 +258,7 @@ module BareRuby
             # another class at another time.
             def struct_names
               names = [:Object, *@native_headers.exposed_types].to_h { [it, it.to_s] }
-              descendants(@root.programs).each do |node|
+              [*descendants(@root.programs), *descendants(@root.failures)].each do |node|
                 type = created_type(node)
                 names[type] ||= numbered(struct_name(type)) if type
               end
@@ -370,6 +385,31 @@ module BareRuby
 
             # A node may take a second name, so the names are counted apart from the nodes that have one.
             def numbered(name) = "#{name}_#{@name_count += 1}"
+
+            def named_failures
+              failures = @failures.values
+              failures.each { @names[it] = numbered("fail_#{it.exception_class[/[^:]+\z/]}") }
+            end
+
+            def failure_header(failure) = "[[noreturn]] void #{@names.fetch(failure)}()"
+
+            # Every operation that fails with one class calls one function, which creates the exception.
+            def failure_lines(failure)
+              regions = [failure.region, *chain(failure.region_arguments).map(&:region)]
+              regions = name_regions(regions.grep(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode))
+              ["#{failure_header(failure)} {", *regions.map { "  #{allocation(it)}" },
+               *creation_lines(failure, {}, "  "), "}"]
+            end
+
+            def failure_code(class_name)
+              failure = @failures[class_name]
+              return "::BareRuby::aot::#{@names.fetch(failure)}()" if failure
+
+              @terminates = true
+              "std::terminate()"
+            end
+
+            def check_line(fails, class_name, indent) = "#{indent}if (#{fails}) #{failure_code(class_name)};"
 
             def named_functions
               function_definitions.each { @names[it] = numbered(function_name(it.name)) }
@@ -621,7 +661,7 @@ module BareRuby
               reached = descendants(@root.programs).select { @reachable_code.visited?(it) }
               reached.flat_map do |node|
                 arguments = node.sub_code_blocks[:region_arguments]
-                created = node.region if node.is_a?(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode)
+                created = node.region if any_kind?(node, CREATIONS)
                 [created, *(chain(arguments).map(&:region) if arguments)].compact
               end
             end
@@ -675,11 +715,25 @@ module BareRuby
             def raise_lines(node, indent)
               values = evaluated_arguments(node)
               return values.flat_map { effect_lines(it, indent) } unless completes?(node.arguments)
+              return creating_raise_lines(node, indent) if node.exception_class
+              return existing_raise_lines(node, indent) if values.any?
 
-              creating_raise_lines(node, indent)
+              # The exception that a caller handles has no name here, and throw without an operand raises it again.
+              checks = [check_line("::BareRuby::handled == nullptr", :RuntimeError, indent)] unless handler?(node)
+              [*checks, "#{indent}throw;"]
             end
 
             def evaluated_arguments(node) = evaluated(node.arguments).map(&:value)
+
+            def handler?(node)
+              name = node.sub_code_block_name
+              node = node.parent
+              return name == :statements if node.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode)
+
+              limits = [Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
+                        Compiler::ASTIR::BareRubyAST::LambdaNode]
+              !node.nil? && !any_kind?(node, limits) && handler?(node)
+            end
 
             def creating_raise_lines(node, indent)
               lines, codes, evaluations = lowered_operands(raise_operands(node), indent)
@@ -697,6 +751,16 @@ module BareRuby
               codes = codes.merge(self_variable(callee.body.after) => region) if callee
               ["#{indent}if (::BareRuby::handled != nullptr) std::terminate();",
                *("#{indent}#{invocation(node, callee, codes)};" if callee), "#{indent}throw #{region};"]
+            end
+
+            def existing_raise_lines(node, indent)
+              value = chain(node.arguments).first.value
+              type = chain_type(value)
+              name = temporary([], type, "exception")
+              handled = "::BareRuby::handled"
+              [*body_lines(value, [:assign, name, type], indent),
+               "#{indent}if (#{handled} != nullptr && #{handled} != #{name}) std::terminate();",
+               "#{indent}throw #{name};"]
             end
 
             # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case writes every kind of compound node

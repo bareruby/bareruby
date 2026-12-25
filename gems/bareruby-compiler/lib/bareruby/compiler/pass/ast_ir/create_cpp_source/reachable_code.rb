@@ -20,6 +20,8 @@ module BareRuby
 
             def trace
               chain(@root.programs).all? { reach(it) }
+              created = chain(@root.failures).select { it.callee && it.failure_class.nil? }
+              created.each { reach_method(it.callee, []) }
               # A failure in the method that a call reaches also leaves the type undecided, so that failure comes first.
               stop(@undetermined, "cannot determine the return type of '#{@undetermined.name}'") if @undetermined
 
