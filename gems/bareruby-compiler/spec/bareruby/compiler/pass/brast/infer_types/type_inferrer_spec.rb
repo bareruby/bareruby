@@ -27472,7 +27472,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it do
         expect(or_write_node[:kind]).to eq(:or_write)
-        expect(or_write_node[:fields].fetch(:type)).to eq(:"#<Class:Foo>")
+        expect(or_write_node[:fields].fetch(:type)).to eq(:"#<Class:Foo>?")
 
         expect(and_write_node[:kind]).to eq(:and_write)
         expect(and_write_node[:fields].fetch(:type)).to eq(:nil)
@@ -27530,6 +27530,47 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:kind]).to eq(:rescue)
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:StandardError)
         expect(rescue_node[:blocks][:statements][:reachable]).to be(true)
+      end
+    end
+
+    context "with an assignment of nil to the constant of a class between reads of the constant" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Foo
+          A = 1
+          def self.a = 2
+        end
+        Foo::A
+        Foo.a
+        Foo = nil
+        Foo ? 1 : 2
+      RUBY
+
+      let(:constant_read_node) { statements.fetch(3) }
+      let(:constant_read_node2) { children(constant_read_node, :receiver).fetch(0) }
+      let(:call_node) { statements.fetch(4) }
+      let(:constant_read_node3) { children(call_node, :receiver).fetch(0) }
+      let(:constant_target_node) { children(statements.fetch(5), :target).fetch(0) }
+      let(:if_node) { statements.fetch(6) }
+      let(:constant_read_node4) { children(if_node, :predicate).fetch(0) }
+
+      it do
+        expect(constant_read_node[:kind]).to eq(:constant_read)
+        expect(constant_read_node[:fields].fetch(:owners)).to match([:Foo])
+        expect(constant_read_node[:fields].fetch(:type)).to eq(:Int32)
+        expect(constant_read_node2[:fields].fetch(:type)).to eq(:"#<Class:Foo>?")
+
+        expect(call_node[:kind]).to eq(:call)
+        expect(call_node[:fields].fetch(:type)).to eq(:Int32)
+        expect(constant_read_node3[:fields].fetch(:type)).to eq(:"#<Class:Foo>?")
+
+        expect(constant_target_node[:kind]).to eq(:constant_target)
+        expect(constant_target_node[:fields].fetch(:type)).to eq(:"#<Class:Foo>?")
+
+        expect(if_node[:kind]).to eq(:if)
+        expect(if_node[:blocks][:statements][:reachable]).to be(true)
+        expect(if_node[:blocks][:subsequent][:reachable]).to be(true)
+        expect(constant_read_node4[:fields].fetch(:owners)).to match([:Object])
+        expect(constant_read_node4[:fields].fetch(:type)).to eq(:"#<Class:Foo>?")
       end
     end
 

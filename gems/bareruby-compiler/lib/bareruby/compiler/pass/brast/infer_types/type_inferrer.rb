@@ -773,7 +773,7 @@ module BareRuby
             def constant_type(owners, name)
               types = owners.map do |owner|
                 class_constant = @definitions.dig(owner, :constants, name)
-                class_constant ? :"#<Class:#{class_constant}>" : @constant_types[[owner, name]]
+                @constant_types[[owner, name]] || (:"#<Class:#{class_constant}>" if class_constant)
               end
               types.reduce { |type_name, other| least_upper_bound(type_name, other) }
             end
@@ -788,7 +788,7 @@ module BareRuby
 
             def widen_constant(owner, name, type_name)
               key = [owner, name]
-              type = least_upper_bound(@constant_types[key] || constant_type([owner], name), type_name)
+              type = least_upper_bound(constant_type([owner], name), type_name)
               return if @constant_types.key?(key) && type == @constant_types[key]
 
               @constant_types[key] = type
