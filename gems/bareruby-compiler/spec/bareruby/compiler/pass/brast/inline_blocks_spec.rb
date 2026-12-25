@@ -174,6 +174,27 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with a call that passes a block to a method that assigns a local variable in a default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(x = (t = nil; t = 5; 1)) = yield(t)
+        m { |a| a }
+      RUBY
+
+      let(:inlined) { statements.fetch(3) }
+      let(:writes) { children(inlined, :body).first(3) }
+      let(:targets) { writes.map { children(it, :target).fetch(0) } }
+      let(:inlined_definitions) { variable_definitions.drop(1) }
+
+      it do
+        expect(inlined_definitions.map { it[:fields].fetch(:name) }).to eq(%i[self x t a])
+        expect(inlined_definitions.map { it[:fields].fetch(:type) }).to eq(%i[Object Int32 Int32? Int32])
+        expect(children(inlined, :body).map { it[:kind] }).to eq(%i[write write write statements])
+        expect(targets.map { it[:fields].fetch(:variable) })
+          .to eql(inlined_definitions.values_at(0, 2, 1).map { it.fetch(:id) })
+        expect(children(writes.fetch(1), :value).map { it[:kind] }).to eq(%i[nil])
+      end
+    end
+
     context "with a method and a block that assign the value of a call without a callee" do
       let(:source) { <<~RUBY }
         #{prelude}def m

@@ -64,7 +64,7 @@ module BareRuby
               receiver_write = write(callee_scope.variables.after, receiver_values)
               arguments = detach_chain(@call.arguments)
               argument_writes = arguments.map { write(duplicated(it.parameter), detach_chain(it.value)) }
-              [receiver_write, *argument_writes, *default_writes(argument_writes), *nil_writes(locals)]
+              [receiver_write, *argument_writes, *nil_writes(locals), *default_writes(argument_writes)]
             end
 
             def duplicated(variable)
