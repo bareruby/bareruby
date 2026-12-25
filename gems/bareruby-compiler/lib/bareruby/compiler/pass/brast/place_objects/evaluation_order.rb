@@ -21,6 +21,7 @@ module BareRuby
               @evaluated = {}.compare_by_identity
               @started = {}.compare_by_identity
               @returning = {}.compare_by_identity
+              @runs = {}.compare_by_identity
               @captured = {}.compare_by_identity
               step
               frame.sub_code_blocks.each_value { chain(it) }
@@ -31,19 +32,13 @@ module BareRuby
             # A loop starts at each run of its body, and a begin starts again at retry.
             def read_from_start?(node, variable) = read?([@started.fetch(node)], variable)
 
-            # A loop that every run leaves and a begin without retry never start again.
-            def starts_again?(node)
-              visited = {}
-              steps = [@started.fetch(node)]
-              until steps.empty?
-                current = steps.shift
-                next if visited.key?(current)
-
-                visited[current] = true
-                steps.concat(@following.fetch(current))
-              end
-              @returning.fetch(node).any? { visited.key?(it) }
+            # A variable that something can read once the run of a loop or of the statements of a begin is over.
+            def read_after_run?(node, variable)
+              read?(@runs.fetch(node).flat_map { steps_after(it, @started.fetch(node)) }, variable)
             end
+
+            # A loop that every run leaves and a begin without retry never start again.
+            def starts_again?(node) = @returning.fetch(node).any? { reachable_steps.key?(it) }
 
             private
 
@@ -62,6 +57,24 @@ module BareRuby
                 steps += @following.fetch(current) unless @written[current].equal?(variable)
               end
               false
+            end
+
+            def steps_after(run, start)
+              following = run.select { reachable_steps.key?(it) }.flat_map { @following.fetch(it) }
+              following.select { it == start || !run.cover?(it) }
+            end
+
+            def reachable_steps
+              @reachable_steps ||= {}.tap do |visited|
+                steps = [0]
+                until steps.empty?
+                  current = steps.shift
+                  next if visited.key?(current)
+
+                  visited[current] = true
+                  steps.concat(@following.fetch(current))
+                end
+              end
             end
 
             def step
@@ -192,6 +205,7 @@ module BareRuby
               chain(node.predicate)
               completed = @arriving
               loop_body(node) unless node.begin_modifier
+              @runs[node] = [@started.fetch(node)...@following.size]
               start_again(node, @arriving)
               @arriving = completed
             end
@@ -202,6 +216,7 @@ module BareRuby
               completed = @arriving
               @written[step] = node.variable
               loop_body(node)
+              @runs[node] = [@started.fetch(node)...@following.size]
               start_again(node, @arriving)
               @arriving = completed
             end
@@ -234,8 +249,15 @@ module BareRuby
 
             def rescued_paths(node)
               raised = interrupted_steps { chain(node.statements) }
+              @runs[node] = [@started.fetch(node)...@following.size]
               chain(node.else_clause) if node.else_clause
-              branches(nodes(node.rescue_clauses), from: raised) { rescue_paths(it) }
+              branches(nodes(node.rescue_clauses), from: raised) { rescue_run(node, it) }
+            end
+
+            def rescue_run(node, clause)
+              first = @following.size
+              rescue_paths(clause)
+              @runs[node] << (first...@following.size)
             end
 
             def rescue_paths(clause)

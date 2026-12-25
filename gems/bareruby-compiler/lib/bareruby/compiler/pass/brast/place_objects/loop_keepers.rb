@@ -19,7 +19,8 @@ module BareRuby
               enclosing_loops(call).select { |node| variables.any? { order(call).read_from_start?(node, it) } }
             end
 
-            # The loops whose body can run again after the node. Retry runs only the statements of a begin again.
+            # The loops whose body can run again after the node. Retry runs the statements of a begin again, and a
+            # rescue clause can run again after them.
             def enclosing_loops(node)
               frame = enclosing_frame(node)
               loops = []
@@ -56,9 +57,9 @@ module BareRuby
             def repeats?(node, name)
               case node
               when Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode then true
-              else
-                name == :statements && (node.is_a?(Compiler::ASTIR::BareRubyAST::ForNode) ||
-                                        node.is_a?(Compiler::ASTIR::BareRubyAST::BeginNode))
+              when Compiler::ASTIR::BareRubyAST::ForNode then name == :statements
+              when Compiler::ASTIR::BareRubyAST::BeginNode then %i[statements rescue_clauses].include?(name)
+              else false
               end
             end
           end

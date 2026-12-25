@@ -85,6 +85,7 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode then call_value(node)
               when Compiler::ASTIR::BareRubyAST::NewInstanceNode then @created.fetch(enclosing_method(node), [])
               when Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode then [node]
+              when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then raised_value(node)
               when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then primitive_value(node)
               when Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
                    Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode,
@@ -216,7 +217,7 @@ module BareRuby
                    Compiler::ASTIR::BareRubyAST::NextNode
                 refer(node.target, last_value(node.value)) if node.target
               when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
-                   Compiler::ASTIR::BareRubyAST::NewInstanceNode
+                   Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
                 give_arguments(node)
               when Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode
                 values = nodes(node.arguments).flat_map { last_value(it.value) }
@@ -301,6 +302,12 @@ module BareRuby
               taking.each { refer(it, last_value(argument.value)) }
             end
 
+            # These nodes call initialize of the object that they create.
+            def creates_receiver?(call)
+              call.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode) ||
+                call.is_a?(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode)
+            end
+
             def methods_called(call)
               methods = [call.callee]
               methods << call.nil_callee if call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode)
@@ -308,7 +315,7 @@ module BareRuby
             end
 
             def receiver_value(call)
-              return value(call) if call.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
+              return value(call) if creates_receiver?(call)
               if call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && !call.receiver.after.terminal?
                 return last_value(call.receiver)
               end
@@ -344,9 +351,13 @@ module BareRuby
               inner + objects_of(node)
             end
 
+            # A raise of a class creates the exception, and other raises take an exception.
+            def raised_value(node)
+              node.exception_class ? [node] : nodes(node.arguments).flat_map { last_value(it.value) }
+            end
+
             def raised_objects
-              raises = @nodes.grep(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode)
-              raises.flat_map { nodes(it.arguments) }.flat_map { last_value(it.value) }
+              @nodes.grep(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode).flat_map { value(it) }
             end
           end
         end

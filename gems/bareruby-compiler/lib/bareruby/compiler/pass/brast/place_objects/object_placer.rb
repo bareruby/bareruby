@@ -17,6 +17,8 @@ module BareRuby
           class ObjectPlacer # rubocop:disable Metrics/ClassLength
             LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
             ELEMENT_CHAINS = %i[elements conditions rescue_clauses].freeze
+            CLAUSE_CHAINS = %i[rescue_clauses ensure_clauses].freeze
+
             # These nodes only pass a value on, so an exception that reaches one of them is not used there.
             PASSING_NODES = [
               Compiler::ASTIR::BareRubyAST::ClassNode,
@@ -72,6 +74,8 @@ module BareRuby
               @givers = {}.compare_by_identity
               @holders = {}.compare_by_identity
               @variables = {}.compare_by_identity
+              @unbounded = {}.compare_by_identity
+              @packed = {}.compare_by_identity
               @keepers = LoopKeepers.new
               @references = ObjectReferences.new(root)
               @places = HoldingPlaces.new(@references, @keepers)
@@ -80,16 +84,22 @@ module BareRuby
 
             def place
               collect(@root)
-              @calls.each { (@callees[enclosing_method(it)] ||= []).concat(methods_called(it)) }
+              find_callees
               find_flows
               check_exports
               pass_regions
               add_region_parameters
               @calls.each { place_regions(it) }
+              pack_loops
               nil
             end
 
             private
+
+            def find_callees
+              @calls.each { (@callees[enclosing_method(it)] ||= []).concat(methods_called(it)) }
+              @handled = (@raises | @calls).group_by { handling_clause(it) }.compare_by_identity
+            end
 
             def add_region_parameters
               @taken.each do |definition, parameters|
@@ -226,8 +236,8 @@ module BareRuby
             # A method raises the exception that its caller handles when it has a raise without an argument outside its
             # rescue clauses. The caller can read what a clause around such a raise stores in the exception.
             def find_raises_again
-              raises_again.each do |node|
-                next if handling_clause(node)
+              @handled.fetch(nil, []).each do |node|
+                next unless raises_again?(node)
 
                 method = enclosing_method(node)
                 @raising_again[method] = true if method
@@ -235,9 +245,11 @@ module BareRuby
               end
             end
 
-            def raises_again
-              raises = @raises.select { it.exception_class.nil? && it.arguments.after.terminal? }
-              raises + @calls.select { |call| methods_called(call).any? { @raising_again.key?(it) } }
+            def raises_again?(node)
+              return true if (node in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode[exception_class: nil]) &&
+                             node.arguments.after.terminal?
+
+              methods_called(node).any? { @raising_again.key?(it) }
             end
 
             def handling_clause(node)
@@ -251,9 +263,15 @@ module BareRuby
             # The tree does not tell which method raised the exception of a clause, so every clause of the class of an
             # exception that is read until the program ends can take it.
             def find_permanent_exceptions
-              types = @raises.select { permanent_reaches?(it) }.map { exception_type(it) }
+              types = permanent_exceptions.map { exception_type(it) }
               clauses = @clauses.values.flatten
               keep_stored_objects(clauses.select { types.include?(nil) || types.include?(it.exception_class) })
+            end
+
+            # What raises an object that lasts until the program ends. A method that takes the object can raise it too.
+            def permanent_exceptions
+              thrown = @raised.select { |source, _| @permanent.key?(source) }.values.flat_map(&:keys)
+              @raises.select { permanent_reaches?(it) } + thrown.reject { it.equal?(@root) }
             end
 
             def keep_stored_objects(clauses)
@@ -477,7 +495,7 @@ module BareRuby
             end
 
             def raise_again(clause)
-              join(raises_again.select { handling_clause(it).equal?(clause) }.map { throw_from(it, clause) })
+              join(@handled.fetch(clause, []).select { raises_again?(it) }.map { throw_from(it, clause) })
             end
 
             def join(destinations)
@@ -722,21 +740,33 @@ module BareRuby
             # A loop can create an object while places still refer to the ones that it created before, so the call has
             # one region more than those places. The number changes what the callers pass, as a moved region does.
             def find_holders
-              found = @calls.to_h { [it, holders(it)] }.select { |call, holders| holders.size >= region_count(call) }
-              found.each { |call, holders| @holders[call] = holders }
+              found = (@calls - @unbounded.keys).to_h { [it, holders(it)] }.compare_by_identity
+              found.select! { |call, holders| holders.nil? || holders.size >= region_count(call) }
+              found.each { |call, holders| holders ? @holders[call] = holders : @unbounded[call] = true }
             end
 
+            # The result is nil when no fixed number of regions is enough, or when the node has no list of places.
             def holders(call)
-              return [] if LITERALS.include?(call.class)
-
               flows = []
               each_region(call) { flows << [it, region_flow(call, it)] }
               return [] unless flows.any? { |_, flow| kept_by_loop?(call, flow) }
+              return if creates_receiver?(call)
 
               places = flows.map do |parameter, (_, reached, stored)|
                 @places.find(call, reached, stored, created_objects(call, parameter))
               end
-              places.include?(nil) ? [] : places.flatten(1).uniq
+              listed_places(call, places.flatten(1).uniq) unless places.include?(nil)
+            end
+
+            def listed_places(call, places) = (places if places.empty? || !LITERALS.include?(call.class))
+
+            def places_of(call, parameter, flow)
+              _, reached, stored = flow
+              crossed = crossed_literals(call, parameter, flow)
+              return if separate_environments?(crossed, flow) || environment_in_use?(call, crossed)
+
+              lasting = crossed.to_h { [it, lasts?(it)] }.compare_by_identity
+              @places.find(call, reached, stored, created_objects(call, parameter), lasting)
             end
 
             def kept_by_loop?(call, flow)
@@ -840,7 +870,8 @@ module BareRuby
               _, reached, stored, raised = region_flow(call, parameter)
               return unless outlives?(method, reached, stored)
 
-              repeated = @repeated.dig(call, parameter)
+              # The method around a loop gets the objects that the loop packs, and it moves them to its own caller.
+              repeated = @unbounded.key?(call) || @repeated.dig(call, parameter)
               regions = passed_regions(call, method, parameter) unless repeated
               keepers = repeated ? [moved_keepers(method)] : regions.map { @kept.fetch(it) }
               keepers.each { keep(it, method, reached, stored, raised) }
@@ -931,7 +962,7 @@ module BareRuby
               regions
             end
 
-            def region_count(call) = @holders.fetch(call, []).size + 1
+            def region_count(call) = @unbounded.key?(call) ? 1 : @holders.fetch(call, []).size + 1
 
             def give_region(call, parameter, region)
               givers = (@givers[region] ||= [])
@@ -992,7 +1023,7 @@ module BareRuby
                 pass_regions_to(call, parameter, regions)
               end
               place_holders(call)
-              call.received_region = declare_region(call, nil, received_flow(call)) if receives?(call)
+              call.received_region = pack_region(call, nil, received_flow(call)) if receives?(call)
             end
 
             # The callee creates the exception only to raise it, so the region is not a region parameter of the method.
@@ -1008,6 +1039,8 @@ module BareRuby
             end
 
             def place_holders(call)
+              return if @unbounded.key?(call)
+
               @holders.fetch(call, []).each { call.region_holders.insert_before(@holder_builder.build(call.span, *it)) }
             end
 
@@ -1017,20 +1050,71 @@ module BareRuby
 
             def declare_regions(call, parameter)
               flow = region_flow(call, parameter)
+              return [pack_region(call, parameter.type, flow)] if @unbounded.key?(call)
+
               count = kept_by_loop?(call, flow) ? region_count(call) : 1
               Array.new(count) { declare_region(call, parameter.type, flow) }
             end
 
+            # At the end of every run, a loop packs the objects that the next run or the nodes after the loop can read,
+            # so the region of each new object is in the body.
+            def pack_region(node, type, flow)
+              return declare_region(node, type, flow) unless kept_by_loop?(node, flow)
+
+              loop_node = @keepers.enclosing_loops(node).first
+              chain = chain_in(loop_node, node)
+              region = region_in_loop(chain, node, type, flow)
+              insert_region(chain, region)
+              (@packed[loop_node] ||= []) << [region, flow]
+              region
+            end
+
+            # An exception that leaves the run of a loop takes its object with it, as one that leaves a method does.
+            def region_in_loop(chain, node, type, flow)
+              _, reached = flow
+              clauses = reached.keys.grep(Compiler::ASTIR::BareRubyAST::RescueNode)
+              leaving = clauses.any? { |clause| enclosing_chains(clause).none? { it.equal?(chain) } }
+              leaving ? exception_region(node, type) : region_in_frame(node, type, flow)
+            end
+
+            # A begin runs its statements and its rescue clauses at different times, so each of them has its own chain.
+            def chain_in(owner, node)
+              chains = enclosing_chains(node)
+              chains = chains.take(chains.index { it.parent.equal?(owner) } + 1)
+              chains.reject { CLAUSE_CHAINS.include?(it.sub_code_block_name) }.last
+            end
+
+            # A loop packs its objects in a region outside it, and a loop around it can pack that region again.
+            def pack_loops
+              until @packed.empty?
+                loop_node = @packed.each_key.max_by { enclosing_chains(it).size }
+                packed = @packed.delete(loop_node)
+                flow = merged_flow(packed.map(&:last))
+                loop_node.received_region = pack_region(loop_node, nil, flow)
+                packed.unshift([loop_node.received_region, flow])
+                packed.each { |region, kept| move_in_loop(loop_node, region, kept) }
+              end
+            end
+
+            def merged_flow(flows)
+              positions, *tables = flows.transpose
+              [positions.flatten(1), *tables.map { |tables| tables.reduce(&:merge) }]
+            end
+
+            def move_in_loop(loop_node, region, flow)
+              _, reached, stored = flow
+              variables = reached.keys.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              kept = variables.select { @keepers.order(loop_node).read_after_run?(loop_node, it) }
+              add_moved_region(loop_node, region, stored.keys | kept)
+            end
+
             def declare_region(call, type, flow)
               _, reached, stored, raised = flow
-              region = region_for(call, type, stored, raised)
               method = enclosing_method(call)
-              if outlives?(method, reached, stored)
-                insert_region(method.body.after.body, region)
-                add_moved_region(method, region, stored.keys)
-              else
-                insert_region(region_chain(call, flow), region)
-              end
+              return declare_in_method(method, call, type, flow) if outlives?(method, reached, stored)
+
+              region = permanent?(stored, raised) ? make_region(call.span, type) : region_in_frame(call, type, flow)
+              insert_region(region_chain(call, flow), region)
               region
             end
 
@@ -1039,10 +1123,19 @@ module BareRuby
               permanent?(stored, raised) && !failure?(call) ? @root.programs : reading_chain(call, flow)
             end
 
-            def region_for(call, type, stored, raised)
-              return make_region(call.span, type) if raised.empty? || permanent?(stored, raised)
+            def declare_in_method(method, call, type, flow)
+              region = region_in_frame(call, type, flow)
+              insert_region(method.body.after.body, region)
+              add_moved_region(method, region, flow.fetch(2).keys)
+              region
+            end
 
-              exception_region(call, type)
+            # An exception can leave the frame while it keeps the object. The flow does not follow an object that a
+            # method reads back from what lasts until the program ends.
+            def region_in_frame(call, type, flow)
+              _, _, stored, raised = flow
+              leaving = !raised.empty? || (stored.key?(@root) && permanent_exceptions.any?)
+              leaving ? exception_region(call, type) : make_region(call.span, type)
             end
 
             def permanent?(stored, raised) = stored.key?(@root) || raised.key?(@root)
@@ -1067,9 +1160,9 @@ module BareRuby
             end
 
             # The value of new reaches the object of a NewInstanceNode, so it is not one more destination.
-            def add_moved_region(method, region, containers)
+            def add_moved_region(owner, region, containers)
               destinations = containers.grep_v(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
-              method.moved_regions.insert_before(
+              owner.moved_regions.insert_before(
                 Compiler::ASTIR::BareRubyAST::MovedRegionNode.new(span: region.span, region:, destinations:)
               )
             end
