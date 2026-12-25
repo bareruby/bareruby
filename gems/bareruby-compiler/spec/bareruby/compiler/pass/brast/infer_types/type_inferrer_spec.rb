@@ -27479,6 +27479,35 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       end
     end
 
+    context "with a read and an assignment of constants through a method that returns a class or nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Foo
+          A = 1
+        end
+        def foo(c) = c ? Foo : nil
+        foo(true)::A
+        foo(true)::B = 2
+        Foo::B
+      RUBY
+
+      let(:constant_read_node) { statements.fetch(4) }
+      let(:constant_target_node) { children(statements.fetch(5), :target).fetch(0) }
+      let(:constant_read_node2) { statements.fetch(6) }
+
+      it do
+        expect(constant_read_node[:kind]).to eq(:constant_read)
+        expect(constant_read_node[:fields].fetch(:owners)).to match([:Foo])
+        expect(constant_read_node[:fields].fetch(:type)).to eq(:Int32)
+
+        expect(constant_target_node[:kind]).to eq(:constant_target)
+        expect(constant_target_node[:fields].fetch(:type)).to eq(:Int32)
+
+        expect(constant_read_node2[:kind]).to eq(:constant_read)
+        expect(constant_read_node2[:fields].fetch(:owners)).to match([:Foo])
+        expect(constant_read_node2[:fields].fetch(:type)).to eq(:Int32)
+      end
+    end
+
     context "with an or-assignment, an and-assignment and an operator assignment to constants of a class" do
       let(:source) { <<~RUBY }
         #{prelude}class Integer

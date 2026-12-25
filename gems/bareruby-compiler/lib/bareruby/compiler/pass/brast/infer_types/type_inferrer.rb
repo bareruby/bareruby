@@ -760,7 +760,7 @@ module BareRuby
                   [*lexical, *ancestors(lexical.first || :Object), *(ancestors(:Object) if module_body)]
                 elsif node.receiver.after.terminal? then ancestors(:Object)
                 else
-                  base = receiver_type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                  base = non_nil_type(receiver_type).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
                   base == :Object ? ancestors(base) : ancestors(base).take_while { it != :Object }
                 end
               candidates = search.uniq.select do |owner|
@@ -783,7 +783,7 @@ module BareRuby
               return :Object if target.receiver.after.terminal?
               return unless receiver_type&.start_with?("#<Class:")
 
-              receiver_type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+              non_nil_type(receiver_type).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
             end
 
             def widen_constant(owner, name, type_name)

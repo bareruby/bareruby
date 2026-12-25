@@ -3330,6 +3330,64 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(gxx_errors(files)).to be_empty }
     end
 
+    context "with a read and an assignment of constants through a method that returns a class or nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Foo
+          A = 1
+        end
+        def foo(c) = c ? Foo : nil
+        a = foo(true)::A
+        foo(true)::B = 2
+        b = Foo::B
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t A_2{};
+        bool A_2_initialized{};
+        int32_t B_3{};
+        bool B_3_initialized{};
+        bool foo_1(BareRuby::aot::Object*, bool);
+        bool foo_1(BareRuby::aot::Object* self_4, bool c_5) {
+          if (c_5) {
+            return true;
+          } else {
+            return false;
+          }
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_6{&main_object};
+            int32_t a_7{};
+            int32_t b_8{};
+            {
+              BareRuby::aot::A_2 = 1;
+              BareRuby::aot::A_2_initialized = true;
+            }
+            a_7 = (BareRuby::aot::foo_1(self_6, true), BareRuby::aot::A_2);
+            BareRuby::aot::foo_1(self_6, true);
+            BareRuby::aot::B_3 = 2;
+            BareRuby::aot::B_3_initialized = true;
+            b_8 = BareRuby::aot::B_3;
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
     context "with reads of constants that two or three classes assign and that a class and an assignment name" do
       let(:source) { <<~RUBY }
         class BasicObject

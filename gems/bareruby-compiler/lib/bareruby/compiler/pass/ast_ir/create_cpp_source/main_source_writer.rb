@@ -276,7 +276,7 @@ module BareRuby
               node ? class_name(self_variable(node.body.after).type) : :Object
             end
 
-            def class_name(type) = type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+            def class_name(type) = non_nil_type(type).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
 
             def storage_lines
               @storages.each_value.select(&:name).flat_map do |storage|
