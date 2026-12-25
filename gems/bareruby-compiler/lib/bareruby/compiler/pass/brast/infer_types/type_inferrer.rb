@@ -760,7 +760,7 @@ module BareRuby
                   [*lexical, *ancestors(lexical.first || :Object), *(ancestors(:Object) if module_body)]
                 elsif node.receiver.after.terminal? then ancestors(:Object)
                 else
-                  base = receiver_type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                  base = non_nil_type(receiver_type).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
                   base == :Object ? ancestors(base) : ancestors(base).take_while { it != :Object }
                 end
               candidates = search.uniq.select do |owner|
@@ -773,7 +773,7 @@ module BareRuby
             def constant_type(owners, name)
               types = owners.map do |owner|
                 class_constant = @definitions.dig(owner, :constants, name)
-                class_constant ? :"#<Class:#{class_constant}>" : @constant_types[[owner, name]]
+                @constant_types[[owner, name]] || (:"#<Class:#{class_constant}>" if class_constant)
               end
               types.reduce { |type_name, other| least_upper_bound(type_name, other) }
             end
@@ -783,12 +783,12 @@ module BareRuby
               return :Object if target.receiver.after.terminal?
               return unless receiver_type&.start_with?("#<Class:")
 
-              receiver_type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+              non_nil_type(receiver_type).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
             end
 
             def widen_constant(owner, name, type_name)
               key = [owner, name]
-              type = least_upper_bound(@constant_types[key] || constant_type([owner], name), type_name)
+              type = least_upper_bound(constant_type([owner], name), type_name)
               return if @constant_types.key?(key) && type == @constant_types[key]
 
               @constant_types[key] = type
@@ -1468,7 +1468,8 @@ module BareRuby
               class_names = []
               exception = rescue_node.exceptions.after
               until exception.terminal?
-                class_names << infer_node(exception).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                exception_type = non_nil_type(infer_node(exception)).to_s
+                class_names << exception_type.delete_prefix("#<Class:").delete_suffix(">").to_sym
                 exception = exception.after
               end
               class_names.empty? ? [:StandardError] : class_names
