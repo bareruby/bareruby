@@ -154,7 +154,7 @@ module BareRuby
               pairs = argument_parameters(yield_node, block)
               bound = pairs.filter_map(&:last)
               arguments = pairs.flat_map { argument_statements(*it) }
-              [*arguments, *parameter_writes(block, bound), *nil_writes(block_locals(block))]
+              [*arguments, *nil_writes(block_locals(block)), *parameter_writes(block, bound)]
             end
 
             def retarget_jumps(block, body, statements)
