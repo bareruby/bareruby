@@ -27508,6 +27508,31 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       end
     end
 
+    context "with a rescue clause that names a constant that holds an exception class and then nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+        end
+        class StandardError < Exception
+        end
+        Caught = StandardError
+        begin
+          Primitive.raise_exception(StandardError)
+        rescue Caught
+          1
+        end
+        Caught = nil
+      RUBY
+
+      let(:begin_node) { statements.fetch(5) }
+      let(:rescue_node) { children(begin_node, :rescue_clauses).fetch(0) }
+
+      it do
+        expect(rescue_node[:kind]).to eq(:rescue)
+        expect(rescue_node[:fields].fetch(:exception_class)).to eq(:StandardError)
+        expect(rescue_node[:blocks][:statements][:reachable]).to be(true)
+      end
+    end
+
     context "with an or-assignment, an and-assignment and an operator assignment to constants of a class" do
       let(:source) { <<~RUBY }
         #{prelude}class Integer

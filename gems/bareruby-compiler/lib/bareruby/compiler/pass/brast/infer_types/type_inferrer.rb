@@ -1468,7 +1468,8 @@ module BareRuby
               class_names = []
               exception = rescue_node.exceptions.after
               until exception.terminal?
-                class_names << infer_node(exception).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                exception_type = non_nil_type(infer_node(exception)).to_s
+                class_names << exception_type.delete_prefix("#<Class:").delete_suffix(">").to_sym
                 exception = exception.after
               end
               class_names.empty? ? [:StandardError] : class_names
