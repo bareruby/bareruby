@@ -8,8 +8,11 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class SingletonClassNode < NodeBase
+          attr_accessor :type
+
           def initialize(span:)
             super
+            @type = nil
             @sub_code_blocks = {
               expression: SubCodeBlockTerminalNode.new(self, :expression),
               body: SubCodeBlockTerminalNode.new(self, :body)
@@ -19,7 +22,7 @@ module BareRuby
           def expression = @sub_code_blocks[:expression]
           def body = @sub_code_blocks[:body]
 
-          def deconstruct_keys(_keys) = { span:, expression:, body: }
+          def deconstruct_keys(_keys) = { span:, expression:, body:, type: }
         end
       end
     end

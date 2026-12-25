@@ -716,7 +716,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
                  Compiler::ASTIR::BareRubyAST::SingletonClassNode
                 scope = node.body.after
-                with_current_types([scope.variables.after]) { infer_statements(scope.body) }
+                node.type = with_current_types([scope.variables.after]) { infer_statements(scope.body) }
               else nil
               end
             end

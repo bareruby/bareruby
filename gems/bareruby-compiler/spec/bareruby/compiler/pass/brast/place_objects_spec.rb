@@ -241,6 +241,43 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
     end
 
+    context "with an object at the end of the body of each kind of definition whose value a variable takes" do
+      let(:source) { <<~RUBY }
+        #{prelude}module M
+        end
+        r = class A
+          Rect.new(2, 3)
+        end
+        s = module M
+          t = Rect.new(4, 1)
+          t
+        end
+        u = class << A
+          class B
+            Rect.new(5, 6)
+          end
+        end
+        r.w + s.w + u.w
+      RUBY
+
+      it { expect(region_declarations(program_scope, :body)).to match(sites.map { region_of(it) }) }
+    end
+
+    context "with an object read only in the body of a class" do
+      let(:source) { <<~RUBY }
+        #{prelude}r = class A
+          s = Rect.new(2, 3)
+          s.w
+        end
+        r
+      RUBY
+
+      let(:a_class) { nodes_of_kind(tree, :class).last }
+      let(:a_class_scope) { children(a_class, :body).fetch(0) }
+
+      it { expect(region_declarations(a_class_scope, :body)).to match([region_of(sites.fetch(0))]) }
+    end
+
     context "with an object in each rescue clause of a begin whose value a variable takes" do
       let(:source) { <<~RUBY }
         #{prelude}class Exception

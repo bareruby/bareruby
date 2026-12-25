@@ -209,7 +209,13 @@ module BareRuby
 
               case [owner, name]
               in [Compiler::ASTIR::BareRubyAST::ScopeNode, :body]
-                [[], [owner.parent].grep(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode), []]
+                case owner.parent
+                in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
+                   Compiler::ASTIR::BareRubyAST::SingletonClassNode => definition
+                  [[definition], [definition], []]
+                in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode => method then [[], [method], []]
+                else [[], [], []]
+                end
               in [Compiler::ASTIR::BareRubyAST::ReturnNode[
                     target: Compiler::ASTIR::BareRubyAST::MethodDefinitionNode => method
                   ], _]

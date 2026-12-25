@@ -41,42 +41,82 @@ module BareRuby
               statement = scope_node.body.after
               until statement.terminal?
                 following = statement.after
-                owner =
-                  case statement
-                  in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode
-                    class_name(statement)
-                  in Compiler::ASTIR::BareRubyAST::SingletonClassNode
-                    opened = singleton_class_name(statement)
-                    body_self = :"#<Class:#{opened}>"
-                    @definitions[body_self] ||= { kind: :singleton_class, includes: [], methods: {}, constants: {} }
-                    @body_self_classes << body_self unless @body_self_classes.include?(body_self)
-                    opened
-                  in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode
-                    register_method(method_definition_target(statement), statement)
-                  in Compiler::ASTIR::BareRubyAST::CallNode[name: :include, span: ^class_span]
-                    parent = lookup_constant(statement.arguments.after.value.after, @lexical_classes[...-1])
-                    includes = @definitions[@lexical_classes.last][:includes]
-                    includes.unshift(parent) unless includes.first == parent
-                    statement.delete
-                  in Compiler::ASTIR::BareRubyAST::CallNode[name: :include | :extend, receiver:]
-                    register_include(@lexical_classes.last, statement) if receiver.after.terminal?
-                  in Compiler::ASTIR::BareRubyAST::CallNode[name: :undef_method, receiver:]
-                    replace_undef_method(@lexical_classes.last, statement) if receiver.after.terminal?
-                  in Compiler::ASTIR::BareRubyAST::CallNode[name: :attr_reader | :attr_writer | :attr_accessor,
-                                                            receiver:]
-                    if receiver.after.terminal? && @lexical_classes.size > 1
-                      replace_attribute(@lexical_classes.last, statement)
-                    end
-                  else nil
-                  end
-                if owner
-                  statement.body.after.variables.after.type = :"#<Class:#{owner}>"
-                  @lexical_classes.push(owner)
-                  collect_statements(statement.body.after)
-                  @lexical_classes.pop
+                case statement
+                in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode
+                  register_method(method_definition_target(statement), statement)
+                in Compiler::ASTIR::BareRubyAST::CallNode[name: :include, span: ^class_span]
+                  parent = lookup_constant(statement.arguments.after.value.after, @lexical_classes[...-1])
+                  includes = @definitions[@lexical_classes.last][:includes]
+                  includes.unshift(parent) unless includes.first == parent
+                  statement.delete
+                in Compiler::ASTIR::BareRubyAST::CallNode[name: :include | :extend,
+                                                          receiver:] if receiver.after.terminal?
+                  register_include(@lexical_classes.last, statement)
+                in Compiler::ASTIR::BareRubyAST::CallNode[name: :undef_method, receiver:] if receiver.after.terminal?
+                  replace_undef_method(@lexical_classes.last, statement)
+                in Compiler::ASTIR::BareRubyAST::CallNode[name: :attr_reader | :attr_writer | :attr_accessor,
+                                                          receiver:] if receiver.after.terminal?
+                  replace_attribute(@lexical_classes.last, statement) if @lexical_classes.size > 1
+                else collect_values(statement)
                 end
                 statement = following
               end
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one method either collects the node or walks the blocks it always evaluates
+            def collect_values(node)
+              case node
+              in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
+                 Compiler::ASTIR::BareRubyAST::SingletonClassNode
+                collect_definition(node)
+              else
+                evaluated_blocks(node).each do |terminal|
+                  value = terminal.after
+                  until value.terminal?
+                    collect_values(value)
+                    value = value.after
+                  end
+                end
+              end
+              nil
+            end
+
+            # The blocks are listed here instead of read from sub_code_blocks alone, because a definition that a branch,
+            # a repetition or a method runs would change the definitions at run time.
+            # rubocop:disable-next Metrics/MethodLength -- one case lists the blocks that every kind of node always evaluates
+            def evaluated_blocks(node)
+              case node
+              in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode | Compiler::ASTIR::BareRubyAST::BlockNode |
+                 Compiler::ASTIR::BareRubyAST::LambdaNode | Compiler::ASTIR::BareRubyAST::WhileNode |
+                 Compiler::ASTIR::BareRubyAST::UntilNode | Compiler::ASTIR::BareRubyAST::BeginNode
+                []
+              in Compiler::ASTIR::BareRubyAST::IfNode | Compiler::ASTIR::BareRubyAST::CaseNode then [node.predicate]
+              in Compiler::ASTIR::BareRubyAST::ForNode then [node.collection]
+              in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode then [node.left]
+              in Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode
+                [node.target]
+              in Compiler::ASTIR::BareRubyAST::CallNode[safe_navigation: true] then [node.receiver]
+              else node.sub_code_blocks.values
+              end
+            end
+
+            # rubocop:disable-next Metrics/MethodLength -- one method registers the definition and opens it around its body
+            def collect_definition(definition_node)
+              owner =
+                case definition_node
+                in Compiler::ASTIR::BareRubyAST::SingletonClassNode
+                  opened = singleton_class_name(definition_node)
+                  body_self = :"#<Class:#{opened}>"
+                  @definitions[body_self] ||= { kind: :singleton_class, includes: [], methods: {}, constants: {} }
+                  @body_self_classes << body_self unless @body_self_classes.include?(body_self)
+                  opened
+                else class_name(definition_node)
+                end
+              definition_node.body.after.variables.after.type = :"#<Class:#{owner}>"
+              @lexical_classes.push(owner)
+              collect_statements(definition_node.body.after)
+              @lexical_classes.pop
+              nil
             end
 
             def class_name(definition_node)
