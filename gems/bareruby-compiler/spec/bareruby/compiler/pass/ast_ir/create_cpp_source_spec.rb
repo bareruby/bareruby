@@ -641,6 +641,50 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(gxx_errors(files)).to be_empty }
     end
 
+    context "with a default value that passes a block to a method" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def value = yield
+        def d(x = value { 1 }) = x
+        d
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t d_1(BareRuby::aot::Object*);
+        int32_t d_1(BareRuby::aot::Object* self_2) {
+          int32_t x_3{};
+          BareRuby::aot::Object* self_4{};
+          {
+            self_4 = self_2;
+            {
+              x_3 = 1;
+            }
+          }
+          return x_3;
+        }
+        }
+
+        int main() {
+          BareRuby::aot::Object main_object{};
+          {
+            BareRuby::aot::Object* self_5{&main_object};
+            BareRuby::aot::d_1(self_5);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
     context "with default values that return from the method" do
       let(:source) { <<~RUBY }
         class BasicObject
