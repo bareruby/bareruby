@@ -331,6 +331,103 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
       it { expect(method_kinds(:A)).to eq(x: [:attr_reader]) }
     end
 
+    context "with definitions in the values of statements that always run once" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        a = class A
+          def m = 1
+        end
+        b = c = module B
+          self
+        end
+        d = (class D; end; 1)
+        e = [class E; end]
+        f(class F; end, key: class G; end)
+        (class H; end).g
+        i = if class I; end then 1 else 2 end
+        class J; end && 1
+        class K; end || 1
+        l = "\#{class L; end}"
+        for q in [class M; end]
+        end
+        n = class N
+          o = class O; end
+        end
+      RUBY
+
+      let(:names) { %i[A B D E F G H I J K L M N] }
+
+      it { expect(definitions[:Object][:constants].keys.drop(2)).to eq(names) }
+      it { expect(definitions[:N][:constants]).to eq(O: :"N::O") }
+      it { expect(method_names(:A)).to eq(m: [:m]) }
+      it { expect(definitions[:B][:kind]).to eq(:module) }
+    end
+
+    context "with definitions in values that may not run or may run more than once" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        a = if x then class A; end else class B; end end
+        x && class C; end
+        x || class D; end
+        a ||= class E; end
+        a &&= class F; end
+        a&.f(class G; end)
+        a.f { class H; end }
+        a = -> { class I; end }
+        while class J; end
+          class K; end
+        end
+        for q in [1]
+          class P; end
+        end
+        a = case x
+            when 1 then class L; end
+            end
+        a = begin
+          class M; end
+        rescue
+          class N; end
+        end
+        def m = class O; end
+      RUBY
+
+      it { expect(definitions[:Object][:constants]).to eq(object_constants) }
+    end
+
+    context "with singleton classes in the values of assignments" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+          x = class << self
+            def m = 1
+          end
+        end
+        y = class << A
+          def n = 1
+        end
+      RUBY
+
+      it { expect(method_names(:"#<Class:A>")).to eq(m: [:m], n: [:n]) }
+      it { expect(definitions).to include(:"#<Class:#<Class:A>>") }
+    end
+
+    context "with a class in a value between two definitions of the same method" do
+      let(:source) { <<~RUBY }
+        #{prelude}
+        class A
+          def m = 1
+        end
+        x = class A
+          attr_reader :m
+        end
+        class A
+          def n = 1
+        end
+      RUBY
+
+      it { expect(method_kinds(:A)).to eq(m: [:attr_reader], n: [:def]) }
+    end
+
     context "with an attribute declaration at the top level" do
       let(:source) { <<~RUBY }
         #{prelude}
