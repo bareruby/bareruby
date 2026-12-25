@@ -1154,5 +1154,99 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
 
       it { expect(statements.last(2).map { it[:kind] }).to eq(%i[statements call]) }
     end
+
+    context "with an expanded call whose variables a closure can capture" do
+      let(:closure_prelude) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+          def each_to(flag)
+            while flag
+              yield 1
+            end
+          end
+        end
+      RUBY
+      let(:environments) { nodes_of_kind(program, :environment) }
+      let(:environment_variables) { environments.map { it[:fields].fetch(:variables) } }
+      let(:while_node) { nodes_of_kind(program, :while).last }
+      let(:inlined_body) { children(while_node, :statements).fetch(0) }
+      let(:variable_ids) { ->(name) { variable_definitions.select { it[:fields][:name] == name }.map { it[:id] } } }
+
+      context "with a variable of the block" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}each_to(true) do |k|
+            t = k
+            $last = proc { t }
+          end
+        RUBY
+
+        it { expect(children(inlined_body, :body).fetch(0)).to include(kind: :environment) }
+        it { expect(environment_variables).to eq([variable_ids.call(:t)]) }
+        it { expect(environments.fetch(0)[:fields]).to include(number: nil, outer: nil, regions: []) }
+      end
+
+      context "with a variable of the called method" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}class Object
+            def keep
+              count = 0
+              $last = proc { count }
+              yield
+            end
+          end
+          keep { 1 }
+        RUBY
+
+        let(:inlined_call) { statements.last }
+
+        it { expect(children(inlined_call, :body).fetch(0)).to include(kind: :environment) }
+        it { expect(environment_variables).to eq([variable_ids.call(:count)]) }
+      end
+
+      context "with a variable of a block that an expanded method calls" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}class Object
+            def keep_each(flag)
+              each_to(flag) do |k|
+                t = k
+                $last = proc { t }
+              end
+              yield
+            end
+          end
+          keep_each(true) { 1 }
+        RUBY
+
+        let(:inlined_environments) { nodes_of_kind(statements.last, :environment) }
+
+        it { expect(inlined_environments.map { it[:fields].fetch(:variables) }).to eq([variable_ids.call(:t)]) }
+        it { expect(children(inlined_body, :body).fetch(0)).to eq(inlined_environments.fetch(0)) }
+      end
+
+      context "with a block that the expansion removes" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}class Object
+            def run = yield
+          end
+          each_to(true) do |k|
+            t = k
+            run { t }
+          end
+        RUBY
+
+        it { expect(environments).to be_empty }
+      end
+
+      context "with variables that no closure captures" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}each_to(true) do |k|
+            t = k
+            $last = proc { 1 }
+          end
+        RUBY
+
+        it { expect(environments).to be_empty }
+      end
+    end
   end
 end

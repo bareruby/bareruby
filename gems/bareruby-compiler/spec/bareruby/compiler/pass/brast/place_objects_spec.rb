@@ -5077,6 +5077,27 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(literal_environments).to eq([nil]) }
       end
 
+      context "with a closure that captures a variable of an expanded block" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def each_to(flag)
+            while flag
+              yield 1
+            end
+          end
+          $last = nil
+          $last.call
+          each_to(true) do |k|
+            t = k
+            $last = proc { t }
+          end
+        RUBY
+
+        it { expect(region_ids(tree, :programs)).to eq(regions) }
+        it { expect(regions.size).to eq(2) }
+        it { expect(holders_of(environment)).to eq([[:$last]]) }
+        it { expect(literal_environments.last).to eq(environment.fetch(:id)) }
+      end
+
       context "with a closure of an earlier run of a loop that a variable keeps" do
         let(:source) { <<~RUBY }
           #{closure_prelude}def make
