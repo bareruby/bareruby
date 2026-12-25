@@ -8,19 +8,23 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class EmbeddedStatementsNode < NodeBase
-          attr_accessor :type, :callee, :nil_callee
+          attr_accessor :type, :callee, :nil_callee, :failure_class, :nil_failure_class
 
           def initialize(span:)
             super
             @type = nil
             @callee = nil
             @nil_callee = nil
+            @failure_class = nil
+            @nil_failure_class = nil
             @sub_code_blocks = { body: SubCodeBlockTerminalNode.new(self, :body) }
           end
 
           def body = @sub_code_blocks[:body]
 
-          def deconstruct_keys(_keys) = { span:, body:, type:, callee:, nil_callee: }
+          def deconstruct_keys(_keys)
+            { span:, body:, type:, callee:, nil_callee:, failure_class:, nil_failure_class: }
+          end
 
           def redirect_references(copies)
             @callee = copies.fetch(@callee, @callee)
