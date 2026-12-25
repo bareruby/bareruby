@@ -14,6 +14,7 @@ module BareRuby
             # A value of these types is not a reference, so reading it out of an object does not keep the object.
             VALUE_TYPES = %w[Bool Float Symbol never nil Int8 Int16 Int32 Int64 UInt8 UInt16 UInt32 UInt64].freeze
 
+            # rubocop:disable-next Metrics/MethodLength -- one line makes each table that the placement reads
             def initialize(root)
               @root = root
               @reads = {}.compare_by_identity
@@ -25,10 +26,12 @@ module BareRuby
               @kept = {}.compare_by_identity
               @origins = {}.compare_by_identity
               @passed = {}.compare_by_identity
+              @callees = {}.compare_by_identity
             end
 
             def place
               collect(@root)
+              @calls.each { (@callees[enclosing_method(it)] ||= []).concat(methods_called(it)) }
               find_flows
               pass_regions
               each_region { |call, parameter| place_region(call, parameter) }
@@ -394,19 +397,43 @@ module BareRuby
               end
             end
 
-            # A recursive call passes the region that the method around it already takes, because a new region for every
+            # A recursive call passes a region that the method around it already takes, because a new region for every
             # call would add region parameters without end.
-            # rubocop:disable-next Metrics/AbcSize -- one method finds the region parameter that a call passes or adds it
             def passed_region(call, method, parameter)
               passed = (@passed[call] ||= {}.compare_by_identity)
-              passed[parameter] ||= begin
-                origin = parameter
-                origin = @origins[origin] until origin.nil? || origin.parent.equal?(method)
-                origin || add_region_parameter(method, call.span, parameter.type).tap do |added|
+              passed[parameter] ||=
+                origin_region(method, parameter) || shared_region(method, parameter) ||
+                add_region_parameter(method, call.span, parameter.type).tap do |added|
                   @origins[added] = parameter
                   @kept[added] = {}.compare_by_identity
                 end
+            end
+
+            def origin_region(method, parameter)
+              parameter = @origins[parameter] until parameter.nil? || parameter.parent.equal?(method)
+              parameter
+            end
+
+            # The calls of one recursion pass one region, so a method that takes one of two branches needs only one.
+            def shared_region(method, parameter)
+              return unless calls_method?(parameter.parent, method)
+
+              @origins.each { |added, origin| return added if origin.equal?(parameter) && added.parent.equal?(method) }
+              nil
+            end
+
+            def calls_method?(caller, method)
+              visited = {}.compare_by_identity
+              callers = [caller]
+              until callers.empty?
+                current = callers.shift
+                next if visited.key?(current)
+
+                visited[current] = true
+                callers.concat(@callees.fetch(current, []))
+                return true if callers.any? { it.equal?(method) }
               end
+              false
             end
 
             def place_region(call, parameter)

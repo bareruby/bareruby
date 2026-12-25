@@ -1370,5 +1370,106 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_declarations(program_scope, :body)).to match([region_of(measure_call)]) }
       end
     end
+
+    context "with a recursive method that creates at most one object that outlives it" do
+      let(:recursive_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Body
+          attr_accessor :rect, :other
+        end
+        flag = true
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:program_calls) { calls - method_definitions.flat_map { nodes_of_kind(it, :call) } }
+
+      context "with a call as the value of the method" do
+        let(:source) { <<~RUBY }
+          #{recursive_prelude}def make(done)
+            return Rect.new(1, 2) if done
+            make(true)
+          end
+          make(false)
+          nil
+        RUBY
+
+        let(:make) { method_definitions.find { it.fetch(:fields).fetch(:name) == :make } }
+        let(:make_calls) { nodes_of_kind(make, :call) }
+
+        it { expect(children(make, :region_parameters)).to match([region_of(make_calls.fetch(0))]) }
+        it { expect(children(make, :region_parameters)).to match([region_of(make_calls.fetch(1))]) }
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(program_calls.last)]) }
+      end
+
+      context "with an object that one branch stores in a parameter and a call in the other branch" do
+        let(:source) { <<~RUBY }
+          #{recursive_prelude}def fill(body, done)
+            if done
+              body.rect = Rect.new(1, 2)
+            else
+              fill(body, true)
+            end
+            nil
+          end
+          body = Body.new
+          fill(body, false)
+          body.rect
+          nil
+        RUBY
+
+        let(:fill) { method_definitions.find { it.fetch(:fields).fetch(:name) == :fill } }
+        let(:fill_call) { nodes_of_kind(fill, :call).last }
+
+        it { expect(children(fill, :region_parameters)).to match([region_of(fill_call)]) }
+      end
+
+      context "with a call to a second method that calls the method in each branch" do
+        let(:source) { <<~RUBY }
+          #{recursive_prelude}def make(done)
+            return Rect.new(1, 2) if done
+            make_through(done)
+          end
+          def make_through(done)
+            if done
+              make(done)
+            else
+              make(true)
+            end
+          end
+          make(false)
+          nil
+        RUBY
+
+        let(:make_through) { method_definitions.find { it.fetch(:fields).fetch(:name) == :make_through } }
+        let(:make_calls) { nodes_of_kind(make_through, :call) }
+
+        it { expect(children(make_through, :region_parameters)).to match([region_of(make_calls.fetch(0))]) }
+        it { expect(children(make_through, :region_parameters)).to match([region_of(make_calls.fetch(1))]) }
+      end
+
+      context "with a method that calls the recursive method twice" do
+        let(:source) { <<~RUBY }
+          #{recursive_prelude}def make(done)
+            return Rect.new(1, 2) if done
+            make(true)
+          end
+          def fill(body)
+            body.rect = make(false)
+            body.other = make(false)
+            nil
+          end
+          body = Body.new
+          fill(body)
+          body.rect
+          nil
+        RUBY
+
+        let(:fill) { method_definitions.find { it.fetch(:fields).fetch(:name) == :fill } }
+        let(:make_calls) { nodes_of_kind(fill, :call).select { it.fetch(:fields).fetch(:name) == :make } }
+
+        it { expect(children(fill, :region_parameters)).to match(make_calls.map { region_of(it) }) }
+      end
+    end
   end
 end
