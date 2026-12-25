@@ -10464,5 +10464,162 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with a raise of a value that is not an exception" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Foo < StandardError
+        end
+        class Two < StandardError
+          def initialize(a, b) = nil
+        end
+        Primitive.raise_exception(1)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:15: exception class/object expected") }
+    end
+
+    context "with a raise of an integer or nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Foo < StandardError
+        end
+        class Two < StandardError
+          def initialize(a, b) = nil
+        end
+        c = true
+        Primitive.raise_exception(c ? 1 : nil)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:16: exception class/object expected") }
+    end
+
+    context "with a raise with a message that initialize does not take" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Foo < StandardError
+        end
+        class Two < StandardError
+          def initialize(a, b) = nil
+        end
+        Primitive.raise_exception(Foo, "m")
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:15: wrong number of arguments (given 1, expected 0)") }
+    end
+
+    context "with a raise of a class whose initialize takes two arguments" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Foo < StandardError
+        end
+        class Two < StandardError
+          def initialize(a, b) = nil
+        end
+        Primitive.raise_exception(Two)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:15: wrong number of arguments (given 0, expected 2)") }
+    end
+
+    context "with a rescue clause that names an undefined constant and that an exception reaches" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Foo < StandardError
+        end
+        class Two < StandardError
+          def initialize(a, b) = nil
+        end
+        begin
+          Primitive.raise_exception(Foo)
+        rescue Nope
+          1
+        end
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:17: cannot resolve constant Nope") }
+    end
+
+    context "with a rescue clause that names an integer and that an exception reaches" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Foo < StandardError
+        end
+        class Two < StandardError
+          def initialize(a, b) = nil
+        end
+        begin
+          Primitive.raise_exception(Foo)
+        rescue 1
+          1
+        end
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:17: class or module required for rescue clause") }
+    end
+
+    context "with a rescue clause that names an undefined constant and that no exception reaches" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        begin
+          1
+        rescue Nope
+          2
+        end
+      RUBY
+
+      it { expect { files }.not_to raise_error }
+    end
   end
 end

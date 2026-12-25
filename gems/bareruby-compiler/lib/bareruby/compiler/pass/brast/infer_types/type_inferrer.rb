@@ -1447,6 +1447,7 @@ module BareRuby
               end
               clauses.each { @rescue_templates[it] ||= it.duplicate }
               caught = clauses.to_h { [it, []] }.compare_by_identity
+              tried = {}.compare_by_identity
               handled_anywhere = [:RuntimeError, *@rescue_copies.each_value.flat_map(&:keys)].uniq
               outgoing = []
               exceptions, transfers = raised.partition { it.kind == :exception }
@@ -1458,12 +1459,16 @@ module BareRuby
               end
               expanded.each do |completion|
                 ancestor_names = ancestors(completion.exception_class)
-                catcher = clauses.find { |candidate| rescued_classes(candidate).any? { ancestor_names.include?(it) } }
+                catcher = clauses.find do |candidate|
+                  tried[candidate] = true
+                  rescued_classes(candidate).any? { ancestor_names.include?(it) }
+                end
                 (catcher ? caught.fetch(catcher) : outgoing) << completion
               end
               entry = @current_types
               # rubocop:disable-next Metrics/BlockLength -- the unreachable clause and its reachable copies use different inputs
               clauses.each do |original|
+                original.exceptions.reachable = tried.key?(original)
                 by_class = caught[original].group_by(&:exception_class)
                 if by_class.empty?
                   @inferred[original] = true
@@ -1478,6 +1483,7 @@ module BareRuby
                 by_class.each do |class_name, arrivals|
                   copy = rescue_copy(original, class_name)
                   copy.variable.type = nil if copy.statements.reachable == false && copy.variable&.parent.equal?(copy)
+                  copy.exceptions.reachable = true
                   copy.statements.reachable = true
                   rescued_classes(copy)
                   @current_types = merge_tables(arrivals.map(&:table))

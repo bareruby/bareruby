@@ -7538,7 +7538,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:kind]).to eq(:rescue)
         expect(rescue_node[:line]).to eql(1)
         expect(rescue_node[:fields].compact).to be_empty
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node[:blocks][:statements][:reachable]).to be(false)
         expect(children(rescue_node, :statements).size).to eq(1)
 
@@ -65761,7 +65762,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:line]).to eql(3)
         expect(rescue_node[:fields].compact.size).to eq(1)
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node, :variables).size).to eq(1)
 
@@ -65836,7 +65838,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].compact.size).to eq(1)
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(false)
         expect(children(rescue_node, :exceptions).size).to eq(1)
 
         expect(constant_read_node[:kind]).to eq(:constant_read)
@@ -65870,7 +65872,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].compact.size).to eq(1)
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(false)
         expect(children(rescue_node2, :exceptions).size).to eq(1)
 
         expect(constant_read_node2[:kind]).to eq(:constant_read)
@@ -65953,7 +65955,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:line]).to eql(3)
         expect(rescue_node[:fields].compact.size).to eq(1)
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node, :variables).size).to eq(1)
 
@@ -65985,7 +65988,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:kind]).to eq(:rescue)
         expect(rescue_node2[:line]).to eql(6)
         expect(rescue_node2[:fields].compact).to be_empty
-        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:statements)
+        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :statements)
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node2[:blocks][:statements][:reachable]).to be(false)
         expect(children(rescue_node2, :statements).size).to eq(1)
 
@@ -66053,7 +66057,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:line]).to eql(3)
         expect(rescue_node[:fields].compact.size).to eq(1)
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node[:blocks][:statements][:reachable]).to be(false)
         expect(children(rescue_node, :statements).size).to eq(1)
 
@@ -66122,7 +66127,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:kind]).to eq(:rescue)
         expect(rescue_node[:line]).to eql(7)
         expect(rescue_node[:fields].compact).to be_empty
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node[:blocks][:statements][:reachable]).to be(false)
         expect(children(rescue_node, :statements).size).to eq(1)
 
@@ -66783,7 +66789,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].compact.size).to eq(2)
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:Foo)
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node, :variables).size).to eq(2)
 
@@ -66855,7 +66862,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].compact.size).to eq(2)
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(rescue_node2[:fields].fetch(:exception_class)).to eq(:Bar)
-        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node2[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node2, :variables).size).to eq(2)
 
@@ -67144,7 +67152,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:kind]).to eq(:rescue)
         expect(rescue_node2[:line]).to eql(13)
         expect(rescue_node2[:fields].compact).to be_empty
-        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:statements)
+        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :statements)
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node2[:blocks][:statements][:reachable]).to be(false)
         expect(children(rescue_node2, :statements).size).to eq(2)
 
@@ -67381,7 +67390,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:kind]).to eq(:rescue)
         expect(rescue_node[:line]).to eql(4)
         expect(rescue_node[:fields].compact).to be_empty
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node, :variables).size).to eq(7)
 
@@ -68380,7 +68390,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:kind]).to eq(:rescue)
         expect(rescue_node[:line]).to eql(4)
         expect(rescue_node[:fields].compact).to be_empty
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node[:blocks][:statements][:reachable]).to be(false)
         expect(children(rescue_node, :statements).size).to eq(15)
 
@@ -68599,7 +68610,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:kind]).to eq(:rescue)
         expect(rescue_node2[:line]).to eql(19)
         expect(rescue_node2[:fields].compact).to be_empty
-        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:statements)
+        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :statements)
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node2[:blocks][:statements][:reachable]).to be(false)
         expect(children(rescue_node2, :statements).size).to eq(0)
 
@@ -68890,7 +68902,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:kind]).to eq(:rescue)
         expect(rescue_node[:line]).to eql(8)
         expect(rescue_node[:fields].compact).to be_empty
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node[:blocks][:statements][:reachable]).to be(false)
         expect(children(rescue_node, :statements).size).to eq(4)
 
@@ -69104,7 +69117,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:line]).to eql(3)
         expect(rescue_node[:fields].compact).to be_empty
         expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(false)
         expect(children(rescue_node, :exceptions).size).to eq(1)
 
         expect(constant_read_node[:kind]).to eq(:constant_read)
@@ -69158,7 +69171,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:line]).to eql(6)
         expect(rescue_node2[:fields].compact).to be_empty
         expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(false)
         expect(children(rescue_node2, :exceptions).size).to eq(1)
 
         expect(constant_read_node2[:kind]).to eq(:constant_read)
@@ -69226,7 +69239,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node3[:kind]).to eq(:rescue)
         expect(rescue_node3[:line]).to eql(12)
         expect(rescue_node3[:fields].compact).to be_empty
-        expect(populated_blocks(rescue_node3).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node3).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node3[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node3, :variables).size).to eq(1)
 
@@ -69278,7 +69292,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node4[:kind]).to eq(:rescue)
         expect(rescue_node4[:line]).to eql(16)
         expect(rescue_node4[:fields].compact).to be_empty
-        expect(populated_blocks(rescue_node4).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node4).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node4[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node4[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node4, :variables).size).to eq(1)
 
@@ -71170,7 +71185,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:ArgumentError)
         expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node, :exceptions).size).to eq(1)
 
         expect(constant_read_node10[:kind]).to eq(:constant_read)
@@ -71260,7 +71275,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node3[:fields].fetch(:variable)).to eql(e_definition3.fetch(:id))
         expect(rescue_node3[:fields].fetch(:exception_class)).to eq(:Bar)
         expect(populated_blocks(rescue_node3).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node3, :exceptions).size).to eq(2)
 
         expect(constant_read_node13[:kind]).to eq(:constant_read)
@@ -71308,7 +71323,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node4[:line]).to eql(34)
         expect(rescue_node4[:fields].compact).to be_empty
         expect(populated_blocks(rescue_node4).keys).to contain_exactly(:exceptions, :statements)
-        expect(rescue_node4[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node4[:blocks][:exceptions][:reachable]).to be(false)
         expect(children(rescue_node4, :exceptions).size).to eq(1)
 
         expect(constant_read_node15[:kind]).to eq(:constant_read)
@@ -73066,7 +73081,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:E1)
         expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node, :exceptions).size).to eq(1)
 
         expect(constant_read_node23[:kind]).to eq(:constant_read)
@@ -73107,7 +73122,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(rescue_node2[:fields].fetch(:exception_class)).to eq(:E2)
         expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node2, :exceptions).size).to eq(1)
 
         expect(constant_read_node24[:kind]).to eq(:constant_read)
@@ -73148,7 +73163,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node3[:fields].fetch(:variable)).to eql(e_definition3.fetch(:id))
         expect(rescue_node3[:fields].fetch(:exception_class)).to eq(:E3)
         expect(populated_blocks(rescue_node3).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node3, :exceptions).size).to eq(1)
 
         expect(constant_read_node25[:kind]).to eq(:constant_read)
@@ -73189,7 +73204,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node4[:fields].fetch(:variable)).to eql(e_definition4.fetch(:id))
         expect(rescue_node4[:fields].fetch(:exception_class)).to eq(:E4)
         expect(populated_blocks(rescue_node4).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node4[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node4[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node4, :exceptions).size).to eq(1)
 
         expect(constant_read_node26[:kind]).to eq(:constant_read)
@@ -73230,7 +73245,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node5[:fields].fetch(:variable)).to eql(e_definition5.fetch(:id))
         expect(rescue_node5[:fields].fetch(:exception_class)).to eq(:E5)
         expect(populated_blocks(rescue_node5).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node5[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node5[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node5, :exceptions).size).to eq(1)
 
         expect(constant_read_node27[:kind]).to eq(:constant_read)
@@ -73798,7 +73813,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:E1)
         expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node, :exceptions).size).to eq(1)
 
         expect(constant_read_node8[:kind]).to eq(:constant_read)
@@ -73861,7 +73876,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(rescue_node2[:fields].fetch(:exception_class)).to eq(:E1)
         expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node2, :exceptions).size).to eq(1)
 
         expect(constant_read_node9[:kind]).to eq(:constant_read)
@@ -73901,7 +73916,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node3[:fields].compact.size).to eq(1)
         expect(rescue_node3[:fields].fetch(:variable)).to eql(e_definition3.fetch(:id))
         expect(populated_blocks(rescue_node3).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be(false)
         expect(children(rescue_node3, :exceptions).size).to eq(1)
 
         expect(constant_read_node10[:kind]).to eq(:constant_read)
@@ -73962,7 +73977,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node6[:fields].compact.size).to eq(1)
         expect(rescue_node6[:fields].fetch(:exception_class)).to eq(:E1)
         expect(populated_blocks(rescue_node6).keys).to contain_exactly(:exceptions, :statements)
-        expect(rescue_node6[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node6[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node6, :exceptions).size).to eq(1)
 
         expect(constant_read_node11[:kind]).to eq(:constant_read)
@@ -74033,7 +74048,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node4[:fields].fetch(:variable)).to eql(e_definition4.fetch(:id))
         expect(rescue_node4[:fields].fetch(:exception_class)).to eq(:RuntimeError)
         expect(populated_blocks(rescue_node4).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node4[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node4[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node4, :exceptions).size).to eq(1)
 
         expect(constant_read_node12[:kind]).to eq(:constant_read)
@@ -74094,7 +74109,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node5[:fields].fetch(:variable)).to eql(e_definition5.fetch(:id))
         expect(rescue_node5[:fields].fetch(:exception_class)).to eq(:RuntimeError)
         expect(populated_blocks(rescue_node5).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node5[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node5[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node5, :exceptions).size).to eq(1)
 
         expect(constant_read_node13[:kind]).to eq(:constant_read)
@@ -74580,7 +74595,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].compact.size).to eq(1)
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:E1)
         expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :statements)
-        expect(rescue_node[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node, :exceptions).size).to eq(1)
 
         expect(constant_read_node5[:kind]).to eq(:constant_read)
@@ -74662,7 +74677,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].compact.size).to eq(1)
         expect(rescue_node2[:fields].fetch(:exception_class)).to eq(:E1)
         expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :statements)
-        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node2, :exceptions).size).to eq(1)
 
         expect(constant_read_node6[:kind]).to eq(:constant_read)
@@ -75060,7 +75075,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:E1)
         expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node, :exceptions).size).to eq(1)
 
         expect(constant_read_node7[:kind]).to eq(:constant_read)
@@ -75100,7 +75115,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].compact.size).to eq(1)
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(false)
         expect(children(rescue_node2, :exceptions).size).to eq(1)
 
         expect(constant_read_node8[:kind]).to eq(:constant_read)
@@ -75177,7 +75192,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node3[:fields].compact.size).to eq(1)
         expect(rescue_node3[:fields].fetch(:variable)).to eql(e_definition3.fetch(:id))
         expect(populated_blocks(rescue_node3).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be(false)
         expect(children(rescue_node3, :exceptions).size).to eq(1)
 
         expect(constant_read_node9[:kind]).to eq(:constant_read)
@@ -75674,7 +75689,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:E3)
         expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node, :exceptions).size).to eq(2)
 
         expect(constant_read_node8[:kind]).to eq(:constant_read)
@@ -75782,7 +75797,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].compact.size).to eq(1)
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node2, :exceptions).size).to eq(1)
 
         expect(constant_read_node11[:kind]).to eq(:constant_read)
@@ -75928,7 +75943,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node3[:fields].compact.size).to eq(1)
         expect(rescue_node3[:fields].fetch(:variable)).to eql(e_definition3.fetch(:id))
         expect(populated_blocks(rescue_node3).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node3, :exceptions).size).to eq(1)
 
         expect(constant_read_node13[:kind]).to eq(:constant_read)
@@ -76689,7 +76704,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].compact.size).to eq(2)
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:ReadError)
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node, :variables).size).to eq(1)
 
@@ -76719,7 +76735,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].compact.size).to eq(2)
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(rescue_node2[:fields].fetch(:exception_class)).to eq(:"Io::TimeoutError")
-        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node2[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node2, :variables).size).to eq(1)
 
@@ -77641,7 +77658,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].compact.size).to eq(2)
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:NoMethodError)
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node, :variables).size).to eq(1)
 
@@ -77671,7 +77689,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].compact.size).to eq(2)
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(rescue_node2[:fields].fetch(:exception_class)).to eq(:ArgumentError)
-        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node2[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node2, :variables).size).to eq(1)
 
@@ -77701,7 +77720,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node3[:fields].compact.size).to eq(2)
         expect(rescue_node3[:fields].fetch(:variable)).to eql(e_definition3.fetch(:id))
         expect(rescue_node3[:fields].fetch(:exception_class)).to eq(:TypeError)
-        expect(populated_blocks(rescue_node3).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node3).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node3[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node3, :variables).size).to eq(1)
 
@@ -77739,7 +77759,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node4[:fields].compact.size).to eq(2)
         expect(rescue_node4[:fields].fetch(:variable)).to eql(e_definition4.fetch(:id))
         expect(rescue_node4[:fields].fetch(:exception_class)).to eq(:ArgumentError)
-        expect(populated_blocks(rescue_node4).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node4).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node4[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node4[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node4, :variables).size).to eq(1)
 
@@ -77812,7 +77833,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node5[:line]).to eql(44)
         expect(rescue_node5[:fields].compact.size).to eq(1)
         expect(rescue_node5[:fields].fetch(:variable)).to eql(e_definition5.fetch(:id))
-        expect(populated_blocks(rescue_node5).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node5).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node5[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node5[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node5, :variables).size).to eq(1)
 
@@ -78436,7 +78458,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].compact.size).to eq(2)
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:TypeError)
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node, :variables).size).to eq(1)
 
@@ -78519,7 +78542,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].compact.size).to eq(2)
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(rescue_node2[:fields].fetch(:exception_class)).to eq(:TypeError)
-        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node2[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node2, :variables).size).to eq(1)
 
@@ -79166,7 +79190,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].compact.size).to eq(2)
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:Bar)
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node, :variables).size).to eq(1)
 
@@ -79196,7 +79221,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].compact.size).to eq(2)
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(rescue_node2[:fields].fetch(:exception_class)).to eq(:NoMethodError)
-        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node2[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node2, :variables).size).to eq(1)
 
@@ -79256,7 +79282,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node3[:line]).to eql(28)
         expect(rescue_node3[:fields].compact.size).to eq(1)
         expect(rescue_node3[:fields].fetch(:variable)).to eql(e_definition3.fetch(:id))
-        expect(populated_blocks(rescue_node3).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node3).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node3[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node3, :variables).size).to eq(1)
 
@@ -80173,7 +80200,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].compact.size).to eq(2)
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:Bar)
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node, :variables).size).to eq(1)
 
@@ -80203,7 +80231,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].compact.size).to eq(2)
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(rescue_node2[:fields].fetch(:exception_class)).to eq(:ArgumentError)
-        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node2[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node2, :variables).size).to eq(1)
 
@@ -80470,7 +80499,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node3[:fields].compact.size).to eq(2)
         expect(rescue_node3[:fields].fetch(:variable)).to eql(e_definition3.fetch(:id))
         expect(rescue_node3[:fields].fetch(:exception_class)).to eq(:LocalJumpError)
-        expect(populated_blocks(rescue_node3).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node3).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node3[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node3, :variables).size).to eq(1)
 
@@ -80536,7 +80566,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node4[:fields].compact.size).to eq(2)
         expect(rescue_node4[:fields].fetch(:variable)).to eql(e_definition4.fetch(:id))
         expect(rescue_node4[:fields].fetch(:exception_class)).to eq(:ArgumentError)
-        expect(populated_blocks(rescue_node4).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node4).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node4[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node4[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node4, :variables).size).to eq(1)
 
@@ -81325,7 +81356,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:LocalJumpError)
         expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node, :exceptions).size).to eq(1)
 
         expect(constant_read_node7[:kind]).to eq(:constant_read)
@@ -81436,7 +81467,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(rescue_node2[:fields].fetch(:exception_class)).to eq(:LocalJumpError)
         expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(true)
         expect(children(rescue_node2, :exceptions).size).to eq(1)
 
         expect(constant_read_node8[:kind]).to eq(:constant_read)
@@ -81484,7 +81515,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node3[:fields].compact.size).to eq(1)
         expect(rescue_node3[:fields].fetch(:variable)).to eql(e_definition3.fetch(:id))
         expect(populated_blocks(rescue_node3).keys).to contain_exactly(:exceptions, :variables, :statements)
-        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be_nil
+        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be(false)
         expect(children(rescue_node3, :exceptions).size).to eq(1)
 
         expect(constant_read_node9[:kind]).to eq(:constant_read)
@@ -82573,7 +82604,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].compact.size).to eq(2)
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:E)
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node, :variables).size).to eq(1)
 
@@ -82603,7 +82635,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].compact.size).to eq(2)
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(rescue_node2[:fields].fetch(:exception_class)).to eq(:TypeError)
-        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node2[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node2, :variables).size).to eq(1)
 
@@ -82667,7 +82700,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node3[:fields].compact.size).to eq(2)
         expect(rescue_node3[:fields].fetch(:variable)).to eql(e_definition3.fetch(:id))
         expect(rescue_node3[:fields].fetch(:exception_class)).to eq(:E)
-        expect(populated_blocks(rescue_node3).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node3).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node3[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node3, :variables).size).to eq(1)
 
@@ -82697,7 +82731,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node4[:fields].compact.size).to eq(2)
         expect(rescue_node4[:fields].fetch(:variable)).to eql(e_definition4.fetch(:id))
         expect(rescue_node4[:fields].fetch(:exception_class)).to eq(:TypeError)
-        expect(populated_blocks(rescue_node4).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node4).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node4[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node4[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node4, :variables).size).to eq(1)
 
@@ -82762,7 +82797,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node5[:fields].compact.size).to eq(2)
         expect(rescue_node5[:fields].fetch(:variable)).to eql(e_definition5.fetch(:id))
         expect(rescue_node5[:fields].fetch(:exception_class)).to eq(:RuntimeError)
-        expect(populated_blocks(rescue_node5).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node5).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node5[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node5[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node5, :variables).size).to eq(1)
 
@@ -82792,7 +82828,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node6[:fields].compact.size).to eq(2)
         expect(rescue_node6[:fields].fetch(:variable)).to eql(e_definition6.fetch(:id))
         expect(rescue_node6[:fields].fetch(:exception_class)).to eq(:TypeError)
-        expect(populated_blocks(rescue_node6).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node6).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node6[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node6[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node6, :variables).size).to eq(1)
 
@@ -82829,7 +82866,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node7[:line]).to eql(46)
         expect(rescue_node7[:fields].compact.size).to eq(1)
         expect(rescue_node7[:fields].fetch(:variable)).to eql(e_definition7.fetch(:id))
-        expect(populated_blocks(rescue_node7).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node7).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node7[:blocks][:exceptions][:reachable]).to be(false)
         expect(rescue_node7[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node7, :variables).size).to eq(1)
 
@@ -83437,7 +83475,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].compact.size).to eq(2)
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:NameError)
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node, :variables).size).to eq(1)
 
@@ -83501,7 +83540,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].compact.size).to eq(2)
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(rescue_node2[:fields].fetch(:exception_class)).to eq(:NameError)
-        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node2[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node2, :variables).size).to eq(1)
 
@@ -83562,7 +83602,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node3[:fields].compact.size).to eq(2)
         expect(rescue_node3[:fields].fetch(:variable)).to eql(e_definition3.fetch(:id))
         expect(rescue_node3[:fields].fetch(:exception_class)).to eq(:NameError)
-        expect(populated_blocks(rescue_node3).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node3).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node3[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node3[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node3, :variables).size).to eq(1)
 
@@ -83623,7 +83664,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node4[:fields].compact.size).to eq(2)
         expect(rescue_node4[:fields].fetch(:variable)).to eql(e_definition4.fetch(:id))
         expect(rescue_node4[:fields].fetch(:exception_class)).to eq(:NameError)
-        expect(populated_blocks(rescue_node4).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node4).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node4[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node4[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node4, :variables).size).to eq(1)
 
@@ -83653,7 +83695,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node5[:fields].compact.size).to eq(2)
         expect(rescue_node5[:fields].fetch(:variable)).to eql(e_definition5.fetch(:id))
         expect(rescue_node5[:fields].fetch(:exception_class)).to eq(:RuntimeError)
-        expect(populated_blocks(rescue_node5).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node5).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node5[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node5[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node5, :variables).size).to eq(1)
 
@@ -83717,7 +83760,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node6[:fields].compact.size).to eq(2)
         expect(rescue_node6[:fields].fetch(:variable)).to eql(e_definition6.fetch(:id))
         expect(rescue_node6[:fields].fetch(:exception_class)).to eq(:NameError)
-        expect(populated_blocks(rescue_node6).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node6).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node6[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node6[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node6, :variables).size).to eq(1)
 
@@ -84140,7 +84184,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node[:fields].compact.size).to eq(2)
         expect(rescue_node[:fields].fetch(:variable)).to eql(e_definition.fetch(:id))
         expect(rescue_node[:fields].fetch(:exception_class)).to eq(:IndexError)
-        expect(populated_blocks(rescue_node).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node, :variables).size).to eq(1)
 
@@ -84170,7 +84215,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(rescue_node2[:fields].compact.size).to eq(2)
         expect(rescue_node2[:fields].fetch(:variable)).to eql(e_definition2.fetch(:id))
         expect(rescue_node2[:fields].fetch(:exception_class)).to eq(:RangeError)
-        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:variables, :statements)
+        expect(populated_blocks(rescue_node2).keys).to contain_exactly(:exceptions, :variables, :statements)
+        expect(rescue_node2[:blocks][:exceptions][:reachable]).to be(true)
         expect(rescue_node2[:blocks][:variables][:reachable]).to be_nil
         expect(children(rescue_node2, :variables).size).to eq(1)
 
@@ -84497,6 +84543,36 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(rescue_node[:blocks][:statements][:reachable]).to be(true) }
       it { expect(failures.map { it[:fields].fetch(:failure_class) }).to eq([nil, :ArgumentError]) }
+    end
+
+    context "with rescue clauses before and after the one that catches the exception and without an exception" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class Foo < Exception
+        end
+        class Bar < Exception
+        end
+        begin
+          Primitive.raise_exception(Foo)
+        rescue Bar
+          1
+        rescue Foo
+          2
+        rescue Nope
+          3
+        end
+        begin
+          4
+        rescue Foo
+          5
+        end
+      RUBY
+
+      let(:exceptions) { nodes_of_kind(tree, :rescue).map { it[:blocks].fetch(:exceptions) } }
+
+      it { expect(exceptions.map { it[:reachable] }).to eq([true, true, false, false]) }
     end
   end
 end
