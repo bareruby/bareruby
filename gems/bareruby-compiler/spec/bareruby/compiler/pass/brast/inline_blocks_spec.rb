@@ -1136,5 +1136,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         expect(ensure_kinds).to eq([%i[normal], %i[normal]])
       end
     end
+
+    context "with calls that pass a block to a receiver that may be nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}class NilClass
+          Primitive.native_def :typed, function: :typed, returns: Int, parameters: { self: nil, size: Float }
+        end
+        class Integer
+          def missing(size) = yield
+          def typed(size) = yield
+        end
+        c = true
+        y = c ? 1 : nil
+        y.missing(1) { 2 }
+        y.typed(1) { 3 }
+      RUBY
+
+      it { expect(statements.last(2).map { it[:kind] }).to eq(%i[statements call]) }
+    end
   end
 end

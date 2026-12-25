@@ -19,7 +19,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     it { is_expected.to be_a(described_class::RootNode) }
     it { expect(root.span).to be_nil }
     it { expect(root.parent).to be_nil }
-    it { expect(root.sub_code_blocks).to match(programs: root.programs) }
+    it { expect(root.sub_code_blocks).to match(programs: root.programs, failures: root.failures) }
     it { expect(root.programs.parent).to equal(root) }
     it { expect(root.programs.sub_code_block_name).to eq(:programs) }
 

@@ -19,17 +19,21 @@ module BareRuby
               *LOOPS, *CLASS_DEFINITIONS, Compiler::ASTIR::BareRubyAST::IfNode, Compiler::ASTIR::BareRubyAST::CaseNode,
               Compiler::ASTIR::BareRubyAST::AndNode, Compiler::ASTIR::BareRubyAST::OrNode,
               Compiler::ASTIR::BareRubyAST::StatementsNode, Compiler::ASTIR::BareRubyAST::AndWriteNode,
-              Compiler::ASTIR::BareRubyAST::OrWriteNode
+              Compiler::ASTIR::BareRubyAST::OrWriteNode, Compiler::ASTIR::BareRubyAST::BeginNode
             ].freeze
             STEPS = [
               *LOOPS, *CLASS_DEFINITIONS, Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
-              Compiler::ASTIR::BareRubyAST::NextNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode
+              Compiler::ASTIR::BareRubyAST::NextNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode,
+              Compiler::ASTIR::BareRubyAST::BeginNode
             ].freeze
             CALLS = [
               Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
               Compiler::ASTIR::BareRubyAST::NewInstanceNode
             ].freeze
             LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
+            CREATIONS = [
+              *LITERALS, Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
+            ].freeze
             OPERATIONS = [*CALLS, *LITERALS, Compiler::ASTIR::BareRubyAST::PrimitiveCallNode].freeze
             FUNCTION_KINDS = %i[def attr_reader attr_writer].freeze
             INSTANCE_VARIABLES = [
@@ -61,6 +65,9 @@ module BareRuby
               :+ => "plus", :- => "minus", :* => "mul", :/ => "div", :% => "modulo", :** => "pow", :<< => "lshift",
               :>> => "rshift", :& => "and", :| => "or", :^ => "xor", :~ => "comp", :+@ => "uplus", :-@ => "uminus"
             }.freeze
+            # The chains with these names are written as statements of their own, so each one gives back the regions
+            # that it takes. Any other chain is a part of a statement, which takes the regions for it.
+            STATEMENT_CHAINS = %i[statements subsequent else_clause body right rescue_clauses ensure_clause].freeze
             Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
             Storage = Data.define(:name, :type, :initialized)
 
@@ -72,21 +79,19 @@ module BareRuby
               @program = nil
               @names = {}.compare_by_identity
               @name_count = 0
-              @structs = struct_names
               @storages = {}
               @destinations = {}.compare_by_identity
               @labels = {}.compare_by_identity
-              @passed_variables = passed_variables(root).to_h { [it, true] }.compare_by_identity
+              @areas = []
+              collect_nodes
             end
 
             def source
-              headers = ["nilable.hpp", *("array.hpp" if arrays?), *@native_headers.names].map { "#include \"#{it}\"" }
-              lines = ["#include <cstdint>", *headers, "", *namespace_lines, ""]
-              lines.push("int main() {", "  ::BareRuby::aot::Object main_object{};")
-              lines.concat(region_lines(@root.programs, "  "))
-              evaluated(@root.programs).each { lines.concat(program_lines(it)) }
-              lines << "}"
-              "#{lines.join("\n")}\n"
+              @terminates = false
+              namespace = namespace_lines
+              regions = region_lines(@root.programs, "  ")
+              main = ["int main() {", "  ::BareRuby::aot::Object main_object{};", *regions, *program_block_lines, "}"]
+              "#{[*include_lines, "", *namespace, "", *main].join("\n")}\n"
             end
 
             def arrays? = capacities.any?
@@ -113,8 +118,9 @@ module BareRuby
             end
 
             def region_arguments
-              calls = descendants(@root.programs).select { any_kind?(it, CALLS) }
-              calls.flat_map { chain(it.region_arguments) }
+              passing = [*CALLS, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode]
+              nodes = [*descendants(@root.programs), *descendants(@root.failures)]
+              nodes.select { any_kind?(it, passing) }.flat_map { chain(it.region_arguments) }
             end
 
             def pass_capacities(capacities, arguments)
@@ -125,8 +131,52 @@ module BareRuby
               pass_capacities(capacities, waiting)
             end
 
+            def collect_nodes
+              @structs = struct_names
+              @failures = chain(@root.failures).reject(&:failure_class).to_h { [it.exception_class, it] }
+              @used_regions = used_regions.to_h { [it, true] }.compare_by_identity
+              @passed_variables = passed_variables(@root).to_h { [it, true] }.compare_by_identity
+            end
+
+            def include_lines
+              exceptions = raises?
+              provided = ["nilable.hpp", *("exception.hpp" if exceptions), *("array.hpp" if arrays?)]
+              names = [*provided, *@native_headers.names]
+              standard = ["#include <cstdint>", *("#include <exception>" if @terminates && !exceptions)]
+              [*standard, *names.map { "#include \"#{it}\"" }]
+            end
+
+            # C++ may stop the program without leaving the functions an exception goes through, so main takes every
+            # exception that the program does not.
+            def program_block_lines
+              lines = evaluated(@root.programs).flat_map { program_lines(it) }
+              return lines unless raises?
+
+              ["  try {", *lines.map { "  #{it}" }, "  } catch (...) {", "    std::terminate();", "  }"]
+            end
+
+            def raises?
+              @failures.any? || descendants(@root.programs).any? { raising?(it) }
+            end
+
+            # A C++ function raises the exceptions that its native_def names.
+            def raising?(node)
+              case node
+              in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode | Compiler::ASTIR::BareRubyAST::RescueNode
+                @reachable_code.visited?(node)
+              in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode
+                @reachable_code.method?(node) && chain(node.raises).any?
+              else false
+              end
+            end
+
             # A declaration in a chain is not one of the statements or elements of the chain.
-            def chain(terminal) = nodes(terminal).grep_v(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+            def chain(terminal)
+              nodes(terminal).reject do |node|
+                node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) ||
+                  node.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
+              end
+            end
 
             def variables(terminal) = nodes(terminal).grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
 
@@ -189,12 +239,18 @@ module BareRuby
             end
 
             def namespace_lines
+              failures = named_failures
               functions = named_functions
               add_storages
-              declarations = [*struct_lines, *storage_lines, *functions.map { function_declaration(it) }]
-              definitions = functions.flat_map { function_lines(it) }
+              lines = [*struct_lines, *storage_lines, *region_lines(@root.failures, "")]
+              lines.concat(callable_lines(failures, functions))
               qualify_storages
-              ["namespace BareRuby::aot {", *declarations, *definitions, "}"]
+              ["namespace BareRuby::aot {", *lines, "}"]
+            end
+
+            def callable_lines(failures, functions)
+              declarations = [*failures.map { "#{failure_header(it)};" }, *functions.map { function_declaration(it) }]
+              [*declarations, *failures.flat_map { failure_lines(it) }, *functions.flat_map { function_lines(it) }]
             end
 
             # Each class whose instances the program creates has its own struct, and so does each pair of types of the
@@ -202,10 +258,22 @@ module BareRuby
             # another class at another time.
             def struct_names
               names = [:Object, *@native_headers.exposed_types].to_h { [it, it.to_s] }
-              kinds = [Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::RangeNode]
-              created = descendants(@root.programs).select { any_kind?(it, kinds) }
-              created.select(&:region).map { instance_type(it) }.each { names[it] ||= numbered(struct_name(it)) }
+              [*descendants(@root.programs), *descendants(@root.failures)].each do |node|
+                type = created_type(node)
+                names[type] ||= numbered(struct_name(type)) if type
+              end
               names
+            end
+
+            # A C++ function may raise an exception that no Ruby code creates.
+            def created_type(node)
+              case node
+              in Compiler::ASTIR::BareRubyAST::NewInstanceNode | Compiler::ASTIR::BareRubyAST::RangeNode
+                instance_type(node) if node.region
+              in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode |
+                 Compiler::ASTIR::BareRubyAST::RescueNode then node.exception_class
+              else nil
+              end
             end
 
             def struct_name(type) = range?(type) ? "Range" : type[/[^:]+\z/]
@@ -317,6 +385,39 @@ module BareRuby
 
             # A node may take a second name, so the names are counted apart from the nodes that have one.
             def numbered(name) = "#{name}_#{@name_count += 1}"
+
+            def named_failures
+              failures = @failures.values
+              failures.each { @names[it] = numbered("fail_#{it.exception_class[/[^:]+\z/]}") }
+            end
+
+            def failure_header(failure) = "[[noreturn]] void #{@names.fetch(failure)}()"
+
+            # Every operation that fails with one class calls one function, which creates the exception.
+            def failure_lines(failure)
+              regions = [failure.region, *chain(failure.region_arguments).map(&:region)]
+              regions = name_regions(regions.grep(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode))
+              ["#{failure_header(failure)} {", *regions.map { "  #{allocation(it)}" },
+               *creation_lines(failure, {}, "  "), "}"]
+            end
+
+            def failure_code(class_name)
+              failure = @failures[class_name]
+              return "::BareRuby::aot::#{@names.fetch(failure)}()" if failure
+
+              @terminates = true
+              "std::terminate()"
+            end
+
+            def failing_value(class_name, type)
+              return failure_code(class_name) if valueless?(type)
+
+              "(#{failure_code(class_name)}, #{instance?(type) ? "nullptr" : "#{cpp_type(type)}{}"})"
+            end
+
+            def check_code(passes, class_name) = "(#{passes} ? static_cast<void>(0) : #{failure_code(class_name)})"
+
+            def check_line(fails, class_name, indent) = "#{indent}if (#{fails}) #{failure_code(class_name)};"
 
             def named_functions
               function_definitions.each { @names[it] = numbered(function_name(it.name)) }
@@ -431,10 +532,12 @@ module BareRuby
             def parameter_variables(method) = bound_variables(method).reject { valueless?(it.type) }
 
             def function_header(method, parameters)
-              "#{return_type(method)} #{@names.fetch(method)}(#{parameters.join(", ")})"
+              attribute = "[[noreturn]] " if method.return_variable.type == :never
+              "#{attribute}#{return_type(method)} #{@names.fetch(method)}(#{parameters.join(", ")})"
             end
 
             def function_lines(method)
+              @areas = []
               scope = method.body.after
               type = method.return_variable.type
               destination = [:return, type] unless valueless?(type)
@@ -448,12 +551,19 @@ module BareRuby
             end
 
             def method_lines(method, destination)
-              lines = []
-              parameters(method).reject { @passed_variables.key?(it.variable) }.each do |parameter|
-                lines.concat(default_lines(parameter))
-                return lines unless completes?(parameter.value)
+              body = method.body.after.body
+              omitted = parameters(method).reject { @passed_variables.key?(it.variable) }
+              return omitted_lines(omitted, body) unless omitted.all? { completes?(it.value) }
+
+              area_lines(body, destination, completes?(body), "  ") do |held|
+                [*omitted.flat_map { default_lines(it) }, *body_statement_lines(body, held, "  ")]
               end
-              [*lines, *body_lines(method.body.after.body, destination, "  ")]
+            end
+
+            # A default value that does not complete keeps the body and the values after it from running.
+            def omitted_lines(omitted, body)
+              stop = omitted.index { !completes?(it.value) }
+              area_lines(body, nil, false, "  ") { omitted.take(stop + 1).flat_map { default_lines(it) } }
             end
 
             def default_lines(parameter)
@@ -496,13 +606,86 @@ module BareRuby
             # Branches take the destination of their value instead of becoming a conditional expression,
             # since a C++ conditional expression cannot hold a jump or a loop.
             def body_lines(terminal, destination, indent)
+              area_lines(terminal, destination, completes?(terminal), indent) do |held|
+                body_statement_lines(terminal, held, indent)
+              end
+            end
+
+            # The regions of a chain are taken when the chain starts and given back on every way out of it other than an
+            # exception, which still needs them.
+            def area_lines(terminal, destination, completed, indent)
+              regions = name_regions(exception_regions(terminal))
+              return yield(destination) if regions.empty?
+
+              @areas.push(terminal)
+              lines = leaving_lines(terminal, destination, completed, indent) { yield it }
+              @areas.pop
+              [*top_lines(terminal, indent), *regions.map { "#{indent}#{allocation(it)}" }, *lines]
+            end
+
+            def top_lines(area, indent)
+              @names.key?(area) ? ["#{indent}const std::size_t #{@names.fetch(area)} = ::BareRuby::exception_top;"] : []
+            end
+
+            def allocation(region)
+              type = region_type(region)
+              "#{type}* #{@names.fetch(region)} = ::BareRuby::allocate_exception<#{type}>();"
+            end
+
+            # The value may read an object in the regions that are given back, so a value to return is held before that.
+            def leaving_lines(area, destination, completed, indent, &)
+              return yield(destination) unless area && completed
+              return returning_lines(area, destination.last, indent, &) if return_destination?(destination)
+
+              [*yield(destination), top_line(area, indent)]
+            end
+
+            def returning_lines(area, type, indent)
+              held = [:assign, temporary([], type, "value"), type] unless valueless?(type)
+              [*yield(held), top_line(area, indent), "#{indent}return#{" #{held[1]}" if held};"]
+            end
+
+            def top_line(area, indent) = "#{indent}::BareRuby::exception_top = #{top_name(area)};"
+
+            def top_name(area) = @names[area] ||= numbered("top")
+
+            def name_regions(regions) = regions.each { @names[it] = numbered("region") }
+
+            def exception_regions(terminal)
+              return [] if terminal.reachable == false
+
+              regions = nodes(terminal).select { exception_region?(it) && !@names.key?(it) }
+              parts = chain(terminal).grep_v(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode).flat_map do |node|
+                node.sub_code_blocks.except(*STATEMENT_CHAINS).values
+              end
+              [*regions, *parts.flat_map { exception_regions(it) }]
+            end
+
+            def exception_region?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode) && @used_regions.key?(node)
+            end
+
+            def used_regions
+              reached = descendants(@root.programs).select { @reachable_code.visited?(it) }
+              reached.flat_map do |node|
+                arguments = node.sub_code_blocks[:region_arguments]
+                created = node.region if any_kind?(node, CREATIONS)
+                [created, *(chain(arguments).map(&:region) if arguments)].compact
+              end
+            end
+
+            def body_statement_lines(terminal, destination, indent)
               *statements, last = evaluated(terminal)
               return value_lines(nil, :nil, destination, indent) unless last
 
               destination = nil unless @reachable_code.completes?(last)
               regions = region_lines(terminal, indent)
-              [*regions, *statements.flat_map { statement_lines(it, nil, indent) },
-               *statement_lines(last, destination, indent)]
+              lines = statements.flat_map { [*statement_lines(it, nil, indent), *receiver_check_lines(it, indent)] }
+              return [*regions, *lines, *statement_lines(last, destination, indent)] unless checked_receiver(last)
+
+              # A method with an empty body gives nil after the check of its receiver.
+              [*regions, *lines, *statement_lines(last, nil, indent), *receiver_check_lines(last, indent),
+               *value_lines(nil, :nil, destination, indent)]
             end
 
             def region_lines(terminal, indent)
@@ -528,16 +711,83 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::ReturnNode then return_lines(node, indent)
               in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode
                 jump_lines(node, indent)
+              in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then raise_lines(node, indent)
               else delivery_lines(node, destination, indent)
               end
             end
 
             # A return at the top level ends only its file, so a C++ return, which would end the program, does not fit.
             def return_lines(node, indent)
-              return body_lines(node.value, [:return, node.target.return_variable.type], indent) if node.target
+              return program_return_lines(node, indent) unless node.target
 
-              lines = effect_lines(node.value, indent)
-              completes?(node.value) ? [*lines, "#{indent}#{leave_code(@program)};"] : lines
+              destination = [:return, node.target.return_variable.type]
+              leaving_lines(@areas.first, destination, completes?(node.value), indent) do |held|
+                body_lines(node.value, held, indent)
+              end
+            end
+
+            def program_return_lines(node, indent)
+              completed = completes?(node.value)
+              lines = leaving_lines(@areas.first, nil, completed, indent) { effect_lines(node.value, indent) }
+              completed ? [*lines, "#{indent}#{leave_code(@program)};"] : lines
+            end
+
+            def raise_lines(node, indent)
+              values = evaluated_arguments(node)
+              return values.flat_map { effect_lines(it, indent) } unless completes?(node.arguments)
+              return creating_raise_lines(node, indent) if node.exception_class
+              return existing_raise_lines(node, indent) if values.any?
+
+              # The exception that a caller handles has no name here, and throw without an operand raises it again.
+              checks = [check_line("::BareRuby::handled == nullptr", :RuntimeError, indent)] unless handler?(node)
+              [*checks, "#{indent}throw;"]
+            end
+
+            def evaluated_arguments(node) = evaluated(node.arguments).map(&:value)
+
+            def handler?(node)
+              name = node.sub_code_block_name
+              node = node.parent
+              return name == :statements if node.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode)
+
+              limits = [Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
+                        Compiler::ASTIR::BareRubyAST::LambdaNode]
+              !node.nil? && !any_kind?(node, limits) && handler?(node)
+            end
+
+            def creating_raise_lines(node, indent)
+              source = chain(node.arguments).first.value.before if node.nil_failure_class
+              lines, codes, evaluations = lowered_operands(raise_operands(node, source), indent)
+              lines += evaluations.map { "#{indent}#{it};" }
+              lines << check_line("!(#{value_test(source, codes)})", node.nil_failure_class, indent) if source
+              [*lines, *creation_lines(node, codes, indent)]
+            end
+
+            def raise_operands(node, source)
+              chain(node.arguments).map do |argument|
+                value = argument.value.before
+                type = argument.parameter&.type || (expression_type(value) if value.equal?(source))
+                [value.equal?(source) ? value : argument.parameter, value, type]
+              end
+            end
+
+            def creation_lines(node, codes, indent)
+              region = @names.fetch(node.region)
+              callee = node.callee
+              codes = codes.merge(self_variable(callee.body.after) => region) if callee
+              ["#{indent}if (::BareRuby::handled != nullptr) std::terminate();",
+               *("#{indent}#{invocation(node, callee, codes)};" if callee), "#{indent}throw #{region};"]
+            end
+
+            def existing_raise_lines(node, indent)
+              value = chain(node.arguments).first.value
+              type = chain_type(value)
+              name = temporary([], type, "exception")
+              handled = "::BareRuby::handled"
+              checks = [check_line("#{name} == nullptr", node.nil_failure_class, indent)] if node.nil_failure_class
+              [*body_lines(value, [:assign, name, type], indent), *checks,
+               "#{indent}if (#{handled} != nullptr && #{handled} != #{name}) std::terminate();",
+               "#{indent}throw #{name};"]
             end
 
             # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case writes every kind of compound node
@@ -546,6 +796,8 @@ module BareRuby
               in _ if loop?(node) then loop_lines(node, destination, indent)
               in _ if class_definition?(node) then class_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::StatementsNode then block_lines(node, destination, indent)
+              in Compiler::ASTIR::BareRubyAST::BeginNode[ensure_clause:] if chain(ensure_clause).empty?
+                begin_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode
@@ -562,6 +814,72 @@ module BareRuby
               lines = ["#{indent}{", *body_lines(node.body, destination, "#{indent}  "), "#{indent}}"]
               lines << "#{indent}#{@labels.fetch(node)}:;" if @labels.key?(node)
               lines
+            end
+
+            def begin_lines(node, destination, indent)
+              clauses = chain(node.rescue_clauses).reject { it.statements.reachable == false }
+              inner = "#{indent}  "
+              lines = if clauses.empty? then protected_lines(node, destination, inner)
+                      else rescued_lines(node, clauses, destination, inner)
+                      end
+              ["#{indent}{", *lines, "#{indent}}"]
+            end
+
+            # The else clause is outside of the C++ try, since the rescue clauses do not take its exceptions.
+            def rescued_lines(node, clauses, destination, indent)
+              inner = "#{indent}  "
+              continued = node.else_clause && completes?(node.statements)
+              body = body_lines(node.statements, continued ? nil : destination, inner)
+              handlers = clauses.flat_map { rescue_lines(it, destination, continued, indent) }
+              lines = [*top_lines(node.rescue_clauses, indent), "#{indent}try {", *body, *handlers, "#{indent}}"]
+              return lines unless continued
+
+              lines.push("#{indent}{", *body_lines(node.else_clause, destination, inner), "#{indent}}")
+              @labels.key?(node) ? [*lines, "#{indent}#{@labels.fetch(node)}:;"] : lines
+            end
+
+            def rescue_lines(clause, destination, continued, indent)
+              inner = "#{indent}  "
+              caught = caught_name(clause)
+              handling = numbered("handling")
+              lines = ["#{indent}} catch (#{struct_type(clause.exception_class)}* #{caught}) {",
+                       "#{inner}::BareRuby::Handling #{handling}{#{caught}};",
+                       *exception_lines(clause, caught, inner), *handler_lines(clause, destination, inner)]
+              leaves = continued && completes?(clause.statements) && !return_destination?(destination)
+              leaves ? [*lines, "#{inner}#{leave_code(clause.parent)};"] : lines
+            end
+
+            def caught_name(clause)
+              return numbered("exception") unless own_variable?(clause)
+
+              name_variables([clause.variable])
+              @names.fetch(clause.variable)
+            end
+
+            def own_variable?(clause) = !clause.variable.nil? && clause.variable.parent.equal?(clause)
+
+            def exception_lines(clause, caught, indent)
+              lines = declaration_lines(variables(clause.variables) - [clause.variable], indent)
+              return lines if clause.variable.nil? || own_variable?(clause)
+
+              [*lines, "#{indent}#{@names.fetch(clause.variable)} = #{caught};"]
+            end
+
+            def handler_lines(clause, destination, indent)
+              area = clause.parent.rescue_clauses
+              @areas.push(area)
+              leaving_lines(area, destination, completes?(clause.statements), indent) do |held|
+                body_lines(clause.statements, held, indent)
+              end
+            ensure
+              @areas.pop
+            end
+
+            def protected_lines(node, destination, indent)
+              return body_lines(node.statements, destination, indent) unless node.else_clause
+
+              lines = body_lines(node.statements, nil, indent)
+              completes?(node.statements) ? [*lines, *body_lines(node.else_clause, destination, indent)] : lines
             end
 
             def compound?(node) = any_kind?(node, COMPOUNDS) || branching_call?(node)
@@ -618,10 +936,20 @@ module BareRuby
               target = node.target
               repeats = node.is_a?(Compiler::ASTIR::BareRubyAST::NextNode) && loop?(target)
               destination = @destinations.fetch(target) unless repeats
-              lines = body_lines(node.value, destination, indent)
+              lines = jump_value_lines(node, destination, indent)
               return lines if return_destination?(destination) || !completes?(node.value)
 
               [*lines, "#{indent}#{repeats ? "continue" : leave_code(target)};"]
+            end
+
+            def jump_value_lines(node, destination, indent)
+              area = @areas.find { inside?(it, node.target) }
+              leaving_lines(area, destination, completes?(node.value), indent) { body_lines(node.value, it, indent) }
+            end
+
+            def inside?(node, ancestor)
+              node = node.parent until node.nil? || node.equal?(ancestor)
+              !node.nil?
             end
 
             def leave_code(target)
@@ -946,9 +1274,9 @@ module BareRuby
               case node
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode |
-                 Compiler::ASTIR::BareRubyAST::ClassVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then true
-              in Compiler::ASTIR::BareRubyAST::ConstantReadNode then chain(node.receiver).all? { pure?(it) }
+              in Compiler::ASTIR::BareRubyAST::ConstantReadNode
+                always_initialized?(node) && chain(node.receiver).all? { pure?(it) }
               else constant?(node)
               end
             end
@@ -1025,7 +1353,7 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::CallNode | Compiler::ASTIR::BareRubyAST::SuperNode |
                  Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
                  Compiler::ASTIR::BareRubyAST::SingletonClassNode | Compiler::ASTIR::BareRubyAST::ArrayNode |
-                 Compiler::ASTIR::BareRubyAST::RangeNode
+                 Compiler::ASTIR::BareRubyAST::RangeNode | Compiler::ASTIR::BareRubyAST::BeginNode
                 node.type
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then primitive_type(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)
@@ -1045,7 +1373,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then read(node)
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then read_constant(node)
               in Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode then read_global_variable(node)
-              in Compiler::ASTIR::BareRubyAST::ClassVariableReadNode then candidate_code(storages(node), node.type)
+              in Compiler::ASTIR::BareRubyAST::ClassVariableReadNode then read_class_variable(node)
               in Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then read_instance_variable(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
@@ -1085,12 +1413,57 @@ module BareRuby
             end
 
             def constant_code(node)
-              candidate_code(storages(node), node.type) unless valueless?(node.type)
+              return if always_initialized?(node) && valueless?(node.type)
+
+              candidate_code(node, storages(node).map { read_code(it, node.type) })
             end
 
-            # The last candidate is read without looking at its state, since no other one is left to read.
-            def candidate_code(storages, type)
-              choice_code(storages.map { [it.initialized, convert(storage_code(it), it.type, type)] })
+            def always_initialized?(node) = storages(node).last.initialized == "true"
+
+            def read_code(storage, type)
+              valueless?(type) ? "static_cast<void>(0)" : convert(storage_code(storage), storage.type, type)
+            end
+
+            # Ruby fails when no candidate has a value yet.
+            def candidate_code(node, codes)
+              choices = storages(node).map(&:initialized).zip(codes)
+              choices << [nil, failing_value(:NameError, node.type)] unless always_initialized?(node)
+              choice_code(choices)
+            end
+
+            # Ruby fails when both a class and an ancestor of it have the variable.
+            def read_class_variable(node)
+              storages = storages(node)
+              codes = storages.each_with_index.map do |storage, index|
+                others = storages.drop(index + 1).map(&:initialized).join(" || ")
+                code = read_code(storage, node.type)
+                others.empty? ? code : "(#{others} ? #{failing_value(:RuntimeError, node.type)} : #{code})"
+              end
+              candidate_code(node, codes)
+            end
+
+            # The conditions on which an access to a variable of several classes, or to one without a value, fails.
+            def access_failures(node, reads:)
+              target = node.target.after
+              states = storages(target).map(&:initialized)
+              [*(overtaken_failure(states) if chosen_write?(target)), *(missing_failure(states) if reads)]
+            end
+
+            def overtaken_failure(states)
+              pairs = states.combination(2).map { it.join(" && ") }
+              [[pairs.one? ? pairs.first : pairs.map { "(#{it})" }.join(" || "), :RuntimeError]]
+            end
+
+            def missing_failure(states)
+              states.last == "true" ? [] : [[states.map { "!#{it}" }.join(" && "), :NameError]]
+            end
+
+            def access_check_lines(node, indent, reads:)
+              access_failures(node, reads:).map { |condition, class_name| check_line(condition, class_name, indent) }
+            end
+
+            def access_check_codes(node, reads:)
+              access_failures(node, reads:).map { |condition, class_name| check_code("!(#{condition})", class_name) }
             end
 
             def choice_code(choices)
@@ -1130,7 +1503,7 @@ module BareRuby
               type = chain_type(node.value)
               value = "#{temporary(node, type, "assigned")} = #{value}" unless valueless?(type)
               choices = storage_choices(node).map { |state, codes| [state, "static_cast<void>(#{comma_code(codes)})"] }
-              [value, choice_code(choices)].compact
+              [value, *access_check_codes(node, reads: false), choice_code(choices)].compact
             end
 
             def chosen_write_lines(node, indent)
@@ -1141,7 +1514,8 @@ module BareRuby
                 ["#{"} else " unless index.zero?}if (#{state}) {", *codes.map { "  #{it};" }]
               end
               lines = [*arms, "} else {", *origin_codes.map { "  #{it};" }, "}"]
-              [*body_lines(node.value, destination, indent), *lines.map { "#{indent}#{it}" }]
+              [*body_lines(node.value, destination, indent), *access_check_lines(node, indent, reads: false),
+               *lines.map { "#{indent}#{it}" }]
             end
 
             def storage_choices(node)
@@ -1164,6 +1538,8 @@ module BareRuby
             def logical_write_lines(node, destination, indent)
               receiver = receiver_lines(node, indent)
               return receiver unless completes?(node.target)
+
+              receiver += access_check_lines(node, indent, reads: and_write?(node))
               return [*receiver, *unwritten_lines(node, destination, indent)] if node.value.reachable == false
 
               condition = logical_write_condition(node)
@@ -1197,7 +1573,8 @@ module BareRuby
             end
 
             def logical_write_expression(node)
-              comma_code([receiver_code(node.target.after), logical_write_value(node)])
+              checks = access_check_codes(node, reads: and_write?(node))
+              comma_code([receiver_code(node.target.after), *checks, logical_write_value(node)])
             end
 
             def logical_write_value(node)
@@ -1312,6 +1689,8 @@ module BareRuby
             # A chain written inside an expression has no line for the declaration of its region, so the region is
             # declared where the temporaries are.
             def region_code(region)
+              return @names.fetch(region) if region.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
+
               @temporaries << region_declaration(region) unless @names.key?(region)
               parameter = region.parent.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
               "#{"&" unless parameter}#{@names.fetch(region)}"
@@ -1358,9 +1737,21 @@ module BareRuby
 
             def branching_call?(node)
               return false unless node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && nilable_receiver?(node)
+
+              rejected_call?(node) || two_ways?(node)
+            end
+
+            def two_ways?(node)
               return false unless node.safe_navigation || completes?(node.arguments)
 
               !value_path(node).nil? && (node.safe_navigation || !nil_path(node).nil?)
+            end
+
+            # A safe navigation call that fails unless it is skipped.
+            def rejected_call?(node)
+              return false unless node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && node.safe_navigation
+
+              !node.failure_class.nil? && nilable_receiver?(node)
             end
 
             def skipped_call?(node)
@@ -1387,10 +1778,17 @@ module BareRuby
               lines, codes, evaluations = branch_operands(node, indent)
               lines.concat(evaluations.map { "#{indent}#{it};" })
               lines.push("#{indent}if (#{value_test(node.receiver.before, codes)}) {",
-                         *path_lines(node, value_path(node), codes, destination, inner))
+                         *way_lines(node, value_path(node), codes, destination, inner))
               return lines << "#{indent}}" if node.safe_navigation && destination.nil?
 
               [*lines, "#{indent}} else {", *path_lines(node, nil_path(node), codes, destination, inner), "#{indent}}"]
+            end
+
+            def way_lines(node, path, codes, destination, indent)
+              return path_lines(node, path, codes, destination, indent) unless rejected_call?(node)
+
+              lines = evaluated(node.arguments).flat_map { effect_lines(it.value, indent) }
+              completes?(node.arguments) ? [*lines, "#{indent}#{failure_code(node.failure_class)};"] : lines
             end
 
             def path_lines(node, path, codes, destination, indent)
@@ -1410,12 +1808,14 @@ module BareRuby
               operands = [[receiver, receiver, expression_type(receiver)]]
               operands.concat(arguments) unless node.safe_navigation
               held = !pure?(receiver) || arguments.any? { |_key, value, _type| !constant?(value) }
-              lowered_operands(operands, indent, held ? receiver : nil)
+              lowered_operands(operands, indent, held ? [receiver] : [])
             end
 
             def value_test(value, codes)
-              type = expression_type(value)
-              code = codes.fetch(value)
+              present_code(codes.fetch(value), expression_type(value))
+            end
+
+            def present_code(code, type)
               return operand(code) if nilable_class?(type)
 
               type == :Bool? ? "#{operand(code)} != 2" : presence_code(code, type)
@@ -1430,23 +1830,46 @@ module BareRuby
             end
 
             # A receiver that is not passed is still evaluated.
-            def receiver_operands(node, path)
+            def receiver_operands(node, path, checked)
               receiver = receiver(node)
               return [] unless receiver
 
               self_type = self_variable(path.first.body.after).type
-              [[receiver, receiver, valueless?(self_type) ? self_type : expression_type(receiver)]]
+              [[receiver, receiver, valueless?(self_type) && !checked ? self_type : expression_type(receiver)]]
             end
 
             # The value of an assignment to an attribute is the value assigned, whatever its method returns.
             def lowered_path(node, path, held, indent, value_used:)
-              operands = [*receiver_operands(node, path), *argument_operands(node)].reject { held.key?(it.first) }
+              failure = missing_way_failure(node, path) if held.empty?
               written = assigned_value(node) if value_used
-              lines, codes, evaluations = lowered_operands(operands, indent, nilable_argument(node, path) || written)
+              reread = [nilable_argument(node, path) || written, *(receiver(node) if failure)]
+              operands = path_operands(node, path, held, failure)
+              lines, codes, evaluations = lowered_operands(operands, indent, reread)
               codes = held.merge(codes)
+              evaluations += [missing_way_check(node, path, codes, failure)] if failure
+              [lines, comma_code([*evaluations, *path_value_codes(node, path, codes, written)])]
+            end
+
+            def path_operands(node, path, held, checked)
+              [*receiver_operands(node, path, checked), *argument_operands(node)].reject { held.key?(it.first) }
+            end
+
+            def path_value_codes(node, path, codes, written)
               code = chosen_row_code(node, path, codes)
               code = "static_cast<void>(#{code})" if written && codes[written].nil?
-              [lines, comma_code([*evaluations, code, codes[written]])]
+              [code, codes[written]]
+            end
+
+            # Ruby looks for the method after it evaluated the arguments.
+            def missing_way_check(node, path, codes, failure)
+              test = value_test(receiver(node), codes)
+              check_code(path.first.equal?(node.callee) ? test : "!(#{test})", failure)
+            end
+
+            def missing_way_failure(node, path)
+              return unless node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && nilable_receiver?(node)
+
+              path.first.equal?(node.callee) ? node.nil_failure_class : node.failure_class
             end
 
             # A super has no receiver of its own and passes the self of the method around it.
@@ -1467,7 +1890,7 @@ module BareRuby
             end
 
             # The rows that take nil belong to the way where the receiver is not nil.
-            def nil_rows?(node, path) = path.first.equal?(node.callee) && chain(node.nil_argument_paths).any?(&:callee)
+            def nil_rows?(node, path) = path.first.equal?(node.callee) && chain(node.nil_argument_paths).any?
 
             def nilable_argument(node, path)
               return unless nil_rows?(node, path)
@@ -1476,13 +1899,14 @@ module BareRuby
             end
 
             # The paths come in the order of the number of their nil arguments, so the last one is tested first. A path
-            # without a row goes to the row that takes the values.
+            # without a row fails.
             def chosen_row_code(node, path, codes)
               return path_invocation(node, path, codes) unless nil_rows?(node, path)
 
               value_row = row_code(node, node.callee, codes)
               chain(node.nil_argument_paths).reduce(value_row) do |otherwise, nil_path|
-                code = nil_path.callee ? row_code(node, nil_path.callee, codes) : value_row
+                callee = nil_path.callee
+                code = callee ? row_code(node, callee, codes) : failing_value(:TypeError, row_type(node))
                 code == otherwise ? otherwise : "(#{value_tests(node, nil_path, codes)} ? #{otherwise} : #{code})"
               end
             end
@@ -1494,9 +1918,10 @@ module BareRuby
 
             # The value of an assignment to an attribute is not the value its method returns, so the rows give none.
             def row_code(node, row, codes)
-              type = attribute_write?(node) ? :nil : node.type
-              typed_value(path_invocation(node, call_path(node, row), codes), row.return_variable.type, type)
+              typed_value(path_invocation(node, call_path(node, row), codes), row.return_variable.type, row_type(node))
             end
+
+            def row_type(node) = attribute_write?(node) ? :nil : node.type
 
             def path_invocation(node, path, codes)
               values = passed_values(node, path)
@@ -1539,7 +1964,7 @@ module BareRuby
             end
 
             def new_instance_operands(node, indent)
-              lines, codes, evaluations = lowered_operands(argument_pairs(node), indent, changing_argument(node))
+              lines, codes, evaluations = lowered_operands(argument_pairs(node), indent, [*changing_argument(node)])
               codes[self_variable(node.callee.body.after)] = region_code(node.region)
               [lines, codes, evaluations]
             end
@@ -1568,8 +1993,36 @@ module BareRuby
             end
 
             def lowered_range(node, indent)
-              lines, codes, evaluations = lowered_operands(range_operands(node), indent)
-              [lines, comma_code([*evaluations, range_code(node, codes.values)])]
+              ends = checked_ends(node)
+              lines, codes, evaluations = lowered_operands(range_operands(node), indent, ends.map(&:first))
+              [lines, comma_code([*evaluations, *order_checks(ends, codes), range_code(node, codes.values)])]
+            end
+
+            # A Float that is not a number has no order with the other end. A literal is always a number.
+            def checked_ends(node)
+              ends = [node.left, node.right].map { chain(it).last }.zip(end_types(node.type))
+              return [] if ends.any? { |_value, type| type == :nil } || ends.none? { number_test?(*it) }
+
+              ends.select { |value, type| nilable?(type) || number_test?(value, type) }
+            end
+
+            def number_test?(value, type)
+              non_nil_type(type) == :Float && !value.is_a?(Compiler::ASTIR::BareRubyAST::FloatNode)
+            end
+
+            def order_checks(ends, codes)
+              return [] if ends.empty?
+
+              present = ends.select { |_value, type| nilable?(type) }
+              conditions = present.map { |value, type| present_code(codes.fetch(value), type) }
+              [check_code("!(#{[*conditions, number_code(ends, codes)].join(" && ")})", :ArgumentError)]
+            end
+
+            # Only a Float that is not a number differs from itself.
+            def number_code(ends, codes)
+              numbers = ends.select { number_test?(*it) }
+              tests = numbers.map { |value, type| convert(codes.fetch(value), type, :Float) }.map { "#{it} != #{it}" }
+              "(#{tests.join(" || ")})"
             end
 
             def range_code(node, codes)
@@ -1603,9 +2056,21 @@ module BareRuby
 
             def lowered_primitive(node, indent)
               operands = argument_operands(node)
-              lines, codes, evaluations = lowered_operands(operands, indent)
+              lines, codes, evaluations = lowered_operands(operands, indent, repeated_operands(node, operands))
               arguments = operands.map { |key, _value, type| [codes[key], type] }
-              [lines, comma_code([*evaluations, *primitive_codes(node, arguments)])]
+              [lines, comma_code([*evaluations, *index_checks(arguments), *primitive_codes(node, arguments)])]
+            end
+
+            # An assignment tests its index and gives its value after it stores the value.
+            def repeated_operands(node, operands)
+              repeated = node.name == :array_store ? operands : operands.select { |_key, _value, type| nilable?(type) }
+              repeated.map { |_key, value, _type| value }
+            end
+
+            def index_checks(arguments)
+              arguments.first(1).select { |_code, type| nilable?(type) }.map do |code, type|
+                check_code(present_code(code, type), :TypeError)
+              end
             end
 
             def primitive_codes(node, arguments)
@@ -1635,7 +2100,17 @@ module BareRuby
             def store_codes(array, index, (code, type))
               element = element_type(@self_variable.type)
               value = valueless?(element) ? "false" : convert(code, type, element)
-              ["#{array}->store(#{index_code(*index)}, #{value})", code || "static_cast<void>(0)"]
+              name = numbered("element")
+              @temporaries << "#{element_cpp_type(@self_variable.type)}* #{name}{};"
+              ["#{name} = #{array}->at(#{index_code(*index)})", element_check(name, index), "*#{name} = #{value}",
+               code || "static_cast<void>(0)"]
+            end
+
+            # A literal has as many elements as its region has room for, so no index after the last one can be written.
+            def element_check(name, index)
+              before, after = %i[IndexError RangeError].map { failure_code(it) }
+              failure = before == after ? before : "#{index_code(*index)} < 0 ? #{before} : #{after}"
+              "(#{name} != nullptr ? static_cast<void>(0) : #{failure})"
             end
 
             # Ruby drops the fraction of a Float index.
@@ -1701,9 +2176,74 @@ module BareRuby
               return body_lines(node.value, nil, indent) unless completes?(node.value)
               return chosen_write_lines(node, indent) if chosen_write?(node.target.after)
 
+              receiver_write?(node) ? receiver_write_lines(node, indent) : storage_write_lines(node, indent)
+            end
+
+            def storage_write_lines(node, indent)
               storage = storage(node.target.after)
               lines = body_lines(node.value, write_destination(storage), indent)
               [*lines, *code_lines(initialization(storage), indent)]
+            end
+
+            # An expanded call writes its receiver to the self of the method, and fails after its arguments when the
+            # receiver is nil.
+            def receiver_write?(node)
+              return false unless node.is_a?(Compiler::ASTIR::BareRubyAST::WriteNode)
+
+              target = node.target.after
+              (target in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable: { name: :self }]) &&
+                !nilable?(target.variable.type) && nilable?(chain_type(node.value))
+            end
+
+            def receiver_write_lines(node, indent)
+              type = chain_type(node.value)
+              name = temporary(node, type, "receiver")
+              storage = storage(node.target.after)
+              value = convert(name, type, storage.type)
+              [*body_lines(node.value, [:assign, name, type], indent),
+               *("#{indent}#{storage.name} = #{value};" unless valueless?(storage.type))]
+            end
+
+            def receiver_check_lines(node, indent)
+              write = checked_receiver(node)
+              return [] unless write
+
+              test = present_code(@names.fetch(write), chain_type(write.value))
+              [check_line("!(#{test})", :NoMethodError, indent)]
+            end
+
+            # The write of the receiver that Ruby finds to be nil after this last argument of an expanded call.
+            def checked_receiver(node)
+              expansion = node.parent
+              return unless expansion.is_a?(Compiler::ASTIR::BareRubyAST::StatementsNode)
+
+              write = chain(expansion.body).first
+              write if receiver_write?(write) && argument_writes(expansion).last.equal?(node)
+            end
+
+            # The default values that follow the arguments are written in the method, not in the call.
+            def argument_writes(expansion)
+              receiver, *others = chain(expansion.body)
+              writes = others.take_while do |node|
+                node.is_a?(Compiler::ASTIR::BareRubyAST::WriteNode) && node.span.equal?(expansion.span)
+              end
+              [receiver, *writes.select { passed?(chain(it.value).first.span, expansion) }]
+            end
+
+            # The block of an outer expanded call takes the place of a yield in an argument and the span of that call.
+            def passed?(span, expansion)
+              inside_span?(span, expansion.span) || expansion_around?(span, expansion.parent)
+            end
+
+            def inside_span?(span, call)
+              span.path == call.path && span.start_offset >= call.start_offset && span.end_offset <= call.end_offset
+            end
+
+            def expansion_around?(span, node)
+              return false if node.nil?
+
+              (node.is_a?(Compiler::ASTIR::BareRubyAST::StatementsNode) && node.span.equal?(span)) ||
+                expansion_around?(span, node.parent)
             end
 
             def code_lines(code, indent) = code ? ["#{indent}#{code};"] : []
@@ -1748,7 +2288,7 @@ module BareRuby
             # The operands before the last one that jumps or loops are held in temporaries, so a branch that writes
             # a local variable after one of them is read does not change the value passed. The operands are
             # evaluated in the order they are written and passed in the order of the parameters.
-            def lowered_operands(operands, indent, reread = nil)
+            def lowered_operands(operands, indent, reread = [])
               last = operands.rindex { |_key, value, _type| stepwise?(value) }
               held = last ? operands.first(last + 1) : []
               lines, codes = held_operands(held, indent)
@@ -1777,11 +2317,16 @@ module BareRuby
             def stepwise_in?(terminal) = chain(terminal).any? { stepwise?(it) }
 
             def stepwise?(node)
-              return true if any_kind?(node, STEPS) || !@reachable_code.completes?(node)
+              return true if any_kind?(node, STEPS) || !@reachable_code.completes?(node) || checked_step?(node)
               return false if node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
 
-              node.sub_code_blocks.each_value.any? { it.reachable != false && stepwise_in?(it) }
+              node.sub_code_blocks.each_value.any? { it.reachable != false && (stepwise_in?(it) || takes_region?(it)) }
             end
+
+            # The call that is skipped for nil and the receiver of an expanded call are checked in a statement.
+            def checked_step?(node) = rejected_call?(node) || receiver_write?(node)
+
+            def takes_region?(terminal) = nodes(terminal).any? { exception_region?(it) }
 
             def call_operands(node)
               receiver = node.receiver.before
@@ -1809,7 +2354,7 @@ module BareRuby
             # An operand whose code appears twice is held, so that it is evaluated once.
             def operand_codes(operands, reread)
               ordered = operands.count { |_key, value, _type| !constant?(value) } >= 2
-              pairs = operands.map { |_key, value, type| operand_code(value, type, ordered || value.equal?(reread)) }
+              pairs = operands.map { |_key, value, type| operand_code(value, type, ordered || reread.include?(value)) }
               [operands.map(&:first).zip(pairs.map(&:first)).to_h, pairs.filter_map(&:last)]
             end
 
@@ -1830,7 +2375,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode
                 node.variable.name == :self || valueless?(node.type)
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode
-                valueless?(node.type) && chain(node.receiver).all? { constant?(it) }
+                valueless?(node.type) && always_initialized?(node) && chain(node.receiver).all? { constant?(it) }
               else false
               end
             end

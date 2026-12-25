@@ -46,6 +46,7 @@ module BareRuby
               return false unless node in Compiler::ASTIR::BareRubyAST::CallNode[
                 callee: Compiler::ASTIR::BareRubyAST::MethodDefinitionNode[kind: :def],
                 nil_callee: nil,
+                nil_failure_class: nil | :NoMethodError,
                 safe_navigation: false
               ]
 

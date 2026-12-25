@@ -593,11 +593,16 @@ module BareRuby
                 clauses.concat(taking)
                 return [clauses, [], []] if type && taking.any?
 
+                return [clauses, [], [exception]] if failure?(node) || leaves_frame?(node.parent)
+
                 node = node.parent
-                return [clauses, [], [exception]] if leaves_frame?(node)
               end
               [clauses, [], [@root]]
             end
+
+            # The operations that fail with this exception are anywhere in the program, so its raise is outside of
+            # every begin.
+            def failure?(node) = node.sub_code_block_name == :failures
 
             def throw_each(call, exceptions) = join(exceptions.map { throw_from(call, it) })
 
@@ -926,9 +931,13 @@ module BareRuby
                 insert_region(method.body.after.body, region)
                 add_moved_region(method, region, stored.keys)
               else
-                insert_region(permanent?(stored, raised) ? @root.programs : innermost_chain([call, *positions]), region)
+                insert_region(region_chain(call, positions, permanent?(stored, raised)), region)
               end
               region
+            end
+
+            def region_chain(call, positions, permanent)
+              permanent && !failure?(call) ? @root.programs : innermost_chain([call, *positions])
             end
 
             def region_for(call, type, stored, raised)

@@ -20,11 +20,15 @@ module BareRuby
 
             def trace
               chain(@root.programs).all? { reach(it) }
+              created = chain(@root.failures).select { it.callee && it.failure_class.nil? }
+              created.each { reach_method(it.callee, []) }
               # A failure in the method that a call reaches also leaves the type undecided, so that failure comes first.
               stop(@undetermined, "cannot determine the return type of '#{@undetermined.name}'") if @undetermined
 
               self
             end
+
+            def visited?(node) = @visited.key?(node)
 
             def method?(method_definition) = @methods.key?(method_definition)
 
@@ -41,10 +45,15 @@ module BareRuby
               nodes = []
               node = terminal.after
               until node.terminal?
-                nodes << node unless node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+                nodes << node unless declaration?(node)
                 node = node.after
               end
               nodes
+            end
+
+            def declaration?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) ||
+                node.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
             end
 
             def reach(node)
@@ -197,12 +206,26 @@ module BareRuby
             def reach_begin(node)
               completed = reach_chain(node.statements)
               completed &&= reach_chain(node.else_clause) if node.else_clause
-              clauses = chain(node.rescue_clauses).reject { it.statements.reachable == false }
-              endings = [reach_ensures(node, node.ensure_clause, completed), *clauses.map { reach_rescue(it) }]
-              endings.any?
+              ended = reach_ensures(node, node.ensure_clause, completed)
+              [ended, *chain(node.rescue_clauses).map { reach_rescue(it) }].any?
             end
 
+            # Ruby reads the classes of a clause only for an exception that no clause before it caught.
+            def check_exceptions(clause)
+              return if clause.exceptions.reachable == false
+
+              reach_chain(clause.exceptions)
+              return if chain(clause.exceptions).all? { undetermined?(it) || class_value?(it) }
+
+              stop(clause, "class or module required for rescue clause")
+            end
+
+            def class_value?(node) = (node in { type: Symbol => type }) && type.start_with?("#<Class:")
+
             def reach_rescue(clause)
+              check_exceptions(clause)
+              return false if clause.statements.reachable == false
+
               @visited[clause] = true
               reach_ensures(clause, clause.ensure_clauses, reach_chain(clause.statements))
             end
@@ -314,8 +337,21 @@ module BareRuby
             end
 
             def reach_raise(node)
-              reach_methods([node.callee].compact, node) if reach_chain(node.arguments)
+              return false unless reach_chain(node.arguments)
+
+              stop(node, "exception class/object expected") if node.failure_class == :TypeError
+              names = message_names(node)
+              stop(node, mismatch(node.callee, names)) if node.failure_class == :ArgumentError
+              reach_method(node.callee, names) if node.callee
               false
+            end
+
+            # The class a raise creates takes the message alone, and InferTypes links the message to its parameter only
+            # when initialize accepts it.
+            def message_names(node)
+              arguments = chain(node.arguments)
+              rejected = node.failure_class && accepts?(node.callee, [])
+              arguments.size == 2 || arguments.any?(&:parameter) || rejected ? [nil] : []
             end
 
             def reach_embedded_statements(node)

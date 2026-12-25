@@ -2579,6 +2579,33 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(children(run, :region_parameters)).to be_empty }
       end
 
+      context "with failures whose exceptions create objects" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}class NameError < StandardError
+            attr_reader :rect
+            def initialize
+              @rect = Rect.new(1, 2)
+              $last = Rect.new(3, 4)
+            end
+          end
+          LIMIT = 1
+          def run = LIMIT
+          begin
+            run
+          rescue NameError => e
+            e.rect.w
+          end
+        RUBY
+
+        let(:failure) { nodes_of_kind(tree, :raise_exception).fetch(0) }
+        let(:held_region) { exception_regions_of(failure, :Rect).fetch(0) }
+        let(:kept_region) { regions_of(failure, :Rect, :Rect).fetch(1) }
+        let(:expected_regions) { [created_exception_region_of(failure, :NameError), held_region, kept_region] }
+
+        it { expect(region_declarations(tree, :failures)).to match(expected_regions) }
+        it { expect(region_declarations(tree, :programs)).to be_empty }
+      end
+
       context "with an exception that leaves the method that creates it" do
         let(:source) { <<~RUBY }
           #{error_prelude}def run(flag)
