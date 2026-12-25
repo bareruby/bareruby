@@ -52,7 +52,8 @@ module BareRuby
 
             def called(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::CallNode then [node.callee, node.nil_callee].compact
+              when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+                [node.callee, node.nil_callee].compact
               when Compiler::ASTIR::BareRubyAST::SuperNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode
                 [node.callee].compact
               when Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode

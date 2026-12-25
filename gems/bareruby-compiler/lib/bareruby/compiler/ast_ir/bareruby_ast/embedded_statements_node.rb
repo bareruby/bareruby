@@ -10,6 +10,7 @@ module BareRuby
         class EmbeddedStatementsNode < NodeBase
           attr_accessor :type, :callee, :nil_callee, :failure_class, :nil_failure_class, :received_region
 
+          # rubocop:disable-next Metrics/MethodLength
           def initialize(span:)
             super
             @type = nil
@@ -18,13 +19,18 @@ module BareRuby
             @failure_class = nil
             @nil_failure_class = nil
             @received_region = nil
-            @sub_code_blocks = { body: SubCodeBlockTerminalNode.new(self, :body) }
+            @sub_code_blocks = {
+              body: SubCodeBlockTerminalNode.new(self, :body),
+              region_arguments: SubCodeBlockTerminalNode.new(self, :region_arguments)
+            }
           end
 
           def body = @sub_code_blocks[:body]
+          def region_arguments = @sub_code_blocks[:region_arguments]
 
           def deconstruct_keys(_keys)
-            { span:, body:, type:, callee:, nil_callee:, failure_class:, nil_failure_class:, received_region: }
+            { span:, body:, region_arguments:, type:, callee:, nil_callee:, failure_class:, nil_failure_class:,
+              received_region: }
           end
 
           def redirect_references(copies)

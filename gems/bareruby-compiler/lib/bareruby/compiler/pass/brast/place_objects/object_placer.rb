@@ -20,7 +20,7 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode,
               Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
             ].freeze
-            ELEMENT_CHAINS = %i[elements conditions rescue_clauses].freeze
+            ELEMENT_CHAINS = %i[elements conditions rescue_clauses parts].freeze
             CLAUSE_CHAINS = %i[rescue_clauses ensure_clauses].freeze
             # Stands for every variable outside a block or a lambda that keeps an object from inside it.
             CLOSURE = :closure
@@ -164,6 +164,7 @@ module BareRuby
                 (@reads[self_variable(node)] ||= []) << node unless receiver(node)
                 @calls << node
                 add_created_region(node.callee) if creates?(node)
+              when Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode then @calls << node
               when Compiler::ASTIR::BareRubyAST::EnvironmentNode
                 @calls << node
                 add_environment_region(node)
@@ -223,9 +224,13 @@ module BareRuby
             def result(definition) = literal?(definition) ? definition.body.after : definition
 
             def receiver(call)
-              return unless call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && !call.receiver.after.terminal?
-
-              call.receiver.before
+              terminal =
+                case call
+                when Compiler::ASTIR::BareRubyAST::CallNode then call.receiver
+                when Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode then call.body
+                else return
+                end
+              terminal.before unless terminal.after.terminal?
             end
 
             def creates?(call)
@@ -459,9 +464,16 @@ module BareRuby
             end
 
             def carries?(node, clause)
-              return false if (node in { type: Symbol => type }) && !ObjectReferences.reference?(type)
+              return false unless gives_reference?(node)
 
               clause.nil? || followed?(node, clause)
+            end
+
+            # The type of an EmbeddedStatementsNode is the type of its statements, and the value of to_s is a String.
+            def gives_reference?(node)
+              return true if node.is_a?(Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode)
+
+              !(node in { type: Symbol => type }) || ObjectReferences.reference?(type)
             end
 
             # The handling of an exception ends with the rescue clause and its ensure clause, so nothing may use the
@@ -732,7 +744,8 @@ module BareRuby
                   Compiler::ASTIR::BareRubyAST::BreakNode, _
               ] if literal?(owner.target)
                 literal_destinations(owner)
-              in [_, :predicate | :conditions] then [[owner], [], [], []]
+              in [_, :predicate | :conditions | :parts] then [[owner], [], [], []]
+              in [Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode, _] then [[owner.parent], *pass(owner, nil)]
               in [Compiler::ASTIR::BareRubyAST::WhenNode, :statements] | [Compiler::ASTIR::BareRubyAST::RescueNode, _]
                 [[owner.parent], [owner.parent], [], []]
               in [Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode, _]
@@ -779,7 +792,8 @@ module BareRuby
                   return [[call], [], []] if literals.empty?
 
                   literals
-                in Compiler::ASTIR::BareRubyAST::CallNode then [call.callee, call.nil_callee]
+                in Compiler::ASTIR::BareRubyAST::CallNode | Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+                  [call.callee, call.nil_callee]
                 in Compiler::ASTIR::BareRubyAST::SuperNode | Compiler::ASTIR::BareRubyAST::NewInstanceNode |
                    Compiler::ASTIR::BareRubyAST::RaiseExceptionNode[exception_class: Symbol]
                   [call.callee]
@@ -837,6 +851,8 @@ module BareRuby
                 return [receiver(call) || self_variable(call)]
               end
               return block_values(call) if block_variables(method).any? { it.equal?(variable) }
+              # An interpolated string calls to_s without arguments.
+              return [] if call.is_a?(Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode)
 
               values = []
               argument = call.arguments.after
@@ -849,10 +865,9 @@ module BareRuby
             end
 
             def block_values(call)
-              return [] if creates_receiver?(call) || literal_call?(call) ||
-                           call.block.after.terminal?
+              return [] unless call.sub_code_blocks.key?(:block)
 
-              [call.block.before]
+              call.block.after.terminal? ? [] : [call.block.before]
             end
 
             # Follows an exception outward from the node to the rescue clauses that take it. The exception is the node
@@ -1049,7 +1064,11 @@ module BareRuby
               listed_places(call, places.flatten(1).uniq) unless places.include?(nil)
             end
 
-            def listed_places(call, places) = (places if places.empty? || !LITERALS.include?(call.class))
+            def listed_places(call, places) = (places if places.empty? || lists_places?(call))
+
+            def lists_places?(call)
+              !LITERALS.include?(call.class) && !call.is_a?(Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode)
+            end
 
             def places_of(call, parameter, flow)
               _, reached, stored = flow
@@ -1213,9 +1232,11 @@ module BareRuby
               return [call] if takes_own_region?(call)
               return call.callees || [] if literal_call?(call)
 
-              methods = [call.callee]
-              methods << call.nil_callee if call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode)
-              methods.compact
+              case call
+              when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+                [call.callee, call.nil_callee].compact
+              else [call.callee].compact
+              end
             end
 
             def keep_region(call, parameter)

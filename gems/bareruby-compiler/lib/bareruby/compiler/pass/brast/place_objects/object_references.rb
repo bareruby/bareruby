@@ -98,6 +98,7 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode,
                    Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
                 [node]
+              when Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode then text_value(node)
               when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then raised_value(node)
               when Compiler::ASTIR::BareRubyAST::BlockNode, Compiler::ASTIR::BareRubyAST::LambdaNode
                 [node.environment].compact
@@ -240,6 +241,9 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
                    Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
                 give_arguments(node)
+              when Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+                bodies = methods_called(node).map(&:body).reject { it.after.terminal? }
+                bodies.each { refer(it.after.variables.after, last_value(node.body)) }
               when Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode
                 values = nodes(node.arguments).flat_map { last_value(it.value) }
                 (node.callees || []).each { |literal| parameters(literal).each { refer(it, values) } }
@@ -341,9 +345,11 @@ module BareRuby
             end
 
             def methods_called(call)
-              methods = [call.callee]
-              methods << call.nil_callee if call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode)
-              methods.compact
+              case call
+              when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+                [call.callee, call.nil_callee].compact
+              else [call.callee].compact
+              end
             end
 
             def receiver_value(call)
@@ -368,6 +374,12 @@ module BareRuby
               gives_block = methods_called(call).any? { it in { kind: :builtin_def, name: :proc | :lambda } }
               given = gives_block ? last_value(call.block) : methods_called(call).flat_map { objects_of(it) }
               given + objects_of(call)
+            end
+
+            # An interpolated string calls to_s of every value that is not a String.
+            def text_value(node)
+              text = node.callee ? [] : last_value(node.body)
+              text + methods_called(node).flat_map { objects_of(it) }
             end
 
             def attribute_write?(call)
