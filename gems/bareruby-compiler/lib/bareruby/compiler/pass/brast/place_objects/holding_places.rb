@@ -4,6 +4,7 @@ require_relative "../../../ast_ir/bareruby_ast"
 require_relative "assigned_names"
 require_relative "object_references"
 require_relative "reference_paths"
+require_relative "suspended_frames"
 
 module BareRuby
   module Compiler
@@ -22,29 +23,89 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::RangeNode, Compiler::ASTIR::BareRubyAST::CaseNode
             ].freeze
 
-            def initialize(references, keepers)
+            def initialize(references, keepers, root)
               @references = references
               @keepers = keepers
+              @frames = SuspendedFrames.new(root)
               @assigned = AssignedNames.new
             end
 
             # The places that can refer to one of the objects when the call creates the next one. A place is a base and
             # a path from it. The base is a variable, or a Symbol for the global variables or a class. The result is
-            # nil when no fixed number of places can name every reference.
-            def find(call, reached, stored, objects)
-              paths = ReferencePaths.new(@references, objects)
+            # nil when no fixed number of places can name every reference. The regions can be outside the literals
+            # around the call, and crossed tells which of those literals can run after the node that evaluates them.
+            def find(call, reached, stored, objects, crossed)
+              paths = paths_to(call, objects, crossed)
+              return unless paths
+
               waiting = waiting_values(call).select { |value, _| waits?(value, reached, stored, paths) }
-              places = joined(all_places(call, reached.keys | stored.keys, waiting, paths))
+              places = keeping_places(call, reached.keys | stored.keys, waiting, crossed, paths)
               places if places && waiting.all? { |value, owner| found_again?(call, value, owner, places) }
             end
 
             private
 
+            def paths_to(call, objects, crossed)
+              paths = ReferencePaths.new(@references, objects, crossed.empty? ? [] : environments(call))
+              paths unless crossed.any? { |literal, lasting| kept_outside?(literal, lasting, paths) }
+            end
+
+            def environments(node)
+              literal = @keepers.enclosing_frame(node)
+              return [] if literal.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) || literal.parent.nil?
+
+              environments = [literal.environment]
+              environments << environments.last.outer while environments.last
+              environments.compact
+            end
+
+            def nameable?(call, variable)
+              @keepers.enclosing_frame(variable).equal?(@keepers.enclosing_frame(call)) ||
+                environments(call).any? { |environment| environment.variables.any? { it.equal?(variable) } }
+            end
+
+            # A value that waits in another frame has no name in the literal.
+            def kept_outside?(literal, lasting, paths)
+              @frames.refer?(literal, lasting, @keepers.enclosing_frame(literal), paths) do |call|
+                waiting_values(call).any? { |value, _| @references.value(value).any? { paths.leads_from?(it) } }
+              end
+            end
+
+            def keeping_places(call, keepers, waiting, crossed, paths)
+              joined(all_places(call, keepers, waiting, paths) + crossed_places(call, keepers, crossed, paths))
+            end
+
             def all_places(call, keepers, waiting, paths)
-              variables = keepers.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              variables = variables_in(@keepers.enclosing_frame(call), keepers)
               places = variables.map { variable_places(call, it, waiting, paths) }
               permanent = keepers.any?(Compiler::ASTIR::BareRubyAST::RootNode)
               permanent ? [*places, permanent_places(call, paths)] : places
+            end
+
+            def variables_in(frame, keepers)
+              variables = keepers.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              variables.select { @keepers.enclosing_frame(it).equal?(frame) }
+            end
+
+            def crossed_places(call, keepers, crossed, paths)
+              crossed.map { |literal, lasting| outside_places(call, keepers, literal, lasting, paths) }
+            end
+
+            def outside_places(call, keepers, literal, lasting, paths)
+              frame = @keepers.enclosing_frame(literal)
+              variables = variables_in(frame, keepers).select { paths.leads_from_variable?(it) }
+              joined(variables.map do |variable|
+                next named_places(frame, variable, paths) if nameable?(call, variable)
+
+                [] unless lasting || given?(frame, variable) || @keepers.order(literal).read_after?(literal, variable)
+              end)
+            end
+
+            def named_places(frame, variable, paths)
+              objects = @references.objects_of(variable)
+              found = paths.from(objects)
+              found = given_paths(frame, variable, found, paths.longer_paths(objects)) if given?(frame, variable)
+              found&.map { [variable, it] }
             end
 
             def joined(places) = places.include?(nil) ? nil : places.flatten(1)
@@ -88,11 +149,16 @@ module BareRuby
             # The value comes from the variables that it reads and from what they keep, so the places name it as long as
             # nothing assigns those before the call.
             def found_again?(call, value, owner, places)
-              order = @keepers.order(call)
-              return false if variables_read(value).any? { writes?(owner, it) || order.assigned_in_literal?(it) }
+              return false if variables_read(value).any? { assigned?(call, owner, it) }
 
               names = places.flat_map(&:last).map { it.is_a?(Integer) ? :element : it }
               !names.intersect?(@assigned.of(owner, running_calls(call, owner)))
+            end
+
+            # Anything can assign a variable outside the frame.
+            def assigned?(call, owner, variable)
+              writes?(owner, variable) || @keepers.order(call).assigned_in_literal?(variable) ||
+                !@keepers.enclosing_frame(variable).equal?(@keepers.enclosing_frame(call))
             end
 
             def running_calls(call, owner)
@@ -127,24 +193,24 @@ module BareRuby
 
             def variable_places(call, variable, waiting, paths)
               objects = @references.objects_of(variable)
+              frame = @keepers.enclosing_frame(call)
               read = waiting.any? { |value, _| variables_read(value).include?(variable) } ||
                      @keepers.order(call).read_after?(call, variable)
               found = read ? paths.from(objects) : []
-              found = given_paths(call, variable, found, paths.longer_paths(objects)) if given?(call, variable)
+              found = given_paths(frame, variable, found, paths.longer_paths(objects)) if given?(frame, variable)
               found&.map { [variable, it] }
             end
 
             # A caller can read an object that it gave to the frame later, so a path from self or a parameter always
             # counts, but the object that the caller gave is never one that the call created. An assignment to the
             # parameter leaves no name for what the caller gave.
-            def given_paths(call, variable, found, further)
-              return further unless writes?(@keepers.enclosing_frame(call), variable)
+            def given_paths(frame, variable, found, further)
+              return further unless writes?(frame, variable)
 
               found if further == []
             end
 
-            def given?(call, variable)
-              frame = @keepers.enclosing_frame(call)
+            def given?(frame, variable)
               return false if frame.parent.nil?
 
               scope = frame.body.after
@@ -180,7 +246,7 @@ module BareRuby
 
             def main_variable(call)
               variable = @references.self_variable(call)
-              variable if @references.objects_of(variable) == [ObjectReferences::MAIN]
+              variable if @references.objects_of(variable) == [ObjectReferences::MAIN] && nameable?(call, variable)
             end
           end
         end

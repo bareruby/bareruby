@@ -19,6 +19,8 @@ module BareRuby
             LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
             ELEMENT_CHAINS = %i[elements conditions rescue_clauses].freeze
             CLAUSE_CHAINS = %i[rescue_clauses ensure_clauses].freeze
+            # Stands for every variable outside a block or a lambda that keeps an object from inside it.
+            CLOSURE = :closure
 
             # These nodes only pass a value on, so an exception that reaches one of them is not used there.
             PASSING_NODES = [
@@ -74,15 +76,20 @@ module BareRuby
               @passed = {}.compare_by_identity
               @givers = {}.compare_by_identity
               @holders = {}.compare_by_identity
-              @variables = {}.compare_by_identity
               @unbounded = {}.compare_by_identity
               @packed = {}.compare_by_identity
               @literals = []
+              @variables = {}.compare_by_identity
               @captors = {}.compare_by_identity
+              @results = {}.compare_by_identity
+              @escapes = {}.compare_by_identity
+              @escaped_stores = {}.compare_by_identity
+              @used = {}.compare_by_identity
+              @called = false
               @environments = EnvironmentBuilder.new(root).build.environments
               @keepers = LoopKeepers.new
               @references = ObjectReferences.new(root)
-              @places = HoldingPlaces.new(@references, @keepers)
+              @places = HoldingPlaces.new(@references, @keepers, root)
               @holder_builder = RegionHolderBuilder.new(@references)
             end
 
@@ -102,7 +109,7 @@ module BareRuby
             private
 
             def find_callees
-              @calls.each { (@callees[enclosing_method(it)] ||= []).concat(methods_called(it)) }
+              @calls.each { (@callees[definition(it)] ||= []).concat(methods_called(it)) }
               @handled = (@raises | @calls).group_by { handling_clause(it) }.compare_by_identity
             end
 
@@ -158,10 +165,12 @@ module BareRuby
                 add_environment_region(node)
               when Compiler::ASTIR::BareRubyAST::BlockNode, Compiler::ASTIR::BareRubyAST::LambdaNode
                 @literals << node
+                @sources.push(node, *parameter_variables(node), *block_variables(node))
               when Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode,
                    Compiler::ASTIR::BareRubyAST::ProcCallNode
                 @sources << node
-                @calls << node if node.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
+                @calls << node
+                (@results[closure(node)] ||= []) << node if literal_call?(node)
               when *LITERALS
                 @sources << node
                 add_literal_region(node)
@@ -174,6 +183,36 @@ module BareRuby
                 end
               end
             end
+
+            def literal?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) || node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
+            end
+
+            def literal_call?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode) ||
+                node.is_a?(Compiler::ASTIR::BareRubyAST::ProcCallNode)
+            end
+
+            # The variable that refers to the block or the lambda that the node calls.
+            def closure(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode) ? node.block_parameter : self_variable(node)
+            end
+
+            # The method, the block, or the lambda around the node.
+            def definition(node)
+              node = node.parent
+              node = node.parent until node.nil? || node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) ||
+                                       literal?(node)
+              node
+            end
+
+            def inside?(node, ancestor)
+              node = node.parent until node.nil? || node.equal?(ancestor)
+              !node.nil?
+            end
+
+            # A literal is a value itself, so its scope stands for the value that its body gives.
+            def result(definition) = literal?(definition) ? definition.body.after : definition
 
             def receiver(call)
               return unless call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && !call.receiver.after.terminal?
@@ -231,12 +270,22 @@ module BareRuby
               variables
             end
 
+            # The first search follows a block or a lambda only where it goes itself. The second one also follows it to
+            # the values of its calls.
+            def find_flows
+              repeat_flows
+              @closure_flows = [@reaching, @stored].map { |table| table.transform_values(&:dup) }
+              @called = true
+              repeat_flows
+              find_used_results
+            end
+
             # An object stored in a container is read wherever the container is read, so a value also flows to every
             # source that the container can come from. The search repeats until no source reaches more.
-            def find_flows
+            def repeat_flows
               loop do
                 size = flows_size
-                @sources.each { follow(it) }
+                @sources.each { find_flow(it) }
                 @calls.each { @permanent[it] = true if gives_permanent?(it) }
                 find_raises_again
                 find_permanent_exceptions
@@ -244,18 +293,61 @@ module BareRuby
               end
             end
 
-            def follow(source)
-              _, reached, @stored[source], @raised[source] = flow([source], [])
+            def find_flow(source)
+              _, reached, containers, @raised[source] = flow([source], [])
               reached.each_key { (@reaching[it] ||= {}.compare_by_identity)[source] = true }
+              @stored[source] = kept_outside(definition(source), reached, containers)
+            end
+
+            def escapes_size = tables_size(@escapes, @escaped_stores)
+
+            def tables_size(*tables) = tables.sum { |table| table.each_value.sum(&:size) }
+
+            # What keeps a value of the definition after a run of it. Whatever can call a block or a lambda refers to
+            # it, but has no name for the variables outside it, so those become one key.
+            def kept_outside(definition, reached, stored)
+              return stored unless literal?(definition)
+
+              stores, kept = stored.keys.partition { outside?(it, definition) }
+              escapes = reached.keys.reject { inside?(it, definition) }
+              add_keys(@escapes, definition, escapes)
+              add_keys(@escaped_stores, definition, stores)
+              kept << CLOSURE unless escapes.empty? && stores.empty?
+              keys(kept)
+            end
+
+            def add_keys(table, definition, nodes)
+              (table[definition] ||= {}.compare_by_identity).merge!(keys(nodes))
+            end
+
+            def outside?(keeper, definition)
+              !keeper.equal?(@root) && !keeper.equal?(CLOSURE) && !inside?(keeper, definition)
+            end
+
+            def keys(nodes) = nodes.to_h { [it, true] }.compare_by_identity
+
+            # Something uses the value of a block or a lambda when it uses the value of a node that calls it.
+            def find_used_results
+              loop do
+                size = @used.size
+                @calls.each { |call| methods_called(call).each { @used[result(it)] = true } if used?(call) }
+                break if @used.size == size
+              end
+            end
+
+            def used?(call)
+              return false unless gives_return_value?(call)
+
+              positions, reached, stored = flow([call], [])
+              positions.any? || stored.any? || reached.each_key.any? { @used.key?(it) }
             end
 
             def flows_size
-              [@permanent, @raising_again].sum(&:size) +
-                [@reaching, @stored, @raised].sum { |table| table.each_value.sum(&:size) }
+              [@permanent, @raising_again].sum(&:size) + tables_size(@reaching, @stored, @raised) + escapes_size
             end
 
             def gives_permanent?(call)
-              methods_called(call).any? { permanent_reaches?(it) }
+              methods_called(call).any? { permanent_reaches?(result(it)) }
             end
 
             def permanent_reaches?(node) = @reaching.fetch(node, {}).each_key.any? { @permanent.key?(it) }
@@ -266,8 +358,8 @@ module BareRuby
               @handled.fetch(nil, []).each do |node|
                 next unless raises_again?(node)
 
-                method = enclosing_method(node)
-                @raising_again[method] = true if method
+                definition = definition(node)
+                @raising_again[definition] = true if definition
                 keep_stored_objects(throw_from(node, nil).first)
               end
             end
@@ -328,12 +420,34 @@ module BareRuby
             # Records what keeps a value stored in the containers, and gives what the containers can come from.
             def store(containers, stored)
               containers.flat_map do |container|
-                sources = @reaching.fetch(container, {}).keys
-                permanent, others = [container, *sources].partition { it.equal?(@root) || @permanent.key?(it) }
-                stored[@root] = true if permanent.any?
-                others.each { stored[it] = true if keeps?(it) }
-                others + permanent.reject { it.equal?(@root) }
+                sources = [container, *container_sources(container)]
+                literals = sources.select { literal?(it) }
+                sources += literals.flat_map { @escaped_stores.fetch(it, {}).keys }
+                keepers, values = kept_values(sources)
+                keepers.each { stored[it] = true }
+                values + literals.flat_map { @escapes.fetch(it, {}).keys }
               end
+            end
+
+            def kept_values(sources)
+              permanent, others = sources.partition { it.equal?(@root) || @permanent.key?(it) }
+              keepers = others.select { keeps?(it) }
+              keepers << @root if permanent.any?
+              [keepers, others + permanent.reject { it.equal?(@root) }]
+            end
+
+            # A value that only the container keeps also reaches the reads of the container, but the container does not
+            # come from it.
+            def container_sources(container)
+              sources = @reaching.fetch(container, {}).keys
+              return sources if container.equal?(@root)
+
+              sources.select { |source| referring?(source) && @references.keeps?(source, container) }
+            end
+
+            def referring?(node)
+              !node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) || node.type.nil? ||
+                ObjectReferences.reference?(node.type)
             end
 
             def carries?(node, clause)
@@ -416,12 +530,40 @@ module BareRuby
             # The line is the first use after the clause. An object that the program made before the clause and that the
             # clause stores the exception in is not such a use, so then the line is the read in the clause.
             def exporting_line(read, clause)
-              positions, reached, stored = flow([read], [], [], clause)
-              users = [*positions, *reached.keys].select { uses_later?(it, clause) }
-              return if users.empty? && stored.empty?
+              flows = exporting_flows(read, clause)
+              users = flows.flat_map { |flow| users_after(flow, clause) }
+              return if users.empty? && flows.all? { |_, _, stored| stored.empty? }
 
               later = users.select { it.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode) || follows?(it, clause) }
               (later.min_by { @order.fetch(it) } || read).span.start_line
+            end
+
+            def users_after(flow, clause)
+              positions, reached = flow
+              [*positions, *reached.keys].select { uses_later?(it, clause) }
+            end
+
+            # A block or a lambda that reads the exception takes it along. Its calls give the exception only when its
+            # value does.
+            def exporting_flows(read, clause)
+              flows = [flow([read], [], [], clause)]
+              literal = definition(read)
+              while inside?(literal, clause)
+                called = flows.last.fetch(1).key?(result(literal))
+                flows << (called ? flow([literal], [], [], clause) : closure_flow(literal, clause))
+                literal = definition(literal)
+              end
+              flows
+            end
+
+            def closure_flow(literal, clause)
+              tables = [@reaching, @stored]
+              @reaching, @stored = @closure_flows
+              @called = false
+              flow([literal], [], [], clause)
+            ensure
+              @reaching, @stored = tables
+              @called = true
             end
 
             def fail_export(clause, line)
@@ -479,11 +621,6 @@ module BareRuby
               nodes
             end
 
-            def inside?(node, ancestor)
-              node = node.parent until node.nil? || node.equal?(ancestor)
-              !node.nil?
-            end
-
             # The caller gives the region of the object that a NewInstanceNode creates, so the caller also gives the
             # regions of what the object stores. The variable of a rescue clause takes an exception that already exists.
             def keeps?(source)
@@ -496,7 +633,8 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength -- one case covers every node that a value reaches
             def destinations(carrier)
               case carrier
-              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then [[], [], [], []]
+              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::ScopeNode
+                [[], [], [], []]
               when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then [[], *throw_from(carrier, carrier)]
               # The clause stands for the exception that it takes, and its own value goes straight to the begin.
               when Compiler::ASTIR::BareRubyAST::RescueNode then clause_destinations(carrier)
@@ -523,7 +661,17 @@ module BareRuby
               end
               passed = calls.map { pass(it, nil) }
               passed += @clauses.fetch(variable, []).map { raise_again(it) }
-              [reads, *join([[values + @captors.fetch(variable, []), [], []], *passed])]
+              carriers = values + @captors.fetch(variable, []) + results(variable)
+              [reads, *join([[carriers, [], []], *passed])]
+            end
+
+            # The value of a call of a closure can be anything that the closure captures.
+            def results(variable)
+              return [] unless @called
+
+              @results.fetch(variable, []).select do |call|
+                methods_called(call).any? { ObjectReferences.reference?(it.return_variable.type) }
+              end
             end
 
             def clause_destinations(clause)
@@ -551,7 +699,9 @@ module BareRuby
                 in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
                    Compiler::ASTIR::BareRubyAST::SingletonClassNode => definition
                   [[definition], [definition], [], []]
-                in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode => method then [[], [method], [], []]
+                in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode | Compiler::ASTIR::BareRubyAST::BlockNode |
+                   Compiler::ASTIR::BareRubyAST::LambdaNode => definition
+                  [[], [result(definition)], [], []]
                 else [[], [], [], []]
                 end
               in [Compiler::ASTIR::BareRubyAST::ReturnNode[
@@ -568,6 +718,11 @@ module BareRuby
                 ], _
               ]
                 [[], [], [], []]
+              in [
+                Compiler::ASTIR::BareRubyAST::NextNode | Compiler::ASTIR::BareRubyAST::ReturnNode |
+                  Compiler::ASTIR::BareRubyAST::BreakNode, _
+              ] if literal?(owner.target)
+                literal_destinations(owner)
               in [_, :predicate | :conditions] then [[owner], [], [], []]
               in [Compiler::ASTIR::BareRubyAST::WhenNode, :statements] | [Compiler::ASTIR::BareRubyAST::RescueNode, _]
                 [[owner.parent], [owner.parent], [], []]
@@ -597,11 +752,24 @@ module BareRuby
               end
             end
 
+            # A break from a block gives the value of the call that takes the block.
+            def literal_destinations(jump)
+              literal = jump.target
+              broken = jump.is_a?(Compiler::ASTIR::BareRubyAST::BreakNode) &&
+                       literal.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
+              broken ? [[literal.parent], [literal.parent], [], []] : [[], [result(literal)], [], []]
+            end
+
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method covers every call that passes a value
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method covers every call that passes a value
             def pass(call, argument)
               methods =
                 case call
+                in Compiler::ASTIR::BareRubyAST::YieldNode | Compiler::ASTIR::BareRubyAST::ProcCallNode
+                  literals = methods_called(call)
+                  return [[call], [], []] if literals.empty?
+
+                  literals
                 in Compiler::ASTIR::BareRubyAST::CallNode then [call.callee, call.nil_callee]
                 in Compiler::ASTIR::BareRubyAST::SuperNode | Compiler::ASTIR::BareRubyAST::NewInstanceNode |
                    Compiler::ASTIR::BareRubyAST::RaiseExceptionNode[exception_class: Symbol]
@@ -619,7 +787,7 @@ module BareRuby
 
                 gives_reference = ObjectReferences.reference?(method.return_variable.type)
                 passed_variables(call, method, argument).each do |variable|
-                  returned ||= gives_reference && @reaching.fetch(method, {}).key?(variable)
+                  returned ||= gives_reference && @reaching.fetch(result(method), {}).key?(variable)
                   containers.concat(@stored.fetch(variable, {}).keys.flat_map { passed_values(call, method, it) })
                   exceptions.concat(@raised.fetch(variable, {}).keys)
                 end
@@ -640,9 +808,10 @@ module BareRuby
             def passed_variables(call, method, argument)
               return [method.body.after.variables.after] unless argument
               return block_variables(method) unless argument.is_a?(Compiler::ASTIR::BareRubyAST::ArgumentNode)
-              return [argument.parameter].compact if method.equal?(call.callee)
+              return [argument.parameter].compact if !literal?(method) && method.equal?(call.callee)
 
-              # The tree keeps no parameter of nil_callee for an argument, so the argument can be any parameter.
+              # The tree keeps no parameter of nil_callee or of a literal for an argument, so the argument can be any
+              # parameter.
               parameter_variables(method)
             end
 
@@ -650,9 +819,10 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the receiver and the arguments of every call
             def passed_values(call, method, variable)
               return [@root] if variable.equal?(@root)
+              return [closure(call)] if variable.equal?(CLOSURE)
               return [] unless variable.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
 
-              if variable.equal?(method.body.after.variables.after)
+              if !literal?(method) && variable.equal?(method.body.after.variables.after)
                 return [call] if creates_receiver?(call)
 
                 return [receiver(call) || self_variable(call)]
@@ -662,14 +832,16 @@ module BareRuby
               values = []
               argument = call.arguments.after
               until argument.terminal?
-                values << argument.value.before if !method.equal?(call.callee) || argument.parameter.equal?(variable)
+                values << argument.value.before if literal?(method) || !method.equal?(call.callee) ||
+                                                   argument.parameter.equal?(variable)
                 argument = argument.after
               end
               values
             end
 
             def block_values(call)
-              return [] if creates_receiver?(call) || call.block.after.terminal?
+              return [] if creates_receiver?(call) || literal_call?(call) ||
+                           call.block.after.terminal?
 
               [call.block.before]
             end
@@ -797,6 +969,13 @@ module BareRuby
               end
             end
 
+            # Only new can store the object before it returns it.
+            def stored_in(node)
+              return {}.compare_by_identity if takes_own_region?(node)
+
+              flow([node], []).last(2).reduce(:merge)
+            end
+
             # A loop can create an object while places still refer to the ones that it created before, so the call has
             # one region more than those places. The number changes what the callers pass, as a moved region does.
             def find_holders
@@ -809,12 +988,10 @@ module BareRuby
             def holders(call)
               flows = []
               each_region(call) { flows << [it, region_flow(call, it)] }
-              return [] unless flows.any? { |_, flow| kept_by_loop?(call, flow) }
+              return [] unless flows.any? { |parameter, flow| kept_by_run?(call, parameter, flow) }
               return if creates_receiver?(call)
 
-              places = flows.map do |parameter, (_, reached, stored)|
-                @places.find(call, reached, stored, created_objects(call, parameter))
-              end
+              places = flows.map { |parameter, flow| places_of(call, parameter, flow) }
               listed_places(call, places.flatten(1).uniq) unless places.include?(nil)
             end
 
@@ -823,20 +1000,74 @@ module BareRuby
             def places_of(call, parameter, flow)
               _, reached, stored = flow
               crossed = crossed_literals(call, parameter, flow)
-              return if separate_environments?(crossed, flow) || environment_in_use?(call, crossed)
+              return if separate_environments?(crossed, flow)
 
               lasting = crossed.to_h { [it, lasts?(it)] }.compare_by_identity
               @places.find(call, reached, stored, created_objects(call, parameter), lasting)
+            end
+
+            # A literal has no name for the variables in the environments of the other runs.
+            def separate_environments?(crossed, flow)
+              return false if crossed.empty?
+
+              home = definition(crossed.last)
+              keeping_environments(crossed, flow).any? do |environment|
+                !definition(environment).equal?(home) || kept_by_loop?(environment, flow)
+              end
+            end
+
+            # The environments of the literals whose variables keep the object.
+            def keeping_environments(crossed, flow)
+              _, reached, stored = flow
+              found = crossed.flat_map { environments_of(it) }.uniq
+              found.select { |environment| environment.variables.any? { reached.key?(it) || stored.key?(it) } }
+            end
+
+            def environments_of(literal)
+              environments = [literal.environment]
+              environments << environments.last.outer while environments.last
+              environments.compact
+            end
+
+            def lasts?(literal)
+              return true unless literal.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
+
+              _, reached, stored = flow([literal], [])
+              stored.any? || reached.size > 1
+            end
+
+            # The literals around the call that the region is outside of. A variable that a literal captures keeps the
+            # object after the run of the literal, so the region is where the variable is.
+            def crossed_literals(call, parameter, flow)
+              return [] if @unbounded.key?(call) || @repeated.dig(call, parameter)
+
+              _, reached, stored = flow
+              crossed = []
+              literal = definition(call)
+              while literal?(literal) && keeping_environments([literal], [nil, reached, stored]).any?
+                crossed << literal
+                literal = definition(literal)
+              end
+              crossed
+            end
+
+            def home(call, parameter, flow)
+              crossed = crossed_literals(call, parameter, flow)
+              definition(crossed.last || call)
+            end
+
+            def kept_by_run?(call, parameter, flow)
+              crossed_literals(call, parameter, flow).any? || kept_by_loop?(call, flow)
             end
 
             def kept_by_loop?(call, flow)
               loop_node = @keepers.enclosing_loops(call).first
               return false unless loop_node
 
-              _, reached, stored = flow
-              return true if stored.key?(@root) || outlives?(enclosing_method(call), reached, stored)
+              positions, reached, stored = flow
+              return true if stored.key?(@root) || outlives?(definition(call), reached, stored)
 
-              terminal = reading_chain(call, flow)
+              terminal = reading_chain(call, positions, reached)
               enclosing_chains(loop_node).any? { it.equal?(terminal) }
             end
 
@@ -847,13 +1078,6 @@ module BareRuby
 
               visited[parameter] = true
               @givers.fetch(parameter).flat_map { |giver, given| created_objects(giver, given, visited) }
-            end
-
-            # Only new can store the object before it returns it.
-            def stored_in(node)
-              return {}.compare_by_identity if takes_own_region?(node)
-
-              flow([node], []).last(2).reduce(:merge)
             end
 
             def take_created_region(region, stored)
@@ -877,7 +1101,7 @@ module BareRuby
 
             def regions_size
               @taken.each_value.sum { |parameters| parameters.sum { @kept.fetch(it).size + 1 } } +
-                @moved.each_value.sum { it.size + 1 }
+                @moved.each_value.sum { it.size + 1 } + escapes_size
             end
 
             def each_region(call, &)
@@ -922,6 +1146,7 @@ module BareRuby
 
             def methods_called(call)
               return [call] if takes_own_region?(call)
+              return call.callees || [] if literal_call?(call)
 
               methods = [call.callee]
               methods << call.nil_callee if call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode)
@@ -929,8 +1154,9 @@ module BareRuby
             end
 
             def keep_region(call, parameter)
-              method = enclosing_method(call)
-              _, reached, stored, raised = region_flow(call, parameter)
+              flow = region_flow(call, parameter)
+              method = home(call, parameter, flow)
+              _, reached, stored, raised = flow
               return unless outlives?(method, reached, stored)
 
               # The method around a loop gets the objects that the loop packs, and it moves them to its own caller.
@@ -941,20 +1167,27 @@ module BareRuby
             end
 
             def keep_received_region(call)
-              method = enclosing_method(call)
+              method = definition(call)
               return unless receives?(call)
 
               _, reached, stored, raised = received_flow(call)
               keep(moved_keepers(method), method, reached, stored, raised) if outlives?(method, reached, stored)
             end
 
-            def outlives?(method, reached, stored) = !method.nil? && (stored.any? || reached.key?(method))
+            def outlives?(method, reached, stored)
+              !method.nil? && (returned?(method, reached) || kept_outside(method, reached, stored).any?)
+            end
+
+            # The value of a block or a lambda that nothing uses keeps no object.
+            def returned?(method, reached)
+              reached.key?(result(method)) && (!literal?(method) || @used.key?(result(method)))
+            end
 
             def moved_keepers(method) = @moved[method] ||= {}.compare_by_identity
 
             def keep(keepers, method, reached, stored, raised)
-              keepers.merge!(stored, raised)
-              keepers[method] = true if reached.key?(method)
+              keepers.merge!(kept_outside(method, reached, stored), raised)
+              keepers[method] = true if returned?(method, reached)
             end
 
             def receives?(call) = methods_called(call).any? { @moved.key?(it) }
@@ -1096,10 +1329,21 @@ module BareRuby
             end
 
             def pass_regions_to(call, parameter, regions)
+              capture_regions(call, parameter, regions)
               return call.regions = regions if call.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
               return call.region = regions.first if LITERALS.include?(call.class)
 
               regions.each { call.region_arguments.insert_before(region_argument(call, parameter, it)) }
+            end
+
+            # A literal finds a region outside it in the environment that keeps the variables for the object.
+            def capture_regions(call, parameter, regions)
+              flow = region_flow(call, parameter)
+              crossed = crossed_literals(call, parameter, flow)
+              return if crossed.empty?
+
+              variables = keeping_environments(crossed, flow).first.variables
+              variables.concat(regions.reject { |region| variables.any? { it.equal?(region) } })
             end
 
             def place_holders(call)
@@ -1116,8 +1360,9 @@ module BareRuby
               flow = region_flow(call, parameter)
               return [pack_region(call, parameter.type, flow)] if @unbounded.key?(call)
 
-              count = kept_by_loop?(call, flow) ? region_count(call) : 1
-              Array.new(count) { declare_region(call, parameter.type, flow) }
+              count = kept_by_run?(call, parameter, flow) ? region_count(call) : 1
+              crossed = crossed_literals(call, parameter, flow)
+              Array.new(count) { declare_region(call, parameter.type, flow, crossed) }
             end
 
             # At the end of every run, a loop packs the objects that the next run or the nodes after the loop can read,
@@ -1167,31 +1412,56 @@ module BareRuby
 
             def move_in_loop(loop_node, region, flow)
               _, reached, stored = flow
+              frame = @keepers.enclosing_frame(loop_node)
               variables = reached.keys.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              variables.select! { @keepers.enclosing_frame(it).equal?(frame) }
               kept = variables.select { @keepers.order(loop_node).read_after_run?(loop_node, it) }
-              add_moved_region(loop_node, region, stored.keys | kept)
+              outside = destinations_in(definition(loop_node), reached, stored)
+              add_moved_region(loop_node, region, outside | kept)
             end
 
-            def declare_region(call, type, flow)
+            def declare_region(call, type, flow, crossed = [])
               _, reached, stored, raised = flow
-              method = enclosing_method(call)
+              method = definition(crossed.last || call)
               return declare_in_method(method, call, type, flow) if outlives?(method, reached, stored)
 
               region = permanent?(stored, raised) ? make_region(call.span, type) : region_in_frame(call, type, flow)
-              insert_region(region_chain(call, flow), region)
+              insert_region(region_chain(call, flow, crossed), region)
               region
             end
 
-            def region_chain(call, flow)
+            def region_chain(call, flow, crossed)
               _, _, stored, raised = flow
-              permanent?(stored, raised) && !failure?(call) ? @root.programs : reading_chain(call, flow)
+              permanent?(stored, raised) && !failure?(call) ? @root.programs : crossed_chain(call, flow, crossed)
             end
 
             def declare_in_method(method, call, type, flow)
+              _, reached, stored = flow
               region = region_in_frame(call, type, flow)
               insert_region(method.body.after.body, region)
-              add_moved_region(method, region, flow.fetch(2).keys)
+              add_moved_region(method, region, destinations_in(method, reached, stored))
               region
+            end
+
+            def crossed_chain(call, flow, crossed)
+              positions, reached = flow
+              positions += crossed + keeping_environments(crossed, flow)
+              reading_chain(crossed.last || call, positions, reached)
+            end
+
+            # What the end of a run starts from to find the objects that something can still read. A literal has names
+            # only for its own variables and for those in its environments.
+            def destinations_in(method, reached, stored)
+              return stored.keys unless literal?(method)
+
+              captured = keys(environments_of(method).flat_map(&:variables))
+              kept = stored.keys.select { !outside?(it, method) || captured.key?(it) }
+              kept | reached.keys.select { captured.key?(it) }
+            end
+
+            def reading_chain(call, positions, reached)
+              variables = reached.keys.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              innermost_chain([call, *positions, *@keepers.loops(call, variables)])
             end
 
             # An exception can leave the frame while it keeps the object. The flow does not follow an object that a
@@ -1206,12 +1476,6 @@ module BareRuby
 
             def exception_region(call, type)
               Compiler::ASTIR::BareRubyAST::ExceptionRegionNode.new(span: call.span, type:)
-            end
-
-            def reading_chain(call, flow)
-              positions, reached = flow
-              variables = reached.keys.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
-              innermost_chain([call, *positions, *@keepers.loops(call, variables)])
             end
 
             def insert_region(terminal, region)

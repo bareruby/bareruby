@@ -27,22 +27,6 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     include(id: call.fetch(:fields).fetch(:received_region), fields: { name: nil, type: nil })
   end
 
-  def received_exception_region_of(node)
-    include(id: node.fetch(:fields).fetch(:received_region), kind: :exception_region, fields: { type: nil })
-  end
-
-  def exception_regions_of(site, *types)
-    region_arguments = children(site, :region_arguments)
-    types.each_with_index.map do |type, index|
-      region = region_arguments.fetch(index).fetch(:fields).fetch(:region)
-      include(id: region, kind: :exception_region, fields: { type: })
-    end
-  end
-
-  def created_exception_region_of(raise_node, type)
-    include(id: raise_node.fetch(:fields).fetch(:region), kind: :exception_region, fields: { type: })
-  end
-
   def region_choices_of(site, *types)
     ids = children(site, :region_arguments).map { it.fetch(:fields).fetch(:region) }
     ids.each_with_index.map { |id, index| include(id:, fields: { name: nil, type: types.fetch(index, :Rect) }) }
@@ -65,6 +49,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
   def variable_id(scope, name)
     children(scope, :variables).find { it.fetch(:fields).fetch(:name) == name }.fetch(:id)
+  end
+
+  def received_exception_region_of(node)
+    include(id: node.fetch(:fields).fetch(:received_region), kind: :exception_region, fields: { type: nil })
+  end
+
+  def exception_regions_of(site, *types)
+    region_arguments = children(site, :region_arguments)
+    types.each_with_index.map do |type, index|
+      region = region_arguments.fetch(index).fetch(:fields).fetch(:region)
+      include(id: region, kind: :exception_region, fields: { type: })
+    end
+  end
+
+  def created_exception_region_of(raise_node, type)
+    include(id: raise_node.fetch(:fields).fetch(:region), kind: :exception_region, fields: { type: })
   end
 
   describe "#run" do
@@ -1097,6 +1097,32 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(region_declarations(while_node, :statements)).to match([list_region, range_region]) }
         it { expect(moves_of(while_node).drop(1).map(&:last)).to eq(kept) }
+      end
+
+      context "with an array that a block stores in a variable outside it" do
+        let(:source) { <<~RUBY }
+          #{array_prelude}class Runner
+            def run
+              @running = true
+              yield
+            end
+          end
+          list = nil
+          Runner.new.run do
+            list = [1, 2]
+            nil
+          end
+          list
+          nil
+        RUBY
+
+        let(:block) { nodes_of_kind(tree, :block).fetch(0) }
+        let(:block_scope) { children(block, :body).fetch(0) }
+        let(:list) { variable_id(program_scope, :list) }
+        let(:list_region) { literal_region(arrays.fetch(0), :"Array[Int32]") }
+
+        it { expect(region_declarations(block_scope, :body)).to match([list_region]) }
+        it { expect(moves_of(block)).to eq([[arrays.fetch(0).fetch(:fields).fetch(:region), [list]]]) }
       end
     end
 
@@ -4668,55 +4694,6 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
-    context "with an object that a variable takes from what keeps the object" do
-      let(:definitions) { nodes_of_kind(tree, :variable_definition) }
-      let(:rect) { definitions.find { it.fetch(:fields).fetch(:name) == :rect } }
-      let(:site) { calls.select { it.fetch(:fields).fetch(:name) == :new }.last }
-
-      context "with a global variable" do
-        let(:source) { <<~RUBY }
-          #{prelude}flag = true
-          $rect = nil
-          rect = nil
-          while flag
-            rect
-            $rect = Rect.new(1, 2)
-            rect = $rect if flag
-          end
-        RUBY
-
-        it { expect(holders_of(site)).to contain_exactly([rect.fetch(:id)], [:$rect]) }
-      end
-
-      context "with another parameter that refers to the same object" do
-        let(:source) { <<~RUBY }
-          #{prelude}class Holder
-            attr_accessor :rect
-          end
-          class Object
-            def replace(first, second, flag)
-              rect = nil
-              while flag
-                rect
-                first.rect = Rect.new(1, 2)
-                rect = second.rect if flag
-              end
-              nil
-            end
-          end
-          holder = Holder.new
-          replace(holder, holder, flag = true)
-          holder.rect
-        RUBY
-
-        let(:site) { calls.find { it.fetch(:fields).slice(:name, :type) == { name: :new, type: :Rect } } }
-        let(:first) { definitions.find { it.fetch(:fields).fetch(:name) == :first } }
-        let(:holders) { [[rect.fetch(:id)], [first.fetch(:id), :@rect]] }
-
-        it { expect(holders_of(site)).to include(*holders) }
-      end
-    end
-
     context "with objects that no fixed number of places keeps in a loop" do
       let(:list_prelude) { <<~RUBY }
         #{prelude}class Object
@@ -5118,6 +5095,292 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
+    context "with an object that a variable takes from what keeps the object" do
+      let(:definitions) { nodes_of_kind(tree, :variable_definition) }
+      let(:rect) { definitions.find { it.fetch(:fields).fetch(:name) == :rect } }
+      let(:site) { calls.select { it.fetch(:fields).fetch(:name) == :new }.last }
+
+      context "with a global variable" do
+        let(:source) { <<~RUBY }
+          #{prelude}flag = true
+          $rect = nil
+          rect = nil
+          while flag
+            rect
+            $rect = Rect.new(1, 2)
+            rect = $rect if flag
+          end
+        RUBY
+
+        it { expect(holders_of(site)).to contain_exactly([rect.fetch(:id)], [:$rect]) }
+      end
+
+      context "with another parameter that refers to the same object" do
+        let(:source) { <<~RUBY }
+          #{prelude}class Holder
+            attr_accessor :rect
+          end
+          class Object
+            def replace(first, second, flag)
+              rect = nil
+              while flag
+                rect
+                first.rect = Rect.new(1, 2)
+                rect = second.rect if flag
+              end
+              nil
+            end
+          end
+          holder = Holder.new
+          replace(holder, holder, flag = true)
+          holder.rect
+        RUBY
+
+        let(:site) { calls.find { it.fetch(:fields).slice(:name, :type) == { name: :new, type: :Rect } } }
+        let(:first) { definitions.find { it.fetch(:fields).fetch(:name) == :first } }
+        let(:holders) { [[rect.fetch(:id)], [first.fetch(:id), :@rect]] }
+
+        it { expect(holders_of(site)).to include(*holders) }
+      end
+    end
+
+    context "with an object that the body of a closure creates" do
+      let(:body_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class NilClass
+          def w = 0
+          def link = nil
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Node
+          attr_reader :link
+          def initialize(link)
+            @link = link
+          end
+        end
+        class Runner
+          def run
+            @running = true
+            yield 1
+            nil
+          end
+          def result
+            @running = true
+            yield 1
+          end
+          def keep
+            @kept = yield 1
+            nil
+          end
+          def kept = @kept
+          def give
+            @running = true
+            yield Rect.new(1, 2)
+            nil
+          end
+          def hold(value)
+            @running = true
+            yield 1
+            value.w
+          end
+        end
+      RUBY
+      let(:definition_named) { ->(name) { definitions.find { it.fetch(:fields).fetch(:name) == name } } }
+      let(:definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:call_named) { ->(name) { calls.rfind { it.fetch(:fields).fetch(:name) == name } } }
+      let(:block) { nodes_of_kind(tree, :block).last }
+      let(:site) { nodes_of_kind(block, :call).find { it.fetch(:fields).fetch(:name) == :new } }
+      let(:site_regions) { children(site, :region_arguments).map { it.fetch(:fields).fetch(:region) } }
+      let(:environment) { nodes_of_kind(tree, :environment).last }
+      let(:yield_in) { ->(name) { nodes_of_kind(definition_named.call(name), :yield).fetch(0) } }
+
+      context "with a captured variable that keeps the object" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}def last_of(runner)
+            last = nil
+            runner.run { |v| last = Rect.new(v, 2) }
+            last.w
+          end
+          last_of(Runner.new)
+        RUBY
+
+        let(:scope) { children(definition_named.call(:last_of), :body).fetch(0) }
+        let(:last) { variable_id(scope, :last) }
+
+        it { expect(region_declarations(scope, :body)).to include(*region_choices_of(site)) }
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(holders_of(site)).to eq([[last]]) }
+        it { expect(environment.fetch(:fields).fetch(:variables)).to eq([last, *site_regions]) }
+        it { expect(children(block, :region_parameters)).to be_empty }
+      end
+
+      context "with self that keeps the object" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}class Watcher
+            def watch(runner)
+              runner.run { |v| @last = Rect.new(v, 2) }
+            end
+          end
+          Watcher.new.watch(Runner.new)
+        RUBY
+
+        let(:watch) { definition_named.call(:watch) }
+        let(:self_id) { variable_id(children(watch, :body).fetch(0), :self) }
+
+        it { expect(region_ids_of_parameters(watch)).to eq(site_regions) }
+        it { expect(holders_of(site)).to eq([[self_id, :@last]]) }
+        it { expect(environment.fetch(:fields).fetch(:variables)).to eq([self_id, *site_regions]) }
+        it { expect(region_declarations(program_scope, :body)).to include(*region_choices_of(call_named.call(:watch))) }
+      end
+
+      context "with a value of the block that the caller of the method reads" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}Runner.new.result { |v| Rect.new(v, 2) }.w
+        RUBY
+
+        let(:result) { definition_named.call(:result) }
+        let(:passed) { children(yield_in.call(:result), :region_arguments).map { it.fetch(:fields) } }
+        let(:block_regions) { region_ids_of_parameters(block) }
+
+        it { expect(block_regions).to eq(site_regions) }
+        it { expect(passed.map { it.fetch(:parameter) }).to eq(block_regions) }
+        it { expect(passed.map { it.fetch(:region) }).to eq(region_ids_of_parameters(result)) }
+        it { expect(region_declarations(program_scope, :body)).to include(region_of(call_named.call(:result))) }
+      end
+
+      context "with a value of the block that the called method stores" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}runner = Runner.new
+          runner.keep { |v| Rect.new(v, 2) }
+          runner.kept.w
+        RUBY
+
+        it { expect(region_ids_of_parameters(block)).to eq(site_regions) }
+        it { expect(region_declarations(program_scope, :body)).to include(region_of(call_named.call(:keep))) }
+      end
+
+      context "with a value of a Proc that its call reads" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}maker = proc { Rect.new(1, 2) }
+          maker.call.w
+        RUBY
+
+        let(:proc_call) { nodes_of_kind(tree, :proc_call).fetch(0) }
+        let(:passed) { children(proc_call, :region_arguments).map { it.fetch(:fields).fetch(:parameter) } }
+
+        it { expect(region_ids_of_parameters(block)).to eq(site_regions) }
+        it { expect(passed).to eq(site_regions) }
+        it { expect(region_declarations(program_scope, :body)).to include(region_of(call_named.call(:call))) }
+      end
+
+      context "with an object that only the block reads" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}Runner.new.run { |v| Rect.new(v, 2).w }
+        RUBY
+
+        let(:block_scope) { children(block, :body).fetch(0) }
+
+        it { expect(region_declarations(block_scope, :body)).to match([region_of(site)]) }
+        it { expect(region_ids_of_parameters(block)).to be_empty }
+      end
+
+      context "with an object that the called method gives to the block" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}last = nil
+          Runner.new.give { |r| last = r }
+          last.w
+        RUBY
+
+        let(:give_call) { call_named.call(:give) }
+
+        it { expect(children(definition_named.call(:give), :region_parameters).size).to eq(1) }
+        it { expect(region_declarations(program_scope, :body)).to include(region_of(give_call)) }
+      end
+
+      context "with a value of break" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}Runner.new.run { |v| break Rect.new(v, 2) }.w
+        RUBY
+
+        it { expect(region_ids_of_parameters(block)).to eq(site_regions) }
+        it { expect(region_ids_of_parameters(definition_named.call(:run)).size).to eq(1) }
+        it { expect(region_declarations(program_scope, :body)).to include(region_of(call_named.call(:run))) }
+      end
+
+      context "with a list that every run of the block makes longer" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}head = nil
+          Runner.new.run { head = Node.new(head) }
+          head.link
+        RUBY
+
+        let(:run) { definition_named.call(:run) }
+        let(:run_call) { call_named.call(:run) }
+        let(:head) { variable_id(program_scope, :head) }
+        let(:block_variable) { children(run, :block_parameter).fetch(0).fetch(:fields).fetch(:variable) }
+        let(:yield_region) { yield_in.call(:run).fetch(:fields).fetch(:received_region) }
+        let(:block_scope) { children(block, :body).fetch(0) }
+
+        it { expect(region_ids(block_scope, :body)).to eq(site_regions) }
+        it { expect(moves_of(block)).to eq([[site_regions.fetch(0), [head]]]) }
+        it { expect(moves_of(run)).to eq([[yield_region, [block_variable]]]) }
+        it { expect(region_declarations(program_scope, :body)).to include(received_region_of(run_call)) }
+      end
+
+      context "with an object that the called method keeps while the block replaces it" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}last = Rect.new(3, 4)
+          Runner.new.hold(last) { last = Rect.new(1, 2) }
+          last.w
+        RUBY
+
+        let(:last) { variable_id(program_scope, :last) }
+
+        it { expect(moves_of(block)).to eq([[site_regions.fetch(0), [last]]]) }
+      end
+
+      context "with a captured variable of an expanded block that every run of a loop makes again" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}def each_to(flag)
+            while flag
+              yield
+            end
+          end
+          each_to(true) do
+            rect = nil
+            $change = proc { rect = Rect.new(1, 2) }
+          end
+          $change.call
+        RUBY
+
+        let(:definitions) { nodes_of_kind(tree, :variable_definition) }
+        let(:rect) { definitions.find { it.fetch(:fields).fetch(:name) == :rect } }
+
+        it { expect(moves_of(block)).to eq([[site_regions.fetch(0), [tree.fetch(:id), rect.fetch(:id)]]]) }
+      end
+
+      context "with the environment of a closure that a captured variable keeps" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}kept = nil
+          Runner.new.run do |v|
+            kept = proc { v }
+          end
+          kept.call
+        RUBY
+
+        let(:environments) { nodes_of_kind(tree, :environment).map { it.fetch(:fields) } }
+        let(:regions) { environments.fetch(1).fetch(:regions) }
+
+        it { expect(region_ids(program_scope, :body)).to include(*regions) }
+        it { expect(environments.fetch(0).fetch(:variables)).to include(*regions) }
+      end
+    end
+
     context "with an exception in a loop" do
       let(:raising_prelude) { <<~RUBY }
         #{prelude}class Object
@@ -5333,6 +5596,52 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(environment.fetch(:fields).fetch(:variables)).to eq([error.fetch(:id)]) }
         it { expect(region_ids(while_node, :statements)).to include(*environment.fetch(:fields).fetch(:regions)) }
         it { expect(raising_sites.map { holders_of(it) }).to all(be_empty) }
+      end
+
+      context "with a Proc that reads the exception after the clause" do
+        let(:source) { <<~RUBY }
+          #{capturing_prelude}begin
+            Primitive.raise_exception(RectError.new(Rect.new(1, 2)))
+          rescue RectError => e
+            later = proc { e.rect.w }
+          end
+          later.call
+        RUBY
+
+        let(:message) { "main.rb:52: the exception rescued at line 49 is used after its rescue clause" }
+
+        it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+      end
+
+      context "with a block that gives an object of the exception" do
+        let(:source) { <<~RUBY }
+          #{capturing_prelude}begin
+            Primitive.raise_exception(RectError.new(Rect.new(1, 2)))
+          rescue RectError => e
+            later = runner.run { e.rect }
+          end
+          later.w
+        RUBY
+
+        let(:message) { "main.rb:52: the exception rescued at line 49 is used after its rescue clause" }
+
+        it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+      end
+
+      context "with a block that reads the exception and gives another object" do
+        let(:source) { <<~RUBY }
+          #{capturing_prelude}begin
+            Primitive.raise_exception(RectError.new(Rect.new(1, 2)))
+          rescue RectError => e
+            later = runner.run do
+              e.rect.w
+              Rect.new(3, 4)
+            end
+          end
+          later.w
+        RUBY
+
+        it { expect { subject }.not_to raise_error }
       end
     end
   end

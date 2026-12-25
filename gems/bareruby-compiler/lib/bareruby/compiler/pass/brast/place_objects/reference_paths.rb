@@ -11,10 +11,10 @@ module BareRuby
           # Lists the paths of instance variables and elements that lead from an object to one of the given objects. The
           # list is nil when the source does not fix the number of the paths.
           class ReferencePaths
-            def initialize(references, objects)
+            def initialize(references, objects, hidden = [])
               @references = references
               @objects = objects
-              @leading = references.leading_objects(objects)
+              @leading = references.leading_objects(objects, hidden)
             end
 
             def from(objects)
@@ -30,6 +30,8 @@ module BareRuby
             end
 
             def leads_from?(object) = @leading.key?(object)
+
+            def leads_from_variable?(variable) = @references.objects_of(variable).any? { leads_from?(it) }
 
             private
 

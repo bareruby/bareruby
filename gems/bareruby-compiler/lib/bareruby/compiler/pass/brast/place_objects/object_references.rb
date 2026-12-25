@@ -51,16 +51,27 @@ module BareRuby
             def contents(object, field) = @contents.dig(object, field)&.keys || []
 
             # The objects that can refer to one of the given objects, directly or through other objects.
-            def leading_objects(objects)
+            # References that only the hidden objects keep do not count.
+            def leading_objects(objects, hidden)
               leading = objects.to_h { [it, true] }.compare_by_identity
               loop do
                 size = leading.size
                 @contents.each do |object, fields|
+                  next if hidden.any? { it.equal?(object) }
+
                   leading[object] = true if fields.each_value.any? { |kept| kept.each_key.any? { leading.key?(it) } }
                 end
                 break if leading.size == size
               end
               leading
+            end
+
+            # Whether an object that the source refers to can be, or can keep, an object that the container refers to. A
+            # method that nothing calls has no objects, so there every source can.
+            def keeps?(source, container)
+              objects = referred_objects(source)
+              kept = referred_objects(container)
+              objects.empty? || kept.empty? || kept.any? { led_objects(source).key?(it) }
             end
 
             # Whether the variable can lead to something that one of the holders keeps, whatever way the object took.
@@ -217,9 +228,13 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::ScopeNode
                 refer(node.variables.after, permanent_self(node))
                 refer(node.parent, last_value(node.body))
-              when Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
-                   Compiler::ASTIR::BareRubyAST::NextNode
+              when Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::NextNode
                 refer(node.target, last_value(node.value)) if node.target
+              when Compiler::ASTIR::BareRubyAST::BreakNode
+                # The call that takes the block gives the value.
+                target = node.target
+                target = target.parent if target.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
+                refer(target, last_value(node.value)) if target
               when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
                    Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
                 give_arguments(node)
@@ -349,7 +364,8 @@ module BareRuby
               return [call] if creates?(call)
 
               gives_block = methods_called(call).any? { it in { kind: :builtin_def, name: :proc | :lambda } }
-              gives_block ? last_value(call.block) : methods_called(call).flat_map { objects_of(it) }
+              given = gives_block ? last_value(call.block) : methods_called(call).flat_map { objects_of(it) }
+              given + objects_of(call)
             end
 
             def attribute_write?(call)
