@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../ast_ir/bareruby_ast"
-require_relative "evaluation_order"
+require_relative "loop_keepers"
 require_relative "use_counter"
 
 module BareRuby
@@ -40,8 +40,6 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::BlockNode,
               Compiler::ASTIR::BareRubyAST::LambdaNode
             ].freeze
-            # A value of these types is not a reference, so the placement does not follow it.
-            VALUE_TYPES = %w[Bool Float Symbol never nil Int8 Int16 Int32 Int64 UInt8 UInt16 UInt32 UInt64].freeze
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one line makes each table that the placement reads
             def initialize(root)
@@ -64,12 +62,13 @@ module BareRuby
               @origins = {}.compare_by_identity
               @added = {}.compare_by_identity
               @repeated = {}.compare_by_identity
-              @literals = {}.compare_by_identity
               @taken = {}.compare_by_identity
               @kept = {}.compare_by_identity
               @moved = {}.compare_by_identity
               @passed = {}.compare_by_identity
-              @orders = {}.compare_by_identity
+              @givers = {}.compare_by_identity
+              @holders = {}.compare_by_identity
+              @keepers = LoopKeepers.new(root)
             end
 
             def place
@@ -77,15 +76,21 @@ module BareRuby
               @calls.each { (@callees[enclosing_method(it)] ||= []).concat(methods_called(it)) }
               find_flows
               check_exports
-              place_literals
               pass_regions
               add_region_parameters
-              place_moved_literals
               @calls.each { place_regions(it) }
               nil
             end
 
             private
+
+            def add_region_parameters
+              @taken.each do |definition, parameters|
+                next if LITERALS.include?(definition.class)
+
+                parameters.each { definition.region_parameters.insert_before(it) }
+              end
+            end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one traversal fills every table that the placement reads
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one traversal fills every table that the placement reads
@@ -94,7 +99,7 @@ module BareRuby
               case node
               when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then (@reads[node.variable] ||= []) << node
               when Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode
-                (@reads[self_variable(node)] ||= []) << node if reference?(node.type)
+                (@reads[self_variable(node)] ||= []) << node if ObjectReferences.reference?(node.type)
               when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode
                 (@reads[self_variable(node)] ||= []) << node if node.name == :array_element
               when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
@@ -125,9 +130,12 @@ module BareRuby
                 @calls << node
                 add_created_region(node.callee) if creates?(node)
               when Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode,
-                   Compiler::ASTIR::BareRubyAST::ProcCallNode, *LITERALS
+                   Compiler::ASTIR::BareRubyAST::ProcCallNode
                 @sources << node
                 @calls << node if node.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
+              when *LITERALS
+                @sources << node
+                add_literal_region(node)
               end
               node.sub_code_blocks.each_value do |terminal|
                 child = terminal.after
@@ -137,8 +145,6 @@ module BareRuby
                 end
               end
             end
-
-            def reference?(type) = !type.nil? && !VALUE_TYPES.include?(type.to_s.delete_suffix("?"))
 
             def receiver(call)
               return unless call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && !call.receiver.after.terminal?
@@ -277,7 +283,7 @@ module BareRuby
             end
 
             def carries?(node, clause)
-              return false if (node in { type: Symbol => type }) && !reference?(type)
+              return false if (node in { type: Symbol => type }) && !ObjectReferences.reference?(type)
 
               clause.nil? || followed?(node, clause)
             end
@@ -318,7 +324,7 @@ module BareRuby
               outer = read.variable.parent
               return false if !outer.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode) || outer.equal?(clause)
 
-              inside?(clause, outer) && reference?(read.type) && runs_after?(read, clause)
+              inside?(clause, outer) && ObjectReferences.reference?(read.type) && runs_after?(read, clause)
             end
 
             def in_ensure_clause?(node, begin_node)
@@ -381,14 +387,16 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode, Compiler::ASTIR::BareRubyAST::RescueNode then false
               when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode
                 inside?(node, clause) ||
-                  (reference?(node.type) && runs_after?(node, clause) && !reads_other_exception?(node, clause))
+                  (ObjectReferences.reference?(node.type) && runs_after?(node, clause) &&
+                   !reads_other_exception?(node, clause))
               else true
               end
             end
 
             def reads_earlier_exception?(node, clause)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode) && reference?(node.type) &&
-                !reads_exception?(node, clause) && reads_earlier_round?(node, clause)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode) &&
+                ObjectReferences.reference?(node.type) && !reads_exception?(node, clause) &&
+                reads_earlier_round?(node, clause)
             end
 
             # Two rescue clauses can take their exceptions in one variable.
@@ -543,7 +551,7 @@ module BareRuby
               methods.compact.each do |method|
                 next if method.body.after.terminal?
 
-                gives_reference = reference?(method.return_variable.type)
+                gives_reference = ObjectReferences.reference?(method.return_variable.type)
                 passed_variables(call, method, argument).each do |variable|
                   returned ||= gives_reference && @reaching.fetch(method, {}).key?(variable)
                   containers.concat(@stored.fetch(variable, {}).keys.flat_map { passed_values(call, method, it) })
@@ -671,30 +679,13 @@ module BareRuby
             end
 
             # A literal in a method that nothing calls has no type and creates no object.
-            def place_literals
-              literals = @sources.select { LITERALS.include?(it.class) }
-              literals.each { place_literal(it, flow([it], [])) if it.type }
-            end
+            def add_literal_region(literal)
+              return unless literal.type
 
-            def place_literal(literal, flow)
-              method = enclosing_method(literal)
-              _, reached, stored = flow
-              if outlives?(method, reached, stored)
-                literal.region = make_region(literal.span, literal.type)
-                @takers[literal.region] = method
-                @literals[literal] = flow
-              else
-                literal.region = declare_region(literal, literal.type, flow)
-              end
-            end
-
-            def add_region_parameters
-              @taken.each { |method, parameters| parameters.each { method.region_parameters.insert_before(it) } }
-            end
-
-            def place_moved_literals
-              moved = @literals.select { |literal, _| @repeated.key?(literal) }
-              moved.each { |literal, flow| literal.region = declare_region(literal, literal.type, flow) }
+              @calls << literal
+              region = make_region(literal.span, literal.type)
+              @created[region] = literal
+              @takers[region] = literal
             end
 
             def make_region(span, type)
@@ -707,34 +698,71 @@ module BareRuby
             # method, and the method moves the objects to its caller. A moved region changes what the callers pass, so
             # the search starts again until no path uses a region twice.
             def pass_regions
-              created = @created.transform_values { flow([it], []).last(2).reduce(:merge) }
+              created = @created.transform_values { stored_in(it) }
               loop do
                 [@taken, @moved, @passed].each(&:clear)
                 created.each { |region, stored| take_created_region(region, stored) }
-                @literals.each { |literal, flow| keep_literal(literal, flow) }
                 find_passed_regions
                 repeated = repeated_regions
-                break if repeated.empty?
-
                 repeated.each { repeat_region(it) }
+                found = find_holders
+                break if found.empty? && repeated.empty?
               end
+            end
+
+            # A loop can create an object while places still refer to the ones that it created before, so the call has
+            # one region more than those places. The number changes what the callers pass, as a moved region does.
+            def find_holders
+              found = @calls.to_h { [it, holders(it)] }.select { |call, holders| holders.size >= region_count(call) }
+              found.each { |call, holders| @holders[call] = holders }
+            end
+
+            def holders(call)
+              return [] if LITERALS.include?(call.class) || @keepers.enclosing_loops(call).empty?
+
+              flows = []
+              each_region(call) { flows << [it, region_flow(call, it)] }
+              return [] unless flows.any? { |_, flow| kept_by_loop?(call, flow) }
+
+              flows.flat_map { |parameter, (_, reached, _)| holding_variables(call, parameter, reached) }.uniq
+            end
+
+            def holding_variables(call, parameter, reached)
+              variables = reached.keys.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              @keepers.holders(call, variables, created_objects(call, parameter))
+            end
+
+            def kept_by_loop?(call, flow)
+              _, reached, stored = flow
+              return true if stored.key?(@root) || outlives?(enclosing_method(call), reached, stored)
+
+              loop_node = @keepers.enclosing_loops(call).first
+              return false unless loop_node
+
+              terminal = reading_chain(call, flow)
+              enclosing_chains(loop_node).any? { it.equal?(terminal) }
+            end
+
+            # The calls of new whose objects the call puts in the region that it passes as the parameter.
+            def created_objects(call, parameter, visited = {}.compare_by_identity)
+              return [call] if @created.key?(parameter)
+              return [] if visited.key?(parameter)
+
+              visited[parameter] = true
+              @givers.fetch(parameter).flat_map { |giver, given| created_objects(giver, given, visited) }
+            end
+
+            # Only new can store the object before it returns it.
+            def stored_in(node)
+              return {}.compare_by_identity if LITERALS.include?(node.class)
+
+              flow([node], []).last(2).reduce(:merge)
             end
 
             def take_created_region(region, stored)
               method = @takers.fetch(region)
               take_region(method, region)
               @kept[region].merge!(stored)[method] = true
-            end
-
-            # A literal uses its region as a call uses the regions that it passes.
-            def keep_literal(literal, flow)
-              region = literal.region
-              method = @takers.fetch(region)
-              return keep(moved_keepers(method), method, *flow.drop(1)) if @repeated.key?(literal)
-
-              take_region(method, region)
-              @passed[literal] = { region => region }.compare_by_identity
-              keep(@kept.fetch(region), method, *flow.drop(1))
             end
 
             # A region that a method takes adds a region to every call of the method, and the caller can take that one
@@ -769,22 +797,32 @@ module BareRuby
             def passed_uses
               uses = {}.compare_by_identity
               @passed.each do |call, regions|
-                regions.group_by(&:last).each do |region, passed|
-                  callees = passed.map { |parameter, _| @takers.fetch(parameter) }
+                callees_by_region(regions).each do |region, callees|
                   (uses[region] ||= {}.compare_by_identity)[call] = callees.tally.each_value.max
                 end
               end
               uses
             end
 
+            def callees_by_region(regions)
+              callees = {}.compare_by_identity
+              regions.each do |parameter, passed|
+                passed.each { (callees[it] ||= []) << @takers.fetch(parameter) }
+              end
+              callees
+            end
+
             def repeat_region(region)
               @passed.each do |call, regions|
-                repeated = regions.select { |_, passed| passed.equal?(region) }
+                repeated = regions.select { |_, passed| passed.any? { it.equal?(region) } }
                 repeated.each_key { (@repeated[call] ||= {}.compare_by_identity)[it] = true }
               end
             end
 
+            # A literal creates its object in the region that it takes itself.
             def methods_called(call)
+              return [call] if LITERALS.include?(call.class)
+
               methods = [call.callee]
               methods << call.nil_callee if call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode)
               methods.compact
@@ -796,8 +834,9 @@ module BareRuby
               return unless outlives?(method, reached, stored)
 
               repeated = @repeated.dig(call, parameter)
-              keepers = repeated ? moved_keepers(method) : @kept.fetch(passed_region(call, method, parameter))
-              keep(keepers, method, reached, stored, raised)
+              regions = passed_regions(call, method, parameter) unless repeated
+              keepers = repeated ? [moved_keepers(method)] : regions.map { @kept.fetch(it) }
+              keepers.each { keep(it, method, reached, stored, raised) }
             end
 
             def keep_received_region(call)
@@ -854,12 +893,29 @@ module BareRuby
 
             # A recursive call passes a region that the method around it already takes, because a new region for every
             # call would add region parameters without end.
-            def passed_region(call, method, parameter)
+            def passed_regions(call, method, parameter)
+              regions = added_regions(call, method, parameter)
+              regions.each do |region|
+                take_region(method, region)
+                give_region(call, parameter, region)
+              end
+              (@passed[call] ||= {}.compare_by_identity)[parameter] = regions
+            end
+
+            def added_regions(call, method, parameter)
               added = (@added[call] ||= {}.compare_by_identity)
-              region = added[parameter] ||= origin_region(method, parameter) || shared_region(method, parameter) ||
-                                            add_region(call, method, parameter)
-              take_region(method, region)
-              (@passed[call] ||= {}.compare_by_identity)[parameter] = region
+              regions = added[parameter] ||=
+                [origin_region(method, parameter) || shared_region(method, parameter)].compact
+              regions << add_region(call, method, parameter) until regions.size >= region_count(call)
+              regions
+            end
+
+            def region_count(call) = @holders.fetch(call, []).size + 1
+
+            def give_region(call, parameter, region)
+              givers = (@givers[region] ||= [])
+              given = givers.any? { |giver, passed| giver.equal?(call) && passed.equal?(parameter) }
+              givers << [call, parameter] unless given
             end
 
             def add_region(call, method, parameter)
@@ -911,11 +967,10 @@ module BareRuby
             def place_regions(call)
               place_created_exception(call) if call.is_a?(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode)
               each_region(call) do |parameter|
-                region = @passed.dig(call, parameter)
-                region ||= declare_region(call, parameter.type, region_flow(call, parameter))
-                argument = Compiler::ASTIR::BareRubyAST::RegionArgumentNode.new(span: call.span, parameter:, region:)
-                call.region_arguments.insert_before(argument)
+                regions = @passed.dig(call, parameter) || declare_regions(call, parameter)
+                pass_regions_to(call, parameter, regions)
               end
+              @holders.fetch(call, []).each { call.region_holders.insert_before(region_holder(call, it)) }
               call.received_region = declare_region(call, nil, received_flow(call)) if receives?(call)
             end
 
@@ -923,6 +978,30 @@ module BareRuby
             def place_created_exception(raise_node)
               raise_node.region = exception_region(raise_node, raise_node.exception_class)
               insert_region(innermost_chain([raise_node]), raise_node.region)
+            end
+
+            def pass_regions_to(call, parameter, regions)
+              return call.region = regions.first if LITERALS.include?(call.class)
+
+              regions.each { call.region_arguments.insert_before(region_argument(call, parameter, it)) }
+            end
+
+            def region_argument(call, parameter, region)
+              Compiler::ASTIR::BareRubyAST::RegionArgumentNode.new(span: call.span, parameter:, region:)
+            end
+
+            def region_holder(call, variable)
+              base = Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span: call.span, variable:)
+              base.type = variable.type
+              holder = Compiler::ASTIR::BareRubyAST::RegionHolderNode.new(span: call.span, path: [])
+              holder.base.insert_before(base)
+              holder
+            end
+
+            def declare_regions(call, parameter)
+              flow = region_flow(call, parameter)
+              count = kept_by_loop?(call, flow) ? region_count(call) : 1
+              Array.new(count) { declare_region(call, parameter.type, flow) }
             end
 
             def declare_region(call, type, flow)
@@ -957,51 +1036,8 @@ module BareRuby
 
             def reading_chain(call, flow)
               positions, reached = flow
-              innermost_chain([call, *positions, *keeping_loops(call, reached)])
-            end
-
-            # A loop keeps the object when the next run of its body can read a variable that refers to it, so the region
-            # cannot be in the body.
-            def keeping_loops(call, reached)
               variables = reached.keys.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
-              frame = enclosing_frame(call)
-              order = @orders[frame] ||= EvaluationOrder.new(frame)
-              enclosing_loops(call, frame).select { |node| variables.any? { order.read_from_start?(node, it) } }
-            end
-
-            def enclosing_frame(node)
-              node = node.parent
-              node = node.parent until node.parent.nil? || frame?(node)
-              node
-            end
-
-            def frame?(node)
-              case node
-              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
-                   Compiler::ASTIR::BareRubyAST::LambdaNode
-                true
-              else false
-              end
-            end
-
-            # Retry runs only the statements of a begin again.
-            def enclosing_loops(node, frame)
-              loops = []
-              until node.equal?(frame)
-                name = node.sub_code_block_name
-                node = node.parent
-                loops << node if repeats?(node, name)
-              end
-              loops
-            end
-
-            def repeats?(node, name)
-              case node
-              when Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode then true
-              else
-                name == :statements && (node.is_a?(Compiler::ASTIR::BareRubyAST::ForNode) ||
-                                        node.is_a?(Compiler::ASTIR::BareRubyAST::BeginNode))
-              end
+              innermost_chain([call, *positions, *@keepers.loops(call, variables)])
             end
 
             def insert_region(terminal, region)

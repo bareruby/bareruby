@@ -43,6 +43,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     include(id: raise_node.fetch(:fields).fetch(:region), kind: :exception_region, fields: { type: })
   end
 
+  def region_choices_of(site)
+    ids = children(site, :region_arguments).map { it.fetch(:fields).fetch(:region) }
+    ids.map { include(id: it, fields: { name: nil, type: :Rect }) }
+  end
+
+  def holders_of(site)
+    children(site, :region_holders).map do |holder|
+      base = children(holder, :base).fetch(0)
+      [base.fetch(:fields).fetch(:variable), *holder.fetch(:fields).fetch(:path)]
+    end
+  end
+
+  def variable_id(scope, name)
+    children(scope, :variables).find { it.fetch(:fields).fetch(:name) == name }.fetch(:id)
+  end
+
   describe "#run" do
     subject(:pass) { described_class.new(bareruby_ast).run }
 
@@ -417,7 +433,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       let(:array_region) { literal_region(arrays.fetch(0), :"Array[Rect?]") }
 
-      it { expect(region_declarations(program_scope, :body)).to match([array_region, *sites.map { region_of(it) }]) }
+      it { expect(region_declarations(program_scope, :body)).to match([*sites.map { region_of(it) }, array_region]) }
     end
 
     context "with an object passed to a method that returns the parameter only through a recursive call" do
@@ -446,7 +462,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       let(:array_region) { literal_region(arrays.fetch(0), :"Array[Rect]") }
 
-      it { expect(region_declarations(program_scope, :body)).to match([array_region, *sites.map { region_of(it) }]) }
+      it { expect(region_declarations(program_scope, :body)).to match([*sites.map { region_of(it) }, array_region]) }
     end
 
     context "with an object that receives a call to a method that returns self through super" do
@@ -4149,7 +4165,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           end
         RUBY
 
-        it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+        it { expect(region_declarations(program_scope, :body)).to match(region_choices_of(sites.fetch(0))) }
       end
 
       context "with a read in the condition of the loop" do
@@ -4183,7 +4199,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           end
         RUBY
 
-        it { expect(region_declarations(program_scope, :body)).to match([region_of(sites.fetch(0))]) }
+        it { expect(region_declarations(program_scope, :body)).to match(region_choices_of(sites.fetch(0))) }
       end
 
       context "with an inner loop that keeps the object and an outer loop that does not" do
@@ -4233,6 +4249,150 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       let(:while_node) { nodes_of_kind(tree, :while).fetch(0) }
 
       it { expect(region_declarations(while_node, :statements)).to match([region_of(sites.fetch(0))]) }
+    end
+
+    context "with an object that a variable keeps while a loop creates the next one" do
+      let(:loop_prelude) { <<~RUBY }
+        #{prelude}class NilClass
+          def w = 0
+        end
+        flag = true
+      RUBY
+      let(:site) { sites.fetch(0) }
+
+      context "with a variable that some runs of the body assign" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}max = nil
+          while flag
+            r = Rect.new(1, 2)
+            max = r if flag
+          end
+          max.w
+        RUBY
+
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(region_declarations(program_scope, :body)).to match(region_choices_of(site)) }
+        it { expect(holders_of(site)).to eq([[variable_id(program_scope, :max)]]) }
+      end
+
+      context "with a variable that takes the object of the last run" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}current = nil
+          while flag
+            previous = current
+            current = Rect.new(1, 2)
+            previous.w
+          end
+        RUBY
+
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(region_declarations(program_scope, :body)).to match(region_choices_of(site)) }
+        it { expect(holders_of(site)).to eq([[variable_id(program_scope, :previous)]]) }
+      end
+
+      context "with two variables that take the objects of the last two runs" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}second = nil
+          third = nil
+          while flag
+            first = second
+            second = third
+            third = Rect.new(1, 2)
+            first.w
+          end
+        RUBY
+
+        let(:holders) { %i[second first].map { [variable_id(program_scope, it)] } }
+
+        it { expect(region_choices_of(site).size).to eq(3) }
+        it { expect(region_declarations(program_scope, :body)).to match(region_choices_of(site)) }
+        it { expect(holders_of(site)).to match_array(holders) }
+      end
+
+      context "with a variable read only after the loop" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}r = nil
+          while flag
+            r = Rect.new(1, 2)
+          end
+          r.w
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(site)]) }
+        it { expect(region_choices_of(site).size).to eq(1) }
+        it { expect(holders_of(site)).to be_empty }
+      end
+
+      context "with a variable read as an earlier argument of the call that takes the object" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}def pick(a, b, flag) = flag ? a : b
+          r = Rect.new(3, 4)
+          while flag
+            r = pick(r, Rect.new(1, 2), flag)
+          end
+        RUBY
+
+        let(:site) { sites.fetch(1) }
+
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(holders_of(site)).to eq([[variable_id(program_scope, :r)]]) }
+      end
+
+      context "with a method that creates the object" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}def make = Rect.new(1, 2)
+          max = nil
+          while flag
+            r = make
+            max = r if flag
+          end
+          max.w
+        RUBY
+
+        let(:site) { nodes_of_kind(program_scope, :while).flat_map { nodes_of_kind(it, :call) }.fetch(0) }
+
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(region_declarations(program_scope, :body)).to match(region_choices_of(site)) }
+        it { expect(holders_of(site)).to eq([[variable_id(program_scope, :max)]]) }
+      end
+
+      context "with a method that returns the object after the loop" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}def largest(flag)
+            max = nil
+            while flag
+              r = Rect.new(1, 2)
+              max = r if flag
+            end
+            max
+          end
+          largest(flag).w
+        RUBY
+
+        let(:method_name) { ->(node) { node.fetch(:fields).fetch(:name) } }
+        let(:largest) { nodes_of_kind(tree, :method_definition).find { method_name.call(it) == :largest } }
+        let(:largest_call) { calls.find { method_name.call(it) == :largest } }
+
+        it { expect(children(largest, :region_parameters)).to match(region_choices_of(site)) }
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(region_declarations(program_scope, :body)).to match(region_choices_of(largest_call)) }
+        it { expect(region_choices_of(largest_call).size).to eq(2) }
+      end
+
+      context "with an object that every run of the body stops reading" do
+        let(:source) { <<~RUBY }
+          #{loop_prelude}while flag
+            r = Rect.new(1, 2)
+            s = r
+            s.w
+          end
+        RUBY
+
+        let(:while_node) { nodes_of_kind(tree, :while).fetch(0) }
+
+        it { expect(region_declarations(while_node, :statements)).to match([region_of(site)]) }
+        it { expect(holders_of(site)).to be_empty }
+      end
     end
   end
 end

@@ -9442,8 +9442,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             ::BareRuby::ArrayRegion<float, 1> region_25{};
             ::BareRuby::ArrayRegion<float, 2> region_26{};
             ::BareRuby::ArrayRegion<::BareRuby::aot::Pin_1*, 2> region_27{};
-            ::BareRuby::ArrayRegion<uint8_t, 2> region_28{};
-            ::BareRuby::aot::Pin_1 region_29{};
+            ::BareRuby::aot::Pin_1 region_28{};
+            ::BareRuby::ArrayRegion<uint8_t, 2> region_29{};
             a_13 = region_21.assign({1, 2, 3});
             b_14 = ::BareRuby::aot::length_3(a_13);
             c_15 = region_22.assign({::BareRuby::Nilable<int32_t>{true, 1}, ::BareRuby::Nilable<int32_t>{}});
@@ -9451,8 +9451,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             ::BareRuby::ArrayRegion<bool, 2> region_30{};
             e_17 = ::BareRuby::aot::length_4(region_30.assign({false, false}));
             f_18 = (arg_31 = region_25.assign({1.5f}), arg_32 = region_26.assign({2.5f, 3.5f}), region_24.assign({arg_31, arg_32}));
-            g_19 = region_27.assign({::BareRuby::aot::new_2(&region_29, 1), nullptr});
-            h_20 = region_28.assign({static_cast<uint8_t>(true), 2});
+            g_19 = region_27.assign({::BareRuby::aot::new_2(&region_28, 1), nullptr});
+            h_20 = region_29.assign({static_cast<uint8_t>(true), 2});
           }
         }
       CPP
@@ -12323,12 +12323,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           ::BareRuby::aot::ListError_1* exception_34{};
           ::BareRuby::Array<int32_t>* arg_35{};
           ::BareRuby::aot::Range_2* arg_36{};
-          ::BareRuby::ArrayRegion<int32_t, 2>* region_31 = \
+          ::BareRuby::aot::ListError_1* region_31 = ::BareRuby::allocate_exception<::BareRuby::aot::ListError_1>();
+          ::BareRuby::ArrayRegion<int32_t, 2>* region_32 = \
         ::BareRuby::allocate_exception<::BareRuby::ArrayRegion<int32_t, 2>>();
-          ::BareRuby::aot::Range_2* region_32 = ::BareRuby::allocate_exception<::BareRuby::aot::Range_2>();
-          ::BareRuby::aot::ListError_1* region_33 = ::BareRuby::allocate_exception<::BareRuby::aot::ListError_1>();
-          exception_34 = (arg_35 = region_31->assign({4, value_30}), arg_36 = &(*region_32 = \
-        ::BareRuby::aot::Range_2{value_30, 6, false}), ::BareRuby::aot::new_3(region_33, arg_35, arg_36));
+          ::BareRuby::aot::Range_2* region_33 = ::BareRuby::allocate_exception<::BareRuby::aot::Range_2>();
+          exception_34 = (arg_35 = region_32->assign({4, value_30}), arg_36 = &(*region_33 = \
+        ::BareRuby::aot::Range_2{value_30, 6, false}), ::BareRuby::aot::new_3(region_31, arg_35, arg_36));
           if (::BareRuby::handled != nullptr && ::BareRuby::handled != exception_34) std::terminate();
           throw exception_34;
         }
