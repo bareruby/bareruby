@@ -1588,7 +1588,7 @@ module BareRuby
 
             def primitive_type(node)
               case node.name
-              in :array_length then :Int32
+              in :array_length | :pointer_size then :Int32
               in :array_element then element_read_type(element_type(@self_variable.type))
               in :array_store then chain_type(node.arguments.before.value)
               end
@@ -1609,8 +1609,9 @@ module BareRuby
             end
 
             def primitive_codes(node, arguments)
-              array = @names.fetch(@self_variable)
+              array = @names[@self_variable]
               case node.name
+              in :pointer_size then ["static_cast<int32_t>(sizeof(void*))"]
               in :array_length then ["#{array}->length"]
               in :array_element then [element_code(node, array, *arguments)]
               in :array_store then store_codes(array, *arguments)

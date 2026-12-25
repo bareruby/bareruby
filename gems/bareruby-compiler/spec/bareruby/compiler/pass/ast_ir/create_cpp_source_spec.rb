@@ -10338,5 +10338,41 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to include(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with a read of the size of a pointer" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def pointer_size = Primitive.pointer_size
+        a = pointer_size
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t pointer_size_1(::BareRuby::aot::Object*);
+        int32_t pointer_size_1(::BareRuby::aot::Object* self_2) {
+          return static_cast<int32_t>(sizeof(void*));
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_3{&main_object};
+            int32_t a_4{};
+            a_4 = ::BareRuby::aot::pointer_size_1(self_3);
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end
