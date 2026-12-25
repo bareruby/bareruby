@@ -4499,6 +4499,137 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
       it { expect(y_definition[:fields].fetch(:type)).to eq(:"Proc[() -> Int32?]") }
     end
 
+    context "with blocks that a super without a block hands to a method that returns them" do
+      let(:source) { <<~RUBY }
+        #{prelude}class A
+          def self.m(&b) = b
+        end
+        class B < A
+          def self.m = super
+        end
+        v = 1
+        x = B.m { v }
+        y = B.m { 2.5 }
+        v = nil
+      RUBY
+
+      let(:block_node) { nodes_of_kind(statements.fetch(5), :block).fetch(0) }
+      let(:local_variable_read_node) { nodes_of_kind(block_node, :local_variable_read).fetch(0) }
+      let(:x_definition) { variable_definitions.fetch(2) }
+      let(:y_definition) { variable_definitions.fetch(3) }
+
+      it do
+        expect(local_variable_read_node[:fields].fetch(:type)).to eq(:Int32?)
+        expect(x_definition[:fields].fetch(:type)).to eq(:"Proc[() -> Int32?]")
+        expect(y_definition[:fields].fetch(:type)).to eq(:"Proc[() -> Float]")
+      end
+    end
+
+    context "with blocks that a super in a default value hands to a method that returns them" do
+      let(:source) { <<~RUBY }
+        #{prelude}class A
+          def self.m(&b) = b
+        end
+        class B < A
+          def self.m(a = super()) = a
+        end
+        v = 1
+        x = B.m { v }
+        y = B.m { 2.5 }
+        v = nil
+      RUBY
+
+      let(:x_definition) { variable_definitions.fetch(2) }
+      let(:y_definition) { variable_definitions.fetch(3) }
+
+      it do
+        expect(x_definition[:fields].fetch(:type)).to eq(:"Proc[() -> Int32?]")
+        expect(y_definition[:fields].fetch(:type)).to eq(:"Proc[() -> Float]")
+      end
+    end
+
+    context "with super that passes a block to a method whose super reaches a method that passes it on with &" do
+      let(:source) { <<~RUBY }
+        #{prelude}class A
+          def self.g(&b) = b
+          def self.m(&) = g(&)
+        end
+        class B < A
+          def self.m = super
+        end
+        class C < B
+          def self.m
+            v = 1
+            x = super { v }
+            v = nil
+            x
+          end
+        end
+        y = C.m
+      RUBY
+
+      let(:y_definition) { variable_definitions.fetch(1) }
+
+      it { expect(y_definition[:fields].fetch(:type)).to eq(:"Proc[() -> Int32?]") }
+    end
+
+    context "with a super of a module that reaches a method that returns the block or one that yields" do
+      let(:source) { <<~RUBY }
+        #{prelude}module Keep
+          def m(&b) = b
+        end
+        module Call
+          def m = yield
+        end
+        module Inherit
+          def m = super
+        end
+        class P
+          include Keep
+          include Inherit
+          def self.new = Primitive.new_instance
+        end
+        class Q
+          include Call
+          include Inherit
+          def self.new = Primitive.new_instance
+        end
+        v = 1
+        x = P.new.m { v }
+        y = Q.new.m { v }
+        v = nil
+      RUBY
+
+      let(:x_definition) { variable_definitions.fetch(2) }
+      let(:y_definition) { variable_definitions.fetch(3) }
+
+      it do
+        expect(x_definition[:fields].fetch(:type)).to eq(:"Proc[() -> Int32?]")
+        expect(y_definition[:fields].fetch(:type)).to eq(:Int32)
+      end
+    end
+
+    context "with a yield in a method whose body defines a method with a super" do
+      let(:source) { <<~RUBY }
+        #{prelude}class A
+          def self.m(&b) = b
+        end
+        class B < A
+          def self.m
+            def n = super
+            yield
+          end
+        end
+        v = 1
+        x = B.m { v }
+        v = nil
+      RUBY
+
+      let(:x_definition) { variable_definitions.fetch(2) }
+
+      it { expect(x_definition[:fields].fetch(:type)).to eq(:Int32) }
+    end
+
     context "with || whose left side is an integer and whose right side is a float" do
       let(:source) { <<~RUBY }
         v = 1
