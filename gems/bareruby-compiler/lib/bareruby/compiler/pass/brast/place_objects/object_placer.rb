@@ -423,11 +423,10 @@ module BareRuby
               method = enclosing_method(call)
               _, reached, stored = region_flow(call, parameter)
               return unless outlives?(method, reached, stored)
-              return move(method, stored) if @repeated.dig(call, parameter)
 
-              passed = passed_region(call, method, parameter)
-              @kept[passed].merge!(stored)
-              @kept[passed][method] = true if reached.key?(method)
+              repeated = @repeated.dig(call, parameter)
+              keepers = repeated ? moved_keepers(method) : @kept.fetch(passed_region(call, method, parameter))
+              keep(keepers, method, reached, stored)
             end
 
             def keep_received_region(call)
@@ -435,14 +434,16 @@ module BareRuby
               return unless receives?(call)
 
               _, reached, stored = received_flow(call)
-              move(method, stored) if outlives?(method, reached, stored)
+              keep(moved_keepers(method), method, reached, stored) if outlives?(method, reached, stored)
             end
 
             def outlives?(method, reached, stored) = !method.nil? && (stored.any? || reached.key?(method))
 
-            # The value of the method is always one of the places that the moved objects are reached from.
-            def move(method, stored)
-              (@moved[method] ||= { method => true }.compare_by_identity).merge!(stored)
+            def moved_keepers(method) = @moved[method] ||= {}.compare_by_identity
+
+            def keep(keepers, method, reached, stored)
+              keepers.merge!(stored)
+              keepers[method] = true if reached.key?(method)
             end
 
             def receives?(call) = methods_called(call).any? { @moved.key?(it) }
@@ -496,8 +497,12 @@ module BareRuby
               @kept[region] = {}.compare_by_identity
             end
 
+            # Every call of new puts its own object in the region it takes for it, so what initialize creates needs
+            # another region.
             def origin_region(method, parameter)
-              parameter = @origins[parameter] until parameter.nil? || @takers.fetch(parameter).equal?(method)
+              until parameter.nil? || (@takers.fetch(parameter).equal?(method) && !@created.key?(parameter))
+                parameter = @origins[parameter]
+              end
               parameter
             end
 
@@ -539,7 +544,7 @@ module BareRuby
               method = enclosing_method(call)
               if outlives?(method, reached, stored)
                 insert_region(method.body.after.body, region)
-                method.moved_regions.insert_before(moved_region(region))
+                add_moved_region(method, region, stored.keys)
               else
                 insert_region(stored.key?(@root) ? @root.programs : innermost_chain([call, *positions]), region)
               end
@@ -552,8 +557,12 @@ module BareRuby
               following.insert_before(region)
             end
 
-            def moved_region(region)
-              Compiler::ASTIR::BareRubyAST::MovedRegionNode.new(span: region.span, region:, destinations: [])
+            # The value of new reaches the object of a NewInstanceNode, so it is not one more destination.
+            def add_moved_region(method, region, containers)
+              destinations = containers.grep_v(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
+              method.moved_regions.insert_before(
+                Compiler::ASTIR::BareRubyAST::MovedRegionNode.new(span: region.span, region:, destinations:)
+              )
             end
           end
         end

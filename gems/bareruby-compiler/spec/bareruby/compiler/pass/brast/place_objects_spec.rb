@@ -1798,5 +1798,132 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(moved_regions.size).to eq(2) }
       end
     end
+
+    context "with a recursive method that stores an object in each call" do
+      let(:storing_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Node
+          attr_accessor :child
+        end
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:program_calls) { calls - method_definitions.flat_map { nodes_of_kind(it, :call) } }
+      let(:definition) { method_definitions.select { it.fetch(:fields).fetch(:name) == method_name }.last }
+      let(:definition_scope) { children(definition, :body).fetch(0) }
+      let(:definition_calls) { nodes_of_kind(definition, :call) }
+      let(:moved_regions) { children(definition, :moved_regions).map { it.fetch(:fields) } }
+      let(:destinations) { moved_regions.map { it.fetch(:destinations) } }
+
+      context "with a parameter that the objects are stored in" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def fill(done, node)
+            node.child = Node.new
+            fill(true, node) unless done
+            nil
+          end
+          node = Node.new
+          fill(false, node)
+          node.child
+          nil
+        RUBY
+
+        let(:method_name) { :fill }
+        let(:parameter) { children(definition, :positional_parameters).fetch(1).fetch(:fields).fetch(:variable) }
+        let(:fill_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :fill } }
+
+        it { expect(destinations).to match([[parameter], [parameter]]) }
+        it { expect(region_declarations(program_scope, :body)).to include(received_region_of(fill_call)) }
+      end
+
+      context "with self that the objects are stored in" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}class Node
+            def fill(done)
+              @child = Node.new
+              fill(true) unless done
+              nil
+            end
+          end
+          node = Node.new
+          node.fill(false)
+          node.child
+          nil
+        RUBY
+
+        let(:method_name) { :fill }
+        let(:self_variable) { children(definition_scope, :variables).fetch(0).fetch(:id) }
+
+        it { expect(destinations).to match([[self_variable], [self_variable]]) }
+      end
+
+      context "with a global variable that the objects are stored in" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def keep(done)
+            $node = Node.new
+            keep(true) unless done
+            nil
+          end
+          keep(false)
+          nil
+        RUBY
+
+        let(:method_name) { :keep }
+
+        it { expect(destinations).to match([[tree.fetch(:id)], [tree.fetch(:id)]]) }
+        it { expect(region_declarations(tree, :programs)).to match([received_region_of(program_calls.fetch(0))]) }
+      end
+
+      context "with a caller that returns only the nil that the method gives" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def fill(done, node)
+            node.child = Node.new
+            fill(true, node) unless done
+            nil
+          end
+          def measure
+            fill(false, Node.new)
+          end
+          measure
+        RUBY
+
+        let(:method_name) { :measure }
+
+        it { expect(moved_regions).to be_empty }
+      end
+
+      context "with initialize that creates an object of the same class" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}class Node
+            def initialize(done)
+              @child = Node.new(true) unless done
+            end
+          end
+          node = Node.new(false)
+          node.child
+          nil
+        RUBY
+
+        let(:method_name) { :initialize }
+        let(:self_variable) { children(definition_scope, :variables).fetch(0).fetch(:id) }
+        let(:site) { definition_calls.fetch(0) }
+        let(:expected_regions) { [region_of(site, :Node), received_region_of(site)] }
+        let(:node_new) { method_definitions.find { it.fetch(:id) == site.fetch(:fields).fetch(:callee) } }
+        let(:new_scope) { children(node_new, :body).fetch(0) }
+        let(:new_instance) { nodes_of_kind(node_new, :new_instance).fetch(0) }
+        let(:program_site) { program_calls.find { it.fetch(:fields).fetch(:name) == :new } }
+        let(:program_regions) { [region_of(program_site, :Node), received_region_of(program_site)] }
+        let(:received_region) { new_instance.fetch(:fields).fetch(:received_region) }
+        let(:new_moved_regions) { children(node_new, :moved_regions).map { it.fetch(:fields) } }
+
+        it { expect(region_declarations(definition_scope, :body)).to match(expected_regions) }
+        it { expect(destinations).to match([[self_variable], [self_variable]]) }
+        it { expect(children(node_new, :region_parameters)).to match([include(fields: { name: nil, type: :Node })]) }
+        it { expect(region_declarations(new_scope, :body)).to match([received_region_of(new_instance)]) }
+        it { expect(new_moved_regions).to match([{ region: received_region, destinations: [] }]) }
+        it { expect(region_declarations(program_scope, :body)).to match(program_regions) }
+      end
+    end
   end
 end
