@@ -131,6 +131,17 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(children(block_body, :body).map { it[:kind] }).to eq(%i[integer nil]) }
     end
 
+    context "with a call that passes a block to a method with an empty body" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a); end
+        m(5) { 1 }
+      RUBY
+
+      let(:inlined) { statements.fetch(3) }
+
+      it { expect(children(inlined, :body).map { it[:kind] }).to eq(%i[write write nil]) }
+    end
+
     context "with a call that passes a block to a method that yields in a loop and may read a local unassigned" do
       let(:source) { <<~RUBY }
         #{prelude}class Integer
