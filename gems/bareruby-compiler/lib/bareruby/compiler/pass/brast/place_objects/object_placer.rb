@@ -83,6 +83,7 @@ module BareRuby
               @unbounded = {}.compare_by_identity
               @packed = {}.compare_by_identity
               @containers = {}.compare_by_identity
+              @strings = {}.compare_by_identity
               @packing = []
               @literals = []
               @variables = {}.compare_by_identity
@@ -1415,6 +1416,7 @@ module BareRuby
               each_region(call) do |parameter|
                 regions = @passed.dig(call, parameter) || declare_regions(call, parameter)
                 pass_regions_to(call, parameter, regions)
+                find_loops_around(call, parameter, regions)
               end
               place_holders(call)
               call.received_region = pack_region(call, nil, received_flow(call)) if receives?(call)
@@ -1491,17 +1493,34 @@ module BareRuby
               chains.reject { CLAUSE_CHAINS.include?(it.sub_code_block_name) }.last
             end
 
-            # A loop packs its objects in a region outside it, and a loop around it can pack that region again.
-            def pack_loops
-              until @packed.empty?
-                loop_node = @packed.each_key.max_by { enclosing_chains(it).size }
-                packed = @packed.delete(loop_node)
-                @packing << loop_node
-                flow = merged_flow(packed.map(&:last))
-                loop_node.received_region = pack_region(loop_node, nil, flow)
-                packed.unshift([loop_node.received_region, flow])
-                packed.each { |region, kept| move_in_loop(loop_node, region, kept) }
+            # The bytes of a string are on the stack of the run that makes it even when its String is outside the loop,
+            # so every loop between the two packs the bytes.
+            def find_loops_around(call, parameter, regions)
+              return unless parameter.type == :String
+
+              flow = region_flow(call, parameter)
+              regions.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode).each do |region|
+                loops = @keepers.enclosing_loops(call).reject { inside?(region, it) }
+                loops.each { ((@strings[it] ||= {}.compare_by_identity)[region] ||= []) << flow }
               end
+            end
+
+            def pack_loops
+              pack_objects(@packed.each_key.max_by { enclosing_chains(it).size }) until @packed.empty?
+              @strings.each do |loop_node, regions|
+                @packing << loop_node
+                regions.each { |region, flows| move_in_loop(loop_node, region, merged_flow(flows)) }
+              end
+            end
+
+            # A loop packs its objects in a region outside it, and a loop around it can pack that region again.
+            def pack_objects(loop_node)
+              packed = @packed.delete(loop_node)
+              @packing << loop_node
+              flow = merged_flow(packed.map(&:last))
+              loop_node.received_region = pack_region(loop_node, nil, flow)
+              packed.unshift([loop_node.received_region, flow])
+              packed.each { |region, kept| move_in_loop(loop_node, region, kept) }
             end
 
             def merged_flow(flows)
