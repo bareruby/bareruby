@@ -1127,11 +1127,8 @@ module BareRuby
               @mismatched_callees << [call, :callee] if callee && !parameters
               @mismatched_callees << [call, :nil_callee] if call.nil_callee && !nil_parameters
               if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
-                deferred = [callee, call.nil_callee].compact.any? do |method_definition|
-                  parameter = method_definition.block_parameter.after
-                  next true if method_definition in { kind: :builtin_def, name: :proc | :lambda }
-
-                  !parameter.terminal? && parameter.variable.name
+                deferred = [callee, call.nil_callee].compact.any? do |reached|
+                  (reached in { kind: :builtin_def, name: :proc | :lambda }) || keeps_block?(reached)
                 end
                 retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
                 infer_block(block, deferred)
@@ -1208,9 +1205,7 @@ module BareRuby
               mismatched = callee && !parameters
               @mismatched_callees << [super_node, :callee] if mismatched
               if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
-                parameter = callee&.block_parameter&.after
-                named = parameter && !parameter.terminal? && parameter.variable.name
-                deferred = (callee in { kind: :builtin_def, name: :proc | :lambda }) || named
+                deferred = (callee in { kind: :builtin_def, name: :proc | :lambda }) || (callee && keeps_block?(callee))
                 retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
                 infer_block(block, deferred)
               end
@@ -1839,17 +1834,34 @@ module BareRuby
               [callee, parameters]
             end
 
-            # rubocop:disable-next Metrics/AbcSize -- one method builds the block part of a tuple from the literals of the Proc type the call passes
             def block_key(method_definition, block_type)
               return [] if block_type == :nil
               return [nil, nil] unless proc_type?(block_type)
 
               base = non_nil_type(block_type)
               strict = proc_members(base).any? { lambda_literal?(it) || !it.keyword_parameters.after.terminal? }
-              return [proc_origins(block_type)] if method_definition.block_parameter.after.variable.name || strict
+              return [proc_origins(block_type)] if strict || keeps_block?(method_definition)
 
               parameter_types, _keyword_types, return_type = proc_parts(base)
               [parameter_types.size, proc_signature(return_type)]
+            end
+
+            # The name alone does not decide, because a block that & passes on can reach a method that stores it.
+            def keeps_block?(method_definition)
+              parameter = method_definition.block_parameter.after
+              return false if parameter.terminal?
+
+              !parameter.variable.name.nil? || reads_variable?(method_definition.body.after, parameter.variable)
+            end
+
+            def reads_variable?(node, variable)
+              return true if node in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode[variable: ^variable]
+
+              node.sub_code_blocks.each_value.any? do |terminal_node|
+                child = terminal_node.after
+                child = child.after until child.terminal? || reads_variable?(child, variable)
+                !child.terminal?
+              end
             end
 
             def callee_type(callee, block_type, literal_type)

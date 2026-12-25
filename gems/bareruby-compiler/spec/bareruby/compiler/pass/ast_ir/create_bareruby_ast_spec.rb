@@ -5672,6 +5672,72 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       end
     end
 
+    context "with & without an expression in a call, in a call in a block and in super" do
+      let(:source) { <<~RUBY }
+        def f(&) = g(&)
+        def h(&)
+          g { g(&) }
+          super(&)
+        end
+      RUBY
+
+      let(:f_method) { statements.fetch(0) }
+      let(:f_method_scope) { children(f_method, :body).fetch(0) }
+      let(:f_parameter) { children(f_method, :block_parameter).fetch(0) }
+      let(:f_call) { children(f_method_scope, :body).fetch(0) }
+      let(:block_argument_node) { children(f_call, :block).fetch(0) }
+      let(:local_variable_read_node) { children(block_argument_node, :expression).fetch(0) }
+      let(:h_method) { statements.fetch(1) }
+      let(:h_method_scope) { children(h_method, :body).fetch(0) }
+      let(:h_parameter) { children(h_method, :block_parameter).fetch(0) }
+      let(:outer_call) { children(h_method_scope, :body).fetch(0) }
+      let(:block_scope) { children(children(outer_call, :block).fetch(0), :body).fetch(0) }
+      let(:inner_call) { children(block_scope, :body).fetch(0) }
+      let(:block_argument_node2) { children(inner_call, :block).fetch(0) }
+      let(:local_variable_read_node2) { children(block_argument_node2, :expression).fetch(0) }
+      let(:super_node) { children(h_method_scope, :body).fetch(1) }
+      let(:block_argument_node3) { children(super_node, :block).fetch(0) }
+      let(:local_variable_read_node3) { children(block_argument_node3, :expression).fetch(0) }
+
+      it do # rubocop:disable Metrics/BlockLength
+        expect(children(f_method, :block_parameter).size).to eq(1)
+        expect(children(f_method_scope, :variables).size).to eq(3)
+        expect(children(f_call, :block).size).to eq(1)
+
+        expect(block_argument_node[:kind]).to eq(:block_argument)
+        expect(block_argument_node[:line]).to eql(1)
+        expect(block_argument_node[:fields].compact).to be_empty
+        expect(populated_blocks(block_argument_node).keys).to contain_exactly(:expression)
+        expect(children(block_argument_node, :expression).size).to eq(1)
+
+        expect(local_variable_read_node[:kind]).to eq(:local_variable_read)
+        expect(local_variable_read_node[:line]).to eql(1)
+        expect(local_variable_read_node[:fields].compact.size).to eq(1)
+        expect(local_variable_read_node[:fields].fetch(:variable)).to eql(f_parameter[:fields].fetch(:variable))
+        expect(populated_blocks(local_variable_read_node)).to be_empty
+
+        expect(children(h_method, :block_parameter).size).to eq(1)
+        expect(children(h_method_scope, :variables).size).to eq(3)
+
+        expect(block_argument_node2[:kind]).to eq(:block_argument)
+        expect(block_argument_node2[:line]).to eql(3)
+        expect(children(block_argument_node2, :expression).size).to eq(1)
+
+        expect(local_variable_read_node2[:kind]).to eq(:local_variable_read)
+        expect(local_variable_read_node2[:line]).to eql(3)
+        expect(local_variable_read_node2[:fields].fetch(:variable)).to eql(h_parameter[:fields].fetch(:variable))
+
+        expect(super_node[:kind]).to eq(:super)
+        expect(block_argument_node3[:kind]).to eq(:block_argument)
+        expect(block_argument_node3[:line]).to eql(4)
+        expect(children(block_argument_node3, :expression).size).to eq(1)
+
+        expect(local_variable_read_node3[:kind]).to eq(:local_variable_read)
+        expect(local_variable_read_node3[:line]).to eql(4)
+        expect(local_variable_read_node3[:fields].fetch(:variable)).to eql(h_parameter[:fields].fetch(:variable))
+      end
+    end
+
     context "with block_given? in a method without a block parameter" do
       let(:source) { <<~RUBY }
         def m
