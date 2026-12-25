@@ -4389,6 +4389,27 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
       end
     end
 
+    context "with a method that yields in a default value and calls its block parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        def f(x = yield, &b) = b.call
+        y = f { 2.5 }
+      RUBY
+
+      let(:f_method_scope) { children(statements.fetch(3), :body).fetch(0) }
+      let(:x_definition) { children(f_method_scope, :variables).fetch(1) }
+      let(:b_definition) { children(f_method_scope, :variables).fetch(2) }
+      let(:y_definition) { variable_definitions.fetch(1) }
+
+      it do
+        expect(x_definition[:fields].fetch(:type)).to eq(:Float)
+        expect(b_definition[:fields].fetch(:type)).to eq(:"Proc[() -> Float]")
+        expect(y_definition[:fields].fetch(:type)).to eq(:Float)
+      end
+    end
+
     context "with a method that passes its block on with & to a method that yields" do
       let(:source) { <<~RUBY }
         #{prelude}def g = yield

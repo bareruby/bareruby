@@ -233,10 +233,11 @@ module BareRuby
                   statements(receiver).each { definition.receiver.insert_before(it) }
                   definition.body.insert_before(scope)
                   @jump_targets << definition
+                  # Not in the order of the source, since a yield in a default value looks for the block parameter.
+                  declared_block_parameter(parameters, scope).each { definition.block_parameter.insert_before(it) }
                   parameter_nodes = parameters(parameters, scope)
                   parameter_nodes[:positional_parameters].each { definition.positional_parameters.insert_before(it) }
                   parameter_nodes[:keyword_parameters].each { definition.keyword_parameters.insert_before(it) }
-                  parameter_nodes[:block_parameter].each { definition.block_parameter.insert_before(it) }
                   @scopes << scope
                   statements(body).each { scope.body.insert_before(it) }
                   @scopes.pop
@@ -402,10 +403,10 @@ module BareRuby
                   scope = scope_node(span, locals, with_self: false)
                   return_variable = return_variable(scope)
                   block = Compiler::ASTIR::BareRubyAST::BlockNode.new(span:, trailing_comma:, return_variable:)
+                  declared_block_parameter(parameters, scope).each { block.block_parameter.insert_before(it) }
                   parameter_nodes = parameters(parameters, scope)
                   parameter_nodes[:positional_parameters].each { block.positional_parameters.insert_before(it) }
                   parameter_nodes[:keyword_parameters].each { block.keyword_parameters.insert_before(it) }
-                  parameter_nodes[:block_parameter].each { block.block_parameter.insert_before(it) }
                   @scopes << scope
                   @jump_targets << block
                   statements(body).each { scope.body.insert_before(it) }
@@ -417,10 +418,10 @@ module BareRuby
                   scope = scope_node(span, locals, with_self: false)
                   return_variable = return_variable(scope)
                   lambda_node = Compiler::ASTIR::BareRubyAST::LambdaNode.new(span:, return_variable:)
+                  declared_block_parameter(parameters, scope).each { lambda_node.block_parameter.insert_before(it) }
                   parameter_nodes = parameters(parameters, scope)
                   parameter_nodes[:positional_parameters].each { lambda_node.positional_parameters.insert_before(it) }
                   parameter_nodes[:keyword_parameters].each { lambda_node.keyword_parameters.insert_before(it) }
-                  parameter_nodes[:block_parameter].each { lambda_node.block_parameter.insert_before(it) }
                   @scopes << scope
                   @jump_targets << lambda_node
                   statements(body).each { scope.body.insert_before(it) }
@@ -512,15 +513,20 @@ module BareRuby
                 argument_nodes
               end
 
+              def declared_block_parameter(prism_parameters, scope_node)
+                prism_parameters = prism_parameters.parameters if prism_parameters in Prism::BlockParametersNode
+                @scopes << scope_node
+                statements(prism_parameters&.block).tap { @scopes.pop }
+              end
+
               def parameters(prism_parameters, scope_node)
                 case prism_parameters
-                in nil then { positional_parameters: [], keyword_parameters: [], block_parameter: [] }
+                in nil then { positional_parameters: [], keyword_parameters: [] }
                 in Prism::BlockParametersNode[parameters:] then parameters(parameters, scope_node)
-                in Prism::ParametersNode[requireds:, optionals:, posts:, keywords:, block:]
+                in Prism::ParametersNode[requireds:, optionals:, posts:, keywords:]
                   @scopes << scope_node
                   { positional_parameters: [*requireds, *optionals, *posts].map { node(it) },
-                    keyword_parameters: keywords.map { node(it) },
-                    block_parameter: [block].compact.map { node(it) } }.tap { @scopes.pop }
+                    keyword_parameters: keywords.map { node(it) } }.tap { @scopes.pop }
                 end
               end
 

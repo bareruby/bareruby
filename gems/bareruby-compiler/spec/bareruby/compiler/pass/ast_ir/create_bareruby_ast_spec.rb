@@ -5726,6 +5726,52 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       end
     end
 
+    context "with yield in the default values of methods with a block parameter" do
+      let(:source) { <<~RUBY }
+        def f(x = yield, &b) = x
+        def g(x = yield, &) = x
+        def h(x: yield, &b) = x
+        def i(x: yield, &) = x
+      RUBY
+
+      let(:method_scopes) { statements.map { |method| children(method, :body).fetch(0) } }
+      let(:block_parameters) { statements.map { |method| children(method, :block_parameter).fetch(0) } }
+      let(:yield_nodes) { statements.map { |method| nodes_of_kind(method, :yield).fetch(0) } }
+      let(:block_variables) { block_parameters.map { |parameter| parameter[:fields].fetch(:variable) } }
+      let(:f_b_definition) { children(method_scopes.fetch(0), :variables).fetch(2) }
+      let(:h_b_definition) { children(method_scopes.fetch(2), :variables).fetch(2) }
+
+      it do
+        expect(statements.map { |method| children(method, :block_parameter).size }).to eq([1, 1, 1, 1])
+        expect(method_scopes.map { |scope| children(scope, :variables).size }).to eq([4, 4, 4, 4])
+        expect(block_parameters.map { |parameter| parameter[:line] }).to eq([1, 2, 3, 4])
+
+        expect(f_b_definition[:fields].fetch(:name)).to eq(:b)
+        expect(block_variables.fetch(0)).to eql(f_b_definition.fetch(:id))
+        expect(h_b_definition[:fields].fetch(:name)).to eq(:b)
+        expect(block_variables.fetch(2)).to eql(h_b_definition.fetch(:id))
+
+        expect(yield_nodes.map { |node| node[:fields].fetch(:block_parameter) }).to eq(block_variables)
+      end
+    end
+
+    context "with block_given? and super in the default values of methods with a block parameter" do
+      let(:source) { <<~RUBY }
+        def f(x = block_given?, &b) = x
+        def g(x = super(), &b) = x
+        def h(x = super, &) = x
+      RUBY
+
+      let(:method_scopes) { statements.map { |method| children(method, :body).fetch(0) } }
+      let(:block_parameters) { statements.map { |method| children(method, :block_parameter).fetch(0) } }
+
+      it do
+        expect(statements.map { |method| children(method, :block_parameter).size }).to eq([1, 1, 1])
+        expect(method_scopes.map { |scope| children(scope, :variables).size }).to eq([4, 4, 4])
+        expect(block_parameters.map { |parameter| parameter[:line] }).to eq([1, 2, 3])
+      end
+    end
+
     context "with & without an expression in a call, in a call in a block and in super" do
       let(:source) { <<~RUBY }
         def f(&) = g(&)
