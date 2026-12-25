@@ -336,6 +336,39 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(statements.fetch(3)[:kind]).to eq(:call) }
     end
 
+    context "with a call that passes a block to a method that passes it on with &" do
+      let(:source) { <<~RUBY }
+        #{prelude}def g = yield
+        def m(&) = g(&)
+        m { 1 }
+      RUBY
+
+      it { expect(statements.fetch(4)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that passes it on with & in a block" do
+      let(:source) { <<~RUBY }
+        #{prelude}def g = yield
+        def m(&)
+          g { g(&) }
+        end
+        m { 1 }
+      RUBY
+
+      let(:method_definition) { statements.fetch(3) }
+      let(:parameter_node) { children(method_definition, :block_parameter).fetch(0) }
+      let(:method_scope) { children(method_definition, :body).fetch(0) }
+      let(:inlined) { children(method_scope, :body).fetch(0) }
+      let(:block_argument_node) { nodes_of_kind(inlined, :block_argument).fetch(0) }
+      let(:local_variable_read_node) { children(block_argument_node, :expression).fetch(0) }
+
+      it do
+        expect(statements.fetch(4)[:kind]).to eq(:call)
+        expect(inlined[:kind]).to eq(:statements)
+        expect(local_variable_read_node[:fields].fetch(:variable)).to eql(parameter_node[:fields].fetch(:variable))
+      end
+    end
+
     context "with a call that passes a block to a method that forwards its arguments" do
       let(:source) { <<~RUBY }
         #{prelude}def m(...) = yield

@@ -115,6 +115,8 @@ module BareRuby
               case node
               when Compiler::ASTIR::BareRubyAST::ReturnNode then node.target.equal?(definition)
               when Compiler::ASTIR::BareRubyAST::YieldNode then in_block
+              when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode
+                nodes(definition.block_parameter).any? { it.variable.equal?(node.variable) }
               else reads_self?(node)
               end
             end
