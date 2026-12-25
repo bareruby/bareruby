@@ -935,12 +935,12 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::ClassVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode |
-                 Compiler::ASTIR::BareRubyAST::CallNode | Compiler::ASTIR::BareRubyAST::ClassNode |
-                 Compiler::ASTIR::BareRubyAST::ModuleNode | Compiler::ASTIR::BareRubyAST::SingletonClassNode
+                 Compiler::ASTIR::BareRubyAST::CallNode | Compiler::ASTIR::BareRubyAST::SuperNode |
+                 Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
+                 Compiler::ASTIR::BareRubyAST::SingletonClassNode
                 node.type
               in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)
               in Compiler::ASTIR::BareRubyAST::ReturnNode then :never
-              in Compiler::ASTIR::BareRubyAST::SuperNode then node.callee.return_variable.type
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then instance_type(node)
               end
             end
@@ -1335,8 +1335,8 @@ module BareRuby
 
             # A receiver that is not passed is still evaluated.
             def receiver_operands(node, path)
-              receiver = node.receiver.before
-              return [] if receiver.terminal?
+              receiver = receiver(node)
+              return [] unless receiver
 
               self_type = self_variable(path.first.body.after).type
               [[receiver, receiver, valueless?(self_type) ? self_type : expression_type(receiver)]]
@@ -1353,7 +1353,16 @@ module BareRuby
               [lines, comma_code([*evaluations, code, codes[written]])]
             end
 
-            def assigned_value(node) = (node.arguments.before.value.before if node.attribute_write)
+            # A super has no receiver of its own and passes the self of the method around it.
+            def receiver(node)
+              return if node.is_a?(Compiler::ASTIR::BareRubyAST::SuperNode) || node.receiver.after.terminal?
+
+              node.receiver.before
+            end
+
+            def attribute_write?(node) = node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && node.attribute_write
+
+            def assigned_value(node) = (node.arguments.before.value.before if attribute_write?(node))
 
             def path_type(node, path)
               return expression_type(assigned_value(node)) if node.attribute_write
@@ -1389,7 +1398,7 @@ module BareRuby
 
             # The value of an assignment to an attribute is not the value its method returns, so the rows give none.
             def row_code(node, row, codes)
-              type = node.attribute_write ? :nil : node.type
+              type = attribute_write?(node) ? :nil : node.type
               typed_value(path_invocation(node, call_path(node, row), codes), row.return_variable.type, type)
             end
 
@@ -1400,9 +1409,9 @@ module BareRuby
             end
 
             def passed_values(node, (callee, variables))
-              receiver = node.receiver.before
+              receiver = receiver(node)
               values = variables.zip(chain(node.arguments).map { it.value.before })
-              receiver.terminal? ? values : [[self_variable(callee.body.after), receiver], *values]
+              receiver ? [[self_variable(callee.body.after), receiver], *values] : values
             end
 
             def passed_code(value, codes, type) = argument_code(codes[value], expression_type(value), type)
@@ -1510,12 +1519,18 @@ module BareRuby
               case node
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode[region:]
                 [new_instance_lines(node, indent), (region_code(region) if value_used)]
-              in Compiler::ASTIR::BareRubyAST::SuperNode
-                lines, codes, evaluations = lowered_operands(argument_pairs(node), indent)
-                [lines, comma_code([*evaluations, invocation(node, node.callee, codes)])]
+              in Compiler::ASTIR::BareRubyAST::SuperNode then lowered_super(node, indent, value_used:)
               in _ if skipped_call?(node) then lowered(node.receiver.before, indent)
               else lowered_method_call(node, indent, value_used:)
               end
+            end
+
+            def lowered_super(node, indent, value_used:)
+              path = value_path(node)
+              return lowered_path(node, path, {}, indent, value_used:) if nil_rows?(node, path)
+
+              lines, codes, evaluations = lowered_operands(argument_pairs(node), indent)
+              [lines, comma_code([*evaluations, invocation(node, node.callee, codes)])]
             end
 
             def lowered_method_call(node, indent, value_used:)
