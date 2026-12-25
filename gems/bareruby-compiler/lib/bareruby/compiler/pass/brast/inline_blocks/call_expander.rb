@@ -64,7 +64,7 @@ module BareRuby
               receiver_write = write(callee_scope.variables.after, receiver_values)
               arguments = detach_chain(@call.arguments)
               argument_writes = arguments.map { write(duplicated(it.parameter), detach_chain(it.value)) }
-              [receiver_write, *argument_writes, *default_writes(argument_writes), *nil_writes(locals)]
+              [receiver_write, *argument_writes, *nil_writes(locals), *default_writes(argument_writes)]
             end
 
             def duplicated(variable)
@@ -154,7 +154,7 @@ module BareRuby
               pairs = argument_parameters(yield_node, block)
               bound = pairs.filter_map(&:last)
               arguments = pairs.flat_map { argument_statements(*it) }
-              [*arguments, *parameter_writes(block, bound), *nil_writes(block_locals(block))]
+              [*arguments, *nil_writes(block_locals(block)), *parameter_writes(block, bound)]
             end
 
             def retarget_jumps(block, body, statements)
