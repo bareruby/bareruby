@@ -1218,7 +1218,7 @@ module BareRuby
             def branching_call(node)
               _lines, codes, evaluations = branch_operands(node, nil)
               ways = [value_path(node), nil_path(node)].map { path_code(node, it, codes) }
-              comma_code([*evaluations, "(#{receiver_test(node, codes)} ? #{ways.join(" : ")})"])
+              comma_code([*evaluations, "(#{value_test(node.receiver.before, codes)} ? #{ways.join(" : ")})"])
             end
 
             def path_code(node, path, codes)
@@ -1232,7 +1232,7 @@ module BareRuby
               inner = "#{indent}  "
               lines, codes, evaluations = branch_operands(node, indent)
               lines.concat(evaluations.map { "#{indent}#{it};" })
-              lines.push("#{indent}if (#{receiver_test(node, codes)}) {",
+              lines.push("#{indent}if (#{value_test(node.receiver.before, codes)}) {",
                          *path_lines(node, value_path(node), codes, destination, inner))
               return lines << "#{indent}}" if node.safe_navigation && destination.nil?
 
@@ -1259,10 +1259,9 @@ module BareRuby
               lowered_operands(operands, indent, held ? receiver : nil)
             end
 
-            def receiver_test(node, codes)
-              receiver = node.receiver.before
-              type = expression_type(receiver)
-              code = codes.fetch(receiver)
+            def value_test(value, codes)
+              type = expression_type(value)
+              code = codes.fetch(value)
               return operand(code) if nilable_class?(type)
 
               type == :Bool? ? "#{operand(code)} != 2" : presence_code(code, type)
@@ -1277,19 +1276,21 @@ module BareRuby
             end
 
             # A receiver that is not passed is still evaluated.
-            def receiver_operand(node, path)
+            def receiver_operands(node, path)
               receiver = node.receiver.before
+              return [] if receiver.terminal?
+
               self_type = self_variable(path.first.body.after).type
-              [receiver, receiver, valueless?(self_type) ? self_type : expression_type(receiver)]
+              [[receiver, receiver, valueless?(self_type) ? self_type : expression_type(receiver)]]
             end
 
             # The value of an assignment to an attribute is the value assigned, whatever its method returns.
             def lowered_path(node, path, held, indent, value_used:)
-              operands = [receiver_operand(node, path), *argument_operands(node)].reject { held.key?(it.first) }
+              operands = [*receiver_operands(node, path), *argument_operands(node)].reject { held.key?(it.first) }
               written = assigned_value(node) if value_used
-              lines, codes, evaluations = lowered_operands(operands, indent, written)
+              lines, codes, evaluations = lowered_operands(operands, indent, nilable_argument(node, path) || written)
               codes = held.merge(codes)
-              code = path_invocation(node, path, codes)
+              code = chosen_row_code(node, path, codes)
               code = "static_cast<void>(#{code})" if written && codes[written].nil?
               [lines, comma_code([*evaluations, code, codes[written]])]
             end
@@ -1297,14 +1298,53 @@ module BareRuby
             def assigned_value(node) = (node.arguments.before.value.before if node.attribute_write)
 
             def path_type(node, path)
-              node.attribute_write ? expression_type(assigned_value(node)) : path.first.return_variable.type
+              return expression_type(assigned_value(node)) if node.attribute_write
+
+              nil_rows?(node, path) ? node.type : path.first.return_variable.type
             end
 
-            def path_invocation(node, (callee, variables), codes)
-              values = [node.receiver.before, *chain(node.arguments).map { it.value.before }]
-              passed = [self_variable(callee.body.after), *variables]
-              codes = passed.zip(values).to_h { |variable, value| [variable, passed_code(value, codes, variable.type)] }
-              invocation(node, callee, codes)
+            # The rows that take nil belong to the way where the receiver is not nil.
+            def nil_rows?(node, path) = path.first.equal?(node.callee) && chain(node.nil_argument_paths).any?(&:callee)
+
+            def nilable_argument(node, path)
+              return unless nil_rows?(node, path)
+
+              chain(node.arguments).map { it.value.before }.find { nilable?(expression_type(it)) }
+            end
+
+            # The paths come in the order of the number of their nil arguments, so the last one is tested first. A path
+            # without a row goes to the row that takes the values.
+            def chosen_row_code(node, path, codes)
+              return path_invocation(node, path, codes) unless nil_rows?(node, path)
+
+              value_row = row_code(node, node.callee, codes)
+              chain(node.nil_argument_paths).reduce(value_row) do |otherwise, nil_path|
+                code = nil_path.callee ? row_code(node, nil_path.callee, codes) : value_row
+                code == otherwise ? otherwise : "(#{value_tests(node, nil_path, codes)} ? #{otherwise} : #{code})"
+              end
+            end
+
+            def value_tests(node, nil_path, codes)
+              arguments = chain(node.arguments).values_at(*nil_path.nil_arguments)
+              arguments.map { value_test(it.value.before, codes) }.join(" || ")
+            end
+
+            # The value of an assignment to an attribute is not the value its method returns, so the rows give none.
+            def row_code(node, row, codes)
+              type = node.attribute_write ? :nil : node.type
+              typed_value(path_invocation(node, call_path(node, row), codes), row.return_variable.type, type)
+            end
+
+            def path_invocation(node, path, codes)
+              values = passed_values(node, path)
+              codes = values.to_h { |variable, value| [variable, passed_code(value, codes, variable.type)] }
+              invocation(node, path.first, codes)
+            end
+
+            def passed_values(node, (callee, variables))
+              receiver = node.receiver.before
+              values = variables.zip(chain(node.arguments).map { it.value.before })
+              receiver.terminal? ? values : [[self_variable(callee.body.after), receiver], *values]
             end
 
             def passed_code(value, codes, type) = argument_code(codes[value], expression_type(value), type)
@@ -1421,8 +1461,9 @@ module BareRuby
             end
 
             def lowered_method_call(node, indent, value_used:)
-              if nilable_receiver?(node) || (value_used && node.attribute_write)
-                return lowered_path(node, value_path(node) || nil_path(node), {}, indent, value_used:)
+              path = value_path(node) || nil_path(node)
+              if nilable_receiver?(node) || (value_used && node.attribute_write) || (path && nil_rows?(node, path))
+                return lowered_path(node, path, {}, indent, value_used:)
               end
 
               lines, codes, evaluations = lowered_operands(call_operands(node), indent)

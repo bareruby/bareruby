@@ -8152,5 +8152,278 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("led.native.hpp")).to eq(led_header) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with native methods whose argument is an integer or nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Bool }
+          Primitive.native_def :show, function: :show_int, returns: nil, parameters: { value: Int }
+          Primitive.native_def :show, function: :show_nil, returns: nil, parameters: { value: nil }
+        end
+        class Integer
+          Primitive.native_def :==, function: :eq_int, returns: Bool, parameters: { self: Int, other: Int }
+          Primitive.native_def :==, function: :eq_nil, returns: Bool, parameters: { self: Int, other: nil }
+          Primitive.native_def :<=>, function: :cmp_int, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :<=>, function: :cmp_nil, returns: nil, parameters: { self: Int, other: nil }
+          Primitive.native_def :+, function: :plus_int, returns: Int, parameters: { self: Int, other: Int }
+        end
+        def maybe(c) = c ? 3 : nil
+        x = maybe(true)
+        show(3 == x)
+        show(3 == maybe(false))
+        show(3 <=> x)
+        show(3 <=> maybe(false))
+        show(3 + x)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        ::BareRuby::Nilable<int32_t> maybe_1(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> maybe_1(::BareRuby::aot::Object* self_2, bool c_3) {
+          if (c_3) {
+            return ::BareRuby::Nilable<int32_t>{true, 3};
+          } else {
+            return ::BareRuby::Nilable<int32_t>{};
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_4{&main_object};
+            ::BareRuby::Nilable<int32_t> x_5{};
+            ::BareRuby::Nilable<int32_t> arg_6{};
+            ::BareRuby::Nilable<int32_t> arg_7{};
+            ::BareRuby::Nilable<int32_t> arg_8{};
+            ::BareRuby::Nilable<int32_t> arg_9{};
+            ::BareRuby::Nilable<int32_t> arg_10{};
+            ::BareRuby::Nilable<int32_t> arg_11{};
+            x_5 = ::BareRuby::aot::maybe_1(self_4, true);
+            ::BareRuby::Object::show((arg_6 = x_5, (arg_6.present ? ::BareRuby::Integer::eq_int(3, arg_6.value) \
+        : ::BareRuby::Integer::eq_nil(3))));
+            ::BareRuby::Object::show((arg_7 = ::BareRuby::aot::maybe_1(self_4, false), (arg_7.present ? \
+        ::BareRuby::Integer::eq_int(3, arg_7.value) : ::BareRuby::Integer::eq_nil(3))));
+            (arg_9 = (arg_8 = x_5, (arg_8.present ? ::BareRuby::Nilable<int32_t>{true, ::BareRuby::Integer::cmp_int(3, \
+        arg_8.value)} : (::BareRuby::Integer::cmp_nil(3), ::BareRuby::Nilable<int32_t>{}))), (arg_9.present ? \
+        static_cast<void>(::BareRuby::Object::show_int(arg_9.value)) \
+        : static_cast<void>(::BareRuby::Object::show_nil())));
+            (arg_11 = (arg_10 = ::BareRuby::aot::maybe_1(self_4, false), (arg_10.present ? \
+        ::BareRuby::Nilable<int32_t>{true, ::BareRuby::Integer::cmp_int(3, arg_10.value)} \
+        : (::BareRuby::Integer::cmp_nil(3), ::BareRuby::Nilable<int32_t>{}))), (arg_11.present ? \
+        static_cast<void>(::BareRuby::Object::show_int(arg_11.value)) \
+        : static_cast<void>(::BareRuby::Object::show_nil())));
+            ::BareRuby::Object::show_int(::BareRuby::Integer::plus_int(3, x_5.value));
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(bool value) { std::puts(value ? "true" : "false"); }
+        void BareRuby::Object::show_int(int32_t value) { std::printf("%d\\n", value); }
+        void BareRuby::Object::show_nil() { std::puts("nil"); }
+        bool BareRuby::Integer::eq_int(int32_t self, int32_t other) { return self == other; }
+        bool BareRuby::Integer::eq_nil(int32_t) { return false; }
+        int32_t BareRuby::Integer::cmp_int(int32_t self, int32_t other) { return (self > other) - (self < other); }
+        void BareRuby::Integer::cmp_nil(int32_t) {}
+        int32_t BareRuby::Integer::plus_int(int32_t self, int32_t other) { return self + other; }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("true\nfalse\n0\nnil\n6\n") }
+    end
+
+    context "with native methods of which two arguments may be nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :pick, function: :int_int, returns: Int, parameters: { a: Int, b: Bool }
+          Primitive.native_def :pick, function: :nil_int, returns: Int, parameters: { a: nil, b: Bool }
+          Primitive.native_def :pick, function: :nil_nil, returns: Int, parameters: { a: nil, b: nil }
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        def number(c) = c ? 1 : nil
+        def flag(c) = c ? false : nil
+        show(pick(number(true), flag(true)))
+        show(pick(number(false), flag(true)))
+        show(pick(number(false), flag(false)))
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        ::BareRuby::Nilable<int32_t> number_1(::BareRuby::aot::Object*, bool);
+        uint8_t flag_2(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> number_1(::BareRuby::aot::Object* self_3, bool c_4) {
+          if (c_4) {
+            return ::BareRuby::Nilable<int32_t>{true, 1};
+          } else {
+            return ::BareRuby::Nilable<int32_t>{};
+          }
+        }
+        uint8_t flag_2(::BareRuby::aot::Object* self_5, bool c_6) {
+          if (c_6) {
+            return static_cast<uint8_t>(false);
+          } else {
+            return 2;
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_7{&main_object};
+            ::BareRuby::Nilable<int32_t> arg_8{};
+            uint8_t arg_9{};
+            ::BareRuby::Nilable<int32_t> arg_10{};
+            uint8_t arg_11{};
+            ::BareRuby::Nilable<int32_t> arg_12{};
+            uint8_t arg_13{};
+            ::BareRuby::Object::show((arg_8 = ::BareRuby::aot::number_1(self_7, true), \
+        arg_9 = ::BareRuby::aot::flag_2(self_7, true), (arg_8.present || arg_9 != 2 ? (arg_9 != 2 ? (arg_8.present ? \
+        ::BareRuby::Object::int_int(arg_8.value, arg_9 == 1) : ::BareRuby::Object::nil_int(arg_9 == 1)) \
+        : ::BareRuby::Object::int_int(arg_8.value, arg_9 == 1)) : ::BareRuby::Object::nil_nil())));
+            ::BareRuby::Object::show((arg_10 = ::BareRuby::aot::number_1(self_7, false), \
+        arg_11 = ::BareRuby::aot::flag_2(self_7, true), (arg_10.present || arg_11 != 2 ? (arg_11 != 2 ? \
+        (arg_10.present ? ::BareRuby::Object::int_int(arg_10.value, arg_11 == 1) \
+        : ::BareRuby::Object::nil_int(arg_11 == 1)) : ::BareRuby::Object::int_int(arg_10.value, arg_11 == 1)) \
+        : ::BareRuby::Object::nil_nil())));
+            ::BareRuby::Object::show((arg_12 = ::BareRuby::aot::number_1(self_7, false), \
+        arg_13 = ::BareRuby::aot::flag_2(self_7, false), (arg_12.present || arg_13 != 2 ? (arg_13 != 2 ? \
+        (arg_12.present ? ::BareRuby::Object::int_int(arg_12.value, arg_13 == 1) \
+        : ::BareRuby::Object::nil_int(arg_13 == 1)) : ::BareRuby::Object::int_int(arg_12.value, arg_13 == 1)) \
+        : ::BareRuby::Object::nil_nil())));
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        int32_t BareRuby::Object::int_int(int32_t a, bool b) { return a * 10 + b; }
+        int32_t BareRuby::Object::nil_int(bool b) { return 20 + b; }
+        int32_t BareRuby::Object::nil_nil() { return 30; }
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("10\n20\n30\n") }
+    end
+
+    context "with native methods whose receiver and argument may both be nil and an attribute that takes nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :level=, function: :level, returns: nil, parameters: { value: Int }
+          Primitive.native_def :level=, function: :level_nil, returns: Bool, parameters: { value: nil }
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Bool }
+        end
+        class NilClass
+          Primitive.native_def :==, function: :eq_int, returns: Bool, parameters: { other: Int }
+        end
+        class Integer
+          Primitive.native_def :==, function: :eq_int, returns: Bool, parameters: { self: Int, other: Int }
+          Primitive.native_def :==, function: :eq_nil, returns: Bool, parameters: { self: Int, other: nil }
+        end
+        def maybe(c) = c ? 3 : nil
+        x = maybe(true)
+        show(x == maybe(true))
+        show(x == maybe(false))
+        show(maybe(false) == x)
+        x&.==(maybe(true))
+        y = (self.level = maybe(false))
+        self.level = x
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        ::BareRuby::Nilable<int32_t> maybe_1(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> maybe_1(::BareRuby::aot::Object* self_2, bool c_3) {
+          if (c_3) {
+            return ::BareRuby::Nilable<int32_t>{true, 3};
+          } else {
+            return ::BareRuby::Nilable<int32_t>{};
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_4{&main_object};
+            ::BareRuby::Nilable<int32_t> x_5{};
+            ::BareRuby::Nilable<int32_t> y_6{};
+            ::BareRuby::Nilable<int32_t> arg_7{};
+            ::BareRuby::Nilable<int32_t> arg_8{};
+            ::BareRuby::Nilable<int32_t> arg_9{};
+            ::BareRuby::Nilable<int32_t> arg_10{};
+            ::BareRuby::Nilable<int32_t> arg_11{};
+            ::BareRuby::Nilable<int32_t> arg_12{};
+            ::BareRuby::Nilable<int32_t> arg_13{};
+            ::BareRuby::Nilable<int32_t> arg_14{};
+            ::BareRuby::Nilable<int32_t> arg_15{};
+            ::BareRuby::Nilable<int32_t> arg_16{};
+            x_5 = ::BareRuby::aot::maybe_1(self_4, true);
+            ::BareRuby::Object::show((arg_7 = x_5, arg_8 = ::BareRuby::aot::maybe_1(self_4, true), (arg_7.present ? \
+        (arg_8.present ? ::BareRuby::Integer::eq_int(arg_7.value, arg_8.value) \
+        : ::BareRuby::Integer::eq_nil(arg_7.value)) : ::BareRuby::NilClass::eq_int(arg_8.value))));
+            ::BareRuby::Object::show((arg_9 = x_5, arg_10 = ::BareRuby::aot::maybe_1(self_4, false), (arg_9.present ? \
+        (arg_10.present ? ::BareRuby::Integer::eq_int(arg_9.value, arg_10.value) \
+        : ::BareRuby::Integer::eq_nil(arg_9.value)) : ::BareRuby::NilClass::eq_int(arg_10.value))));
+            ::BareRuby::Object::show((arg_11 = ::BareRuby::aot::maybe_1(self_4, false), arg_12 = x_5, \
+        (arg_11.present ? (arg_12.present ? ::BareRuby::Integer::eq_int(arg_11.value, arg_12.value) \
+        : ::BareRuby::Integer::eq_nil(arg_11.value)) : ::BareRuby::NilClass::eq_int(arg_12.value))));
+            arg_13 = x_5;
+            if (arg_13.present) {
+              (arg_14 = ::BareRuby::aot::maybe_1(self_4, true), (arg_14.present ? \
+        static_cast<uint8_t>(::BareRuby::Integer::eq_int(arg_13.value, arg_14.value)) \
+        : static_cast<uint8_t>(::BareRuby::Integer::eq_nil(arg_13.value))));
+            }
+            y_6 = (arg_15 = ::BareRuby::aot::maybe_1(self_4, false), (arg_15.present ? \
+        static_cast<void>(::BareRuby::Object::level(arg_15.value)) \
+        : static_cast<void>(::BareRuby::Object::level_nil())), arg_15);
+            (arg_16 = x_5, (arg_16.present ? static_cast<void>(::BareRuby::Object::level(arg_16.value)) \
+        : static_cast<void>(::BareRuby::Object::level_nil())));
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::level(int32_t value) { std::printf("level %d\\n", value); }
+        bool BareRuby::Object::level_nil() { return std::puts("level nil") >= 0; }
+        void BareRuby::Object::show(bool value) { std::puts(value ? "true" : "false"); }
+        bool BareRuby::NilClass::eq_int(int32_t) { return false; }
+        bool BareRuby::Integer::eq_int(int32_t self, int32_t other) { return self == other; }
+        bool BareRuby::Integer::eq_nil(int32_t) { return false; }
+      CPP
+
+      let(:expected_output) { "true\nfalse\nfalse\nlevel nil\nlevel 3\n" }
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
+    end
   end
 end
