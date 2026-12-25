@@ -9,13 +9,16 @@ module BareRuby
       class BareRubyAST
         class SuperNode < NodeBase
           attr_reader :forwarding
-          attr_accessor :callee, :received_region
+          attr_accessor :callee, :received_region, :type
 
+          # The sub code blocks stay one literal per line as in the other node classes.
+          # rubocop:disable-next Metrics/MethodLength
           def initialize(span:, forwarding:)
             super(span:)
             @forwarding = forwarding
             @callee = nil
             @received_region = nil
+            @type = nil
             @sub_code_blocks = {
               arguments: SubCodeBlockTerminalNode.new(self, :arguments),
               block: SubCodeBlockTerminalNode.new(self, :block),
@@ -31,7 +34,7 @@ module BareRuby
 
           def deconstruct_keys(_keys)
             { span:, arguments:, block:, nil_argument_paths:, region_arguments:, forwarding:, callee:,
-              received_region: }
+              received_region:, type: }
           end
 
           def redirect_references(copies)

@@ -736,7 +736,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
                 node.type = infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then node.type = infer_call(node)
-              in Compiler::ASTIR::BareRubyAST::SuperNode then infer_super(node)
+              in Compiler::ASTIR::BareRubyAST::SuperNode then node.type = infer_super(node)
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then infer_new_instance(node)
               in Compiler::ASTIR::BareRubyAST::ProcCallNode then infer_proc_call(node)
               in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then infer_raise_exception(node)

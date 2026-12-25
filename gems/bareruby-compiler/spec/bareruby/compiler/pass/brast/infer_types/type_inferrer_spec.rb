@@ -58477,9 +58477,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node[:kind]).to eq(:super)
         expect(super_node[:line]).to eql(12)
-        expect(super_node[:fields].compact.size).to eq(2)
+        expect(super_node[:fields].compact.size).to eq(3)
         expect(super_node[:fields].fetch(:forwarding)).to be(false)
         expect(super_node[:fields].fetch(:callee)).to eql(k_method.fetch(:id))
+        expect(super_node[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(super_node).keys).to contain_exactly(:arguments)
         expect(super_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(super_node, :arguments).size).to eq(2)
@@ -58605,9 +58606,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node2[:kind]).to eq(:super)
         expect(super_node2[:line]).to eql(12)
-        expect(super_node2[:fields].compact.size).to eq(2)
+        expect(super_node2[:fields].compact.size).to eq(3)
         expect(super_node2[:fields].fetch(:forwarding)).to be(false)
         expect(super_node2[:fields].fetch(:callee)).to eql(k_method2.fetch(:id))
+        expect(super_node2[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(super_node2).keys).to contain_exactly(:arguments)
         expect(super_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(super_node2, :arguments).size).to eq(2)
@@ -58746,9 +58748,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node3[:kind]).to eq(:super)
         expect(super_node3[:line]).to eql(14)
-        expect(super_node3[:fields].compact.size).to eq(2)
+        expect(super_node3[:fields].compact.size).to eq(3)
         expect(super_node3[:fields].fetch(:forwarding)).to be(false)
         expect(super_node3[:fields].fetch(:callee)).to eql(t_method.fetch(:id))
+        expect(super_node3[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(super_node3)).to be_empty
 
         expect(c_class[:kind]).to eq(:class)
@@ -58852,9 +58855,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node4[:kind]).to eq(:super)
         expect(super_node4[:line]).to eql(17)
-        expect(super_node4[:fields].compact.size).to eq(2)
+        expect(super_node4[:fields].compact.size).to eq(3)
         expect(super_node4[:fields].fetch(:forwarding)).to be(false)
         expect(super_node4[:fields].fetch(:callee)).to eql(k_method4.fetch(:id))
+        expect(super_node4[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(super_node4).keys).to contain_exactly(:arguments)
         expect(super_node4[:blocks][:arguments][:reachable]).to be_nil
         expect(children(super_node4, :arguments).size).to eq(1)
@@ -58953,9 +58957,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node5[:kind]).to eq(:super)
         expect(super_node5[:line]).to eql(20)
-        expect(super_node5[:fields].compact.size).to eq(2)
+        expect(super_node5[:fields].compact.size).to eq(3)
         expect(super_node5[:fields].fetch(:forwarding)).to be(false)
         expect(super_node5[:fields].fetch(:callee)).to eql(j_method.fetch(:id))
+        expect(super_node5[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(super_node5)).to be_empty
 
         expect(d_class[:kind]).to eq(:class)
@@ -59519,9 +59524,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node[:kind]).to eq(:super)
         expect(super_node[:line]).to eql(9)
-        expect(super_node[:fields].compact.size).to eq(2)
+        expect(super_node[:fields].compact.size).to eq(3)
         expect(super_node[:fields].fetch(:forwarding)).to be(false)
         expect(super_node[:fields].fetch(:callee)).to eql(k_method.fetch(:id))
+        expect(super_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(super_node).keys).to contain_exactly(:arguments)
         expect(super_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(super_node, :arguments).size).to eq(3)
@@ -59654,9 +59660,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node2[:kind]).to eq(:super)
         expect(super_node2[:line]).to eql(12)
-        expect(super_node2[:fields].compact.size).to eq(2)
+        expect(super_node2[:fields].compact.size).to eq(3)
         expect(super_node2[:fields].fetch(:forwarding)).to be(false)
         expect(super_node2[:fields].fetch(:callee)).to eql(k_method.fetch(:id))
+        expect(super_node2[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(super_node2).keys).to contain_exactly(:arguments)
         expect(super_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(super_node2, :arguments).size).to eq(3)
@@ -60801,9 +60808,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node[:kind]).to eq(:super)
         expect(super_node[:line]).to eql(9)
-        expect(super_node[:fields].compact.size).to eq(2)
+        expect(super_node[:fields].compact.size).to eq(3)
         expect(super_node[:fields].fetch(:forwarding)).to be(true)
         expect(super_node[:fields].fetch(:callee)).to eql(f_method.fetch(:id))
+        expect(super_node[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(super_node).keys).to contain_exactly(:arguments)
         expect(super_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(super_node, :arguments).size).to eq(2)
@@ -60939,9 +60947,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node2[:kind]).to eq(:super)
         expect(super_node2[:line]).to eql(12)
-        expect(super_node2[:fields].compact.size).to eq(2)
+        expect(super_node2[:fields].compact.size).to eq(3)
         expect(super_node2[:fields].fetch(:forwarding)).to be(true)
         expect(super_node2[:fields].fetch(:callee)).to eql(f_method2.fetch(:id))
+        expect(super_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(super_node2).keys).to contain_exactly(:arguments)
         expect(super_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(super_node2, :arguments).size).to eq(1)
@@ -61574,9 +61583,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node[:kind]).to eq(:super)
         expect(super_node[:line]).to eql(9)
-        expect(super_node[:fields].compact.size).to eq(2)
+        expect(super_node[:fields].compact.size).to eq(3)
         expect(super_node[:fields].fetch(:forwarding)).to be(false)
         expect(super_node[:fields].fetch(:callee)).to eql(y_method.fetch(:id))
+        expect(super_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(super_node)).to be_empty
 
         expect(y_method5[:kind]).to eq(:method_definition)
@@ -61636,9 +61646,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node2[:kind]).to eq(:super)
         expect(super_node2[:line]).to eql(9)
-        expect(super_node2[:fields].compact.size).to eq(2)
+        expect(super_node2[:fields].compact.size).to eq(3)
         expect(super_node2[:fields].fetch(:forwarding)).to be(false)
         expect(super_node2[:fields].fetch(:callee)).to eql(y_method2.fetch(:id))
+        expect(super_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(super_node2)).to be_empty
 
         expect(c_class[:kind]).to eq(:class)
@@ -61749,9 +61760,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node3[:kind]).to eq(:super)
         expect(super_node3[:line]).to eql(12)
-        expect(super_node3[:fields].compact.size).to eq(2)
+        expect(super_node3[:fields].compact.size).to eq(3)
         expect(super_node3[:fields].fetch(:forwarding)).to be(false)
         expect(super_node3[:fields].fetch(:callee)).to eql(y_method3.fetch(:id))
+        expect(super_node3[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(super_node3)).to be_empty
 
         expect(write_a[:kind]).to eq(:write)
@@ -62353,9 +62365,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node[:kind]).to eq(:super)
         expect(super_node[:line]).to eql(9)
-        expect(super_node[:fields].compact.size).to eq(2)
+        expect(super_node[:fields].compact.size).to eq(3)
         expect(super_node[:fields].fetch(:forwarding)).to be(false)
         expect(super_node[:fields].fetch(:callee)).to eql(y_method.fetch(:id))
+        expect(super_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(super_node)).to be_empty
 
         expect(y_method4[:kind]).to eq(:method_definition)
@@ -63231,9 +63244,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node[:kind]).to eq(:super)
         expect(super_node[:line]).to eql(9)
-        expect(super_node[:fields].compact.size).to eq(2)
+        expect(super_node[:fields].compact.size).to eq(3)
         expect(super_node[:fields].fetch(:forwarding)).to be(false)
         expect(super_node[:fields].fetch(:callee)).to eql(y_method2.fetch(:id))
+        expect(super_node[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(super_node).keys).to contain_exactly(:block)
         expect(super_node[:blocks][:block][:reachable]).to be_nil
         expect(children(super_node, :block).size).to eq(1)
@@ -63370,9 +63384,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node3[:kind]).to eq(:super)
         expect(super_node3[:line]).to eql(12)
-        expect(super_node3[:fields].compact.size).to eq(2)
+        expect(super_node3[:fields].compact.size).to eq(3)
         expect(super_node3[:fields].fetch(:forwarding)).to be(false)
         expect(super_node3[:fields].fetch(:callee)).to eql(y_method4.fetch(:id))
+        expect(super_node3[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(super_node3).keys).to contain_exactly(:block)
         expect(super_node3[:blocks][:block][:reachable]).to be_nil
         expect(children(super_node3, :block).size).to eq(1)
@@ -63464,9 +63479,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node4[:kind]).to eq(:super)
         expect(super_node4[:line]).to eql(15)
-        expect(super_node4[:fields].compact.size).to eq(2)
+        expect(super_node4[:fields].compact.size).to eq(3)
         expect(super_node4[:fields].fetch(:forwarding)).to be(false)
         expect(super_node4[:fields].fetch(:callee)).to eql(y_method.fetch(:id))
+        expect(super_node4[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(super_node4).keys).to contain_exactly(:block)
         expect(super_node4[:blocks][:block][:reachable]).to be_nil
         expect(children(super_node4, :block).size).to eq(1)
@@ -63555,9 +63571,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node2[:kind]).to eq(:super)
         expect(super_node2[:line]).to eql(18)
-        expect(super_node2[:fields].compact.size).to eq(2)
+        expect(super_node2[:fields].compact.size).to eq(3)
         expect(super_node2[:fields].fetch(:forwarding)).to be(false)
         expect(super_node2[:fields].fetch(:callee)).to eql(y_method5.fetch(:id))
+        expect(super_node2[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(super_node2).keys).to contain_exactly(:block)
         expect(children(super_node2, :block).size).to eq(1)
 
@@ -64116,9 +64133,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node[:kind]).to eq(:super)
         expect(super_node[:line]).to eql(11)
-        expect(super_node[:fields].compact.size).to eq(2)
+        expect(super_node[:fields].compact.size).to eq(3)
         expect(super_node[:fields].fetch(:forwarding)).to be(false)
         expect(super_node[:fields].fetch(:callee)).to eql(k_method.fetch(:id))
+        expect(super_node[:fields].fetch(:type)).to eq(:"Proc[() -> Int32?]")
         expect(populated_blocks(super_node).keys).to contain_exactly(:block)
         expect(super_node[:blocks][:block][:reachable]).to be_nil
         expect(children(super_node, :block).size).to eq(1)
@@ -64733,9 +64751,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node[:kind]).to eq(:super)
         expect(super_node[:line]).to eql(14)
-        expect(super_node[:fields].compact.size).to eq(2)
+        expect(super_node[:fields].compact.size).to eq(3)
         expect(super_node[:fields].fetch(:forwarding)).to be(false)
         expect(super_node[:fields].fetch(:callee)).to eql(lambda_method.fetch(:id))
+        expect(super_node[:fields].fetch(:type)).to eq(:"Proc[(Int32) -> Int32]")
         expect(populated_blocks(super_node).keys).to contain_exactly(:block)
         expect(children(super_node, :block).size).to eq(1)
 
@@ -64879,9 +64898,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node2[:kind]).to eq(:super)
         expect(super_node2[:line]).to eql(17)
-        expect(super_node2[:fields].compact.size).to eq(2)
+        expect(super_node2[:fields].compact.size).to eq(3)
         expect(super_node2[:fields].fetch(:forwarding)).to be(false)
         expect(super_node2[:fields].fetch(:callee)).to eql(lambda_method.fetch(:id))
+        expect(super_node2[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(super_node2)).to be_empty
 
         expect(write_l[:kind]).to eq(:write)
@@ -65474,9 +65494,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node[:kind]).to eq(:super)
         expect(super_node[:line]).to eql(12)
-        expect(super_node[:fields].compact.size).to eq(2)
+        expect(super_node[:fields].compact.size).to eq(3)
         expect(super_node[:fields].fetch(:forwarding)).to be(false)
         expect(super_node[:fields].fetch(:callee)).to eql(add_method.fetch(:id))
+        expect(super_node[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(super_node).keys).to contain_exactly(:arguments, :nil_argument_paths)
         expect(super_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(super_node, :arguments).size).to eq(1)
@@ -72424,9 +72445,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node[:kind]).to eq(:super)
         expect(super_node[:line]).to eql(33)
-        expect(super_node[:fields].compact.size).to eq(2)
+        expect(super_node[:fields].compact.size).to eq(3)
         expect(super_node[:fields].fetch(:forwarding)).to be(false)
         expect(super_node[:fields].fetch(:callee)).to eql(m_method.fetch(:id))
+        expect(super_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(super_node)).to be_empty
 
         expect(maker_class[:kind]).to eq(:class)
@@ -78097,9 +78119,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(super_node[:kind]).to eq(:super)
         expect(super_node[:line]).to eql(11)
-        expect(super_node[:fields].compact.size).to eq(2)
+        expect(super_node[:fields].compact.size).to eq(3)
         expect(super_node[:fields].fetch(:forwarding)).to be(false)
         expect(super_node[:fields].fetch(:callee)).to eql(add_method.fetch(:id))
+        expect(super_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(super_node).keys).to contain_exactly(:arguments, :nil_argument_paths)
         expect(super_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(super_node, :arguments).size).to eq(1)
