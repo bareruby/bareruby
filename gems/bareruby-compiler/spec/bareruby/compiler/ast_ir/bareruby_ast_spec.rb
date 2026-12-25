@@ -779,8 +779,8 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     context "with a call whose paths of nil arguments reach a native method and no method" do
       let(:return_variable) { described_class::VariableDefinitionNode.new(span:, name: nil).tap { it.type = :Int } }
       let(:scope) { with_children(described_class::ScopeNode.new(span:), variables: [return_variable]) }
-      let(:function) { :add }
-      let(:method_attributes) { { span:, name: :+, kind: :native_def, function:, forwarding: false, return_variable: } }
+      let(:native_names) { { name: :+, kind: :native_def, function: :add, namespace: nil } }
+      let(:method_attributes) { { span:, **native_names, forwarding: false, return_variable: } }
       let(:definition) { with_children(described_class::MethodDefinitionNode.new(**method_attributes), body: [scope]) }
       let(:argument_two) { with_children(described_class::ArgumentNode.new(span:, name: nil), value: [two]) }
       let(:row_path) { described_class::NilArgumentPathNode.new(span:, nil_arguments: [0], callee: definition) }
@@ -1293,7 +1293,8 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       let(:x) { described_class::VariableDefinitionNode.new(span:, name: :x) }
       let(:parameter) { described_class::ParameterNode.new(span:, variable: x) }
       let(:return_variable) { described_class::VariableDefinitionNode.new(span:, name: nil) }
-      let(:method_attributes) { { span:, name: :m, kind: :def, function: nil, forwarding: false, return_variable: } }
+      let(:method_names) { { name: :m, kind: :def, function: nil, namespace: nil } }
+      let(:method_attributes) { { span:, **method_names, forwarding: false, return_variable: } }
       let(:scope_variables) { [] }
       let(:scope) { with_children(described_class::ScopeNode.new(span:), variables: scope_variables, body: [constant]) }
 
@@ -1468,17 +1469,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       end
     end
 
-    context "with a native method definition whose return value has a type" do
+    context "with a native method definition with a namespace whose return value has a type" do
       let(:return_variable) { described_class::VariableDefinitionNode.new(span:, name: nil).tap { it.type = :Int } }
       let(:scope) { with_children(described_class::ScopeNode.new(span:), variables: [return_variable]) }
-      let(:function) { :add }
-      let(:method_attributes) { { span:, name: :+, kind: :native_def, function:, forwarding: false, return_variable: } }
+      let(:native_names) { { name: :+, kind: :native_def, function: :add, namespace: "BareRuby::Integer" } }
+      let(:method_attributes) { { span:, **native_names, forwarding: false, return_variable: } }
       let(:definition) { described_class::MethodDefinitionNode.new(**method_attributes) }
       let(:statements) { [with_children(definition, body: [scope])] }
 
       let(:expected_text) { <<~TEXT }
         #{source_header}
-                    method_definition name=+ kind=native_def function=add forwarding=false return_variable=#1 @1
+                    method_definition name=+ kind=native_def function=add namespace="BareRuby::Integer" forwarding=false \
+        return_variable=#1 @1
                       body
                         scope @1
                           variables
