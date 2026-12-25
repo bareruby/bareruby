@@ -10,6 +10,7 @@ module BareRuby
           # TypeInferrer stays one class instead of one per kind of node, so it grows with each kind of node it infers.
           class TypeInferrer # rubocop:disable Metrics/ClassLength
             INT_WIDTH = 32
+            INT_NAMES = { Int: :"Int#{INT_WIDTH}", Byte: :UInt8, Int?: :"Int#{INT_WIDTH}?", Byte?: :UInt8? }.freeze
             Completion = Data.define(:kind, :source, :target, :type, :table,
                                      :exception_class, :exception_origin, :handled)
 
@@ -52,7 +53,7 @@ module BareRuby
 
             # rubocop:disable-next Metrics/MethodLength -- one loop infers every program again until no type changes
             def infer
-              replace_int_names
+              resolve_native_types
               collect_native_raises
               separate_rescue_variables
               loop do
@@ -74,19 +75,53 @@ module BareRuby
 
             private
 
-            # rubocop:disable-next Metrics/AbcSize -- one loop walks the variable chain of every native_def row in the table
-            def replace_int_names
-              names = { Int: :"Int#{INT_WIDTH}", Byte: :UInt8, Int?: :"Int#{INT_WIDTH}?", Byte?: :UInt8? }
-              rows = @definitions.values.flat_map { it[:methods].values.flatten }.select { it.kind == :native_def }
-              rows.each do |row|
+            # The C++ source of a class defines the function of every row, so a row that another definition replaced
+            # takes its types too.
+            def resolve_native_types
+              native_rows(@root).each do |row|
+                classes = lexical_classes(row)
                 variable = row.body.after.variables.after
                 until variable.terminal?
-                  variable.type = names.fetch(variable.type, variable.type)
+                  variable.type = native_type(variable.type, classes)
                   variable = variable.after
                 end
               end
               nil
             end
+
+            def native_rows(node)
+              return [node] if node in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode[kind: :native_def]
+
+              rows = []
+              node.sub_code_blocks.each_value do |terminal_node|
+                child = terminal_node.after
+                until child.terminal?
+                  rows.concat(native_rows(child))
+                  child = child.after
+                end
+              end
+              rows
+            end
+
+            def native_type(type, classes)
+              case type
+              in :Int | :Int? | :Byte | :Byte? then INT_NAMES.fetch(type)
+              in nil | :nil | :Bool | :Float | :Float? | /\AU?Int\d+\??\z/ then type
+              else class_named(type, classes) || type
+              end
+            end
+
+            # A path that starts with :: has an empty first name and starts at Object.
+            def class_named(path, classes)
+              first, *names = path.to_s.split("::").map(&:to_sym)
+              owners = [*classes, *ancestors(classes.first || :Object), *ancestors(:Object)]
+              found = first == :"" ? :Object : class_constant(owners, first)
+              names.reduce(found) do |owner, name|
+                class_constant(owner == :Object ? ancestors(owner) : ancestors(owner) - ancestors(:Object), name)
+              end
+            end
+
+            def class_constant(owners, name) = owners.filter_map { @definitions.dig(it, :constants, name) }.first
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- resolve each row before recording the exception provenance
             def collect_native_raises
@@ -351,7 +386,7 @@ module BareRuby
               nodes = [@root]
               until nodes.empty?
                 node = nodes.pop
-                node.type = final_type_name(node.type) if node.respond_to?(:type=)
+                finalize_fields(node)
                 node.sub_code_blocks.each_value do |terminal_node|
                   child = terminal_node.after
                   until child.terminal?
@@ -361,6 +396,17 @@ module BareRuby
                 end
               end
               nil
+            end
+
+            def finalize_fields(node)
+              node.type = final_type_name(node.type) if node.respond_to?(:type=)
+              node.ancestors = ancestors(opened_class(node)) if node.is_a?(Compiler::ASTIR::BareRubyAST::ClassNode)
+              nil
+            end
+
+            def opened_class(class_node)
+              self_type = class_node.body.after.variables.after.type
+              self_type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method writes the element of an Array type and the parameters and the return value of a Proc type
@@ -690,7 +736,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::OrWriteNode | Compiler::ASTIR::BareRubyAST::AndWriteNode
                 node.type = infer_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then node.type = infer_call(node)
-              in Compiler::ASTIR::BareRubyAST::SuperNode then infer_super(node)
+              in Compiler::ASTIR::BareRubyAST::SuperNode then node.type = infer_super(node)
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then infer_new_instance(node)
               in Compiler::ASTIR::BareRubyAST::ProcCallNode then infer_proc_call(node)
               in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then infer_raise_exception(node)

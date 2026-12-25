@@ -2970,6 +2970,60 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       end
     end
 
+    context "with a native method definition whose types are paths of constants" do
+      let(:source) { <<~RUBY }
+        Primitive.native_def :swap, function: :swap, returns: ::Led, parameters: { self: Board::Led, other: ::Board::Led }
+      RUBY
+
+      let(:scope_node) { children(statements.fetch(0), :body).fetch(0) }
+      let(:types) { children(scope_node, :variables).to_h { [it[:fields].fetch(:name), it[:fields].fetch(:type)] } }
+
+      it { expect(types).to eq({ self: :"Board::Led", other: :"::Board::Led", nil => :"::Led" }) }
+    end
+
+    context "with native method definitions before and after Primitive.namespace = and with namespace:" do
+      let(:source) { <<~RUBY }
+        class Led
+          Primitive.native_def :on, function: :on, returns: nil, parameters: {}
+          Primitive.namespace = "Board::Led"
+          Primitive.native_def :off, function: :off, returns: nil, parameters: {}
+          Primitive.native_def :flip, function: :flip, namespace: "Board::Flip", returns: nil, parameters: {}
+          Primitive.native_def :dim, function: :dim, returns: nil, parameters: {}
+          Primitive.builtin_def :fade, returns: nil, parameters: {}
+          def blink = nil
+        end
+      RUBY
+
+      let(:led_scope) { children(statements.fetch(0), :body).fetch(0) }
+      let(:definitions) { children(led_scope, :body) }
+      let(:namespaces) { definitions.to_h { [it[:fields].fetch(:name), it[:fields].fetch(:namespace)] } }
+
+      let(:row_namespaces) { { on: nil, off: "Board::Led", flip: "Board::Flip", dim: "Board::Led" } }
+      let(:expected_namespaces) { { **row_namespaces, fade: nil, blink: nil } }
+
+      it { expect(namespaces).to eq(expected_namespaces) }
+    end
+
+    context "with native method definitions in a nested class and a reopened class after Primitive.namespace =" do
+      let(:source) { <<~RUBY }
+        class Led
+          Primitive.namespace = "Board::Led"
+          class Color
+            Primitive.native_def :red, function: :red, returns: nil, parameters: {}
+          end
+          Primitive.native_def :on, function: :on, returns: nil, parameters: {}
+        end
+        class Led
+          Primitive.native_def :off, function: :off, returns: nil, parameters: {}
+        end
+      RUBY
+
+      let(:definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:namespaces) { definitions.to_h { [it[:fields].fetch(:name), it[:fields].fetch(:namespace)] } }
+
+      it { expect(namespaces).to eq({ red: nil, on: "Board::Led", off: nil }) }
+    end
+
     context "with a native method definition that returns nil without the type of self" do
       let(:source) { <<~RUBY }
         Primitive.native_def :puts, function: :puts_int, returns: nil, parameters: { value: Int }

@@ -8,17 +8,18 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class MethodDefinitionNode < NodeBase
-          attr_reader :name, :kind, :function, :forwarding, :return_variable
+          attr_reader :name, :kind, :function, :namespace, :forwarding, :return_variable
           attr_accessor :visibility
 
-          # Every value field fixed when a node is made is a keyword of new, and a method has six of them.
+          # Every value field fixed when a node is made is a keyword of new, and a method has seven of them.
           # The sub code blocks stay one literal per line as in the other node classes.
           # rubocop:disable-next Metrics/MethodLength, Metrics/ParameterLists
-          def initialize(span:, name:, kind:, function:, forwarding:, return_variable:)
+          def initialize(span:, name:, kind:, function:, namespace:, forwarding:, return_variable:)
             super(span:)
             @name = name
             @kind = kind
             @function = function
+            @namespace = namespace
             @forwarding = forwarding
             @return_variable = return_variable
             @visibility = nil
@@ -45,7 +46,7 @@ module BareRuby
 
           def deconstruct_keys(_keys)
             {
-              span:, receiver:, name:, kind:, function:, forwarding:, return_variable:, visibility:,
+              span:, receiver:, name:, kind:, function:, namespace:, forwarding:, return_variable:, visibility:,
               positional_parameters:, keyword_parameters:, block_parameter:, region_parameters:, moved_regions:,
               raises:, body:
             }

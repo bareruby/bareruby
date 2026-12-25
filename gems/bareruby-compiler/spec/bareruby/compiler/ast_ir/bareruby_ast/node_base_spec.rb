@@ -278,7 +278,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
       context "with the return variable of a MethodDefinitionNode" do
         let(:referencing) do
           ast::MethodDefinitionNode.new(
-            span:, name: :m, kind: :def, function: nil, forwarding: false, return_variable: referenced
+            span:, name: :m, kind: :def, function: nil, namespace: nil, forwarding: false, return_variable: referenced
           )
         end
 

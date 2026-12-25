@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "create_cpp_source/main_source_writer"
+require_relative "create_cpp_source/native_headers"
 require_relative "create_cpp_source/reachable_code"
 
 module BareRuby
@@ -29,8 +30,10 @@ module BareRuby
 
           def run
             root = @bareruby_ast.root
-            source = MainSourceWriter.new(root, ReachableCode.new(root).trace).source
-            @result = { "main.cpp" => source, "nilable.hpp" => NILABLE_HEADER }
+            native_headers = NativeHeaders.new(root)
+            writer = MainSourceWriter.new(root, ReachableCode.new(root).trace, native_headers)
+            @result = { "main.cpp" => writer.source, "nilable.hpp" => NILABLE_HEADER, **native_headers.files }
+            @result["objects.hpp"] = writer.objects_header if native_headers.exposed_types.any?
 
             self
           end

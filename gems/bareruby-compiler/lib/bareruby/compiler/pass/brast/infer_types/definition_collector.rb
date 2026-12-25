@@ -10,7 +10,8 @@ module BareRuby
           # DefinitionCollector stays one class instead of one per kind of definition statement,
           # so it grows with each kind of definition the language accepts.
           class DefinitionCollector # rubocop:disable Metrics/ClassLength
-            UNDEF_METHOD = { kind: :undef_method, function: nil, forwarding: false, return_variable: nil }.freeze
+            NO_FUNCTION = { function: nil, namespace: nil }.freeze
+            UNDEF_METHOD = { kind: :undef_method, **NO_FUNCTION, forwarding: false, return_variable: nil }.freeze
 
             def initialize(root)
               @root = root
@@ -208,7 +209,7 @@ module BareRuby
               scope.variables.insert_before(return_variable)
               read = Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode.new(span:, name: :"@#{name}")
               scope.body.insert_before(read)
-              attributes = { span:, name:, kind: :attr_reader, function: nil, forwarding: false, return_variable: }
+              attributes = { span:, name:, kind: :attr_reader, **NO_FUNCTION, forwarding: false, return_variable: }
               definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(**attributes)
               definition.body.insert_before(scope)
               definition
@@ -228,7 +229,7 @@ module BareRuby
               write.target.insert_before(target)
               write.value.insert_before(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:, variable:))
               scope.body.insert_before(write)
-              attributes = { span:, name: :"#{name}=", kind: :attr_writer, function: nil, forwarding: false,
+              attributes = { span:, name: :"#{name}=", kind: :attr_writer, **NO_FUNCTION, forwarding: false,
                              return_variable: }
               definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(**attributes)
               parameter = Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, variable:)

@@ -18,6 +18,7 @@ module BareRuby
                 @prism_program = prism_program
                 @scopes = []
                 @jump_targets = []
+                @namespaces = {}.compare_by_identity
               end
 
               def program_node
@@ -143,6 +144,7 @@ module BareRuby
                   type_nodes.each do |type_node|
                     case type_node
                     in Prism::ConstantReadNode | Prism::CallNode then type_names << type_node.name
+                    in Prism::ConstantPathNode then type_names << type_node.full_name.to_sym
                     in Prism::NilNode then type_names << :nil
                     end
                   end
@@ -165,8 +167,9 @@ module BareRuby
                   return_variable.type = returns
                   name = method_name.unescaped.to_sym
                   function = option_values[:function]&.unescaped&.to_sym
+                  namespace = option_values[:namespace]&.unescaped || @namespaces[@scopes.last] if kind == :native_def
                   definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(
-                    span:, name:, kind:, function:, forwarding: false, return_variable:
+                    span:, name:, kind:, function:, namespace:, forwarding: false, return_variable:
                   )
                   parameter_nodes.each { definition.positional_parameters.insert_before(it) }
                   option_values[:raises]&.elements&.each { definition.raises.insert_before(node(it)) }
@@ -225,7 +228,7 @@ module BareRuby
                   scope = scope_node(span, locals, with_self: true)
                   return_variable = return_variable(scope)
                   definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(
-                    span:, name:, kind: :def, function: nil, forwarding:, return_variable:
+                    span:, name:, kind: :def, function: nil, namespace: nil, forwarding:, return_variable:
                   )
                   statements(receiver).each { definition.receiver.insert_before(it) }
                   definition.body.insert_before(scope)
@@ -477,6 +480,7 @@ module BareRuby
                 end
               end
 
+              # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case covers every form that holds statements
               def statements(prism_node)
                 case prism_node
                 in nil then []
@@ -486,6 +490,10 @@ module BareRuby
                 in Prism::BeginNode[statements: begin_statements, rescue_clause: nil, ensure_clause: nil]
                   statements(begin_statements)
                 in Prism::ArgumentsNode[arguments: [argument]] then statements(argument)
+                in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name: :namespace=,
+                                   arguments: Prism::ArgumentsNode[arguments: [Prism::StringNode => namespace]]]
+                  @namespaces[@scopes.last] = namespace.unescaped
+                  []
                 else [node(prism_node)]
                 end
               end
