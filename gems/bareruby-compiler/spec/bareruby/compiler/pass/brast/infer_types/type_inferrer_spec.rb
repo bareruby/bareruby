@@ -84490,6 +84490,65 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(failures.map { it[:fields].fetch(:exception_class) }).to eq(%i[RuntimeError]) }
     end
 
+    context "with a read of an array at an index that may be nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class TypeError < Exception
+        end
+        class Array
+          def [](index) = Primitive.array_element(index)
+        end
+        [1, 2][true ? 1 : nil]
+      RUBY
+
+      let(:failures) { children(tree, :failures) }
+
+      it { expect(failures.map { it[:fields].fetch(:exception_class) }).to eq(%i[TypeError]) }
+    end
+
+    context "with a read of an array at an index that is never nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class TypeError < Exception
+        end
+        class Array
+          def [](index) = Primitive.array_element(index)
+        end
+        [1, 2][0]
+      RUBY
+
+      it { expect(children(tree, :failures)).to be_empty }
+    end
+
+    context "with an assignment to an element of an array at an index that may be nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class IndexError < Exception
+        end
+        class RangeError < Exception
+        end
+        class TypeError < Exception
+        end
+        class Array
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+        end
+        a = [1, 2]
+        a[true ? 1 : nil] = 3
+      RUBY
+
+      let(:failures) { children(tree, :failures) }
+
+      it { expect(failures.map { it[:fields].fetch(:exception_class) }).to eq(%i[TypeError IndexError RangeError]) }
+    end
+
     context "with a raise without arguments directly inside a rescue clause" do
       let(:source) { <<~RUBY }
         #{prelude}class Exception

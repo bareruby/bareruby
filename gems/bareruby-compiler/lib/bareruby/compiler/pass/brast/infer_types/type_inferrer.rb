@@ -1690,6 +1690,7 @@ module BareRuby
               end
               array_type = scope.variables.after.type
               argument_types = infer_arguments(primitive_call)
+              raise_failures([:TypeError], source: primitive_call) if argument_types.values.first&.end_with?("?")
               array = array_type?(array_type)
               if primitive_call.name == :array_element
                 element_type = array_element_type(array_type) if array

@@ -2028,9 +2028,21 @@ module BareRuby
 
             def lowered_primitive(node, indent)
               operands = argument_operands(node)
-              lines, codes, evaluations = lowered_operands(operands, indent)
+              lines, codes, evaluations = lowered_operands(operands, indent, repeated_operands(node, operands))
               arguments = operands.map { |key, _value, type| [codes[key], type] }
-              [lines, comma_code([*evaluations, *primitive_codes(node, arguments)])]
+              [lines, comma_code([*evaluations, *index_checks(arguments), *primitive_codes(node, arguments)])]
+            end
+
+            # An assignment tests its index and gives its value after it stores the value.
+            def repeated_operands(node, operands)
+              repeated = node.name == :array_store ? operands : operands.select { |_key, _value, type| nilable?(type) }
+              repeated.map { |_key, value, _type| value }
+            end
+
+            def index_checks(arguments)
+              arguments.first(1).select { |_code, type| nilable?(type) }.map do |code, type|
+                check_code(present_code(code, type), :TypeError)
+              end
             end
 
             def primitive_codes(node, arguments)
@@ -2060,7 +2072,17 @@ module BareRuby
             def store_codes(array, index, (code, type))
               element = element_type(@self_variable.type)
               value = valueless?(element) ? "false" : convert(code, type, element)
-              ["#{array}->store(#{index_code(*index)}, #{value})", code || "static_cast<void>(0)"]
+              name = numbered("element")
+              @temporaries << "#{element_cpp_type(@self_variable.type)}* #{name}{};"
+              ["#{name} = #{array}->at(#{index_code(*index)})", element_check(name, index), "*#{name} = #{value}",
+               code || "static_cast<void>(0)"]
+            end
+
+            # A literal has as many elements as its region has room for, so no index after the last one can be written.
+            def element_check(name, index)
+              before, after = %i[IndexError RangeError].map { failure_code(it) }
+              failure = before == after ? before : "#{index_code(*index)} < 0 ? #{before} : #{after}"
+              "(#{name} != nullptr ? static_cast<void>(0) : #{failure})"
             end
 
             # Ruby drops the fraction of a Float index.

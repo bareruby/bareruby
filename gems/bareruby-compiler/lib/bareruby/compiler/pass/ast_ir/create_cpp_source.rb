@@ -36,13 +36,6 @@ module BareRuby
                 const auto position = index < 0 ? index + length : index;
                 return position >= 0 && position < length ? elements + position : nullptr;
               }
-              template <typename Index>
-              void store(Index index, T value) {
-                T* element = at(index);
-                if (element != nullptr) {
-                  *element = value;
-                }
-              }
             };
             template <typename T, int32_t Capacity>
             struct ArrayRegion {

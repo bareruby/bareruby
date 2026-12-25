@@ -9471,13 +9471,6 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             const auto position = index < 0 ? index + length : index;
             return position >= 0 && position < length ? elements + position : nullptr;
           }
-          template <typename Index>
-          void store(Index index, T value) {
-            T* element = at(index);
-            if (element != nullptr) {
-              *element = value;
-            }
-          }
         };
         template <typename T, int32_t Capacity>
         struct ArrayRegion {
@@ -9890,6 +9883,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       let(:expected_text) { <<~CPP }
         #include <cstdint>
+        #include <exception>
         #include "nilable.hpp"
         #include "array.hpp"
 
@@ -9903,51 +9897,64 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         int32_t aset_1(::BareRuby::Array<int32_t>* self_6, int64_t index_7, int32_t value_8) {
           int64_t arg_9{};
           int32_t arg_10{};
-          return (arg_9 = index_7, arg_10 = value_8, self_6->store(arg_9, arg_10), arg_10);
+          int32_t* element_11{};
+          return (arg_9 = index_7, arg_10 = value_8, element_11 = self_6->at(arg_9), (element_11 != nullptr ? \
+        static_cast<void>(0) : std::terminate()), *element_11 = arg_10, arg_10);
         }
-        void aset_2(::BareRuby::Array<::BareRuby::Nilable<float>>* self_11, int32_t index_12) {
-          (self_11->store(index_12, ::BareRuby::Nilable<float>{}), static_cast<void>(0));
+        void aset_2(::BareRuby::Array<::BareRuby::Nilable<float>>* self_12, int32_t index_13) {
+          int32_t arg_14{};
+          ::BareRuby::Nilable<float>* element_15{};
+          (arg_14 = index_13, element_15 = self_12->at(arg_14), (element_15 != nullptr ? static_cast<void>(0) : \
+        std::terminate()), *element_15 = ::BareRuby::Nilable<float>{}, static_cast<void>(0));
         }
-        float aset_3(::BareRuby::Array<::BareRuby::Nilable<float>>* self_13, int32_t index_14, float value_15) {
-          int32_t arg_16{};
-          float arg_17{};
-          return (arg_16 = index_14, arg_17 = value_15, self_13->store(arg_16, ::BareRuby::Nilable<float>{true, arg_17}), arg_17);
+        float aset_3(::BareRuby::Array<::BareRuby::Nilable<float>>* self_16, int32_t index_17, float value_18) {
+          int32_t arg_19{};
+          float arg_20{};
+          ::BareRuby::Nilable<float>* element_21{};
+          return (arg_19 = index_17, arg_20 = value_18, element_21 = self_16->at(arg_19), (element_21 != nullptr ? \
+        static_cast<void>(0) : std::terminate()), *element_21 = ::BareRuby::Nilable<float>{true, arg_20}, arg_20);
         }
-        void aset_4(::BareRuby::Array<bool>* self_18, int32_t index_19) {
-          (self_18->store(index_19, false), static_cast<void>(0));
+        void aset_4(::BareRuby::Array<bool>* self_22, int32_t index_23) {
+          int32_t arg_24{};
+          bool* element_25{};
+          (arg_24 = index_23, element_25 = self_22->at(arg_24), (element_25 != nullptr ? static_cast<void>(0) : \
+        std::terminate()), *element_25 = false, static_cast<void>(0));
         }
-        ::BareRuby::Array<int32_t>* aset_5(::BareRuby::Array<::BareRuby::Array<int32_t>*>* self_20, int32_t index_21, ::BareRuby::Array<int32_t>* value_22) {
-          int32_t arg_23{};
-          ::BareRuby::Array<int32_t>* arg_24{};
-          return (arg_23 = index_21, arg_24 = value_22, self_20->store(arg_23, arg_24), arg_24);
+        ::BareRuby::Array<int32_t>* aset_5(::BareRuby::Array<::BareRuby::Array<int32_t>*>* self_26, int32_t index_27, \
+        ::BareRuby::Array<int32_t>* value_28) {
+          int32_t arg_29{};
+          ::BareRuby::Array<int32_t>* arg_30{};
+          ::BareRuby::Array<int32_t>** element_31{};
+          return (arg_29 = index_27, arg_30 = value_28, element_31 = self_26->at(arg_29), (element_31 != nullptr ? \
+        static_cast<void>(0) : std::terminate()), *element_31 = arg_30, arg_30);
         }
         }
 
         int main() {
           ::BareRuby::aot::Object main_object{};
           {
-            ::BareRuby::aot::Object* self_25{&main_object};
-            ::BareRuby::Array<int32_t>* a_26{};
-            int32_t b_27{};
-            ::BareRuby::Array<::BareRuby::Nilable<float>>* c_28{};
-            ::BareRuby::Array<bool>* d_29{};
-            ::BareRuby::Array<::BareRuby::Array<int32_t>*>* e_30{};
-            ::BareRuby::Array<::BareRuby::Array<int32_t>*>* arg_35{};
-            ::BareRuby::Array<int32_t>* arg_36{};
-            ::BareRuby::ArrayRegion<int32_t, 2> region_31{};
-            ::BareRuby::ArrayRegion<::BareRuby::Nilable<float>, 2> region_32{};
-            ::BareRuby::ArrayRegion<bool, 1> region_33{};
-            ::BareRuby::ArrayRegion<::BareRuby::Array<int32_t>*, 2> region_34{};
-            a_26 = region_31.assign({1, 2});
-            ::BareRuby::aot::aset_1(a_26, static_cast<int64_t>(-1), 5);
-            b_27 = (::BareRuby::aot::aset_1(a_26, 3000000000, 6), 6);
-            c_28 = region_32.assign({::BareRuby::Nilable<float>{true, 2.5f}, ::BareRuby::Nilable<float>{}});
-            ::BareRuby::aot::aset_2(c_28, 0);
-            ::BareRuby::aot::aset_3(c_28, 1, 3.5f);
-            d_29 = region_33.assign({false});
-            ::BareRuby::aot::aset_4(d_29, 0);
-            e_30 = region_34.assign({a_26, nullptr});
-            (arg_35 = e_30, arg_36 = a_26, ::BareRuby::aot::aset_5(arg_35, 1, arg_36));
+            ::BareRuby::aot::Object* self_32{&main_object};
+            ::BareRuby::Array<int32_t>* a_33{};
+            int32_t b_34{};
+            ::BareRuby::Array<::BareRuby::Nilable<float>>* c_35{};
+            ::BareRuby::Array<bool>* d_36{};
+            ::BareRuby::Array<::BareRuby::Array<int32_t>*>* e_37{};
+            ::BareRuby::Array<::BareRuby::Array<int32_t>*>* arg_42{};
+            ::BareRuby::Array<int32_t>* arg_43{};
+            ::BareRuby::ArrayRegion<int32_t, 2> region_38{};
+            ::BareRuby::ArrayRegion<::BareRuby::Nilable<float>, 2> region_39{};
+            ::BareRuby::ArrayRegion<bool, 1> region_40{};
+            ::BareRuby::ArrayRegion<::BareRuby::Array<int32_t>*, 2> region_41{};
+            a_33 = region_38.assign({1, 2});
+            ::BareRuby::aot::aset_1(a_33, static_cast<int64_t>(-1), 5);
+            b_34 = (::BareRuby::aot::aset_1(a_33, 3000000000, 6), 6);
+            c_35 = region_39.assign({::BareRuby::Nilable<float>{true, 2.5f}, ::BareRuby::Nilable<float>{}});
+            ::BareRuby::aot::aset_2(c_35, 0);
+            ::BareRuby::aot::aset_3(c_35, 1, 3.5f);
+            d_36 = region_40.assign({false});
+            ::BareRuby::aot::aset_4(d_36, 0);
+            e_37 = region_41.assign({a_33, nullptr});
+            (arg_42 = e_37, arg_43 = a_33, ::BareRuby::aot::aset_5(arg_42, 1, arg_43));
           }
         }
       CPP
@@ -9980,8 +9987,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           return (element_9 = self_7->at(index_8), element_9 != nullptr ? ::BareRuby::Nilable<float>{true, *element_9} : ::BareRuby::Nilable<float>{});
         }
         uint8_t aref_3(::BareRuby::Array<bool>* self_10, ::BareRuby::Nilable<float> index_11) {
-          bool* element_12{};
-          return (element_12 = self_10->at(static_cast<int32_t>(index_11.value)), element_12 != nullptr ? static_cast<uint8_t>(*element_12) : 2);
+          ::BareRuby::Nilable<float> arg_12{};
+          bool* element_13{};
+          return (arg_12 = index_11, (arg_12.present ? static_cast<void>(0) : std::terminate()), (element_13 = self_10->at(static_cast<int32_t>(arg_12.value)), element_13 != nullptr ? static_cast<uint8_t>(*element_13) : 2));
         }
       CPP
 
@@ -14920,6 +14928,471 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("5 0\n3 0\n") }
+    end
+
+    context "with assignments to elements before the first one and after the last one" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class IndexError < StandardError
+        end
+        class RangeError < StandardError
+        end
+        class TypeError < StandardError
+        end
+        class Array
+          def [](index) = Primitive.array_element(index)
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+          def first=(value)
+            Primitive.array_store(0, stepped(value))
+          end
+          def stepped(value)
+            show(value)
+            value
+          end
+        end
+        def stored(array, index)
+          array[index] = 9
+          array[index] || 0
+        rescue IndexError
+          5
+        rescue RangeError
+          6
+        end
+        a = [1, 2]
+        show(stored(a, 1))
+        a[-2] = 8
+        show(a[0] || 0)
+        show(stored(a, -3))
+        show(stored(a, 2))
+        show(a[0] || 0)
+        a.first = 7
+        show(a[0] || 0)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "exception.hpp"
+        #include "array.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct IndexError_1;
+        struct RangeError_2;
+        struct Object {};
+        struct IndexError_1 {};
+        struct RangeError_2 {};
+        [[noreturn]] void fail_IndexError_3();
+        [[noreturn]] void fail_RangeError_4();
+        void initialize_5(::BareRuby::aot::IndexError_1*);
+        void initialize_6(::BareRuby::aot::RangeError_2*);
+        ::BareRuby::Nilable<int32_t> aref_7(::BareRuby::Array<int32_t>*, int32_t);
+        int32_t aset_8(::BareRuby::Array<int32_t>*, int32_t, int32_t);
+        int32_t first_set_9(::BareRuby::Array<int32_t>*, int32_t);
+        int32_t stepped_10(::BareRuby::Array<int32_t>*, int32_t);
+        int32_t stored_11(::BareRuby::aot::Object*, ::BareRuby::Array<int32_t>*, int32_t);
+        [[noreturn]] void fail_IndexError_3() {
+          ::BareRuby::aot::IndexError_1* region_12 = ::BareRuby::allocate_exception<::BareRuby::aot::IndexError_1>();
+          if (::BareRuby::handled != nullptr) std::terminate();
+          ::BareRuby::aot::initialize_5(region_12);
+          throw region_12;
+        }
+        [[noreturn]] void fail_RangeError_4() {
+          ::BareRuby::aot::RangeError_2* region_13 = ::BareRuby::allocate_exception<::BareRuby::aot::RangeError_2>();
+          if (::BareRuby::handled != nullptr) std::terminate();
+          ::BareRuby::aot::initialize_6(region_13);
+          throw region_13;
+        }
+        void initialize_5(::BareRuby::aot::IndexError_1* self_14) {
+        }
+        void initialize_6(::BareRuby::aot::RangeError_2* self_15) {
+        }
+        ::BareRuby::Nilable<int32_t> aref_7(::BareRuby::Array<int32_t>* self_16, int32_t index_17) {
+          int32_t* element_18{};
+          return (element_18 = self_16->at(index_17), element_18 != nullptr ? ::BareRuby::Nilable<int32_t>{true, \
+        *element_18} : ::BareRuby::Nilable<int32_t>{});
+        }
+        int32_t aset_8(::BareRuby::Array<int32_t>* self_19, int32_t index_20, int32_t value_21) {
+          int32_t arg_22{};
+          int32_t arg_23{};
+          int32_t* element_24{};
+          return (arg_22 = index_20, arg_23 = value_21, element_24 = self_19->at(arg_22), (element_24 != nullptr ? \
+        static_cast<void>(0) : arg_22 < 0 ? ::BareRuby::aot::fail_IndexError_3() : \
+        ::BareRuby::aot::fail_RangeError_4()), *element_24 = arg_23, arg_23);
+        }
+        int32_t first_set_9(::BareRuby::Array<int32_t>* self_25, int32_t value_26) {
+          int32_t arg_27{};
+          int32_t* element_28{};
+          return (arg_27 = ::BareRuby::aot::stepped_10(self_25, value_26), element_28 = self_25->at(0), (element_28 != \
+        nullptr ? static_cast<void>(0) : 0 < 0 ? ::BareRuby::aot::fail_IndexError_3() : \
+        ::BareRuby::aot::fail_RangeError_4()), *element_28 = arg_27, arg_27);
+        }
+        int32_t stepped_10(::BareRuby::Array<int32_t>* self_29, int32_t value_30) {
+          ::BareRuby::Object::show(value_30);
+          return value_30;
+        }
+        int32_t stored_11(::BareRuby::aot::Object* self_31, ::BareRuby::Array<int32_t>* array_32, int32_t index_33) {
+          ::BareRuby::Array<int32_t>* arg_34{};
+          int32_t arg_35{};
+          ::BareRuby::Array<int32_t>* arg_36{};
+          int32_t arg_37{};
+          ::BareRuby::Nilable<int32_t> left_38{};
+          int32_t value_41{};
+          int32_t value_45{};
+          {
+            const std::size_t top_42 = ::BareRuby::exception_top;
+            try {
+              (arg_34 = array_32, arg_35 = index_33, ::BareRuby::aot::aset_8(arg_34, arg_35, 9));
+              if ((left_38 = (arg_36 = array_32, arg_37 = index_33, ::BareRuby::aot::aref_7(arg_36, arg_37))).present) {
+                return left_38.value;
+              } else {
+                return 0;
+              }
+            } catch (::BareRuby::aot::IndexError_1* exception_39) {
+              ::BareRuby::Handling handling_40{exception_39};
+              value_41 = 5;
+              ::BareRuby::exception_top = top_42;
+              return value_41;
+            } catch (::BareRuby::aot::RangeError_2* exception_43) {
+              ::BareRuby::Handling handling_44{exception_43};
+              value_45 = 6;
+              ::BareRuby::exception_top = top_42;
+              return value_45;
+            }
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          try {
+            {
+              ::BareRuby::aot::Object* self_46{&main_object};
+              ::BareRuby::Array<int32_t>* a_47{};
+              ::BareRuby::Nilable<int32_t> left_49{};
+              ::BareRuby::Nilable<int32_t> left_50{};
+              ::BareRuby::Nilable<int32_t> left_51{};
+              ::BareRuby::ArrayRegion<int32_t, 2> region_48{};
+              a_47 = region_48.assign({1, 2});
+              ::BareRuby::Object::show(::BareRuby::aot::stored_11(self_46, a_47, 1));
+              ::BareRuby::aot::aset_8(a_47, -2, 8);
+              ::BareRuby::Object::show(((left_49 = ::BareRuby::aot::aref_7(a_47, 0)).present ? left_49.value : 0));
+              ::BareRuby::Object::show(::BareRuby::aot::stored_11(self_46, a_47, -3));
+              ::BareRuby::Object::show(::BareRuby::aot::stored_11(self_46, a_47, 2));
+              ::BareRuby::Object::show(((left_50 = ::BareRuby::aot::aref_7(a_47, 0)).present ? left_50.value : 0));
+              ::BareRuby::aot::first_set_9(a_47, 7);
+              ::BareRuby::Object::show(((left_51 = ::BareRuby::aot::aref_7(a_47, 0)).present ? left_51.value : 0));
+            }
+          } catch (...) {
+            std::terminate();
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include "exception.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) {
+          std::printf("%d %zu\\n", value, BareRuby::exception_top);
+          std::fflush(stdout);
+        }
+      CPP
+
+      let(:expected_output) { <<~TEXT }
+        9 0
+        8 0
+        5 0
+        6 0
+        8 0
+        7 0
+        7 0
+      TEXT
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
+    end
+
+    context "with reads and assignments of elements at an index that is nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class IndexError < StandardError
+        end
+        class RangeError < StandardError
+        end
+        class TypeError < StandardError
+        end
+        class Array
+          def [](index) = Primitive.array_element(index)
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+          def first=(value)
+            Primitive.array_store(0, stepped(value))
+          end
+          def stepped(value)
+            show(value)
+            value
+          end
+        end
+        def read(array, index)
+          array[index] || 0
+        rescue TypeError
+          5
+        end
+        def stored(array, index)
+          array[index] = 3
+          array[1] || 0
+        rescue TypeError
+          6
+        end
+        def flagged(array, index)
+          array[index] ? 1 : 0
+        rescue TypeError
+          5
+        end
+        a = [1, 2]
+        b = [true, false]
+        show(read(a, true ? 1 : nil))
+        show(read(a, false ? 1 : nil))
+        show(stored(a, true ? 1 : nil))
+        show(stored(a, false ? 1 : nil))
+        show(flagged(b, true ? 0 : nil))
+        show(flagged(b, true ? 1 : nil))
+        show(flagged(b, false ? 1 : nil))
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "exception.hpp"
+        #include "array.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct TypeError_1;
+        struct IndexError_2;
+        struct RangeError_3;
+        struct Object {};
+        struct TypeError_1 {};
+        struct IndexError_2 {};
+        struct RangeError_3 {};
+        [[noreturn]] void fail_TypeError_4();
+        [[noreturn]] void fail_IndexError_5();
+        [[noreturn]] void fail_RangeError_6();
+        void initialize_7(::BareRuby::aot::TypeError_1*);
+        void initialize_8(::BareRuby::aot::IndexError_2*);
+        void initialize_9(::BareRuby::aot::RangeError_3*);
+        ::BareRuby::Nilable<int32_t> aref_10(::BareRuby::Array<int32_t>*, ::BareRuby::Nilable<int32_t>);
+        uint8_t aref_11(::BareRuby::Array<bool>*, ::BareRuby::Nilable<int32_t>);
+        int32_t aset_12(::BareRuby::Array<int32_t>*, ::BareRuby::Nilable<int32_t>, int32_t);
+        int32_t read_13(::BareRuby::aot::Object*, ::BareRuby::Array<int32_t>*, ::BareRuby::Nilable<int32_t>);
+        int32_t stored_14(::BareRuby::aot::Object*, ::BareRuby::Array<int32_t>*, ::BareRuby::Nilable<int32_t>);
+        int32_t flagged_15(::BareRuby::aot::Object*, ::BareRuby::Array<bool>*, ::BareRuby::Nilable<int32_t>);
+        [[noreturn]] void fail_TypeError_4() {
+          ::BareRuby::aot::TypeError_1* region_16 = ::BareRuby::allocate_exception<::BareRuby::aot::TypeError_1>();
+          if (::BareRuby::handled != nullptr) std::terminate();
+          ::BareRuby::aot::initialize_7(region_16);
+          throw region_16;
+        }
+        [[noreturn]] void fail_IndexError_5() {
+          ::BareRuby::aot::IndexError_2* region_17 = ::BareRuby::allocate_exception<::BareRuby::aot::IndexError_2>();
+          if (::BareRuby::handled != nullptr) std::terminate();
+          ::BareRuby::aot::initialize_8(region_17);
+          throw region_17;
+        }
+        [[noreturn]] void fail_RangeError_6() {
+          ::BareRuby::aot::RangeError_3* region_18 = ::BareRuby::allocate_exception<::BareRuby::aot::RangeError_3>();
+          if (::BareRuby::handled != nullptr) std::terminate();
+          ::BareRuby::aot::initialize_9(region_18);
+          throw region_18;
+        }
+        void initialize_7(::BareRuby::aot::TypeError_1* self_19) {
+        }
+        void initialize_8(::BareRuby::aot::IndexError_2* self_20) {
+        }
+        void initialize_9(::BareRuby::aot::RangeError_3* self_21) {
+        }
+        ::BareRuby::Nilable<int32_t> aref_10(::BareRuby::Array<int32_t>* self_22, ::BareRuby::Nilable<int32_t> \
+        index_23) {
+          ::BareRuby::Nilable<int32_t> arg_24{};
+          int32_t* element_25{};
+          return (arg_24 = index_23, (arg_24.present ? static_cast<void>(0) : ::BareRuby::aot::fail_TypeError_4()), \
+        (element_25 = self_22->at(arg_24.value), element_25 != nullptr ? ::BareRuby::Nilable<int32_t>{true, \
+        *element_25} : ::BareRuby::Nilable<int32_t>{}));
+        }
+        uint8_t aref_11(::BareRuby::Array<bool>* self_26, ::BareRuby::Nilable<int32_t> index_27) {
+          ::BareRuby::Nilable<int32_t> arg_28{};
+          bool* element_29{};
+          return (arg_28 = index_27, (arg_28.present ? static_cast<void>(0) : ::BareRuby::aot::fail_TypeError_4()), \
+        (element_29 = self_26->at(arg_28.value), element_29 != nullptr ? static_cast<uint8_t>(*element_29) : 2));
+        }
+        int32_t aset_12(::BareRuby::Array<int32_t>* self_30, ::BareRuby::Nilable<int32_t> index_31, int32_t value_32) {
+          ::BareRuby::Nilable<int32_t> arg_33{};
+          int32_t arg_34{};
+          int32_t* element_35{};
+          return (arg_33 = index_31, arg_34 = value_32, (arg_33.present ? static_cast<void>(0) : \
+        ::BareRuby::aot::fail_TypeError_4()), element_35 = self_30->at(arg_33.value), (element_35 != nullptr ? \
+        static_cast<void>(0) : arg_33.value < 0 ? ::BareRuby::aot::fail_IndexError_5() : \
+        ::BareRuby::aot::fail_RangeError_6()), *element_35 = arg_34, arg_34);
+        }
+        int32_t read_13(::BareRuby::aot::Object* self_36, ::BareRuby::Array<int32_t>* array_37, \
+        ::BareRuby::Nilable<int32_t> index_38) {
+          ::BareRuby::Array<int32_t>* arg_39{};
+          ::BareRuby::Nilable<int32_t> arg_40{};
+          ::BareRuby::Nilable<int32_t> left_41{};
+          int32_t value_44{};
+          {
+            const std::size_t top_45 = ::BareRuby::exception_top;
+            try {
+              if ((left_41 = (arg_39 = array_37, arg_40 = index_38, ::BareRuby::aot::aref_10(arg_39, \
+        arg_40))).present) {
+                return left_41.value;
+              } else {
+                return 0;
+              }
+            } catch (::BareRuby::aot::TypeError_1* exception_42) {
+              ::BareRuby::Handling handling_43{exception_42};
+              value_44 = 5;
+              ::BareRuby::exception_top = top_45;
+              return value_44;
+            }
+          }
+        }
+        int32_t stored_14(::BareRuby::aot::Object* self_46, ::BareRuby::Array<int32_t>* array_47, \
+        ::BareRuby::Nilable<int32_t> index_48) {
+          ::BareRuby::Array<int32_t>* arg_49{};
+          ::BareRuby::Nilable<int32_t> arg_50{};
+          ::BareRuby::Nilable<int32_t> left_51{};
+          int32_t value_54{};
+          {
+            const std::size_t top_55 = ::BareRuby::exception_top;
+            try {
+              (arg_49 = array_47, arg_50 = index_48, ::BareRuby::aot::aset_12(arg_49, arg_50, 3));
+              if ((left_51 = ::BareRuby::aot::aref_10(array_47, ::BareRuby::Nilable<int32_t>{true, 1})).present) {
+                return left_51.value;
+              } else {
+                return 0;
+              }
+            } catch (::BareRuby::aot::TypeError_1* exception_52) {
+              ::BareRuby::Handling handling_53{exception_52};
+              value_54 = 6;
+              ::BareRuby::exception_top = top_55;
+              return value_54;
+            }
+          }
+        }
+        int32_t flagged_15(::BareRuby::aot::Object* self_56, ::BareRuby::Array<bool>* array_57, \
+        ::BareRuby::Nilable<int32_t> index_58) {
+          ::BareRuby::Array<bool>* arg_59{};
+          ::BareRuby::Nilable<int32_t> arg_60{};
+          int32_t value_63{};
+          {
+            const std::size_t top_64 = ::BareRuby::exception_top;
+            try {
+              if (((arg_59 = array_57, arg_60 = index_58, ::BareRuby::aot::aref_11(arg_59, arg_60))) == 1) {
+                return 1;
+              } else {
+                return 0;
+              }
+            } catch (::BareRuby::aot::TypeError_1* exception_61) {
+              ::BareRuby::Handling handling_62{exception_61};
+              value_63 = 5;
+              ::BareRuby::exception_top = top_64;
+              return value_63;
+            }
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          try {
+            {
+              ::BareRuby::aot::Object* self_65{&main_object};
+              ::BareRuby::Array<int32_t>* a_66{};
+              ::BareRuby::Array<bool>* b_67{};
+              ::BareRuby::Array<int32_t>* arg_70{};
+              ::BareRuby::Nilable<int32_t> arg_71{};
+              ::BareRuby::Array<int32_t>* arg_72{};
+              ::BareRuby::Nilable<int32_t> arg_73{};
+              ::BareRuby::Array<int32_t>* arg_74{};
+              ::BareRuby::Nilable<int32_t> arg_75{};
+              ::BareRuby::Array<int32_t>* arg_76{};
+              ::BareRuby::Nilable<int32_t> arg_77{};
+              ::BareRuby::Array<bool>* arg_78{};
+              ::BareRuby::Nilable<int32_t> arg_79{};
+              ::BareRuby::Array<bool>* arg_80{};
+              ::BareRuby::Nilable<int32_t> arg_81{};
+              ::BareRuby::Array<bool>* arg_82{};
+              ::BareRuby::Nilable<int32_t> arg_83{};
+              ::BareRuby::ArrayRegion<int32_t, 2> region_68{};
+              ::BareRuby::ArrayRegion<bool, 2> region_69{};
+              a_66 = region_68.assign({1, 2});
+              b_67 = region_69.assign({true, false});
+              ::BareRuby::Object::show((arg_70 = a_66, arg_71 = ::BareRuby::Nilable<int32_t>{true, 1}, \
+        ::BareRuby::aot::read_13(self_65, arg_70, arg_71)));
+              ::BareRuby::Object::show((arg_72 = a_66, arg_73 = ::BareRuby::Nilable<int32_t>{}, \
+        ::BareRuby::aot::read_13(self_65, arg_72, arg_73)));
+              ::BareRuby::Object::show((arg_74 = a_66, arg_75 = ::BareRuby::Nilable<int32_t>{true, 1}, \
+        ::BareRuby::aot::stored_14(self_65, arg_74, arg_75)));
+              ::BareRuby::Object::show((arg_76 = a_66, arg_77 = ::BareRuby::Nilable<int32_t>{}, \
+        ::BareRuby::aot::stored_14(self_65, arg_76, arg_77)));
+              ::BareRuby::Object::show((arg_78 = b_67, arg_79 = ::BareRuby::Nilable<int32_t>{true, 0}, \
+        ::BareRuby::aot::flagged_15(self_65, arg_78, arg_79)));
+              ::BareRuby::Object::show((arg_80 = b_67, arg_81 = ::BareRuby::Nilable<int32_t>{true, 1}, \
+        ::BareRuby::aot::flagged_15(self_65, arg_80, arg_81)));
+              ::BareRuby::Object::show((arg_82 = b_67, arg_83 = ::BareRuby::Nilable<int32_t>{}, \
+        ::BareRuby::aot::flagged_15(self_65, arg_82, arg_83)));
+            }
+          } catch (...) {
+            std::terminate();
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include "exception.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) {
+          std::printf("%d %zu\\n", value, BareRuby::exception_top);
+          std::fflush(stdout);
+        }
+      CPP
+
+      let(:expected_output) { <<~TEXT }
+        2 0
+        5 0
+        3 0
+        6 0
+        1 0
+        0 0
+        5 0
+      TEXT
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
     end
   end
 end
