@@ -501,6 +501,11 @@ module BareRuby
               type
             end
 
+            def infer_range(range)
+              ends = [infer_statements(range.left), infer_statements(range.right)]
+              :"Range[#{ends.map { it == :never ? :nil : it }.join(", ")}]" unless ends.include?(nil)
+            end
+
             def proc_members(type_name)
               type_name.to_s[/\{(.*)\}/, 1].split(",").map { @proc_literals[it.to_i] }
             end
@@ -721,10 +726,8 @@ module BareRuby
                 end
                 :String
               in Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode then infer_embedded_statements(node)
-              in Compiler::ASTIR::BareRubyAST::ArrayNode then infer_array(node)
-              in Compiler::ASTIR::BareRubyAST::RangeNode
-                ends = [infer_statements(node.left), infer_statements(node.right)]
-                :"Range[#{ends.map { it == :never ? :nil : it }.join(", ")}]" unless ends.include?(nil)
+              in Compiler::ASTIR::BareRubyAST::ArrayNode then node.type = infer_array(node)
+              in Compiler::ASTIR::BareRubyAST::RangeNode then node.type = infer_range(node)
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
               in Compiler::ASTIR::BareRubyAST::NilNode then :nil
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then infer_read(node)
@@ -844,8 +847,17 @@ module BareRuby
 
             def infer_storage_read(read)
               key = storage_key(read)
+              return read.type = range_member_type(*key) if key in [/\ARange\[/, :@begin | :@end | :@exclude_end]
+
               widen_storage(key, :nil)
               read.type = @storage_types[key]
+            end
+
+            # A literal writes its ends without an assignment, so their types come from the type of the range.
+            def range_member_type(range_type, name)
+              return :Bool if name == :@exclude_end
+
+              range_type[/\[(.*), (.*)\]/, name == :@begin ? 1 : 2].to_sym
             end
 
             def storage_key(node)

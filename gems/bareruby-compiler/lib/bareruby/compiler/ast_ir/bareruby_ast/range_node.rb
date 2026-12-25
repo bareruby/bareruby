@@ -9,10 +9,12 @@ module BareRuby
       class BareRubyAST
         class RangeNode < NodeBase
           attr_reader :exclude_end
+          attr_accessor :type
 
           def initialize(span:, exclude_end:)
             super(span:)
             @exclude_end = exclude_end
+            @type = nil
             @sub_code_blocks = {
               left: SubCodeBlockTerminalNode.new(self, :left),
               right: SubCodeBlockTerminalNode.new(self, :right)
@@ -22,7 +24,7 @@ module BareRuby
           def left = @sub_code_blocks[:left]
           def right = @sub_code_blocks[:right]
 
-          def deconstruct_keys(_keys) = { span:, left:, right:, exclude_end: }
+          def deconstruct_keys(_keys) = { span:, left:, right:, exclude_end:, type: }
         end
       end
     end

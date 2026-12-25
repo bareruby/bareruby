@@ -4885,5 +4885,40 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
 
       it { expect(row_variables.map { it[:fields][:type] }).to eq(%i[Pin UInt8 Int32 Int32?]) }
     end
+
+    context "with reads of the ends of ranges with both ends, without an end and without a beginning" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Range
+          attr_reader :begin, :end
+          def exclude_end? = @exclude_end
+          def other = @other
+        end
+        a = 1..2.5
+        a.begin
+        a.end
+        a.exclude_end?
+        a.other
+        b = (1...)
+        b.end
+        c = ..3
+        c.begin
+      RUBY
+      let(:reads) { nodes_of_kind(tree, :instance_variable_read).map { it.fetch(:fields).slice(:name, :type) } }
+      let(:calls) { nodes_of_kind(tree, :call).map { it.fetch(:fields).slice(:name, :type) } }
+
+      it do
+        expect(reads).to contain_exactly(
+          { name: :@begin, type: :Int32 }, { name: :@end, type: :Float }, { name: :@exclude_end, type: :Bool },
+          { name: :@other, type: :nil }, { name: :@end, type: :nil }, { name: :@begin, type: :nil }
+        )
+      end
+
+      it do
+        expect(calls).to contain_exactly(
+          { name: :begin, type: :Int32 }, { name: :end, type: :Float }, { name: :exclude_end?, type: :Bool },
+          { name: :other, type: :nil }, { name: :end, type: :nil }, { name: :begin, type: :nil }
+        )
+      end
+    end
   end
 end
