@@ -221,7 +221,8 @@ module BareRuby
               chain(terminal).flat_map { [it, *it.sub_code_blocks.each_value.flat_map { |block| descendants(block) }] }
             end
 
-            # A constant that names a class has no storage, since its class exists from the start of the program.
+            # A constant that names a class always has a value, since its class exists from the start of the program.
+            # It has no storage until name_storage finds an assignment that may give it nil.
             def add_class(node)
               path = node.constant_path.after
               type = self_variable(node.body.after).type
@@ -244,14 +245,16 @@ module BareRuby
 
             # A global or instance variable that was never assigned is nil, so it has no variable that tells whether
             # it was.
+            # rubocop:disable-next Metrics/AbcSize -- one method decides which variables have a storage and a state
             def name_storage(target)
               key = storage_key(target)
               type = target.type
-              stateful = any_kind?(target, STATEFUL_TARGETS)
-              return if @storages.key?(key) || (!stateful && valueless?(type))
+              known = @storages[key]
+              stateful = known.nil? && any_kind?(target, STATEFUL_TARGETS)
+              return if known&.name || (!stateful && valueless?(type))
 
               name = @names[target] = "#{target.name.to_s.delete("$@")}_#{@names.size + 1}"
-              @storages[key] = Storage.new(name, type, ("#{name}_initialized" if stateful))
+              @storages[key] = Storage.new(name, type, stateful ? "#{name}_initialized" : known&.initialized)
             end
 
             def storage_key(target)
@@ -280,6 +283,8 @@ module BareRuby
 
             def storage_lines
               @storages.each_value.select(&:name).flat_map do |storage|
+                next "bool #{storage.name}{true};" if storage.initialized == "true"
+
                 type = storage.type
                 value = declaration(storage.name, type) unless valueless?(type)
                 [value, ("bool #{storage.initialized}{};" if storage.initialized)].compact
@@ -290,7 +295,7 @@ module BareRuby
               @storages.transform_values! do |storage|
                 next storage unless storage.name
 
-                name, initialized = [storage.name, storage.initialized].map { it && "BareRuby::aot::#{it}" }
+                name, initialized = [storage.name, storage.initialized].map { it && it != "true" ? "BareRuby::aot::#{it}" : it }
                 storage.with(name:, initialized:)
               end
             end
@@ -1020,7 +1025,9 @@ module BareRuby
 
             def storages(node) = node.owners.map { @storages.fetch([it, node.name]) }
 
-            def initialization(storage) = ("#{storage.initialized} = true" if storage.name && storage.initialized)
+            def initialization(storage)
+              "#{storage.initialized} = true" if storage.name && ![nil, "true"].include?(storage.initialized)
+            end
 
             def logical_write_lines(node, destination, indent)
               receiver = receiver_lines(node, indent)
