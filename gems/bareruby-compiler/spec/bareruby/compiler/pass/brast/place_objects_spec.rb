@@ -1107,5 +1107,180 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_declarations(tree, :programs)).to include(region_of(sites.last)) }
       end
     end
+
+    context "with objects that a called method returns" do
+      let(:returning_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Body
+          attr_accessor :rect
+        end
+        def make = Rect.new(1, 2)
+        flag = true
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:program_calls) { calls - method_definitions.flat_map { nodes_of_kind(it, :call) } }
+      let(:make_calls) { program_calls.select { it.fetch(:fields).fetch(:name) == :make } }
+
+      context "with an object that the method creates" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}rect = make
+          rect.w
+        RUBY
+
+        let(:make) { method_definitions.find { it.fetch(:fields).fetch(:name) == :make } }
+
+        it { expect(children(make, :region_parameters)).to match([region_of(nodes_of_kind(make, :call).fetch(0))]) }
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(make_calls.fetch(0))]) }
+      end
+
+      context "with two calls to the method" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}first = make
+          second = make
+          first.w
+          second.w
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match(make_calls.map { region_of(it) }) }
+      end
+
+      context "with an object read only in the body of an if" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}if flag
+            rect = make
+            rect.w
+          end
+        RUBY
+
+        let(:if_node) { nodes_of_kind(tree, :if).fetch(0) }
+
+        it { expect(region_declarations(if_node, :statements)).to match([region_of(make_calls.fetch(0))]) }
+      end
+
+      context "with a method that returns either its parameter or an object that it creates" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}def pick(rect, given)
+            return rect if given
+            Rect.new(3, 4)
+          end
+          rect = pick(Rect.new(1, 2), true)
+          rect.w
+        RUBY
+
+        let(:pick_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :pick } }
+        let(:new_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :new } }
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(pick_call), region_of(new_call)]) }
+      end
+
+      context "with an object that return passes out of the method" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}def early(flag)
+            return Rect.new(1, 2) if flag
+            nil
+          end
+          early(flag)
+          nil
+        RUBY
+
+        let(:early_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :early } }
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(early_call)]) }
+      end
+
+      context "with an object that another method returns" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}def make_through
+            rect = make
+            rect
+          end
+          rect = make_through
+          rect.w
+        RUBY
+
+        let(:through_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :make_through } }
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(through_call)]) }
+      end
+
+      context "with an object that the caller stores in an object in an outer chain" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}body = Body.new
+          if flag
+            body.rect = make
+            nil
+          end
+          body.rect
+          nil
+        RUBY
+
+        let(:body_site) { program_calls.find { it.fetch(:fields).fetch(:name) == :new } }
+        let(:expected_regions) { [region_of(body_site, :Body), region_of(make_calls.fetch(0))] }
+
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with an object that the caller assigns to a global variable" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}$rect = make
+          nil
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(make_calls.fetch(0))]) }
+      end
+
+      context "with an object stored in the object that the method returns" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}def make_body
+            body = Body.new
+            body.rect = Rect.new(1, 2)
+            body
+          end
+          body = make_body
+          body.rect
+          nil
+        RUBY
+
+        let(:make_body_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :make_body } }
+
+        it { expect(region_declarations(program_scope, :body)).to match(regions_of(make_body_call, :Body, :Rect)) }
+      end
+
+      context "with an object that initialize creates as its value" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}class Holder
+            def initialize
+              Rect.new(1, 2)
+            end
+          end
+          Holder.new
+          nil
+        RUBY
+
+        let(:holder_site) { program_calls.find { it.fetch(:fields).fetch(:name) == :new } }
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(holder_site, :Holder)]) }
+      end
+
+      context "with an object that an attribute writer creates as its value" do
+        let(:source) { <<~RUBY }
+          #{returning_prelude}class Holder
+            def width=(value)
+              Rect.new(value, 2)
+            end
+          end
+          holder = Holder.new
+          width = (holder.width = 1)
+          width
+        RUBY
+
+        let(:write) { nodes_of_kind(program_scope, :write).last }
+        let(:writer_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :width= } }
+
+        it { expect(region_declarations(write, :value)).to match([region_of(writer_call)]) }
+      end
+    end
   end
 end

@@ -356,7 +356,7 @@ module BareRuby
             def keep_region(call, parameter)
               method = enclosing_method(call)
               _, reached, stored = region_flow(call, parameter)
-              return if method.nil? || stored.empty?
+              return if method.nil? || (stored.empty? && !reached.key?(method))
 
               passed = passed_region(call, method, parameter)
               @kept[passed].merge!(stored)
@@ -372,7 +372,16 @@ module BareRuby
               method = parameter.parent
               kept = @kept.fetch(parameter)
               containers = kept.keys.flat_map { passed_values(call, method, it) }
-              flow(kept.key?(method) ? [call] : [], containers)
+              flow(kept.key?(method) && gives_return_value?(call) ? [call] : [], containers)
+            end
+
+            def gives_return_value?(call)
+              case call
+              in Compiler::ASTIR::BareRubyAST::NewInstanceNode |
+                 Compiler::ASTIR::BareRubyAST::CallNode[attribute_write: true]
+                false
+              else true
+              end
             end
 
             # A recursive call passes the region that the method around it already takes, because a new region for every
