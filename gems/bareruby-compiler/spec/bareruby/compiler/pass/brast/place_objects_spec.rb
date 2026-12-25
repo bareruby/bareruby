@@ -71,6 +71,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     include(id: raise_node.fetch(:fields).fetch(:region), kind: :variable_definition, fields: { name: nil, type: })
   end
 
+  def restores_stack_position?(node, name) = node.fetch(:blocks).fetch(name).fetch(:restores_stack_position, false)
+
   describe "#run" do
     subject(:pass) { described_class.new(bareruby_ast).run }
 
@@ -6660,6 +6662,218 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           it { expect(region_declarations(block_scope, :body)).to match([region_of(label_call, :String)]) }
           it { expect(moves_of(block).map(&:last)).to eq([[variable_id(program_scope, :last)]]) }
         end
+      end
+
+      context "with a string read only in the body of an if" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}if flag
+            text = "a \#{"a".size}"
+            text.size
+          end
+        RUBY
+
+        it { expect(restores_stack_position?(if_node, :statements)).to be(true) }
+      end
+
+      context "with a string that outlives the body of an if where another string ends" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}text = nil
+          if flag
+            text = "a \#{"a".size}"
+            other = "b \#{"b".size}"
+            other.size
+          end
+          text
+          nil
+        RUBY
+
+        it { expect(restores_stack_position?(if_node, :statements)).to be(false) }
+      end
+
+      context "with a string that a call in the body of an if returns" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}if flag
+            text = label("a")
+            text.size
+          end
+        RUBY
+
+        it { expect(restores_stack_position?(if_node, :statements)).to be(true) }
+      end
+
+      context "with a call in the body of an if that stores a string in an object that outlives the body" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}label = Label.new
+          if flag
+            label.rename("a")
+            text = "b \#{"b".size}"
+            text.size
+          end
+          label.name
+          nil
+        RUBY
+
+        it { expect(restores_stack_position?(if_node, :statements)).to be(false) }
+      end
+
+      context "with a call in the body of an if that receives the objects of a recursion" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Label
+            attr_accessor :child
+          end
+          def build(again)
+            label = Label.new
+            label.child = build(false) if again
+            label
+          end
+          if flag
+            built = build(true)
+            built.name
+            nil
+          end
+        RUBY
+
+        let(:program_if) { nodes_of_kind(tree, :if).last }
+
+        it { expect(restores_stack_position?(program_if, :statements)).to be(true) }
+      end
+
+      context "with a string read only in the body of a method" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}def measure(name)
+            text = "a \#{name}"
+            text.size
+          end
+          measure("a")
+        RUBY
+
+        let(:measure) { method_definitions.find { it.fetch(:fields).fetch(:name) == :measure } }
+        let(:measure_scope) { children(measure, :body).fetch(0) }
+
+        it { expect(restores_stack_position?(measure_scope, :body)).to be(false) }
+      end
+
+      context "with a string that the program keeps until it ends" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}$name = "a \#{"a".size}"
+          nil
+        RUBY
+
+        it { expect(restores_stack_position?(tree, :programs)).to be(false) }
+      end
+
+      context "with a string that an exception takes out of the body of an if" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Exception
+            def initialize(message = nil)
+              @message = message
+            end
+          end
+          class StandardError < Exception
+          end
+          def fail_with(name)
+            if flag?
+              Primitive.raise_exception(StandardError, "failure \#{name}")
+            end
+          end
+          def flag? = true
+          begin
+            fail_with("a")
+          rescue StandardError
+            nil
+          end
+        RUBY
+
+        it { expect(restores_stack_position?(if_node, :statements)).to be(false) }
+      end
+
+      context "with a string read only in the program that defines a method that returns a string" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}text = label("a")
+          text.size
+        RUBY
+
+        it { expect(restores_stack_position?(program_scope, :body)).to be(true) }
+      end
+
+      context "with the objects that a loop in the body of an if packs" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class NilClass
+            def link = nil
+          end
+          class Node
+            attr_reader :link
+            def initialize(link)
+              @link = link
+            end
+          end
+          if flag
+            head = nil
+            while flag
+              text = "a \#{"a".size}"
+              text.size
+              head = Node.new(head)
+            end
+            head.link
+            nil
+          end
+        RUBY
+
+        let(:loop_node) { nodes_of_kind(tree, :while).fetch(0) }
+
+        it { expect(restores_stack_position?(if_node, :statements)).to be(true) }
+        it { expect(restores_stack_position?(loop_node, :statements)).to be(false) }
+      end
+
+      context "with a string that a loop in the body of an if packs" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class NilClass
+            def size = 0
+          end
+          last = nil
+          while flag
+            previous = last
+            if flag
+              last = "a \#{"a".size}"
+            end
+            previous.size
+          end
+        RUBY
+
+        let(:loop_node) { nodes_of_kind(tree, :while).fetch(0) }
+
+        it { expect(restores_stack_position?(loop_node, :statements)).to be(false) }
+        it { expect(restores_stack_position?(if_node, :statements)).to be(false) }
+      end
+
+      context "with a string read only in one run of the body of a loop" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}while flag
+            text = "a \#{"a".size}"
+            text.size
+          end
+        RUBY
+
+        let(:loop_node) { nodes_of_kind(tree, :while).fetch(0) }
+
+        it { expect(restores_stack_position?(loop_node, :statements)).to be(true) }
+      end
+
+      context "with a string read only in the body of a lambda in the body of an if" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Proc
+            def call(...) = Primitive.proc_call(...)
+          end
+          if flag
+            measure = ->(name) { "a \#{name}".size }
+            measure.call("a")
+          end
+        RUBY
+
+        let(:lambda_scope) { children(nodes_of_kind(tree, :lambda).fetch(0), :body).fetch(0) }
+
+        it { expect(restores_stack_position?(lambda_scope, :body)).to be(false) }
+        it { expect(restores_stack_position?(if_node, :statements)).to be(false) }
       end
     end
   end

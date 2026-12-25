@@ -6,6 +6,7 @@ require_relative "holding_places"
 require_relative "loop_keepers"
 require_relative "object_references"
 require_relative "region_holder_builder"
+require_relative "stack_positions"
 require_relative "use_counter"
 
 module BareRuby
@@ -82,6 +83,7 @@ module BareRuby
               @unbounded = {}.compare_by_identity
               @packed = {}.compare_by_identity
               @containers = {}.compare_by_identity
+              @packing = []
               @literals = []
               @variables = {}.compare_by_identity
               @captors = {}.compare_by_identity
@@ -107,7 +109,7 @@ module BareRuby
               add_region_parameters
               @calls.each { place_regions(it) }
               pack_loops
-              nil
+              StackPositions.new(@root, @calls + @packing).restore
             end
 
             private
@@ -1494,6 +1496,7 @@ module BareRuby
               until @packed.empty?
                 loop_node = @packed.each_key.max_by { enclosing_chains(it).size }
                 packed = @packed.delete(loop_node)
+                @packing << loop_node
                 flow = merged_flow(packed.map(&:last))
                 loop_node.received_region = pack_region(loop_node, nil, flow)
                 packed.unshift([loop_node.received_region, flow])
