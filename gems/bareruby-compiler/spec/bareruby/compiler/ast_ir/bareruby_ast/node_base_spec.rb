@@ -459,6 +459,14 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.destinations).to match([equal(copied_referenced)]) }
       end
 
+      context "with the variable that the base of a RegionHolderNode reads" do
+        let(:read) { ast::LocalVariableReadNode.new(span:, variable: referenced) }
+        let(:referencing) { ast::RegionHolderNode.new(span:, path: [:@last]).tap { it.base.insert_before(read) } }
+
+        it { expect(copied_referencing.base.after.variable).to equal(copied_referenced) }
+        it { expect(copied_referencing.path).to eq([:@last]) }
+      end
+
       context "with the parameter of an ArgumentNode" do
         let(:referencing) { ast::ArgumentNode.new(span:, name: nil).tap { it.parameter = referenced } }
 
