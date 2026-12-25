@@ -241,6 +241,29 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with a call that leaves out a parameter whose default value calls a method of the receiver" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          def g = 1
+          def m(a = g) = yield(a)
+        end
+        m { |x| x }
+      RUBY
+
+      let(:inlined) { statements.fetch(3) }
+      let(:default_write) { children(inlined, :body).fetch(1) }
+      let(:default_call) { children(default_write, :value).fetch(0) }
+      let(:default_receivers) { children(default_call, :receiver) }
+
+      it do
+        expect(default_call[:fields].fetch(:name)).to eq(:g)
+        expect(default_receivers.map { it[:kind] }).to eq(%i[local_variable_read])
+        expect(default_receivers.map { it[:fields].fetch(:variable) })
+          .to eql([variable_definitions.fetch(1).fetch(:id)])
+        expect(default_receivers.map { it[:fields].fetch(:type) }).to eq(%i[Object])
+      end
+    end
+
     context "with a call that passes a block that calls another method with a block" do
       let(:source) { <<~RUBY }
         #{prelude}def outer = yield
