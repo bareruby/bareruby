@@ -155,22 +155,24 @@ module BareRuby
               methods_called(call).any? { |method| @reaching.fetch(method, {}).each_key.any? { @permanent.key?(it) } }
             end
 
-            # rubocop:disable-next Metrics/MethodLength -- one loop follows the values until they reach no new node
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop follows the values until they reach no new node
             def flow(values, containers)
               positions = []
               reached = {}.compare_by_identity
               stored = {}.compare_by_identity
+              raised = {}.compare_by_identity
               values += store(containers, stored)
               until values.empty?
                 carrier = values.shift
                 next if reached.key?(carrier) || ((carrier in { type: Symbol => type }) && !reference?(type))
 
                 reached[carrier] = true
-                read, carriers, containers = destinations(carrier)
+                read, carriers, containers, exceptions = destinations(carrier)
                 positions.concat(read)
                 values.concat(carriers, store(containers, stored))
+                exceptions&.each { raised[it] = true }
               end
-              [positions, reached, stored]
+              [positions, reached, stored, raised]
             end
 
             # Records what keeps a value stored in the containers, and gives what the containers can come from.
@@ -193,9 +195,8 @@ module BareRuby
 
             def destinations(carrier)
               case carrier
-              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode,
-                   Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
-                [[], [], []]
+              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then [[], [], []]
+              when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then [[], [], [], [carrier]]
               when Compiler::ASTIR::BareRubyAST::VariableDefinitionNode then variable_destinations(carrier)
               when Compiler::ASTIR::BareRubyAST::NewInstanceNode
                 read, carriers = value_destinations(carrier)
@@ -368,7 +369,7 @@ module BareRuby
             # method, and the method moves the objects to its caller. A moved region changes what the callers pass, so
             # the search starts again until no path uses a region twice.
             def pass_regions
-              created = @created.transform_values { flow([it], []).last }
+              created = @created.transform_values { flow([it], []).fetch(2) }
               loop do
                 [@taken, @moved, @passed].each(&:clear)
                 created.each { |region, stored| take_created_region(region, stored) }
@@ -566,8 +567,8 @@ module BareRuby
             end
 
             def declare_region(call, type, flow)
-              positions, reached, stored = flow
-              region = region_for(call, type, stored)
+              positions, reached, stored, raised = flow
+              region = region_for(call, type, stored, raised)
               method = enclosing_method(call)
               if outlives?(method, reached, stored)
                 insert_region(method.body.after.body, region)
@@ -578,9 +579,8 @@ module BareRuby
               region
             end
 
-            def region_for(call, type, stored)
-              return make_region(call.span, type) if stored.key?(@root)
-              return make_region(call.span, type) unless call.is_a?(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode)
+            def region_for(call, type, stored, raised)
+              return make_region(call.span, type) if raised.empty? || stored.key?(@root)
 
               exception_region(call, type)
             end

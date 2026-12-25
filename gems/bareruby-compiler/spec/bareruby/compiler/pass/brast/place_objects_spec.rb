@@ -2258,6 +2258,82 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(region_declarations(run_scope, :body)).to match(expected_regions) }
       end
+
+      context "with an exception that leaves the method that creates it" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run(flag)
+            error = RectError.new(Rect.new(1, 2))
+            return if flag
+            Primitive.raise_exception(error)
+          end
+          begin
+            run(flag)
+          rescue RectError => e
+            e.rect.w
+          end
+        RUBY
+
+        let(:error_region) { exception_regions_of(run_sites.fetch(0), :RectError) }
+        let(:rect_region) { exception_regions_of(run_sites.fetch(1), :Rect) }
+
+        it { expect(region_declarations(run_scope, :body)).to match([*error_region, *rect_region]) }
+      end
+
+      context "with an object assigned to an attribute of an exception that leaves the method" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run(flag)
+            error = RectError.new(nil)
+            if flag
+              error.rect = Rect.new(1, 2)
+              nil
+            end
+            Primitive.raise_exception(error)
+          end
+          begin
+            run(flag)
+          rescue RectError => e
+            nil
+          end
+        RUBY
+
+        let(:error_region) { exception_regions_of(run_sites.fetch(0), :RectError) }
+        let(:rect_region) { exception_regions_of(run_sites.fetch(1), :Rect) }
+
+        it { expect(region_declarations(run_scope, :body)).to match([*error_region, *rect_region]) }
+      end
+
+      context "with an exception raised in an inner chain of the method that creates it" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run(flag)
+            if flag
+              error = RectError.new(nil)
+              Primitive.raise_exception(error)
+            end
+          end
+          begin
+            run(flag)
+          rescue RectError
+            nil
+          end
+        RUBY
+
+        let(:if_statements) { region_declarations(nodes_of_kind(run, :if).fetch(0), :statements) }
+
+        it { expect(if_statements).to match(exception_regions_of(run_sites.fetch(0), :RectError)) }
+      end
+
+      context "with an exception that a method creates without raising it" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def run
+            error = RectError.new(nil)
+            error.rect
+            nil
+          end
+          run
+        RUBY
+
+        it { expect(region_declarations(run_scope, :body)).to match([region_of(run_sites.fetch(0), :RectError)]) }
+      end
     end
   end
 end
