@@ -12410,5 +12410,715 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4 0\n") }
     end
+
+    context "with rescue clauses that leave with return, break and next" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class Boom < StandardError
+          def initialize
+            @code = 4
+          end
+          def code = @code || 0
+        end
+        def fail_with(a)
+          Primitive.raise_exception(Boom) if a
+          1
+        end
+        def returned
+          begin
+            fail_with(true)
+          rescue Boom => e
+            return e.code
+          end
+          2
+        end
+        def broken
+          while true
+            begin
+              fail_with(true)
+            rescue Boom => e
+              break e.code
+            end
+          end
+        end
+        def repeated
+          first = true
+          while true
+            begin
+              fail_with(first)
+            rescue Boom
+              first = false
+              next
+            end
+            break
+          end
+          8
+        end
+        def nested
+          begin
+            fail_with(true)
+          rescue Boom
+            begin
+              fail_with(false)
+              return 9
+            rescue Boom
+              3
+            end
+          end
+        end
+        show(returned)
+        show(broken || 0)
+        show(repeated)
+        show(nested)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "exception.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Boom_1;
+        struct Object {};
+        struct Boom_1 {
+          ::BareRuby::Nilable<int32_t> code{};
+        };
+        int32_t initialize_2(::BareRuby::aot::Boom_1*);
+        int32_t code_3(::BareRuby::aot::Boom_1*);
+        int32_t fail_with_4(::BareRuby::aot::Object*, bool);
+        int32_t returned_5(::BareRuby::aot::Object*);
+        ::BareRuby::Nilable<int32_t> broken_6(::BareRuby::aot::Object*);
+        int32_t repeated_7(::BareRuby::aot::Object*);
+        int32_t nested_8(::BareRuby::aot::Object*);
+        int32_t initialize_2(::BareRuby::aot::Boom_1* self_9) {
+          return (self_9->code = ::BareRuby::Nilable<int32_t>{true, 4}).value;
+        }
+        int32_t code_3(::BareRuby::aot::Boom_1* self_10) {
+          if (self_10->code.present) {
+            return self_10->code.value;
+          } else {
+            return 0;
+          }
+        }
+        int32_t fail_with_4(::BareRuby::aot::Object* self_11, bool a_12) {
+          if (a_12) {
+            ::BareRuby::aot::Boom_1* region_13 = ::BareRuby::allocate_exception<::BareRuby::aot::Boom_1>();
+            if (::BareRuby::handled != nullptr) std::terminate();
+            ::BareRuby::aot::initialize_2(region_13);
+            throw region_13;
+          }
+          return 1;
+        }
+        int32_t returned_5(::BareRuby::aot::Object* self_14) {
+          int32_t value_17{};
+          {
+            const std::size_t top_18 = ::BareRuby::exception_top;
+            try {
+              ::BareRuby::aot::fail_with_4(self_14, true);
+            } catch (::BareRuby::aot::Boom_1* e_15) {
+              ::BareRuby::Handling handling_16{e_15};
+              value_17 = ::BareRuby::aot::code_3(e_15);
+              ::BareRuby::exception_top = top_18;
+              return value_17;
+            }
+          }
+          return 2;
+        }
+        ::BareRuby::Nilable<int32_t> broken_6(::BareRuby::aot::Object* self_19) {
+          ::BareRuby::Nilable<int32_t> value_22{};
+          while (true) {
+            if (!(true)) {
+              return ::BareRuby::Nilable<int32_t>{};
+            }
+            {
+              const std::size_t top_23 = ::BareRuby::exception_top;
+              try {
+                ::BareRuby::aot::fail_with_4(self_19, true);
+              } catch (::BareRuby::aot::Boom_1* e_20) {
+                ::BareRuby::Handling handling_21{e_20};
+                value_22 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::code_3(e_20)};
+                ::BareRuby::exception_top = top_23;
+                return value_22;
+              }
+            }
+          }
+        }
+        int32_t repeated_7(::BareRuby::aot::Object* self_24) {
+          bool first_25{};
+          first_25 = true;
+          while (true) {
+            {
+              const std::size_t top_28 = ::BareRuby::exception_top;
+              try {
+                ::BareRuby::aot::fail_with_4(self_24, first_25);
+              } catch (::BareRuby::aot::Boom_1* exception_26) {
+                ::BareRuby::Handling handling_27{exception_26};
+                first_25 = false;
+                ::BareRuby::exception_top = top_28;
+                continue;
+              }
+            }
+            break;
+          }
+          return 8;
+        }
+        int32_t nested_8(::BareRuby::aot::Object* self_29) {
+          int32_t value_32{};
+          {
+            const std::size_t top_33 = ::BareRuby::exception_top;
+            try {
+              return ::BareRuby::aot::fail_with_4(self_29, true);
+            } catch (::BareRuby::aot::Boom_1* exception_30) {
+              ::BareRuby::Handling handling_31{exception_30};
+              {
+                ::BareRuby::aot::fail_with_4(self_29, false);
+                value_32 = 9;
+                ::BareRuby::exception_top = top_33;
+                return value_32;
+              }
+            }
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          try {
+            {
+              ::BareRuby::aot::Object* self_34{&main_object};
+              ::BareRuby::Nilable<int32_t> left_35{};
+              ::BareRuby::Object::show(::BareRuby::aot::returned_5(self_34));
+              ::BareRuby::Object::show(((left_35 = ::BareRuby::aot::broken_6(self_34)).present ? left_35.value : 0));
+              ::BareRuby::Object::show(::BareRuby::aot::repeated_7(self_34));
+              ::BareRuby::Object::show(::BareRuby::aot::nested_8(self_34));
+            }
+          } catch (...) {
+            std::terminate();
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include "exception.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) {
+          std::printf("%d %zu\\n", value, BareRuby::exception_top);
+          std::fflush(stdout);
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4 0\n4 0\n8 0\n9 0\n") }
+    end
+
+    context "with a return from the program and a break from a block in rescue clauses" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class Boom < StandardError
+          def initialize
+            @code = 4
+          end
+          def code = @code || 0
+        end
+        def twice
+          yield
+          yield
+        end
+        x = twice do
+          begin
+            Primitive.raise_exception(Boom)
+          rescue Boom => e
+            break e.code
+          end
+        end
+        show(x || 0)
+        begin
+          Primitive.raise_exception(Boom)
+        rescue Boom
+          show(5)
+          return
+        end
+        show(6)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "exception.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Boom_1;
+        struct Object {};
+        struct Boom_1 {
+          ::BareRuby::Nilable<int32_t> code{};
+        };
+        int32_t initialize_2(::BareRuby::aot::Boom_1*);
+        int32_t code_3(::BareRuby::aot::Boom_1*);
+        int32_t initialize_2(::BareRuby::aot::Boom_1* self_4) {
+          return (self_4->code = ::BareRuby::Nilable<int32_t>{true, 4}).value;
+        }
+        int32_t code_3(::BareRuby::aot::Boom_1* self_5) {
+          if (self_5->code.present) {
+            return self_5->code.value;
+          } else {
+            return 0;
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          try {
+            {
+              ::BareRuby::aot::Object* self_6{&main_object};
+              int32_t x_7{};
+              ::BareRuby::aot::Object* self_8{};
+              {
+                self_8 = self_6;
+                {
+                  {
+                    const std::size_t top_12 = ::BareRuby::exception_top;
+                    try {
+                      ::BareRuby::aot::Boom_1* region_9 = ::BareRuby::allocate_exception<::BareRuby::aot::Boom_1>();
+                      if (::BareRuby::handled != nullptr) std::terminate();
+                      ::BareRuby::aot::initialize_2(region_9);
+                      throw region_9;
+                    } catch (::BareRuby::aot::Boom_1* e_10) {
+                      ::BareRuby::Handling handling_11{e_10};
+                      x_7 = ::BareRuby::aot::code_3(e_10);
+                      ::BareRuby::exception_top = top_12;
+                      goto end_1;
+                    }
+                  }
+                }
+              }
+              end_1:;
+              ::BareRuby::Object::show(x_7);
+              {
+                const std::size_t top_16 = ::BareRuby::exception_top;
+                try {
+                  ::BareRuby::aot::Boom_1* region_13 = ::BareRuby::allocate_exception<::BareRuby::aot::Boom_1>();
+                  if (::BareRuby::handled != nullptr) std::terminate();
+                  ::BareRuby::aot::initialize_2(region_13);
+                  throw region_13;
+                } catch (::BareRuby::aot::Boom_1* exception_14) {
+                  ::BareRuby::Handling handling_15{exception_14};
+                  ::BareRuby::Object::show(5);
+                  ::BareRuby::exception_top = top_16;
+                  goto end_2;
+                }
+              }
+            }
+            end_2:;
+          } catch (...) {
+            std::terminate();
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include "exception.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) {
+          std::printf("%d %zu\\n", value, BareRuby::exception_top);
+          std::fflush(stdout);
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4 0\n5 8\n") }
+    end
+
+    context "with begins that raise in arguments, conditions and operands" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class Boom < StandardError
+          def initialize
+            @code = 4
+          end
+          def code = @code || 0
+        end
+        def fail_with(a)
+          Primitive.raise_exception(Boom) if a
+          1
+        end
+        def pair(a, b)
+          show(a)
+          show(b)
+        end
+        pair(fail_with(false), begin
+          fail_with(true)
+        rescue Boom => e
+          e.code
+        end)
+        if (begin; fail_with(true); false; rescue Boom; true; end)
+          show(5)
+        end
+        y = nil
+        y ||= begin
+          fail_with(true)
+        rescue Boom
+          6
+        end
+        show(y || 0)
+        show((begin; fail_with(true); rescue Boom; 4; end) || 5)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "exception.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Boom_1;
+        struct Object {};
+        struct Boom_1 {
+          ::BareRuby::Nilable<int32_t> code{};
+        };
+        int32_t initialize_2(::BareRuby::aot::Boom_1*);
+        int32_t code_3(::BareRuby::aot::Boom_1*);
+        int32_t fail_with_4(::BareRuby::aot::Object*, bool);
+        void pair_5(::BareRuby::aot::Object*, int32_t, int32_t);
+        int32_t initialize_2(::BareRuby::aot::Boom_1* self_6) {
+          return (self_6->code = ::BareRuby::Nilable<int32_t>{true, 4}).value;
+        }
+        int32_t code_3(::BareRuby::aot::Boom_1* self_7) {
+          if (self_7->code.present) {
+            return self_7->code.value;
+          } else {
+            return 0;
+          }
+        }
+        int32_t fail_with_4(::BareRuby::aot::Object* self_8, bool a_9) {
+          if (a_9) {
+            ::BareRuby::aot::Boom_1* region_10 = ::BareRuby::allocate_exception<::BareRuby::aot::Boom_1>();
+            if (::BareRuby::handled != nullptr) std::terminate();
+            ::BareRuby::aot::initialize_2(region_10);
+            throw region_10;
+          }
+          return 1;
+        }
+        void pair_5(::BareRuby::aot::Object* self_11, int32_t a_12, int32_t b_13) {
+          ::BareRuby::Object::show(a_12);
+          ::BareRuby::Object::show(b_13);
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          try {
+            {
+              ::BareRuby::aot::Object* self_14{&main_object};
+              ::BareRuby::Nilable<int32_t> y_15{};
+              int32_t arg_16{};
+              int32_t arg_17{};
+              bool value_21{};
+              int32_t arg_28{};
+              arg_16 = ::BareRuby::aot::fail_with_4(self_14, false);
+              {
+                const std::size_t top_20 = ::BareRuby::exception_top;
+                try {
+                  arg_17 = ::BareRuby::aot::fail_with_4(self_14, true);
+                } catch (::BareRuby::aot::Boom_1* e_18) {
+                  ::BareRuby::Handling handling_19{e_18};
+                  arg_17 = ::BareRuby::aot::code_3(e_18);
+                  ::BareRuby::exception_top = top_20;
+                }
+              }
+              ::BareRuby::aot::pair_5(self_14, arg_16, arg_17);
+              {
+                const std::size_t top_24 = ::BareRuby::exception_top;
+                try {
+                  ::BareRuby::aot::fail_with_4(self_14, true);
+                  value_21 = false;
+                } catch (::BareRuby::aot::Boom_1* exception_22) {
+                  ::BareRuby::Handling handling_23{exception_22};
+                  value_21 = true;
+                  ::BareRuby::exception_top = top_24;
+                }
+              }
+              if (value_21) {
+                ::BareRuby::Object::show(5);
+              }
+              y_15 = ::BareRuby::Nilable<int32_t>{};
+              {
+                const std::size_t top_27 = ::BareRuby::exception_top;
+                try {
+                  y_15 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::fail_with_4(self_14, true)};
+                } catch (::BareRuby::aot::Boom_1* exception_25) {
+                  ::BareRuby::Handling handling_26{exception_25};
+                  y_15 = ::BareRuby::Nilable<int32_t>{true, 6};
+                  ::BareRuby::exception_top = top_27;
+                }
+              }
+              ::BareRuby::Object::show((y_15.present ? y_15.value : 0));
+              {
+                const std::size_t top_31 = ::BareRuby::exception_top;
+                try {
+                  arg_28 = ::BareRuby::aot::fail_with_4(self_14, true);
+                } catch (::BareRuby::aot::Boom_1* exception_29) {
+                  ::BareRuby::Handling handling_30{exception_29};
+                  arg_28 = 4;
+                  ::BareRuby::exception_top = top_31;
+                }
+              }
+              ::BareRuby::Object::show(arg_28);
+            }
+          } catch (...) {
+            std::terminate();
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include "exception.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) {
+          std::printf("%d %zu\\n", value, BareRuby::exception_top);
+          std::fflush(stdout);
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1 0\n4 0\n5 0\n6 0\n4 0\n") }
+    end
+
+    context "with a return of the program whose value raises" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class Boom < StandardError
+          def initialize
+            @code = 4
+          end
+          def code = @code || 0
+        end
+        begin
+          return Primitive.raise_exception(Boom)
+        rescue Boom => e
+          show(e.code)
+        end
+        show(5)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "exception.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Boom_1;
+        struct Object {};
+        struct Boom_1 {
+          ::BareRuby::Nilable<int32_t> code{};
+        };
+        int32_t initialize_2(::BareRuby::aot::Boom_1*);
+        int32_t code_3(::BareRuby::aot::Boom_1*);
+        int32_t initialize_2(::BareRuby::aot::Boom_1* self_4) {
+          return (self_4->code = ::BareRuby::Nilable<int32_t>{true, 4}).value;
+        }
+        int32_t code_3(::BareRuby::aot::Boom_1* self_5) {
+          if (self_5->code.present) {
+            return self_5->code.value;
+          } else {
+            return 0;
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          try {
+            {
+              ::BareRuby::aot::Object* self_6{&main_object};
+              {
+                const std::size_t top_10 = ::BareRuby::exception_top;
+                try {
+                  ::BareRuby::aot::Boom_1* region_7 = ::BareRuby::allocate_exception<::BareRuby::aot::Boom_1>();
+                  if (::BareRuby::handled != nullptr) std::terminate();
+                  ::BareRuby::aot::initialize_2(region_7);
+                  throw region_7;
+                } catch (::BareRuby::aot::Boom_1* e_8) {
+                  ::BareRuby::Handling handling_9{e_8};
+                  ::BareRuby::Object::show(::BareRuby::aot::code_3(e_8));
+                  ::BareRuby::exception_top = top_10;
+                }
+              }
+              ::BareRuby::Object::show(5);
+            }
+          } catch (...) {
+            std::terminate();
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include "exception.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) {
+          std::printf("%d %zu\\n", value, BareRuby::exception_top);
+          std::fflush(stdout);
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4 8\n5 0\n") }
+    end
+
+    context "with rescue clauses that return nil" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class Boom < StandardError
+          def initialize
+            @code = 4
+          end
+          def code = @code || 0
+        end
+        def failed = Primitive.raise_exception(Boom)
+        def returned
+          failed
+        rescue Boom
+          return
+        end
+        def ended
+          failed
+        rescue Boom
+          nil
+        end
+        returned
+        ended
+        show(1)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "exception.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Boom_1;
+        struct Object {};
+        struct Boom_1 {
+          ::BareRuby::Nilable<int32_t> code{};
+        };
+        int32_t initialize_2(::BareRuby::aot::Boom_1*);
+        [[noreturn]] void failed_3(::BareRuby::aot::Object*);
+        void returned_4(::BareRuby::aot::Object*);
+        void ended_5(::BareRuby::aot::Object*);
+        int32_t initialize_2(::BareRuby::aot::Boom_1* self_6) {
+          return (self_6->code = ::BareRuby::Nilable<int32_t>{true, 4}).value;
+        }
+        [[noreturn]] void failed_3(::BareRuby::aot::Object* self_7) {
+          ::BareRuby::aot::Boom_1* region_8 = ::BareRuby::allocate_exception<::BareRuby::aot::Boom_1>();
+          if (::BareRuby::handled != nullptr) std::terminate();
+          ::BareRuby::aot::initialize_2(region_8);
+          throw region_8;
+        }
+        void returned_4(::BareRuby::aot::Object* self_9) {
+          {
+            const std::size_t top_12 = ::BareRuby::exception_top;
+            try {
+              ::BareRuby::aot::failed_3(self_9);
+            } catch (::BareRuby::aot::Boom_1* exception_10) {
+              ::BareRuby::Handling handling_11{exception_10};
+              ::BareRuby::exception_top = top_12;
+              return;
+            }
+          }
+        }
+        void ended_5(::BareRuby::aot::Object* self_13) {
+          {
+            const std::size_t top_16 = ::BareRuby::exception_top;
+            try {
+              ::BareRuby::aot::failed_3(self_13);
+            } catch (::BareRuby::aot::Boom_1* exception_14) {
+              ::BareRuby::Handling handling_15{exception_14};
+              ::BareRuby::exception_top = top_16;
+            }
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          try {
+            {
+              ::BareRuby::aot::Object* self_17{&main_object};
+              ::BareRuby::aot::returned_4(self_17);
+              ::BareRuby::aot::ended_5(self_17);
+              ::BareRuby::Object::show(1);
+            }
+          } catch (...) {
+            std::terminate();
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include "exception.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) {
+          std::printf("%d %zu\\n", value, BareRuby::exception_top);
+          std::fflush(stdout);
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1 0\n") }
+    end
   end
 end

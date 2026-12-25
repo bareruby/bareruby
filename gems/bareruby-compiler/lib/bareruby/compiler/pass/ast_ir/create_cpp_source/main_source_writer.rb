@@ -706,10 +706,18 @@ module BareRuby
 
             # A return at the top level ends only its file, so a C++ return, which would end the program, does not fit.
             def return_lines(node, indent)
-              return body_lines(node.value, [:return, node.target.return_variable.type], indent) if node.target
+              return program_return_lines(node, indent) unless node.target
 
-              lines = effect_lines(node.value, indent)
-              completes?(node.value) ? [*lines, "#{indent}#{leave_code(@program)};"] : lines
+              destination = [:return, node.target.return_variable.type]
+              leaving_lines(@areas.first, destination, completes?(node.value), indent) do |held|
+                body_lines(node.value, held, indent)
+              end
+            end
+
+            def program_return_lines(node, indent)
+              completed = completes?(node.value)
+              lines = leaving_lines(@areas.first, nil, completed, indent) { effect_lines(node.value, indent) }
+              completed ? [*lines, "#{indent}#{leave_code(@program)};"] : lines
             end
 
             def raise_lines(node, indent)
@@ -909,10 +917,20 @@ module BareRuby
               target = node.target
               repeats = node.is_a?(Compiler::ASTIR::BareRubyAST::NextNode) && loop?(target)
               destination = @destinations.fetch(target) unless repeats
-              lines = body_lines(node.value, destination, indent)
+              lines = jump_value_lines(node, destination, indent)
               return lines if return_destination?(destination) || !completes?(node.value)
 
               [*lines, "#{indent}#{repeats ? "continue" : leave_code(target)};"]
+            end
+
+            def jump_value_lines(node, destination, indent)
+              area = @areas.find { inside?(it, node.target) }
+              leaving_lines(area, destination, completes?(node.value), indent) { body_lines(node.value, it, indent) }
+            end
+
+            def inside?(node, ancestor)
+              node = node.parent until node.nil? || node.equal?(ancestor)
+              !node.nil?
             end
 
             def leave_code(target)
