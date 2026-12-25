@@ -3629,6 +3629,111 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
           it { expect { subject }.not_to raise_error }
         end
+
+        context "with a read after an inner rescue clause that takes its exception in the variable of the same name" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                begin
+                  fail_with_rect if flag
+                rescue RectError => e
+                  nil
+                end
+                e.rect.w
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:61: the exception rescued at line 58 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an ensure clause that reads a variable after an inner rescue clause takes its exception in it" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect if flag
+              rescue RectError => e
+                begin
+                  fail_with_rect if flag
+                rescue RectError => e
+                  nil
+                end
+              ensure
+                e.rect.w if e
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:62: the exception rescued at line 58 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a read after an inner rescue clause that takes its exception in another variable" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                begin
+                  fail_with_rect if flag
+                rescue RectError => other
+                  other.rect.w
+                end
+                e.rect.w
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
+
+        context "with a read before an inner rescue clause that takes its exception in the variable of the same name" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                e.rect.w
+                begin
+                  fail_with_rect if flag
+                rescue RectError => e
+                  e.rect.w
+                end
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          it { expect { subject }.not_to raise_error }
+        end
       end
     end
   end

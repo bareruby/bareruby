@@ -283,7 +283,7 @@ module BareRuby
             end
 
             def check_clause(clause)
-              stale = stale_ensure_read(clause)
+              stale = stale_read(clause)
               fail_export(clause, stale.span.start_line) if stale
               @reads.fetch(clause.variable, []).each do |read|
                 next unless followed?(read, clause)
@@ -293,14 +293,26 @@ module BareRuby
               end
             end
 
-            # When the begin runs again, its ensure clause reads the exception of an earlier round. InferTypes gives
-            # every rescue clause its own variable, so the ensure clause reads another variable of the same name.
-            def stale_ensure_read(clause)
+            # InferTypes gives every rescue clause its own variable, so these reads are of another variable of the same
+            # name. When the begin runs again, its ensure clause reads the exception of an earlier round. A rescue
+            # clause around the begin reads the exception after the begin.
+            def stale_read(clause)
               reads = @reads.values.flatten.grep(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode)
               reads.find do |read|
-                read.variable.name == clause.variable.name && in_ensure_clause?(read, clause.parent) &&
-                  reads_earlier_round?(read, clause)
+                read.variable.name == clause.variable.name &&
+                  (reads_in_ensure?(read, clause) || reads_in_outer_clause?(read, clause))
               end
+            end
+
+            def reads_in_ensure?(read, clause)
+              in_ensure_clause?(read, clause.parent) && reads_earlier_round?(read, clause)
+            end
+
+            def reads_in_outer_clause?(read, clause)
+              outer = read.variable.parent
+              return false if !outer.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode) || outer.equal?(clause)
+
+              inside?(clause, outer) && reference?(read.type) && runs_after?(read, clause)
             end
 
             def in_ensure_clause?(node, begin_node)
