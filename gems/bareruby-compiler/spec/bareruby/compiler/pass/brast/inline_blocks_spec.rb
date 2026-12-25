@@ -438,6 +438,34 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(statements.fetch(3)[:kind]).to eq(:call) }
     end
 
+    context "with a call that leaves out a parameter whose default value reads an instance variable" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a = @n) = yield(a)
+        m { |x| x }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that leaves out a keyword parameter whose default value reads an instance variable" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a: @n) = yield(a)
+        m { |x| x }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes an argument to a parameter whose default value reads an instance variable" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a = @n) = yield(a)
+        m(1) { |x| x }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:statements) }
+      it { expect(nodes_of_kind(statements.fetch(3), :instance_variable_read)).to be_empty }
+    end
+
     context "with a call that passes a block to a method that calls super" do
       let(:source) { <<~RUBY }
         #{prelude}class BasicObject
