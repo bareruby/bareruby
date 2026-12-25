@@ -7,14 +7,18 @@ module BareRuby
         class CreateCppSource
           class MainSourceWriter # rubocop:disable Metrics/ClassLength -- one class writes every kind of node into main.cpp
             LOOPS = [Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode].freeze
+            NAMED_DEFINITIONS = [
+              Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode
+            ].freeze
+            CLASS_DEFINITIONS = [*NAMED_DEFINITIONS, Compiler::ASTIR::BareRubyAST::SingletonClassNode].freeze
             COMPOUNDS = [
-              *LOOPS, Compiler::ASTIR::BareRubyAST::IfNode, Compiler::ASTIR::BareRubyAST::CaseNode,
+              *LOOPS, *CLASS_DEFINITIONS, Compiler::ASTIR::BareRubyAST::IfNode, Compiler::ASTIR::BareRubyAST::CaseNode,
               Compiler::ASTIR::BareRubyAST::AndNode, Compiler::ASTIR::BareRubyAST::OrNode,
               Compiler::ASTIR::BareRubyAST::StatementsNode, Compiler::ASTIR::BareRubyAST::AndWriteNode,
               Compiler::ASTIR::BareRubyAST::OrWriteNode
             ].freeze
             STEPS = [
-              *LOOPS, Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
+              *LOOPS, *CLASS_DEFINITIONS, Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
               Compiler::ASTIR::BareRubyAST::NextNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode
             ].freeze
             CALLS = [
@@ -22,10 +26,6 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::NewInstanceNode
             ].freeze
             FUNCTION_KINDS = %i[def attr_reader attr_writer].freeze
-            NAMED_DEFINITIONS = [
-              Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode
-            ].freeze
-            CLASS_DEFINITIONS = [*NAMED_DEFINITIONS, Compiler::ASTIR::BareRubyAST::SingletonClassNode].freeze
             INSTANCE_VARIABLES = [
               Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
               Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
@@ -120,16 +120,7 @@ module BareRuby
             end
 
             def function_definitions
-              definitions = chain(@root.programs).flat_map { method_definitions(it.scope.after) }
-              definitions.select { @reachable_code.method?(it) }
-            end
-
-            def method_definitions(scope)
-              chain(scope.body).flat_map do |node|
-                next method_definitions(node.body.after) if class_definition?(node)
-
-                function?(node) ? [node] : []
-              end
+              descendants(@root.programs).select { function?(it) && @reachable_code.method?(it) }
             end
 
             def any_kind?(node, classes) = classes.any? { node.is_a?(it) }
@@ -365,10 +356,12 @@ module BareRuby
               @self_variable, @temporaries = outer
             end
 
-            def class_lines(node, indent)
+            def class_lines(node, destination, indent)
               scope = node.body.after
               inner = "#{indent}  "
-              lines = scope_lines(scope, variables(scope.variables), inner) { body_lines(scope.body, nil, inner) }
+              lines = scope_lines(scope, variables(scope.variables), inner) do
+                body_lines(scope.body, destination, inner)
+              end
               lines.empty? ? [] : ["#{indent}{", *lines, "#{indent}}"]
             end
 
@@ -395,7 +388,6 @@ module BareRuby
 
             def statement_lines(node, destination, indent)
               return compound_lines(node, destination, indent) if compound?(node)
-              return class_lines(node, indent) if class_definition?(node)
 
               case node
               in Compiler::ASTIR::BareRubyAST::WriteNode if destination.nil? then write_lines(node, indent)
@@ -414,9 +406,11 @@ module BareRuby
               completes?(node.value) ? [*lines, "#{indent}#{leave_code(@program)};"] : lines
             end
 
+            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case writes every kind of compound node
             def compound_lines(node, destination, indent)
               case node
               in _ if loop?(node) then loop_lines(node, destination, indent)
+              in _ if class_definition?(node) then class_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::StatementsNode then block_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_lines(node, destination, indent)
@@ -880,7 +874,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::IntegerNode then node.value.bit_length < 32 ? :Int32 : :Int64
               in Compiler::ASTIR::BareRubyAST::FloatNode then :Float
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
-              in Compiler::ASTIR::BareRubyAST::NilNode then :nil
+              in Compiler::ASTIR::BareRubyAST::NilNode | Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then :nil
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode | Compiler::ASTIR::BareRubyAST::IfNode |
                  Compiler::ASTIR::BareRubyAST::CaseNode | Compiler::ASTIR::BareRubyAST::AndNode |
                  Compiler::ASTIR::BareRubyAST::OrNode | Compiler::ASTIR::BareRubyAST::WhileNode |
@@ -890,7 +884,8 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::ClassVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode |
-                 Compiler::ASTIR::BareRubyAST::CallNode
+                 Compiler::ASTIR::BareRubyAST::CallNode | Compiler::ASTIR::BareRubyAST::ClassNode |
+                 Compiler::ASTIR::BareRubyAST::ModuleNode | Compiler::ASTIR::BareRubyAST::SingletonClassNode
                 node.type
               in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)
               in Compiler::ASTIR::BareRubyAST::ReturnNode then :never
