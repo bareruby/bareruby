@@ -31,8 +31,9 @@ module BareRuby
           def run
             root = @bareruby_ast.root
             native_headers = NativeHeaders.new(root)
-            source = MainSourceWriter.new(root, ReachableCode.new(root).trace, native_headers).source
-            @result = { "main.cpp" => source, "nilable.hpp" => NILABLE_HEADER, **native_headers.files }
+            writer = MainSourceWriter.new(root, ReachableCode.new(root).trace, native_headers)
+            @result = { "main.cpp" => writer.source, "nilable.hpp" => NILABLE_HEADER, **native_headers.files }
+            @result["objects.hpp"] = writer.objects_header if native_headers.exposed_types.any?
 
             self
           end

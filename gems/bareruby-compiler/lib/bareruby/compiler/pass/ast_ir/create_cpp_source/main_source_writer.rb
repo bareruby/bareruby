@@ -42,7 +42,6 @@ module BareRuby
             STATEFUL_TARGETS = [
               Compiler::ASTIR::BareRubyAST::ConstantTargetNode, Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode
             ].freeze
-            FROZEN_TYPES = /\A(?:U?Int\d+|Float|Bool|Symbol|nil)\z/
             # g++ compiles C++ with the GNU extensions by default, which also reserve typeof.
             KEYWORDS = %w[
               alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t
@@ -62,7 +61,7 @@ module BareRuby
               @native_headers = native_headers
               @program = nil
               @names = {}.compare_by_identity
-              @structs = { Object: "Object" }
+              @structs = struct_names
               @storages = {}
               @destinations = {}.compare_by_identity
               @labels = {}.compare_by_identity
@@ -77,6 +76,16 @@ module BareRuby
               evaluated(@root.programs).each { lines.concat(program_lines(it)) }
               lines << "}"
               "#{lines.join("\n")}\n"
+            end
+
+            # The functions written by hand read and write the data members of these structs.
+            def objects_header
+              members = instance_variables
+              types = definition_order(@native_headers.exposed_types, members)
+              pointed = types.flat_map { members.fetch(it, []) }.map { non_nil_type(it.type) } & @structs.keys
+              declarations = @structs.values_at(*pointed).grep_v(/::/).map { "struct #{it};" }
+              definitions = types.flat_map { struct_definition(it, members) }
+              header_text(["", "namespace BareRuby::aot {", *declarations, *definitions, "}"])
             end
 
             private
@@ -143,7 +152,6 @@ module BareRuby
             def function_name(name) = name.to_s.sub(/\?\z/, "_p").sub(/!\z/, "_bang").sub(/=\z/, "_set")
 
             def namespace_lines
-              add_structs
               functions = named_functions
               add_storages
               declarations = [*struct_lines, *storage_lines, *functions.map { function_declaration(it) }]
@@ -154,12 +162,14 @@ module BareRuby
 
             # Each class whose instances the program creates has its own struct, since the value of a variable is
             # never an instance of one class at one time and of another class at another time.
-            def add_structs
+            def struct_names
+              names = [:Object, *@native_headers.exposed_types].to_h { [it, it.to_s] }
               created = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
               created.select(&:region).each do |node|
                 type = instance_type(node)
-                @structs[type] ||= @names[node] = "#{type.to_s.split("::").last}_#{@names.size + 1}"
+                names[type] ||= @names[node] = "#{type[/[^:]+\z/]}_#{@names.size + 1}"
               end
+              names
             end
 
             # A method that creates an instance only on some of its ways may return nil, but its region never holds nil.
@@ -168,11 +178,28 @@ module BareRuby
             # A data member may point to a struct that is defined after it.
             def struct_lines
               members = instance_variables
-              definitions = @structs.flat_map do |type, name|
-                lines = fields(members.fetch(type, []))
-                lines.empty? ? ["struct #{name} {};"] : ["struct #{name} {", *lines, "};"]
+              types = @structs.keys.reject { @native_headers.exposed?(it) }
+              names = @structs.values_at(*types - [:Object])
+              [*names.map { "struct #{it};" }, *types.flat_map { struct_definition(it, members) }]
+            end
+
+            def struct_definition(type, members)
+              nested = @native_headers.exposed_types.select { enclosing_types(it).last == type }
+              lines = [*nested.map { "  struct #{it.to_s.split("::").last};" }, *fields(members.fetch(type, []))]
+              name = @structs.fetch(type)
+              lines.empty? ? ["struct #{name} {};"] : ["struct #{name} {", *lines, "};"]
+            end
+
+            # C++ names a nested struct only after the definition of the struct around it.
+            def definition_order(types, members, visited = [])
+              types.flat_map do |type|
+                next [] if visited.include?(type)
+
+                visited << type
+                pointed = members.fetch(type, []).map { non_nil_type(it.type) }.select { @native_headers.exposed?(it) }
+                outer = [type, *pointed].flat_map { enclosing_types(it) }
+                [*definition_order(outer, members, visited), type]
               end
-              [*@structs.values.drop(1).map { "struct #{it};" }, *definitions]
             end
 
             def fields(nodes)

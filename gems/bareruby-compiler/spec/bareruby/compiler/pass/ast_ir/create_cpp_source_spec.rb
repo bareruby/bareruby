@@ -8425,5 +8425,250 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
     end
+
+    context "with native methods that take instances of classes in a module" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Bus
+          def initialize(id)
+            @id = id
+          end
+        end
+        module Board
+          class Pin
+            Primitive.native_def :raise_level, function: :raise_level, returns: nil, parameters: { self: Pin, by: Int }
+            Primitive.native_def :sum, function: :sum, returns: Int, parameters: { self: Pin, other: Pin }
+            Primitive.native_def :sum, function: :sum_nil, returns: Int, parameters: { self: Pin, other: nil }
+            Primitive.native_def :peer, function: :peer, returns: Pin, parameters: { self: Pin }
+            def initialize(level, bus)
+              @level = level
+              @bus = bus
+              @switch = nil
+            end
+
+            def level = @level
+          end
+        end
+        def maybe(pin, c) = c ? pin : nil
+        pin = Board::Pin.new(3, Bus.new(1))
+        pin.raise_level(4)
+        show(pin.level)
+        show(pin.sum(Board::Pin.new(5, Bus.new(2))))
+        show(pin.sum(maybe(pin, true)))
+        show(pin.sum(maybe(pin, false)))
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Bus_1;
+        struct Object {};
+        struct Bus_1 {
+          ::BareRuby::Nilable<int32_t> id{};
+        };
+        ::BareRuby::aot::Bus_1* new_2(::BareRuby::aot::Bus_1*, int32_t);
+        ::BareRuby::aot::Board::Pin* new_3(::BareRuby::aot::Board::Pin*, int32_t, ::BareRuby::aot::Bus_1*);
+        int32_t initialize_4(::BareRuby::aot::Bus_1*, int32_t);
+        void initialize_5(::BareRuby::aot::Board::Pin*, int32_t, ::BareRuby::aot::Bus_1*);
+        ::BareRuby::Nilable<int32_t> level_6(::BareRuby::aot::Board::Pin*);
+        ::BareRuby::aot::Board::Pin* maybe_7(::BareRuby::aot::Object*, ::BareRuby::aot::Board::Pin*, bool);
+        ::BareRuby::aot::Bus_1* new_2(::BareRuby::aot::Bus_1* region_8, int32_t forwarded_9) {
+          *region_8 = ::BareRuby::aot::Bus_1{};
+          ::BareRuby::aot::initialize_4(region_8, forwarded_9);
+          return region_8;
+        }
+        ::BareRuby::aot::Board::Pin* new_3(::BareRuby::aot::Board::Pin* region_10, int32_t forwarded_11, \
+        ::BareRuby::aot::Bus_1* forwarded_12) {
+          int32_t arg_13{};
+          ::BareRuby::aot::Bus_1* arg_14{};
+          arg_13 = forwarded_11;
+          arg_14 = forwarded_12;
+          *region_10 = ::BareRuby::aot::Board::Pin{};
+          ::BareRuby::aot::initialize_5(region_10, arg_13, arg_14);
+          return region_10;
+        }
+        int32_t initialize_4(::BareRuby::aot::Bus_1* self_15, int32_t id_16) {
+          return (self_15->id = ::BareRuby::Nilable<int32_t>{true, id_16}).value;
+        }
+        void initialize_5(::BareRuby::aot::Board::Pin* self_17, int32_t level_18, ::BareRuby::aot::Bus_1* bus_19) {
+          self_17->level = ::BareRuby::Nilable<int32_t>{true, level_18};
+          self_17->bus = bus_19;
+        }
+        ::BareRuby::Nilable<int32_t> level_6(::BareRuby::aot::Board::Pin* self_20) {
+          return self_20->level;
+        }
+        ::BareRuby::aot::Board::Pin* maybe_7(::BareRuby::aot::Object* self_21, ::BareRuby::aot::Board::Pin* pin_22, \
+        bool c_23) {
+          if (c_23) {
+            return pin_22;
+          } else {
+            return nullptr;
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_24{&main_object};
+            ::BareRuby::aot::Board::Pin* pin_25{};
+            ::BareRuby::aot::Board::Pin* arg_28{};
+            ::BareRuby::aot::Bus_1 region_29{};
+            ::BareRuby::aot::Board::Pin region_30{};
+            ::BareRuby::aot::Board::Pin* arg_31{};
+            ::BareRuby::aot::Board::Pin* arg_32{};
+            ::BareRuby::aot::Board::Pin* arg_33{};
+            ::BareRuby::aot::Board::Pin* arg_34{};
+            ::BareRuby::aot::Board::Pin* arg_35{};
+            ::BareRuby::aot::Board::Pin region_26{};
+            ::BareRuby::aot::Bus_1 region_27{};
+            pin_25 = ::BareRuby::aot::new_3(&region_26, 3, ::BareRuby::aot::new_2(&region_27, 1));
+            ::BareRuby::Board::Pin::raise_level(pin_25, 4);
+            ::BareRuby::Object::show((::BareRuby::aot::level_6(pin_25)).value);
+            ::BareRuby::Object::show((arg_28 = pin_25, arg_31 = ::BareRuby::aot::new_3(&region_30, 5, \
+        ::BareRuby::aot::new_2(&region_29, 2)), ::BareRuby::Board::Pin::sum(arg_28, arg_31)));
+            ::BareRuby::Object::show((arg_32 = pin_25, arg_33 = ::BareRuby::aot::maybe_7(self_24, pin_25, true), \
+        (arg_33 != nullptr ? ::BareRuby::Board::Pin::sum(arg_32, arg_33) : ::BareRuby::Board::Pin::sum_nil(arg_32))));
+            ::BareRuby::Object::show((arg_34 = pin_25, arg_35 = ::BareRuby::aot::maybe_7(self_24, pin_25, false), \
+        (arg_35 != nullptr ? ::BareRuby::Board::Pin::sum(arg_34, arg_35) : ::BareRuby::Board::Pin::sum_nil(arg_34))));
+          }
+        }
+      CPP
+
+      let(:expected_header) { <<~CPP }
+        #pragma once
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "objects.hpp"
+
+        namespace BareRuby::Object {
+        void show(int32_t);
+        }
+        namespace BareRuby::Board::Pin {
+        void raise_level(::BareRuby::aot::Board::Pin*, int32_t);
+        int32_t sum(::BareRuby::aot::Board::Pin*, ::BareRuby::aot::Board::Pin*);
+        int32_t sum_nil(::BareRuby::aot::Board::Pin*);
+        ::BareRuby::aot::Board::Pin* peer(::BareRuby::aot::Board::Pin*);
+        }
+      CPP
+
+      let(:expected_objects) { <<~CPP }
+        #pragma once
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Bus_1;
+        struct Board {
+          struct Pin;
+        };
+        struct Board::Pin {
+          ::BareRuby::Nilable<int32_t> level{};
+          ::BareRuby::aot::Bus_1* bus{};
+        };
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        using Pin = BareRuby::aot::Board::Pin;
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        void BareRuby::Board::Pin::raise_level(::Pin* self, int32_t by) { self->level.value += by; }
+        int32_t BareRuby::Board::Pin::sum(::Pin* self, ::Pin* other) { return self->level.value + other->level.value; }
+        int32_t BareRuby::Board::Pin::sum_nil(::Pin* self) { return -self->level.value; }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(files.fetch("main.native.hpp")).to eq(expected_header) }
+      it { expect(files.fetch("objects.hpp")).to eq(expected_objects) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("7\n12\n14\n-7\n") }
+    end
+
+    context "with native methods that take the top level and instances that point to each other" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { self: Object }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Wire
+          Primitive.native_def :join, function: :join, returns: nil, parameters: { self: Wire, node: Node }
+          class Tag
+            Primitive.native_def :read, function: :read, returns: Int, parameters: { self: Tag }
+            def initialize(id)
+              @id = id
+            end
+          end
+          def initialize(node)
+            @node = node
+          end
+        end
+        class Node
+          def initialize(tag, owner)
+            @tag = tag
+            @owner = owner
+          end
+
+          def tag=(tag)
+            @tag = tag
+          end
+        end
+        @tag = Wire::Tag.new(8)
+        node = Node.new(@tag, self)
+        Wire.new(node).join(node)
+        show
+      RUBY
+
+      let(:expected_objects) { <<~CPP }
+        #pragma once
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Node;
+        struct Object;
+        struct Wire {
+          struct Tag;
+          ::BareRuby::aot::Node* node{};
+        };
+        struct Object {
+          ::BareRuby::aot::Wire::Tag* tag{};
+        };
+        struct Node {
+          ::BareRuby::aot::Wire::Tag* tag{};
+          ::BareRuby::aot::Object* owner{};
+        };
+        struct Wire::Tag {
+          ::BareRuby::Nilable<int32_t> id{};
+        };
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(BareRuby::aot::Object* self) { std::printf("%d\\n", self->tag->id.value); }
+        void BareRuby::Wire::join(BareRuby::aot::Wire* self, BareRuby::aot::Node* node) {
+          std::puts(self->node == node ? "joined" : "apart");
+        }
+      CPP
+
+      it { expect(files.fetch("objects.hpp")).to eq(expected_objects) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("joined\n8\n") }
+    end
   end
 end

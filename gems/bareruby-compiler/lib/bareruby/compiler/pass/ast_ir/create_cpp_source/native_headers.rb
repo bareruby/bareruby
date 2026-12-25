@@ -12,9 +12,15 @@ module BareRuby
           class NativeHeaders
             include CppTypes
 
+            # The classes whose instances the functions take or return, and the classes around them.
+            attr_reader :exposed_types
+
             def initialize(root)
               @rows = rows(root)
+              @exposed_types = collect_exposed_types
             end
+
+            def exposed?(type) = @exposed_types.include?(type)
 
             def files = names.to_h { |name| [name, header(@rows.select { file_name(it) == name })] }
 
@@ -23,6 +29,11 @@ module BareRuby
             def function_name(row) = "::#{namespace(row)}::#{row.function}"
 
             private
+
+            def collect_exposed_types
+              types = @rows.flat_map { variables(it) }.map(&:type).reject { valueless?(it) }.map { non_nil_type(it) }
+              types.grep_v(FROZEN_TYPES).flat_map { |type| [*enclosing_types(type), type] }.uniq
+            end
 
             def rows(node)
               return [node] if node in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode[kind: :native_def]
@@ -46,7 +57,8 @@ module BareRuby
               namespaces = rows.group_by { namespace(it) }.flat_map do |name, functions|
                 ["namespace #{name} {", *functions.map { declaration(it) }.uniq, "}"]
               end
-              "#{["#pragma once", "#include <cstdint>", "#include \"nilable.hpp\"", "", *namespaces].join("\n")}\n"
+              objects = "#include \"objects.hpp\"" if @exposed_types.any?
+              header_text([*objects, "", *namespaces])
             end
 
             def namespace(row) = row.namespace || "BareRuby::#{class_name(row)}"
@@ -58,12 +70,16 @@ module BareRuby
             end
 
             def declaration(row)
-              variables = nodes(row.body.after.variables) - [row.return_variable]
-              types = variables.map(&:type).reject { valueless?(it) }.map { cpp_type(it) }
+              passed = (variables(row) - [row.return_variable]).reject { valueless?(it.type) }
+              types = passed.map { cpp_type(it.type) }
               "#{return_type(row)} #{row.function}(#{types.join(", ")});"
             end
 
-            def instance?(_type) = false
+            def variables(row) = nodes(row.body.after.variables)
+
+            def instance?(type) = exposed?(non_nil_type(type))
+
+            def struct_type(type) = "::BareRuby::aot::#{non_nil_type(type)}"
           end
         end
       end

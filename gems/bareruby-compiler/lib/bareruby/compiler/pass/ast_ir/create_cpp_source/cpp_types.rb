@@ -7,6 +7,8 @@ module BareRuby
         class CreateCppSource
           # The class that includes this module tells which classes have a struct by instance? and struct_type.
           module CppTypes
+            FROZEN_TYPES = /\A(?:U?Int\d+|Float|Bool|Symbol|nil)\z/
+
             private
 
             def cpp_type(type)
@@ -23,6 +25,16 @@ module BareRuby
             def return_type(method)
               type = method.return_variable.type
               valueless?(type) ? "void" : cpp_type(type)
+            end
+
+            def header_text(lines)
+              "#{["#pragma once", "#include <cstdint>", "#include \"nilable.hpp\"", *lines].join("\n")}\n"
+            end
+
+            # The type of a nested class is its path, so the classes around it are the shorter paths.
+            def enclosing_types(type)
+              names = type.to_s.split("::")
+              (1...names.size).map { names.first(it).join("::").to_sym }
             end
 
             def nilable?(type) = type.end_with?("?")
