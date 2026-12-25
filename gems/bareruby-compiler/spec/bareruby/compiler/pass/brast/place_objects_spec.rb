@@ -1282,5 +1282,46 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_declarations(write, :value)).to match([region_of(writer_call)]) }
       end
     end
+
+    context "with a singleton method that creates an object through super" do
+      let(:square_prelude) { <<~RUBY }
+        #{prelude}class Square < Rect
+          def self.new(w) = super(w, w)
+        end
+      RUBY
+      let(:program_call) { calls.last }
+
+      context "with an object that the method returns" do
+        let(:source) { <<~RUBY }
+          #{square_prelude}Square.new(1)
+          nil
+        RUBY
+
+        let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+        let(:square_new) { method_definitions.find { nodes_of_kind(it, :super).any? } }
+        let(:super_node) { nodes_of_kind(square_new, :super).fetch(0) }
+
+        it { expect(children(square_new, :region_parameters)).to match([region_of(super_node, :Square)]) }
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(program_call, :Square)]) }
+      end
+
+      context "with an object that the method does not return" do
+        let(:source) { <<~RUBY }
+          #{square_prelude}class Square
+            def self.new(w)
+              square = super(w, w)
+              square.w
+            end
+          end
+          Square.new(1)
+        RUBY
+
+        let(:super_node) { nodes_of_kind(tree, :super).last }
+        let(:method_scope) { nodes_of_kind(tree, :scope).select { nodes_of_kind(it, :super).any? }.last }
+
+        it { expect(region_declarations(method_scope, :body)).to match([region_of(super_node, :Square)]) }
+        it { expect(children(program_call, :region_arguments)).to be_empty }
+      end
+    end
   end
 end

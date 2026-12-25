@@ -86,7 +86,7 @@ module BareRuby
             end
 
             def creates?(call)
-              return false unless call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && call.callee
+              return false unless call.callee
 
               call.callee.body.after.sub_code_blocks[:body]&.before.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
             end
