@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../captured_variables"
 require_relative "call_expander"
 
 module BareRuby
@@ -26,10 +27,23 @@ module BareRuby
 
             def inline
               inline_children(@root)
+              keep_captured_variables
               nil
             end
 
             private
+
+            # Only the variables that the remaining blocks and lambdas capture need an environment.
+            def keep_captured_variables
+              captures = CapturedVariables.new(@root)
+              captured = captures.variables.to_h { [it, true] }.compare_by_identity
+              captures.environments.each do |environment|
+                variables = environment.variables.select { captured.key?(it) }
+                kept = Compiler::ASTIR::BareRubyAST::EnvironmentNode.new(span: environment.span, variables:)
+                environment.insert_before(kept) if variables.any?
+                environment.delete
+              end
+            end
 
             def inline_children(node)
               terminals(node).each do |terminal|

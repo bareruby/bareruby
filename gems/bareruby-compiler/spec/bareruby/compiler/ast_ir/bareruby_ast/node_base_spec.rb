@@ -447,6 +447,62 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.received_region).to equal(copied_referenced) }
       end
 
+      context "with the region that a WhileNode receives" do
+        let(:referencing) { ast::WhileNode.new(span:, begin_modifier: false).tap { it.received_region = referenced } }
+
+        it { expect(copied_referencing.received_region).to equal(copied_referenced) }
+      end
+
+      context "with the region that a WhileNode moves" do
+        let(:moved_region) { ast::MovedRegionNode.new(span:, region: referenced, destinations: []) }
+        let(:loop_node) { ast::WhileNode.new(span:, begin_modifier: false) }
+        let(:referencing) { loop_node.tap { it.moved_regions.insert_before(moved_region) } }
+
+        it { expect(copied_referencing.moved_regions.after.region).to equal(copied_referenced) }
+      end
+
+      context "with the region that a UntilNode receives" do
+        let(:referencing) { ast::UntilNode.new(span:, begin_modifier: false).tap { it.received_region = referenced } }
+
+        it { expect(copied_referencing.received_region).to equal(copied_referenced) }
+      end
+
+      context "with the region that a UntilNode moves" do
+        let(:moved_region) { ast::MovedRegionNode.new(span:, region: referenced, destinations: []) }
+        let(:loop_node) { ast::UntilNode.new(span:, begin_modifier: false) }
+        let(:referencing) { loop_node.tap { it.moved_regions.insert_before(moved_region) } }
+
+        it { expect(copied_referencing.moved_regions.after.region).to equal(copied_referenced) }
+      end
+
+      context "with the region that a ForNode receives" do
+        let(:referencing) { ast::ForNode.new(span:, variable: nil).tap { it.received_region = referenced } }
+
+        it { expect(copied_referencing.received_region).to equal(copied_referenced) }
+      end
+
+      context "with the region that a ForNode moves" do
+        let(:moved_region) { ast::MovedRegionNode.new(span:, region: referenced, destinations: []) }
+        let(:loop_node) { ast::ForNode.new(span:, variable: nil) }
+        let(:referencing) { loop_node.tap { it.moved_regions.insert_before(moved_region) } }
+
+        it { expect(copied_referencing.moved_regions.after.region).to equal(copied_referenced) }
+      end
+
+      context "with the region that a BeginNode receives" do
+        let(:referencing) { ast::BeginNode.new(span:, else_present: false).tap { it.received_region = referenced } }
+
+        it { expect(copied_referencing.received_region).to equal(copied_referenced) }
+      end
+
+      context "with the region that a BeginNode moves" do
+        let(:moved_region) { ast::MovedRegionNode.new(span:, region: referenced, destinations: []) }
+        let(:loop_node) { ast::BeginNode.new(span:, else_present: false) }
+        let(:referencing) { loop_node.tap { it.moved_regions.insert_before(moved_region) } }
+
+        it { expect(copied_referencing.moved_regions.after.region).to equal(copied_referenced) }
+      end
+
       context "with the region of a MovedRegionNode" do
         let(:referencing) { ast::MovedRegionNode.new(span:, region: referenced, destinations: []) }
 
@@ -457,6 +513,89 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         let(:referencing) { ast::MovedRegionNode.new(span:, region: nil, destinations: [referenced]) }
 
         it { expect(copied_referencing.destinations).to match([equal(copied_referenced)]) }
+      end
+
+      context "with the region that a YieldNode receives" do
+        let(:referencing) { ast::YieldNode.new(span:, block_parameter: nil).tap { it.received_region = referenced } }
+
+        it { expect(copied_referencing.received_region).to equal(copied_referenced) }
+      end
+
+      context "with the region that a YieldNode passes" do
+        let(:region_argument) { ast::RegionArgumentNode.new(span:, parameter: nil, region: referenced) }
+        let(:call) { ast::YieldNode.new(span:, block_parameter: nil) }
+        let(:referencing) { call.tap { it.region_arguments.insert_before(region_argument) } }
+
+        it { expect(copied_referencing.region_arguments.after.region).to equal(copied_referenced) }
+      end
+
+      context "with the region that a ProcCallNode receives" do
+        let(:referencing) { ast::ProcCallNode.new(span:, forwarding: false).tap { it.received_region = referenced } }
+
+        it { expect(copied_referencing.received_region).to equal(copied_referenced) }
+      end
+
+      context "with the region that a ProcCallNode passes" do
+        let(:region_argument) { ast::RegionArgumentNode.new(span:, parameter: nil, region: referenced) }
+        let(:call) { ast::ProcCallNode.new(span:, forwarding: false) }
+        let(:referencing) { call.tap { it.region_arguments.insert_before(region_argument) } }
+
+        it { expect(copied_referencing.region_arguments.after.region).to equal(copied_referenced) }
+      end
+
+      context "with the region that a BlockNode moves" do
+        let(:moved_region) { ast::MovedRegionNode.new(span:, region: referenced, destinations: []) }
+        let(:literal) { ast::BlockNode.new(span:, trailing_comma: false, return_variable: nil) }
+        let(:referencing) { literal.tap { it.moved_regions.insert_before(moved_region) } }
+
+        it { expect(copied_referencing.moved_regions.after.region).to equal(copied_referenced) }
+      end
+
+      context "with the region that a LambdaNode moves" do
+        let(:moved_region) { ast::MovedRegionNode.new(span:, region: referenced, destinations: []) }
+        let(:literal) { ast::LambdaNode.new(span:, return_variable: nil) }
+        let(:referencing) { literal.tap { it.moved_regions.insert_before(moved_region) } }
+
+        it { expect(copied_referencing.moved_regions.after.region).to equal(copied_referenced) }
+      end
+
+      context "with the variables of an EnvironmentNode" do
+        let(:referencing) { ast::EnvironmentNode.new(span:, variables: [referenced]) }
+
+        it { expect(copied_referencing.variables).to match([equal(copied_referenced)]) }
+      end
+
+      context "with the environment around an EnvironmentNode" do
+        let(:referencing) { ast::EnvironmentNode.new(span:, variables: []).tap { it.outer = referenced } }
+
+        it { expect(copied_referencing.outer).to equal(copied_referenced) }
+      end
+
+      context "with the regions of an EnvironmentNode" do
+        let(:referencing) { ast::EnvironmentNode.new(span:, variables: []).tap { it.regions = [referenced] } }
+
+        it { expect(copied_referencing.regions).to match([equal(copied_referenced)]) }
+      end
+
+      context "with the environment of a BlockNode" do
+        let(:block) { ast::BlockNode.new(span:, trailing_comma: false, return_variable: nil) }
+        let(:referencing) { block.tap { it.environment = referenced } }
+
+        it { expect(copied_referencing.environment).to equal(copied_referenced) }
+      end
+
+      context "with the environment of a LambdaNode" do
+        let(:referencing) { ast::LambdaNode.new(span:, return_variable: nil).tap { it.environment = referenced } }
+
+        it { expect(copied_referencing.environment).to equal(copied_referenced) }
+      end
+
+      context "with the variable that the base of a RegionHolderNode reads" do
+        let(:read) { ast::LocalVariableReadNode.new(span:, variable: referenced) }
+        let(:referencing) { ast::RegionHolderNode.new(span:, path: [:@last]).tap { it.base.insert_before(read) } }
+
+        it { expect(copied_referencing.base.after.variable).to equal(copied_referenced) }
+        it { expect(copied_referencing.path).to eq([:@last]) }
       end
 
       context "with the parameter of an ArgumentNode" do

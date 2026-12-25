@@ -21,8 +21,8 @@ module BareRuby
               restore_callees
               write_receivers
               writes = entry_writes
-              move_variables
               statements = new_statements(@call.type)
+              add_environment(statements, move_variables, @definition)
               replacements = replace_yields(statements)
               writes.each { statements.body.insert_before(it) }
               move_chain(callee_scope.body, statements.body)
@@ -144,6 +144,7 @@ module BareRuby
             def block_body(yield_node, statements)
               block = copied_block
               body = new_statements(block.return_variable.type)
+              add_environment(body, block_variables(block), block)
               retarget_jumps(block, body, statements)
               [*block_writes(yield_node, block), *block_statements(block)].each { body.body.insert_before(it) }
               move_block_variables(block)
@@ -205,10 +206,23 @@ module BareRuby
               statements.empty? ? [nil_node] : statements
             end
 
+            # The scope around the call gets the variables, so without this node nothing would tell that every run of
+            # the statements has its own variables. The environments of the calls expanded before keep theirs.
+            def add_environment(statements, variables, definition)
+              kept = all_nodes(definition).grep(Compiler::ASTIR::BareRubyAST::EnvironmentNode).flat_map(&:variables)
+              variables = variables.reject { |variable| kept.any? { it.equal?(variable) } }
+              environment = Compiler::ASTIR::BareRubyAST::EnvironmentNode.new(span: @call.span, variables:)
+              statements.body.insert_before(environment)
+            end
+
+            def block_variables(block)
+              nodes(block.body.after.variables).reject { it.equal?(block.return_variable) }
+            end
+
             def move_block_variables(block)
-              detach_chain(block.body.after.variables).each do |variable|
-                @scope.variables.insert_before(variable) unless variable.equal?(block.return_variable)
-              end
+              variables = block_variables(block)
+              detach_chain(block.body.after.variables)
+              variables.each { @scope.variables.insert_before(it) }
             end
 
             def copied_block
@@ -221,9 +235,8 @@ module BareRuby
 
             def move_variables
               unused = unused_variables
-              detach_chain(callee_scope.variables).each do |variable|
-                @scope.variables.insert_before(variable) unless unused.any? { it.equal?(variable) }
-              end
+              moved = detach_chain(callee_scope.variables).reject { |variable| unused.any? { it.equal?(variable) } }
+              moved.each { @scope.variables.insert_before(it) }
             end
 
             def unused_variables
