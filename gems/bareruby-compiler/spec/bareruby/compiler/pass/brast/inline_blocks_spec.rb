@@ -304,6 +304,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with a call that leaves out a parameter whose default value calls the same method with a block" do
+      let(:source) { <<~RUBY }
+        #{prelude}def r(x = r { 1 }) = yield
+        r { 2 }
+      RUBY
+
+      let(:method_definition) { statements.fetch(2) }
+      let(:inlined) { statements.fetch(3) }
+      let(:default_write) { children(inlined, :body).fetch(1) }
+      let(:default_call) { children(default_write, :value).fetch(0) }
+
+      it { expect(default_call[:kind]).to eq(:call) }
+      it { expect(default_call[:fields].fetch(:callee)).to eql(method_definition.fetch(:id)) }
+    end
+
     context "with a call that passes a block with &" do
       let(:source) { <<~RUBY }
         #{prelude}def m = yield

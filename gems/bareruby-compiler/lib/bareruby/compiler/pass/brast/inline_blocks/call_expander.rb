@@ -124,7 +124,7 @@ module BareRuby
             end
 
             def restore_callees
-              descendants(callee_scope.body).grep(Compiler::ASTIR::BareRubyAST::CallNode).each do |call|
+              evaluated_nodes.grep(Compiler::ASTIR::BareRubyAST::CallNode).each do |call|
                 call.callee = @call.callee if call.callee.equal?(@definition)
                 call.nil_callee = @call.callee if call.nil_callee.equal?(@definition)
               end
