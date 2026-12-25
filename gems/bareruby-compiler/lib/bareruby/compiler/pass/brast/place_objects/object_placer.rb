@@ -297,15 +297,25 @@ module BareRuby
               values
             end
 
-            def innermost_chain(nodes)
-              chains = nodes.map { [] }
-              nodes.zip(chains) do |node, terminals|
-                until node.parent.nil?
-                  terminals << node.parent.sub_code_blocks.fetch(node.sub_code_block_name)
-                  node = node.parent
-                end
+            def innermost_chain(nodes) = nodes.map { enclosing_chains(it) }.reduce(:&).first
+
+            def enclosing_chains(node)
+              terminals = []
+              until node.parent.nil?
+                terminals << node.parent.sub_code_blocks.fetch(node.sub_code_block_name)
+                node = node.parent
+                next unless method_parameter?(node)
+
+                # The default value of a parameter is evaluated before the first statement of the method.
+                node = node.parent.body.after
+                terminals.replace([node.body])
               end
-              chains.reduce(:&).first
+              terminals
+            end
+
+            def method_parameter?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::ParameterNode) &&
+                node.parent.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
             end
 
             def add_created_region(method)

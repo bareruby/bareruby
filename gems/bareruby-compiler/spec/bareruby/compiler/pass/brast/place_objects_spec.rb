@@ -1323,5 +1323,52 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(children(program_call, :region_arguments)).to be_empty }
       end
     end
+
+    context "with an object that the default value of a parameter creates" do
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:measure) { method_definitions.find { it.fetch(:fields).fetch(:name) == :measure } }
+      let(:measure_scope) { children(measure, :body).fetch(0) }
+      let(:measure_call) { calls.last }
+      let(:default_site) { nodes_of_kind(measure, :call).find { it.fetch(:fields).fetch(:name) == :new } }
+
+      context "with a positional parameter" do
+        let(:source) { <<~RUBY }
+          #{prelude}def measure(rect = Rect.new(1, 2)) = rect.w
+          measure
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([region_of(default_site)]) }
+        it { expect(children(measure, :region_parameters)).to be_empty }
+      end
+
+      context "with a keyword parameter" do
+        let(:source) { <<~RUBY }
+          #{prelude}def measure(rect: Rect.new(1, 2)) = rect.w
+          measure
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([region_of(default_site)]) }
+      end
+
+      context "with an object read only in the default value" do
+        let(:source) { <<~RUBY }
+          #{prelude}def measure(width = Rect.new(1, 2).w) = width
+          measure
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([region_of(default_site)]) }
+      end
+
+      context "with a method that returns the parameter" do
+        let(:source) { <<~RUBY }
+          #{prelude}def measure(rect = Rect.new(1, 2)) = rect
+          measure
+          nil
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to match([region_of(default_site)]) }
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(measure_call)]) }
+      end
+    end
   end
 end
