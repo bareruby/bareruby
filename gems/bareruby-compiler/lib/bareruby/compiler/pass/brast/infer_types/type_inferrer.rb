@@ -1201,12 +1201,8 @@ module BareRuby
               @mismatched_callees << [call, :callee] if callee && !parameters
               @mismatched_callees << [call, :nil_callee] if call.nil_callee && !nil_parameters
               if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
-                reached = []
-                reached << [value_type, rows.first] if callee
-                reached << [:nil, nil_rows.first] if call.nil_callee
-                deferred = reached.any? do |self_type, row|
-                  (row in { kind: :builtin_def, name: :proc | :lambda }) || keeps_block?(self_type, row)
-                end
+                deferred = (callee && keeps_block?(value_type, rows.first)) ||
+                           (call.nil_callee && keeps_block?(:nil, nil_rows.first))
                 retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
                 infer_block(block, deferred)
               end
@@ -1287,8 +1283,7 @@ module BareRuby
               mismatched = callee && !parameters
               @mismatched_callees << [super_node, :callee] if mismatched
               if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
-                deferred = (callee in { kind: :builtin_def, name: :proc | :lambda }) ||
-                           (callee && keeps_block?(self_type, rows.first))
+                deferred = callee && keeps_block?(self_type, rows.first)
                 retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
                 infer_block(block, deferred)
               end
@@ -1981,8 +1976,10 @@ module BareRuby
 
             # The name alone does not decide, because & and super can pass the block on to a method that stores it.
             # A super alone does not decide either, because the class of the receiver decides which method it reaches.
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method checks each way a block outlives the call and follows super to the next method
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity -- one method checks each way a block outlives the call and follows super to the next method
             def keeps_block?(self_type, method_definition)
+              return true if method_definition in { kind: :builtin_def, name: :proc | :lambda }
+
               parameter = method_definition.block_parameter.after
               return false if parameter.terminal?
               return true if parameter.variable.name

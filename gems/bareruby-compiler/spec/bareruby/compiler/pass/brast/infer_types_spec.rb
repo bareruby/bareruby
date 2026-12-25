@@ -4609,6 +4609,35 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
       end
     end
 
+    context "with blocks that a super without a block hands to proc" do
+      let(:source) { <<~RUBY }
+        #{prelude}module Kernel
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Object
+          include Kernel
+        end
+        class Proc
+        end
+        class A
+          def proc = super
+          def self.new = Primitive.new_instance
+        end
+        v = 1
+        x = A.new.proc { v }
+        y = A.new.proc { 2.5 }
+        v = nil
+      RUBY
+
+      let(:x_definition) { variable_definitions.fetch(2) }
+      let(:y_definition) { variable_definitions.fetch(3) }
+
+      it do
+        expect(x_definition[:fields].fetch(:type)).to eq(:"Proc[() -> Int32?]")
+        expect(y_definition[:fields].fetch(:type)).to eq(:"Proc[() -> Float]")
+      end
+    end
+
     context "with a yield in a method whose body defines a method with a super" do
       let(:source) { <<~RUBY }
         #{prelude}class A
