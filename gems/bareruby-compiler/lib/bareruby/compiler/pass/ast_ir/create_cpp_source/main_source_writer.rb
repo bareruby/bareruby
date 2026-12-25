@@ -409,6 +409,14 @@ module BareRuby
               "std::terminate()"
             end
 
+            def failing_value(class_name, type)
+              return failure_code(class_name) if valueless?(type)
+
+              "(#{failure_code(class_name)}, #{instance?(type) ? "nullptr" : "#{cpp_type(type)}{}"})"
+            end
+
+            def check_code(passes, class_name) = "(#{passes} ? static_cast<void>(0) : #{failure_code(class_name)})"
+
             def check_line(fails, class_name, indent) = "#{indent}if (#{fails}) #{failure_code(class_name)};"
 
             def named_functions
@@ -672,8 +680,12 @@ module BareRuby
 
               destination = nil unless @reachable_code.completes?(last)
               regions = region_lines(terminal, indent)
-              [*regions, *statements.flat_map { statement_lines(it, nil, indent) },
-               *statement_lines(last, destination, indent)]
+              lines = statements.flat_map { [*statement_lines(it, nil, indent), *receiver_check_lines(it, indent)] }
+              return [*regions, *lines, *statement_lines(last, destination, indent)] unless checked_receiver(last)
+
+              # A method with an empty body gives nil after the check of its receiver.
+              [*regions, *lines, *statement_lines(last, nil, indent), *receiver_check_lines(last, indent),
+               *value_lines(nil, :nil, destination, indent)]
             end
 
             def region_lines(terminal, indent)
@@ -744,13 +756,19 @@ module BareRuby
             end
 
             def creating_raise_lines(node, indent)
-              lines, codes, evaluations = lowered_operands(raise_operands(node), indent)
+              source = chain(node.arguments).first.value.before if node.nil_failure_class
+              lines, codes, evaluations = lowered_operands(raise_operands(node, source), indent)
               lines += evaluations.map { "#{indent}#{it};" }
+              lines << check_line("!(#{value_test(source, codes)})", node.nil_failure_class, indent) if source
               [*lines, *creation_lines(node, codes, indent)]
             end
 
-            def raise_operands(node)
-              chain(node.arguments).map { [it.parameter, it.value.before, it.parameter&.type] }
+            def raise_operands(node, source)
+              chain(node.arguments).map do |argument|
+                value = argument.value.before
+                type = argument.parameter&.type || (expression_type(value) if value.equal?(source))
+                [value.equal?(source) ? value : argument.parameter, value, type]
+              end
             end
 
             def creation_lines(node, codes, indent)
@@ -766,7 +784,8 @@ module BareRuby
               type = chain_type(value)
               name = temporary([], type, "exception")
               handled = "::BareRuby::handled"
-              [*body_lines(value, [:assign, name, type], indent),
+              checks = [check_line("#{name} == nullptr", node.nil_failure_class, indent)] if node.nil_failure_class
+              [*body_lines(value, [:assign, name, type], indent), *checks,
                "#{indent}if (#{handled} != nullptr && #{handled} != #{name}) std::terminate();",
                "#{indent}throw #{name};"]
             end
@@ -1669,9 +1688,21 @@ module BareRuby
 
             def branching_call?(node)
               return false unless node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && nilable_receiver?(node)
+
+              rejected_call?(node) || two_ways?(node)
+            end
+
+            def two_ways?(node)
               return false unless node.safe_navigation || completes?(node.arguments)
 
               !value_path(node).nil? && (node.safe_navigation || !nil_path(node).nil?)
+            end
+
+            # A safe navigation call that fails unless it is skipped.
+            def rejected_call?(node)
+              return false unless node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && node.safe_navigation
+
+              !node.failure_class.nil? && nilable_receiver?(node)
             end
 
             def skipped_call?(node)
@@ -1698,10 +1729,17 @@ module BareRuby
               lines, codes, evaluations = branch_operands(node, indent)
               lines.concat(evaluations.map { "#{indent}#{it};" })
               lines.push("#{indent}if (#{value_test(node.receiver.before, codes)}) {",
-                         *path_lines(node, value_path(node), codes, destination, inner))
+                         *way_lines(node, value_path(node), codes, destination, inner))
               return lines << "#{indent}}" if node.safe_navigation && destination.nil?
 
               [*lines, "#{indent}} else {", *path_lines(node, nil_path(node), codes, destination, inner), "#{indent}}"]
+            end
+
+            def way_lines(node, path, codes, destination, indent)
+              return path_lines(node, path, codes, destination, indent) unless rejected_call?(node)
+
+              lines = evaluated(node.arguments).flat_map { effect_lines(it.value, indent) }
+              completes?(node.arguments) ? [*lines, "#{indent}#{failure_code(node.failure_class)};"] : lines
             end
 
             def path_lines(node, path, codes, destination, indent)
@@ -1721,12 +1759,14 @@ module BareRuby
               operands = [[receiver, receiver, expression_type(receiver)]]
               operands.concat(arguments) unless node.safe_navigation
               held = !pure?(receiver) || arguments.any? { |_key, value, _type| !constant?(value) }
-              lowered_operands(operands, indent, held ? receiver : nil)
+              lowered_operands(operands, indent, held ? [receiver] : [])
             end
 
             def value_test(value, codes)
-              type = expression_type(value)
-              code = codes.fetch(value)
+              present_code(codes.fetch(value), expression_type(value))
+            end
+
+            def present_code(code, type)
               return operand(code) if nilable_class?(type)
 
               type == :Bool? ? "#{operand(code)} != 2" : presence_code(code, type)
@@ -1741,23 +1781,46 @@ module BareRuby
             end
 
             # A receiver that is not passed is still evaluated.
-            def receiver_operands(node, path)
+            def receiver_operands(node, path, checked)
               receiver = receiver(node)
               return [] unless receiver
 
               self_type = self_variable(path.first.body.after).type
-              [[receiver, receiver, valueless?(self_type) ? self_type : expression_type(receiver)]]
+              [[receiver, receiver, valueless?(self_type) && !checked ? self_type : expression_type(receiver)]]
             end
 
             # The value of an assignment to an attribute is the value assigned, whatever its method returns.
             def lowered_path(node, path, held, indent, value_used:)
-              operands = [*receiver_operands(node, path), *argument_operands(node)].reject { held.key?(it.first) }
+              failure = missing_way_failure(node, path) if held.empty?
               written = assigned_value(node) if value_used
-              lines, codes, evaluations = lowered_operands(operands, indent, nilable_argument(node, path) || written)
+              reread = [nilable_argument(node, path) || written, *(receiver(node) if failure)]
+              operands = path_operands(node, path, held, failure)
+              lines, codes, evaluations = lowered_operands(operands, indent, reread)
               codes = held.merge(codes)
+              evaluations += [missing_way_check(node, path, codes, failure)] if failure
+              [lines, comma_code([*evaluations, *path_value_codes(node, path, codes, written)])]
+            end
+
+            def path_operands(node, path, held, checked)
+              [*receiver_operands(node, path, checked), *argument_operands(node)].reject { held.key?(it.first) }
+            end
+
+            def path_value_codes(node, path, codes, written)
               code = chosen_row_code(node, path, codes)
               code = "static_cast<void>(#{code})" if written && codes[written].nil?
-              [lines, comma_code([*evaluations, code, codes[written]])]
+              [code, codes[written]]
+            end
+
+            # Ruby looks for the method after it evaluated the arguments.
+            def missing_way_check(node, path, codes, failure)
+              test = value_test(receiver(node), codes)
+              check_code(path.first.equal?(node.callee) ? test : "!(#{test})", failure)
+            end
+
+            def missing_way_failure(node, path)
+              return unless node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && nilable_receiver?(node)
+
+              path.first.equal?(node.callee) ? node.nil_failure_class : node.failure_class
             end
 
             # A super has no receiver of its own and passes the self of the method around it.
@@ -1778,7 +1841,7 @@ module BareRuby
             end
 
             # The rows that take nil belong to the way where the receiver is not nil.
-            def nil_rows?(node, path) = path.first.equal?(node.callee) && chain(node.nil_argument_paths).any?(&:callee)
+            def nil_rows?(node, path) = path.first.equal?(node.callee) && chain(node.nil_argument_paths).any?
 
             def nilable_argument(node, path)
               return unless nil_rows?(node, path)
@@ -1787,13 +1850,14 @@ module BareRuby
             end
 
             # The paths come in the order of the number of their nil arguments, so the last one is tested first. A path
-            # without a row goes to the row that takes the values.
+            # without a row fails.
             def chosen_row_code(node, path, codes)
               return path_invocation(node, path, codes) unless nil_rows?(node, path)
 
               value_row = row_code(node, node.callee, codes)
               chain(node.nil_argument_paths).reduce(value_row) do |otherwise, nil_path|
-                code = nil_path.callee ? row_code(node, nil_path.callee, codes) : value_row
+                callee = nil_path.callee
+                code = callee ? row_code(node, callee, codes) : failing_value(:TypeError, row_type(node))
                 code == otherwise ? otherwise : "(#{value_tests(node, nil_path, codes)} ? #{otherwise} : #{code})"
               end
             end
@@ -1805,9 +1869,10 @@ module BareRuby
 
             # The value of an assignment to an attribute is not the value its method returns, so the rows give none.
             def row_code(node, row, codes)
-              type = attribute_write?(node) ? :nil : node.type
-              typed_value(path_invocation(node, call_path(node, row), codes), row.return_variable.type, type)
+              typed_value(path_invocation(node, call_path(node, row), codes), row.return_variable.type, row_type(node))
             end
+
+            def row_type(node) = attribute_write?(node) ? :nil : node.type
 
             def path_invocation(node, path, codes)
               values = passed_values(node, path)
@@ -1850,7 +1915,7 @@ module BareRuby
             end
 
             def new_instance_operands(node, indent)
-              lines, codes, evaluations = lowered_operands(argument_pairs(node), indent, changing_argument(node))
+              lines, codes, evaluations = lowered_operands(argument_pairs(node), indent, [*changing_argument(node)])
               codes[self_variable(node.callee.body.after)] = region_code(node.region)
               [lines, codes, evaluations]
             end
@@ -2012,9 +2077,74 @@ module BareRuby
               return body_lines(node.value, nil, indent) unless completes?(node.value)
               return chosen_write_lines(node, indent) if chosen_write?(node.target.after)
 
+              receiver_write?(node) ? receiver_write_lines(node, indent) : storage_write_lines(node, indent)
+            end
+
+            def storage_write_lines(node, indent)
               storage = storage(node.target.after)
               lines = body_lines(node.value, write_destination(storage), indent)
               [*lines, *code_lines(initialization(storage), indent)]
+            end
+
+            # An expanded call writes its receiver to the self of the method, and fails after its arguments when the
+            # receiver is nil.
+            def receiver_write?(node)
+              return false unless node.is_a?(Compiler::ASTIR::BareRubyAST::WriteNode)
+
+              target = node.target.after
+              (target in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable: { name: :self }]) &&
+                !nilable?(target.variable.type) && nilable?(chain_type(node.value))
+            end
+
+            def receiver_write_lines(node, indent)
+              type = chain_type(node.value)
+              name = temporary(node, type, "receiver")
+              storage = storage(node.target.after)
+              value = convert(name, type, storage.type)
+              [*body_lines(node.value, [:assign, name, type], indent),
+               *("#{indent}#{storage.name} = #{value};" unless valueless?(storage.type))]
+            end
+
+            def receiver_check_lines(node, indent)
+              write = checked_receiver(node)
+              return [] unless write
+
+              test = present_code(@names.fetch(write), chain_type(write.value))
+              [check_line("!(#{test})", :NoMethodError, indent)]
+            end
+
+            # The write of the receiver that Ruby finds to be nil after this last argument of an expanded call.
+            def checked_receiver(node)
+              expansion = node.parent
+              return unless expansion.is_a?(Compiler::ASTIR::BareRubyAST::StatementsNode)
+
+              write = chain(expansion.body).first
+              write if receiver_write?(write) && argument_writes(expansion).last.equal?(node)
+            end
+
+            # The default values that follow the arguments are written in the method, not in the call.
+            def argument_writes(expansion)
+              receiver, *others = chain(expansion.body)
+              writes = others.take_while do |node|
+                node.is_a?(Compiler::ASTIR::BareRubyAST::WriteNode) && node.span.equal?(expansion.span)
+              end
+              [receiver, *writes.select { passed?(chain(it.value).first.span, expansion) }]
+            end
+
+            # The block of an outer expanded call takes the place of a yield in an argument and the span of that call.
+            def passed?(span, expansion)
+              inside_span?(span, expansion.span) || expansion_around?(span, expansion.parent)
+            end
+
+            def inside_span?(span, call)
+              span.path == call.path && span.start_offset >= call.start_offset && span.end_offset <= call.end_offset
+            end
+
+            def expansion_around?(span, node)
+              return false if node.nil?
+
+              (node.is_a?(Compiler::ASTIR::BareRubyAST::StatementsNode) && node.span.equal?(span)) ||
+                expansion_around?(span, node.parent)
             end
 
             def code_lines(code, indent) = code ? ["#{indent}#{code};"] : []
@@ -2059,7 +2189,7 @@ module BareRuby
             # The operands before the last one that jumps or loops are held in temporaries, so a branch that writes
             # a local variable after one of them is read does not change the value passed. The operands are
             # evaluated in the order they are written and passed in the order of the parameters.
-            def lowered_operands(operands, indent, reread = nil)
+            def lowered_operands(operands, indent, reread = [])
               last = operands.rindex { |_key, value, _type| stepwise?(value) }
               held = last ? operands.first(last + 1) : []
               lines, codes = held_operands(held, indent)
@@ -2088,11 +2218,14 @@ module BareRuby
             def stepwise_in?(terminal) = chain(terminal).any? { stepwise?(it) }
 
             def stepwise?(node)
-              return true if any_kind?(node, STEPS) || !@reachable_code.completes?(node)
+              return true if any_kind?(node, STEPS) || !@reachable_code.completes?(node) || checked_step?(node)
               return false if node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
 
               node.sub_code_blocks.each_value.any? { it.reachable != false && (stepwise_in?(it) || takes_region?(it)) }
             end
+
+            # The call that is skipped for nil and the receiver of an expanded call are checked in a statement.
+            def checked_step?(node) = rejected_call?(node) || receiver_write?(node)
 
             def takes_region?(terminal) = nodes(terminal).any? { exception_region?(it) }
 
@@ -2122,7 +2255,7 @@ module BareRuby
             # An operand whose code appears twice is held, so that it is evaluated once.
             def operand_codes(operands, reread)
               ordered = operands.count { |_key, value, _type| !constant?(value) } >= 2
-              pairs = operands.map { |_key, value, type| operand_code(value, type, ordered || value.equal?(reread)) }
+              pairs = operands.map { |_key, value, type| operand_code(value, type, ordered || reread.include?(value)) }
               [operands.map(&:first).zip(pairs.map(&:first)).to_h, pairs.filter_map(&:last)]
             end
 
