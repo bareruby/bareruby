@@ -17,7 +17,10 @@ module BareRuby
               *LOOPS, Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
               Compiler::ASTIR::BareRubyAST::NextNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode
             ].freeze
-            CALLS = [Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode].freeze
+            CALLS = [
+              Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
+              Compiler::ASTIR::BareRubyAST::NewInstanceNode
+            ].freeze
             FUNCTION_KINDS = %i[def attr_reader attr_writer].freeze
             NAMED_DEFINITIONS = [
               Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode
