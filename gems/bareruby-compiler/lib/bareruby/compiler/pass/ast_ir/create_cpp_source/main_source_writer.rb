@@ -66,7 +66,7 @@ module BareRuby
 
             def source
               lines = ["#include <cstdint>", "#include \"nilable.hpp\"", "", *namespace_lines, ""]
-              lines.push("int main() {", "  BareRuby::aot::Object main_object{};")
+              lines.push("int main() {", "  ::BareRuby::aot::Object main_object{};")
               lines.concat(region_lines(@root.programs, "  "))
               evaluated(@root.programs).each { lines.concat(program_lines(it)) }
               lines << "}"
@@ -286,7 +286,7 @@ module BareRuby
               @storages.transform_values! do |storage|
                 next storage unless storage.name
 
-                name, initialized = [storage.name, storage.initialized].map { it && it != "true" ? "BareRuby::aot::#{it}" : it }
+                name, initialized = [storage.name, storage.initialized].map { it && it != "true" ? "::BareRuby::aot::#{it}" : it }
                 storage.with(name:, initialized:)
               end
             end
@@ -851,12 +851,12 @@ module BareRuby
               in :Float then "float"
               in :Bool | /\A#<Class:.*\?\z/ then "bool"
               in :Bool? then "uint8_t"
-              in /\?\z/ then "BareRuby::Nilable<#{cpp_type(non_nil_type(type))}>"
+              in /\?\z/ then "::BareRuby::Nilable<#{cpp_type(non_nil_type(type))}>"
               in /\AU?Int\d+\z/ then "#{type.downcase}_t"
               end
             end
 
-            def struct_type(type) = "BareRuby::aot::#{@structs.fetch(non_nil_type(type))}"
+            def struct_type(type) = "::BareRuby::aot::#{@structs.fetch(non_nil_type(type))}"
 
             # An instance is a pointer to its struct, and nil is the null pointer.
             def instance?(type) = @structs.key?(non_nil_type(type))
@@ -1163,7 +1163,7 @@ module BareRuby
             def invocation(node, callee, codes)
               codes = codes.merge(chain(node.region_arguments).to_h { [it.parameter, region_code(it.region)] })
               arguments = parameter_variables(callee).map { codes.fetch(it) { @names.fetch(@self_variable) } }
-              "BareRuby::aot::#{@names.fetch(callee)}(#{arguments.join(", ")})"
+              "::BareRuby::aot::#{@names.fetch(callee)}(#{arguments.join(", ")})"
             end
 
             # A chain written inside an expression has no line for the declaration of its region, so the region is

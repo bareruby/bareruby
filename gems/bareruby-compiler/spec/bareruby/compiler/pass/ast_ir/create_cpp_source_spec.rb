@@ -32,9 +32,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_1{&main_object};
+            ::BareRuby::aot::Object* self_1{&main_object};
           }
         }
       CPP
@@ -77,9 +77,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_1{&main_object};
+            ::BareRuby::aot::Object* self_1{&main_object};
             int32_t a_2{};
             float b_3{};
             bool c_4{};
@@ -125,21 +125,21 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_1{&main_object};
-            BareRuby::Nilable<int32_t> f_2{};
+            ::BareRuby::aot::Object* self_1{&main_object};
+            ::BareRuby::Nilable<int32_t> f_2{};
             int32_t g_3{};
-            BareRuby::Nilable<float> h_4{};
+            ::BareRuby::Nilable<float> h_4{};
             float i_5{};
             uint8_t m_6{2};
             bool n_7{};
-            f_2 = BareRuby::Nilable<int32_t>{};
-            f_2 = BareRuby::Nilable<int32_t>{true, 3};
+            f_2 = ::BareRuby::Nilable<int32_t>{};
+            f_2 = ::BareRuby::Nilable<int32_t>{true, 3};
             g_3 = f_2.value;
-            f_2 = BareRuby::Nilable<int32_t>{};
-            h_4 = BareRuby::Nilable<float>{};
-            h_4 = BareRuby::Nilable<float>{true, 1.5f};
+            f_2 = ::BareRuby::Nilable<int32_t>{};
+            h_4 = ::BareRuby::Nilable<float>{};
+            h_4 = ::BareRuby::Nilable<float>{true, 1.5f};
             i_5 = h_4.value;
             m_6 = 2;
             m_6 = static_cast<uint8_t>(false);
@@ -176,24 +176,24 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_1{&main_object};
+            ::BareRuby::aot::Object* self_1{&main_object};
             int32_t a_2{};
             int32_t h_3{};
-            BareRuby::Nilable<int32_t> f_4{};
+            ::BareRuby::Nilable<int32_t> f_4{};
             int32_t g_5{};
-            BareRuby::Nilable<int32_t> m_6{};
+            ::BareRuby::Nilable<int32_t> m_6{};
             uint8_t b_7{2};
             bool c_8{};
             a_2 = 1;
             h_3 = (a_2 = 4);
-            f_4 = BareRuby::Nilable<int32_t>{};
-            g_5 = (f_4 = BareRuby::Nilable<int32_t>{true, 5}).value;
-            f_4 = BareRuby::Nilable<int32_t>{};
-            f_4 = BareRuby::Nilable<int32_t>{true, (a_2 = 6)};
-            m_6 = BareRuby::Nilable<int32_t>{true, 1};
-            m_6 = ((f_4 = BareRuby::Nilable<int32_t>{}), BareRuby::Nilable<int32_t>{});
+            f_4 = ::BareRuby::Nilable<int32_t>{};
+            g_5 = (f_4 = ::BareRuby::Nilable<int32_t>{true, 5}).value;
+            f_4 = ::BareRuby::Nilable<int32_t>{};
+            f_4 = ::BareRuby::Nilable<int32_t>{true, (a_2 = 6)};
+            m_6 = ::BareRuby::Nilable<int32_t>{true, 1};
+            m_6 = ((f_4 = ::BareRuby::Nilable<int32_t>{}), ::BareRuby::Nilable<int32_t>{});
             b_7 = 2;
             c_8 = ((b_7 = static_cast<uint8_t>(true)) == 1);
           }
@@ -221,9 +221,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_1{&main_object};
+            ::BareRuby::aot::Object* self_1{&main_object};
           }
         }
       CPP
@@ -258,19 +258,19 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        float pick_1(BareRuby::aot::Object*, int32_t, float);
-        BareRuby::aot::Object* me_2(BareRuby::aot::Object*);
-        void none_3(BareRuby::aot::Object*);
-        bool keep_4(BareRuby::aot::Object*, bool);
-        float pick_1(BareRuby::aot::Object* self_5, int32_t a_6, float b_7) {
+        float pick_1(::BareRuby::aot::Object*, int32_t, float);
+        ::BareRuby::aot::Object* me_2(::BareRuby::aot::Object*);
+        void none_3(::BareRuby::aot::Object*);
+        bool keep_4(::BareRuby::aot::Object*, bool);
+        float pick_1(::BareRuby::aot::Object* self_5, int32_t a_6, float b_7) {
           return b_7;
         }
-        BareRuby::aot::Object* me_2(BareRuby::aot::Object* self_8) {
+        ::BareRuby::aot::Object* me_2(::BareRuby::aot::Object* self_8) {
           return self_8;
         }
-        void none_3(BareRuby::aot::Object* self_9) {
+        void none_3(::BareRuby::aot::Object* self_9) {
         }
-        bool keep_4(BareRuby::aot::Object* self_10, bool a_11) {
+        bool keep_4(::BareRuby::aot::Object* self_10, bool a_11) {
           bool b_12{};
           b_12 = a_11;
           return b_12;
@@ -278,16 +278,16 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_13{&main_object};
+            ::BareRuby::aot::Object* self_13{&main_object};
             float x_14{};
-            BareRuby::aot::Object* y_15{};
+            ::BareRuby::aot::Object* y_15{};
             bool z_16{};
-            x_14 = BareRuby::aot::pick_1(self_13, 1, 2.5f);
-            y_15 = BareRuby::aot::me_2(self_13);
-            BareRuby::aot::none_3(self_13);
-            z_16 = BareRuby::aot::keep_4(self_13, true);
+            x_14 = ::BareRuby::aot::pick_1(self_13, 1, 2.5f);
+            y_15 = ::BareRuby::aot::me_2(self_13);
+            ::BareRuby::aot::none_3(self_13);
+            z_16 = ::BareRuby::aot::keep_4(self_13, true);
           }
         }
       CPP
@@ -314,32 +314,32 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        int32_t outer_1(BareRuby::aot::Object*, int32_t);
-        float outer_2(BareRuby::aot::Object*, float);
-        int32_t inner_3(BareRuby::aot::Object*, int32_t);
-        float inner_4(BareRuby::aot::Object*, float);
-        int32_t outer_1(BareRuby::aot::Object* self_5, int32_t a_6) {
-          return BareRuby::aot::inner_3(self_5, a_6);
+        int32_t outer_1(::BareRuby::aot::Object*, int32_t);
+        float outer_2(::BareRuby::aot::Object*, float);
+        int32_t inner_3(::BareRuby::aot::Object*, int32_t);
+        float inner_4(::BareRuby::aot::Object*, float);
+        int32_t outer_1(::BareRuby::aot::Object* self_5, int32_t a_6) {
+          return ::BareRuby::aot::inner_3(self_5, a_6);
         }
-        float outer_2(BareRuby::aot::Object* self_7, float a_8) {
-          return BareRuby::aot::inner_4(self_7, a_8);
+        float outer_2(::BareRuby::aot::Object* self_7, float a_8) {
+          return ::BareRuby::aot::inner_4(self_7, a_8);
         }
-        int32_t inner_3(BareRuby::aot::Object* self_9, int32_t x_10) {
+        int32_t inner_3(::BareRuby::aot::Object* self_9, int32_t x_10) {
           return x_10;
         }
-        float inner_4(BareRuby::aot::Object* self_11, float x_12) {
+        float inner_4(::BareRuby::aot::Object* self_11, float x_12) {
           return x_12;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_13{&main_object};
+            ::BareRuby::aot::Object* self_13{&main_object};
             int32_t p_14{};
             float q_15{};
-            p_14 = BareRuby::aot::outer_1(self_13, 1);
-            q_15 = BareRuby::aot::outer_2(self_13, 2.5f);
+            p_14 = ::BareRuby::aot::outer_1(self_13, 1);
+            q_15 = ::BareRuby::aot::outer_2(self_13, 2.5f);
           }
         }
       CPP
@@ -370,23 +370,23 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        float ret_1(BareRuby::aot::Object*, float);
-        void ret0_2(BareRuby::aot::Object*);
-        float ret_1(BareRuby::aot::Object* self_3, float a_4) {
+        float ret_1(::BareRuby::aot::Object*, float);
+        void ret0_2(::BareRuby::aot::Object*);
+        float ret_1(::BareRuby::aot::Object* self_3, float a_4) {
           return a_4;
         }
-        void ret0_2(BareRuby::aot::Object* self_5) {
+        void ret0_2(::BareRuby::aot::Object* self_5) {
           return;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_6{&main_object};
+            ::BareRuby::aot::Object* self_6{&main_object};
             float s_7{};
-            s_7 = BareRuby::aot::ret_1(self_6, 1.5f);
-            BareRuby::aot::ret0_2(self_6);
+            s_7 = ::BareRuby::aot::ret_1(self_6, 1.5f);
+            ::BareRuby::aot::ret0_2(self_6);
           }
         }
       CPP
@@ -413,24 +413,24 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::aot::Object* me_1(BareRuby::aot::Object*);
-        BareRuby::aot::Object* call_me_2(BareRuby::aot::Object*);
-        BareRuby::aot::Object* me_1(BareRuby::aot::Object* self_3) {
+        ::BareRuby::aot::Object* me_1(::BareRuby::aot::Object*);
+        ::BareRuby::aot::Object* call_me_2(::BareRuby::aot::Object*);
+        ::BareRuby::aot::Object* me_1(::BareRuby::aot::Object* self_3) {
           return self_3;
         }
-        BareRuby::aot::Object* call_me_2(BareRuby::aot::Object* self_4) {
-          return BareRuby::aot::me_1(self_4);
+        ::BareRuby::aot::Object* call_me_2(::BareRuby::aot::Object* self_4) {
+          return ::BareRuby::aot::me_1(self_4);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_5{&main_object};
-            BareRuby::aot::Object* y_6{};
-            BareRuby::aot::Object* z_7{};
-            y_6 = BareRuby::aot::me_1(self_5);
-            z_7 = BareRuby::aot::call_me_2(self_5);
+            ::BareRuby::aot::Object* self_5{&main_object};
+            ::BareRuby::aot::Object* y_6{};
+            ::BareRuby::aot::Object* z_7{};
+            y_6 = ::BareRuby::aot::me_1(self_5);
+            z_7 = ::BareRuby::aot::call_me_2(self_5);
           }
         }
       CPP
@@ -463,29 +463,29 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        float pick_1(BareRuby::aot::Object*, int32_t, float);
-        void none_2(BareRuby::aot::Object*);
-        int32_t take_3(BareRuby::aot::Object*);
-        float both_4(BareRuby::aot::Object*, int32_t, float);
-        float pick_1(BareRuby::aot::Object* self_5, int32_t a_6, float b_7) {
+        float pick_1(::BareRuby::aot::Object*, int32_t, float);
+        void none_2(::BareRuby::aot::Object*);
+        int32_t take_3(::BareRuby::aot::Object*);
+        float both_4(::BareRuby::aot::Object*, int32_t, float);
+        float pick_1(::BareRuby::aot::Object* self_5, int32_t a_6, float b_7) {
           return b_7;
         }
-        void none_2(BareRuby::aot::Object* self_8) {
+        void none_2(::BareRuby::aot::Object* self_8) {
         }
-        int32_t take_3(BareRuby::aot::Object* self_9) {
+        int32_t take_3(::BareRuby::aot::Object* self_9) {
           return 1;
         }
-        float both_4(BareRuby::aot::Object* self_10, int32_t a_11, float b_12) {
+        float both_4(::BareRuby::aot::Object* self_10, int32_t a_11, float b_12) {
           int32_t arg_13{};
           float arg_14{};
-          return (arg_13 = a_11, arg_14 = b_12, BareRuby::aot::pick_1(self_10, arg_13, arg_14));
+          return (arg_13 = a_11, arg_14 = b_12, ::BareRuby::aot::pick_1(self_10, arg_13, arg_14));
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_15{&main_object};
+            ::BareRuby::aot::Object* self_15{&main_object};
             int32_t a_16{};
             float x_17{};
             float b_18{};
@@ -495,10 +495,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             int32_t arg_22{};
             float arg_23{};
             a_16 = 1;
-            x_17 = (arg_22 = a_16, arg_23 = (b_18 = 2.5f), BareRuby::aot::pick_1(self_15, arg_22, arg_23));
-            y_19 = BareRuby::aot::pick_1(self_15, 1, BareRuby::aot::pick_1(self_15, 2, 3.5f));
-            z_20 = (BareRuby::aot::none_2(self_15), BareRuby::aot::take_3(self_15));
-            v_21 = BareRuby::aot::both_4(self_15, a_16, 2.5f);
+            x_17 = (arg_22 = a_16, arg_23 = (b_18 = 2.5f), ::BareRuby::aot::pick_1(self_15, arg_22, arg_23));
+            y_19 = ::BareRuby::aot::pick_1(self_15, 1, ::BareRuby::aot::pick_1(self_15, 2, 3.5f));
+            z_20 = (::BareRuby::aot::none_2(self_15), ::BareRuby::aot::take_3(self_15));
+            v_21 = ::BareRuby::aot::both_4(self_15, a_16, 2.5f);
           }
         }
       CPP
@@ -525,32 +525,32 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        int32_t id_1(BareRuby::aot::Object*, int32_t);
-        void id_2(BareRuby::aot::Object*);
-        float id_3(BareRuby::aot::Object*, float);
-        int32_t area_4(BareRuby::aot::Object*, int32_t, float, int32_t);
-        int32_t id_1(BareRuby::aot::Object* self_5, int32_t n_6) {
+        int32_t id_1(::BareRuby::aot::Object*, int32_t);
+        void id_2(::BareRuby::aot::Object*);
+        float id_3(::BareRuby::aot::Object*, float);
+        int32_t area_4(::BareRuby::aot::Object*, int32_t, float, int32_t);
+        int32_t id_1(::BareRuby::aot::Object* self_5, int32_t n_6) {
           return n_6;
         }
-        void id_2(BareRuby::aot::Object* self_7) {
+        void id_2(::BareRuby::aot::Object* self_7) {
         }
-        float id_3(BareRuby::aot::Object* self_8, float n_9) {
+        float id_3(::BareRuby::aot::Object* self_8, float n_9) {
           return n_9;
         }
-        int32_t area_4(BareRuby::aot::Object* self_10, int32_t width_11, float scale_12, int32_t depth_13) {
+        int32_t area_4(::BareRuby::aot::Object* self_10, int32_t width_11, float scale_12, int32_t depth_13) {
           return depth_13;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_14{&main_object};
+            ::BareRuby::aot::Object* self_14{&main_object};
             int32_t arg_15{};
             int32_t arg_16{};
             float arg_17{};
-            BareRuby::aot::area_4(self_14, 2, 1.5f, 3);
-            (arg_15 = BareRuby::aot::id_1(self_14, 4), BareRuby::aot::id_2(self_14), arg_16 = BareRuby::aot::id_1(self_14, 5), arg_17 = BareRuby::aot::id_3(self_14, 2.5f), BareRuby::aot::area_4(self_14, arg_15, arg_17, arg_16));
+            ::BareRuby::aot::area_4(self_14, 2, 1.5f, 3);
+            (arg_15 = ::BareRuby::aot::id_1(self_14, 4), ::BareRuby::aot::id_2(self_14), arg_16 = ::BareRuby::aot::id_1(self_14, 5), arg_17 = ::BareRuby::aot::id_3(self_14, 2.5f), ::BareRuby::aot::area_4(self_14, arg_15, arg_17, arg_16));
           }
         }
       CPP
@@ -583,56 +583,56 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        int32_t id_1(BareRuby::aot::Object*, int32_t);
-        void id_2(BareRuby::aot::Object*);
-        int32_t area_3(BareRuby::aot::Object*, int32_t, float);
-        int32_t area_4(BareRuby::aot::Object*, int32_t, int32_t, float, int32_t);
-        int32_t middle_5(BareRuby::aot::Object*, int32_t, int32_t);
-        void last_6(BareRuby::aot::Object*);
-        void last_7(BareRuby::aot::Object*, int32_t);
-        int32_t last_8(BareRuby::aot::Object*, int32_t);
-        int32_t id_1(BareRuby::aot::Object* self_9, int32_t n_10) {
+        int32_t id_1(::BareRuby::aot::Object*, int32_t);
+        void id_2(::BareRuby::aot::Object*);
+        int32_t area_3(::BareRuby::aot::Object*, int32_t, float);
+        int32_t area_4(::BareRuby::aot::Object*, int32_t, int32_t, float, int32_t);
+        int32_t middle_5(::BareRuby::aot::Object*, int32_t, int32_t);
+        void last_6(::BareRuby::aot::Object*);
+        void last_7(::BareRuby::aot::Object*, int32_t);
+        int32_t last_8(::BareRuby::aot::Object*, int32_t);
+        int32_t id_1(::BareRuby::aot::Object* self_9, int32_t n_10) {
           return n_10;
         }
-        void id_2(BareRuby::aot::Object* self_11) {
+        void id_2(::BareRuby::aot::Object* self_11) {
         }
-        int32_t area_3(BareRuby::aot::Object* self_12, int32_t width_13, float scale_14) {
+        int32_t area_3(::BareRuby::aot::Object* self_12, int32_t width_13, float scale_14) {
           int32_t height_15{};
           int32_t depth_16{};
-          height_15 = BareRuby::aot::id_1(self_12, width_13);
+          height_15 = ::BareRuby::aot::id_1(self_12, width_13);
           depth_16 = height_15;
           return depth_16;
         }
-        int32_t area_4(BareRuby::aot::Object* self_17, int32_t width_18, int32_t height_19, float scale_20, int32_t depth_21) {
+        int32_t area_4(::BareRuby::aot::Object* self_17, int32_t width_18, int32_t height_19, float scale_20, int32_t depth_21) {
           return depth_21;
         }
-        int32_t middle_5(BareRuby::aot::Object* self_22, int32_t a_23, int32_t c_24) {
+        int32_t middle_5(::BareRuby::aot::Object* self_22, int32_t a_23, int32_t c_24) {
           int32_t b_25{};
           b_25 = 5;
           return b_25;
         }
-        void last_6(BareRuby::aot::Object* self_26) {
-          BareRuby::aot::id_2(self_26);
+        void last_6(::BareRuby::aot::Object* self_26) {
+          ::BareRuby::aot::id_2(self_26);
         }
-        void last_7(BareRuby::aot::Object* self_27, int32_t m_28) {
+        void last_7(::BareRuby::aot::Object* self_27, int32_t m_28) {
         }
-        int32_t last_8(BareRuby::aot::Object* self_29, int32_t n_30) {
+        int32_t last_8(::BareRuby::aot::Object* self_29, int32_t n_30) {
           int32_t m_31{};
-          m_31 = BareRuby::aot::id_1(self_29, n_30);
+          m_31 = ::BareRuby::aot::id_1(self_29, n_30);
           return n_30;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_32{&main_object};
-            BareRuby::aot::area_3(self_32, 2, 1.5f);
-            BareRuby::aot::area_4(self_32, 2, 3, 1.5f, 4);
-            BareRuby::aot::middle_5(self_32, 6, 7);
-            BareRuby::aot::last_6(self_32);
-            BareRuby::aot::last_7(self_32, 8);
-            BareRuby::aot::last_8(self_32, 9);
+            ::BareRuby::aot::Object* self_32{&main_object};
+            ::BareRuby::aot::area_3(self_32, 2, 1.5f);
+            ::BareRuby::aot::area_4(self_32, 2, 3, 1.5f, 4);
+            ::BareRuby::aot::middle_5(self_32, 6, 7);
+            ::BareRuby::aot::last_6(self_32);
+            ::BareRuby::aot::last_7(self_32, 8);
+            ::BareRuby::aot::last_8(self_32, 9);
           }
         }
       CPP
@@ -658,10 +658,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        int32_t d_1(BareRuby::aot::Object*);
-        int32_t d_1(BareRuby::aot::Object* self_2) {
+        int32_t d_1(::BareRuby::aot::Object*);
+        int32_t d_1(::BareRuby::aot::Object* self_2) {
           int32_t x_3{};
-          BareRuby::aot::Object* self_4{};
+          ::BareRuby::aot::Object* self_4{};
           {
             self_4 = self_2;
             {
@@ -673,10 +673,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_5{&main_object};
-            BareRuby::aot::d_1(self_5);
+            ::BareRuby::aot::Object* self_5{&main_object};
+            ::BareRuby::aot::d_1(self_5);
           }
         }
       CPP
@@ -705,14 +705,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        int32_t id_1(BareRuby::aot::Object*, int32_t);
-        int32_t early_2(BareRuby::aot::Object*, bool);
-        int32_t early_3(BareRuby::aot::Object*, bool, int32_t);
-        int32_t nested_4(BareRuby::aot::Object*, bool);
-        int32_t id_1(BareRuby::aot::Object* self_5, int32_t n_6) {
+        int32_t id_1(::BareRuby::aot::Object*, int32_t);
+        int32_t early_2(::BareRuby::aot::Object*, bool);
+        int32_t early_3(::BareRuby::aot::Object*, bool, int32_t);
+        int32_t nested_4(::BareRuby::aot::Object*, bool);
+        int32_t id_1(::BareRuby::aot::Object* self_5, int32_t n_6) {
           return n_6;
         }
-        int32_t early_2(BareRuby::aot::Object* self_7, bool c_8) {
+        int32_t early_2(::BareRuby::aot::Object* self_7, bool c_8) {
           int32_t n_9{};
           if (c_8) {
             return 7;
@@ -720,10 +720,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           n_9 = 3;
           return n_9;
         }
-        int32_t early_3(BareRuby::aot::Object* self_10, bool c_11, int32_t n_12) {
+        int32_t early_3(::BareRuby::aot::Object* self_10, bool c_11, int32_t n_12) {
           return n_12;
         }
-        int32_t nested_4(BareRuby::aot::Object* self_13, bool c_14) {
+        int32_t nested_4(::BareRuby::aot::Object* self_13, bool c_14) {
           int32_t n_15{};
           int32_t arg_16{};
           if (c_14) {
@@ -731,18 +731,18 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           } else {
             arg_16 = 4;
           }
-          n_15 = BareRuby::aot::id_1(self_13, arg_16);
+          n_15 = ::BareRuby::aot::id_1(self_13, arg_16);
           return n_15;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_17{&main_object};
-            BareRuby::aot::early_2(self_17, true);
-            BareRuby::aot::early_3(self_17, true, 1);
-            BareRuby::aot::nested_4(self_17, false);
+            ::BareRuby::aot::Object* self_17{&main_object};
+            ::BareRuby::aot::early_2(self_17, true);
+            ::BareRuby::aot::early_3(self_17, true, 1);
+            ::BareRuby::aot::nested_4(self_17, false);
           }
         }
       CPP
@@ -770,37 +770,37 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        int32_t area_1(BareRuby::aot::Object*, int32_t, int32_t, float);
-        int32_t area_2(BareRuby::aot::Object*, int32_t);
-        int32_t forward_3(BareRuby::aot::Object*, int32_t, int32_t, float);
-        int32_t all_4(BareRuby::aot::Object*, int32_t);
-        int32_t area_1(BareRuby::aot::Object* self_5, int32_t width_6, int32_t height_7, float scale_8) {
+        int32_t area_1(::BareRuby::aot::Object*, int32_t, int32_t, float);
+        int32_t area_2(::BareRuby::aot::Object*, int32_t);
+        int32_t forward_3(::BareRuby::aot::Object*, int32_t, int32_t, float);
+        int32_t all_4(::BareRuby::aot::Object*, int32_t);
+        int32_t area_1(::BareRuby::aot::Object* self_5, int32_t width_6, int32_t height_7, float scale_8) {
           return height_7;
         }
-        int32_t area_2(BareRuby::aot::Object* self_9, int32_t width_10) {
+        int32_t area_2(::BareRuby::aot::Object* self_9, int32_t width_10) {
           int32_t height_11{};
           float scale_12{};
           height_11 = 6;
           scale_12 = 1.5f;
           return height_11;
         }
-        int32_t forward_3(BareRuby::aot::Object* self_13, int32_t width_14, int32_t forwarded_15, float scale_16) {
+        int32_t forward_3(::BareRuby::aot::Object* self_13, int32_t width_14, int32_t forwarded_15, float scale_16) {
           int32_t arg_17{};
           int32_t arg_18{};
           float arg_19{};
-          return (arg_17 = width_14, arg_18 = forwarded_15, arg_19 = scale_16, BareRuby::aot::area_1(self_13, arg_17, arg_18, arg_19));
+          return (arg_17 = width_14, arg_18 = forwarded_15, arg_19 = scale_16, ::BareRuby::aot::area_1(self_13, arg_17, arg_18, arg_19));
         }
-        int32_t all_4(BareRuby::aot::Object* self_20, int32_t forwarded_21) {
-          return BareRuby::aot::area_2(self_20, forwarded_21);
+        int32_t all_4(::BareRuby::aot::Object* self_20, int32_t forwarded_21) {
+          return ::BareRuby::aot::area_2(self_20, forwarded_21);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_22{&main_object};
-            BareRuby::aot::forward_3(self_22, 1, 2, 2.5f);
-            BareRuby::aot::all_4(self_22, 3);
+            ::BareRuby::aot::Object* self_22{&main_object};
+            ::BareRuby::aot::forward_3(self_22, 1, 2, 2.5f);
+            ::BareRuby::aot::all_4(self_22, 3);
           }
         }
       CPP
@@ -826,12 +826,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        float area_1(BareRuby::aot::Object*, int32_t, float, int32_t);
-        float first_2(BareRuby::aot::Object*, bool, int32_t);
-        float area_1(BareRuby::aot::Object* self_3, int32_t width_4, float height_5, int32_t scale_6) {
+        float area_1(::BareRuby::aot::Object*, int32_t, float, int32_t);
+        float first_2(::BareRuby::aot::Object*, bool, int32_t);
+        float area_1(::BareRuby::aot::Object* self_3, int32_t width_4, float height_5, int32_t scale_6) {
           return height_5;
         }
-        float first_2(BareRuby::aot::Object* self_7, bool c_8, int32_t a_9) {
+        float first_2(::BareRuby::aot::Object* self_7, bool c_8, int32_t a_9) {
           int32_t arg_10{};
           float arg_11{};
           arg_10 = a_9;
@@ -840,15 +840,15 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           } else {
             arg_11 = 2.5f;
           }
-          return BareRuby::aot::area_1(self_7, a_9, arg_11, arg_10);
+          return ::BareRuby::aot::area_1(self_7, a_9, arg_11, arg_10);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_12{&main_object};
-            BareRuby::aot::first_2(self_12, true, 1);
+            ::BareRuby::aot::Object* self_12{&main_object};
+            ::BareRuby::aot::first_2(self_12, true, 1);
           }
         }
       CPP
@@ -878,35 +878,35 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        int32_t id_1(BareRuby::aot::Object*, int32_t);
-        int32_t label_2(BareRuby::aot::Object*, int32_t);
-        int32_t back_3(BareRuby::aot::Object*, bool);
-        int32_t id_1(BareRuby::aot::Object* self_4, int32_t n_5) {
+        int32_t id_1(::BareRuby::aot::Object*, int32_t);
+        int32_t label_2(::BareRuby::aot::Object*, int32_t);
+        int32_t back_3(::BareRuby::aot::Object*, bool);
+        int32_t id_1(::BareRuby::aot::Object* self_4, int32_t n_5) {
           return n_5;
         }
-        int32_t label_2(BareRuby::aot::Object* self_6, int32_t key_7) {
+        int32_t label_2(::BareRuby::aot::Object* self_6, int32_t key_7) {
           return key_7;
         }
-        int32_t back_3(BareRuby::aot::Object* self_8, bool c_9) {
+        int32_t back_3(::BareRuby::aot::Object* self_8, bool c_9) {
           int32_t arg_10{};
           if (c_9) {
             return 2;
           } else {
             arg_10 = 3;
           }
-          return BareRuby::aot::label_2(self_8, arg_10);
+          return ::BareRuby::aot::label_2(self_8, arg_10);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_11{&main_object};
+            ::BareRuby::aot::Object* self_11{&main_object};
             int32_t arg_12{};
-            (BareRuby::aot::id_1(self_11, 4), arg_12 = BareRuby::aot::id_1(self_11, 5), BareRuby::aot::label_2(self_11, arg_12));
-            (BareRuby::aot::id_1(self_11, 6), BareRuby::aot::label_2(self_11, 7));
-            BareRuby::aot::label_2(self_11, BareRuby::aot::id_1(self_11, 9));
-            BareRuby::aot::back_3(self_11, true);
+            (::BareRuby::aot::id_1(self_11, 4), arg_12 = ::BareRuby::aot::id_1(self_11, 5), ::BareRuby::aot::label_2(self_11, arg_12));
+            (::BareRuby::aot::id_1(self_11, 6), ::BareRuby::aot::label_2(self_11, 7));
+            ::BareRuby::aot::label_2(self_11, ::BareRuby::aot::id_1(self_11, 9));
+            ::BareRuby::aot::back_3(self_11, true);
           }
         }
       CPP
@@ -937,8 +937,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        int32_t check_1(BareRuby::aot::Object*, bool);
-        int32_t check_1(BareRuby::aot::Object* self_2, bool c_3) {
+        int32_t check_1(::BareRuby::aot::Object*, bool);
+        int32_t check_1(::BareRuby::aot::Object* self_2, bool c_3) {
           if (c_3) {
             return 1;
           }
@@ -954,13 +954,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_4{&main_object};
+            ::BareRuby::aot::Object* self_4{&main_object};
             bool t_5{};
             int32_t x_6{};
             t_5 = true;
-            x_6 = BareRuby::aot::check_1(self_4, t_5);
+            x_6 = ::BareRuby::aot::check_1(self_4, t_5);
             if (t_5) {
               x_6 = 6;
             }
@@ -996,16 +996,16 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::Nilable<int32_t> pick_1(BareRuby::aot::Object*, bool);
-        int32_t grade_2(BareRuby::aot::Object*, bool);
-        BareRuby::Nilable<int32_t> pick_1(BareRuby::aot::Object* self_3, bool c_4) {
+        ::BareRuby::Nilable<int32_t> pick_1(::BareRuby::aot::Object*, bool);
+        int32_t grade_2(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> pick_1(::BareRuby::aot::Object* self_3, bool c_4) {
           if (c_4) {
-            return BareRuby::Nilable<int32_t>{true, 1};
+            return ::BareRuby::Nilable<int32_t>{true, 1};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
-        int32_t grade_2(BareRuby::aot::Object* self_5, bool c_6) {
+        int32_t grade_2(::BareRuby::aot::Object* self_5, bool c_6) {
           int32_t x_7{};
           if (c_6) {
             return 1;
@@ -1021,27 +1021,27 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_8{&main_object};
+            ::BareRuby::aot::Object* self_8{&main_object};
             bool t_9{};
-            BareRuby::Nilable<int32_t> a_10{};
+            ::BareRuby::Nilable<int32_t> a_10{};
             float b_11{};
-            BareRuby::Nilable<int32_t> n_12{};
+            ::BareRuby::Nilable<int32_t> n_12{};
             int32_t g_13{};
             t_9 = true;
             if (t_9) {
-              a_10 = BareRuby::Nilable<int32_t>{true, 1};
+              a_10 = ::BareRuby::Nilable<int32_t>{true, 1};
             } else {
-              a_10 = BareRuby::Nilable<int32_t>{};
+              a_10 = ::BareRuby::Nilable<int32_t>{};
             }
             if (t_9) {
               b_11 = 2.5f;
             } else {
               b_11 = 3.5f;
             }
-            n_12 = BareRuby::aot::pick_1(self_8, t_9);
-            g_13 = BareRuby::aot::grade_2(self_8, t_9);
+            n_12 = ::BareRuby::aot::pick_1(self_8, t_9);
+            g_13 = ::BareRuby::aot::grade_2(self_8, t_9);
           }
         }
       CPP
@@ -1079,52 +1079,52 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::Nilable<int32_t> maybe_1(BareRuby::aot::Object*, bool);
-        uint8_t tri_2(BareRuby::aot::Object*, bool);
-        void none_3(BareRuby::aot::Object*);
-        int32_t one_4(BareRuby::aot::Object*);
-        BareRuby::Nilable<int32_t> maybe_1(BareRuby::aot::Object* self_5, bool c_6) {
+        ::BareRuby::Nilable<int32_t> maybe_1(::BareRuby::aot::Object*, bool);
+        uint8_t tri_2(::BareRuby::aot::Object*, bool);
+        void none_3(::BareRuby::aot::Object*);
+        int32_t one_4(::BareRuby::aot::Object*);
+        ::BareRuby::Nilable<int32_t> maybe_1(::BareRuby::aot::Object* self_5, bool c_6) {
           if (c_6) {
-            return BareRuby::Nilable<int32_t>{true, 1};
+            return ::BareRuby::Nilable<int32_t>{true, 1};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
-        uint8_t tri_2(BareRuby::aot::Object* self_7, bool c_8) {
+        uint8_t tri_2(::BareRuby::aot::Object* self_7, bool c_8) {
           if (c_8) {
             return static_cast<uint8_t>(true);
           } else {
             return 2;
           }
         }
-        void none_3(BareRuby::aot::Object* self_9) {
+        void none_3(::BareRuby::aot::Object* self_9) {
         }
-        int32_t one_4(BareRuby::aot::Object* self_10) {
+        int32_t one_4(::BareRuby::aot::Object* self_10) {
           return 1;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_11{&main_object};
+            ::BareRuby::aot::Object* self_11{&main_object};
             bool t_12{};
             int32_t x_13{};
-            BareRuby::Nilable<int32_t> m_14{};
+            ::BareRuby::Nilable<int32_t> m_14{};
             t_12 = true;
             x_13 = 0;
-            m_14 = BareRuby::aot::maybe_1(self_11, t_12);
-            if ((BareRuby::aot::tri_2(self_11, t_12)) == 1) {
+            m_14 = ::BareRuby::aot::maybe_1(self_11, t_12);
+            if ((::BareRuby::aot::tri_2(self_11, t_12)) == 1) {
               x_13 = 1;
             }
             if (m_14.present) {
               x_13 = 2;
             }
-            BareRuby::aot::none_3(self_11);
+            ::BareRuby::aot::none_3(self_11);
             x_13 = 5;
-            BareRuby::aot::one_4(self_11);
+            ::BareRuby::aot::one_4(self_11);
             x_13 = 6;
-            if ((BareRuby::aot::one_4(self_11), (BareRuby::aot::tri_2(self_11, t_12)) == 1)) {
+            if ((::BareRuby::aot::one_4(self_11), (::BareRuby::aot::tri_2(self_11, t_12)) == 1)) {
               x_13 = 7;
             }
           }
@@ -1158,40 +1158,40 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::Nilable<int32_t> take_1(BareRuby::aot::Object*, BareRuby::Nilable<int32_t>);
-        int32_t check_2(BareRuby::aot::Object*, bool);
-        void none_3(BareRuby::aot::Object*);
-        void drop_4(BareRuby::aot::Object*);
-        BareRuby::Nilable<int32_t> take_1(BareRuby::aot::Object* self_5, BareRuby::Nilable<int32_t> n_6) {
+        ::BareRuby::Nilable<int32_t> take_1(::BareRuby::aot::Object*, ::BareRuby::Nilable<int32_t>);
+        int32_t check_2(::BareRuby::aot::Object*, bool);
+        void none_3(::BareRuby::aot::Object*);
+        void drop_4(::BareRuby::aot::Object*);
+        ::BareRuby::Nilable<int32_t> take_1(::BareRuby::aot::Object* self_5, ::BareRuby::Nilable<int32_t> n_6) {
           return n_6;
         }
-        int32_t check_2(BareRuby::aot::Object* self_7, bool c_8) {
+        int32_t check_2(::BareRuby::aot::Object* self_7, bool c_8) {
           if (c_8) {
             return 1;
           } else {
             return 2;
           }
         }
-        void none_3(BareRuby::aot::Object* self_9) {
+        void none_3(::BareRuby::aot::Object* self_9) {
         }
-        void drop_4(BareRuby::aot::Object* self_10) {
+        void drop_4(::BareRuby::aot::Object* self_10) {
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_11{&main_object};
+            ::BareRuby::aot::Object* self_11{&main_object};
             bool t_12{};
-            BareRuby::Nilable<int32_t> a_13{};
-            BareRuby::Nilable<int32_t> b_14{};
-            BareRuby::Nilable<int32_t> c_15{};
-            BareRuby::Nilable<int32_t> d_16{};
+            ::BareRuby::Nilable<int32_t> a_13{};
+            ::BareRuby::Nilable<int32_t> b_14{};
+            ::BareRuby::Nilable<int32_t> c_15{};
+            ::BareRuby::Nilable<int32_t> d_16{};
             t_12 = true;
-            a_13 = BareRuby::aot::take_1(self_11, (t_12 ? BareRuby::Nilable<int32_t>{true, BareRuby::aot::check_2(self_11, t_12)} : BareRuby::Nilable<int32_t>{}));
-            b_14 = (c_15 = (t_12 ? BareRuby::Nilable<int32_t>{true, 1} : BareRuby::Nilable<int32_t>{}));
-            d_16 = BareRuby::aot::take_1(self_11, (t_12 ? (BareRuby::aot::none_3(self_11), BareRuby::Nilable<int32_t>{true, 2}) : BareRuby::Nilable<int32_t>{}));
-            ((t_12 ? static_cast<void>(BareRuby::aot::none_3(self_11)) : static_cast<void>(0)), BareRuby::aot::drop_4(self_11));
+            a_13 = ::BareRuby::aot::take_1(self_11, (t_12 ? ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::check_2(self_11, t_12)} : ::BareRuby::Nilable<int32_t>{}));
+            b_14 = (c_15 = (t_12 ? ::BareRuby::Nilable<int32_t>{true, 1} : ::BareRuby::Nilable<int32_t>{}));
+            d_16 = ::BareRuby::aot::take_1(self_11, (t_12 ? (::BareRuby::aot::none_3(self_11), ::BareRuby::Nilable<int32_t>{true, 2}) : ::BareRuby::Nilable<int32_t>{}));
+            ((t_12 ? static_cast<void>(::BareRuby::aot::none_3(self_11)) : static_cast<void>(0)), ::BareRuby::aot::drop_4(self_11));
           }
         }
       CPP
@@ -1226,37 +1226,37 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        bool flag_1(BareRuby::aot::Object*);
-        BareRuby::Nilable<int32_t> take_2(BareRuby::aot::Object*, BareRuby::Nilable<int32_t>);
-        bool flag_1(BareRuby::aot::Object* self_3) {
+        bool flag_1(::BareRuby::aot::Object*);
+        ::BareRuby::Nilable<int32_t> take_2(::BareRuby::aot::Object*, ::BareRuby::Nilable<int32_t>);
+        bool flag_1(::BareRuby::aot::Object* self_3) {
           return true;
         }
-        BareRuby::Nilable<int32_t> take_2(BareRuby::aot::Object* self_4, BareRuby::Nilable<int32_t> n_5) {
+        ::BareRuby::Nilable<int32_t> take_2(::BareRuby::aot::Object* self_4, ::BareRuby::Nilable<int32_t> n_5) {
           return n_5;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_6{&main_object};
+            ::BareRuby::aot::Object* self_6{&main_object};
             bool t_7{};
-            BareRuby::Nilable<int32_t> w_8{};
-            BareRuby::Nilable<int32_t> v_9{};
+            ::BareRuby::Nilable<int32_t> w_8{};
+            ::BareRuby::Nilable<int32_t> v_9{};
             t_7 = true;
-            if (t_7 || BareRuby::aot::flag_1(self_6)) {
-              w_8 = BareRuby::Nilable<int32_t>{true, 1};
-            } else if (BareRuby::aot::flag_1(self_6)) {
-              w_8 = BareRuby::Nilable<int32_t>{};
+            if (t_7 || ::BareRuby::aot::flag_1(self_6)) {
+              w_8 = ::BareRuby::Nilable<int32_t>{true, 1};
+            } else if (::BareRuby::aot::flag_1(self_6)) {
+              w_8 = ::BareRuby::Nilable<int32_t>{};
             } else {
-              w_8 = BareRuby::Nilable<int32_t>{};
+              w_8 = ::BareRuby::Nilable<int32_t>{};
             }
             if (t_7) {
-              w_8 = BareRuby::Nilable<int32_t>{true, 2};
+              w_8 = ::BareRuby::Nilable<int32_t>{true, 2};
             } else {
-              w_8 = BareRuby::Nilable<int32_t>{true, 3};
+              w_8 = ::BareRuby::Nilable<int32_t>{true, 3};
             }
-            v_9 = BareRuby::aot::take_2(self_6, (t_7 ? BareRuby::Nilable<int32_t>{true, 4} : (BareRuby::aot::flag_1(self_6) ? BareRuby::Nilable<int32_t>{true, 5} : BareRuby::Nilable<int32_t>{})));
+            v_9 = ::BareRuby::aot::take_2(self_6, (t_7 ? ::BareRuby::Nilable<int32_t>{true, 4} : (::BareRuby::aot::flag_1(self_6) ? ::BareRuby::Nilable<int32_t>{true, 5} : ::BareRuby::Nilable<int32_t>{})));
           }
         }
       CPP
@@ -1294,56 +1294,56 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::Nilable<int32_t> maybe_1(BareRuby::aot::Object*, bool);
-        uint8_t tri_2(BareRuby::aot::Object*, bool);
-        int32_t take_3(BareRuby::aot::Object*, int32_t);
-        BareRuby::Nilable<int32_t> maybe_1(BareRuby::aot::Object* self_4, bool c_5) {
+        ::BareRuby::Nilable<int32_t> maybe_1(::BareRuby::aot::Object*, bool);
+        uint8_t tri_2(::BareRuby::aot::Object*, bool);
+        int32_t take_3(::BareRuby::aot::Object*, int32_t);
+        ::BareRuby::Nilable<int32_t> maybe_1(::BareRuby::aot::Object* self_4, bool c_5) {
           if (c_5) {
-            return BareRuby::Nilable<int32_t>{true, 1};
+            return ::BareRuby::Nilable<int32_t>{true, 1};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
-        uint8_t tri_2(BareRuby::aot::Object* self_6, bool c_7) {
+        uint8_t tri_2(::BareRuby::aot::Object* self_6, bool c_7) {
           if (c_7) {
             return static_cast<uint8_t>(true);
           } else {
             return 2;
           }
         }
-        int32_t take_3(BareRuby::aot::Object* self_8, int32_t n_9) {
+        int32_t take_3(::BareRuby::aot::Object* self_8, int32_t n_9) {
           return n_9;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_10{&main_object};
+            ::BareRuby::aot::Object* self_10{&main_object};
             bool t_11{};
             int32_t y_12{};
-            BareRuby::Nilable<float> z_13{};
+            ::BareRuby::Nilable<float> z_13{};
             uint8_t b_14{2};
-            BareRuby::Nilable<int32_t> v_15{};
+            ::BareRuby::Nilable<int32_t> v_15{};
             int32_t a_16{};
             int32_t u_17{};
             int32_t e_18{};
             float w_19{};
-            BareRuby::Nilable<int32_t> left_20{};
+            ::BareRuby::Nilable<int32_t> left_20{};
             uint8_t left_21{};
-            BareRuby::Nilable<int32_t> left_22{};
+            ::BareRuby::Nilable<int32_t> left_22{};
             t_11 = true;
-            if ((left_20 = BareRuby::aot::maybe_1(self_10, t_11)).present) {
+            if ((left_20 = ::BareRuby::aot::maybe_1(self_10, t_11)).present) {
               y_12 = left_20.value;
             } else {
               y_12 = 5;
             }
-            if ((BareRuby::aot::maybe_1(self_10, t_11)).present) {
-              z_13 = BareRuby::Nilable<float>{true, 2.5f};
+            if ((::BareRuby::aot::maybe_1(self_10, t_11)).present) {
+              z_13 = ::BareRuby::Nilable<float>{true, 2.5f};
             } else {
-              z_13 = BareRuby::Nilable<float>{};
+              z_13 = ::BareRuby::Nilable<float>{};
             }
-            if ((left_21 = BareRuby::aot::tri_2(self_10, t_11)) == 1) {
+            if ((left_21 = ::BareRuby::aot::tri_2(self_10, t_11)) == 1) {
               b_14 = static_cast<uint8_t>(t_11);
             } else {
               b_14 = left_21;
@@ -1354,13 +1354,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             if (!(t_11)) {
               b_14 = 2;
             }
-            v_15 = BareRuby::aot::maybe_1(self_10, t_11);
+            v_15 = ::BareRuby::aot::maybe_1(self_10, t_11);
             if (!(v_15.present)) {
-              v_15 = BareRuby::Nilable<int32_t>{true, 3};
+              v_15 = ::BareRuby::Nilable<int32_t>{true, 3};
             }
-            a_16 = BareRuby::aot::take_3(self_10, ((left_22 = BareRuby::aot::maybe_1(self_10, t_11)).present ? left_22.value : 8));
-            u_17 = BareRuby::aot::take_3(self_10, (v_15.present ? v_15.value : 9));
-            e_18 = BareRuby::aot::take_3(self_10, 4);
+            a_16 = ::BareRuby::aot::take_3(self_10, ((left_22 = ::BareRuby::aot::maybe_1(self_10, t_11)).present ? left_22.value : 8));
+            u_17 = ::BareRuby::aot::take_3(self_10, (v_15.present ? v_15.value : 9));
+            e_18 = ::BareRuby::aot::take_3(self_10, 4);
             1;
             w_19 = 2.5f;
           }
@@ -1390,34 +1390,34 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::Nilable<int32_t> maybe_1(BareRuby::aot::Object*, bool);
-        BareRuby::Nilable<int64_t> take_2(BareRuby::aot::Object*, BareRuby::Nilable<int64_t>);
-        BareRuby::Nilable<int32_t> maybe_1(BareRuby::aot::Object* self_3, bool c_4) {
+        ::BareRuby::Nilable<int32_t> maybe_1(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int64_t> take_2(::BareRuby::aot::Object*, ::BareRuby::Nilable<int64_t>);
+        ::BareRuby::Nilable<int32_t> maybe_1(::BareRuby::aot::Object* self_3, bool c_4) {
           if (c_4) {
-            return BareRuby::Nilable<int32_t>{true, 1};
+            return ::BareRuby::Nilable<int32_t>{true, 1};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
-        BareRuby::Nilable<int64_t> take_2(BareRuby::aot::Object* self_5, BareRuby::Nilable<int64_t> n_6) {
+        ::BareRuby::Nilable<int64_t> take_2(::BareRuby::aot::Object* self_5, ::BareRuby::Nilable<int64_t> n_6) {
           return n_6;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_7{&main_object};
+            ::BareRuby::aot::Object* self_7{&main_object};
             bool t_8{};
-            BareRuby::Nilable<int64_t> l_9{};
-            BareRuby::Nilable<int64_t> k_10{};
+            ::BareRuby::Nilable<int64_t> l_9{};
+            ::BareRuby::Nilable<int64_t> k_10{};
             t_8 = true;
             if (t_8) {
-              l_9 = static_cast<BareRuby::Nilable<int64_t>>(BareRuby::aot::maybe_1(self_7, t_8));
+              l_9 = static_cast<::BareRuby::Nilable<int64_t>>(::BareRuby::aot::maybe_1(self_7, t_8));
             } else {
-              l_9 = BareRuby::Nilable<int64_t>{true, 3000000000};
+              l_9 = ::BareRuby::Nilable<int64_t>{true, 3000000000};
             }
-            k_10 = BareRuby::aot::take_2(self_7, (t_8 ? static_cast<BareRuby::Nilable<int64_t>>(BareRuby::aot::maybe_1(self_7, t_8)) : BareRuby::Nilable<int64_t>{true, 3000000000}));
+            k_10 = ::BareRuby::aot::take_2(self_7, (t_8 ? static_cast<::BareRuby::Nilable<int64_t>>(::BareRuby::aot::maybe_1(self_7, t_8)) : ::BareRuby::Nilable<int64_t>{true, 3000000000}));
           }
         }
       CPP
@@ -1446,17 +1446,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        float pick_1(BareRuby::aot::Object*, int32_t, float, int32_t);
-        int32_t take_2(BareRuby::aot::Object*, int32_t);
-        float first_3(BareRuby::aot::Object*, bool, int32_t);
-        int32_t only_4(BareRuby::aot::Object*, bool);
-        float pick_1(BareRuby::aot::Object* self_5, int32_t a_6, float b_7, int32_t d_8) {
+        float pick_1(::BareRuby::aot::Object*, int32_t, float, int32_t);
+        int32_t take_2(::BareRuby::aot::Object*, int32_t);
+        float first_3(::BareRuby::aot::Object*, bool, int32_t);
+        int32_t only_4(::BareRuby::aot::Object*, bool);
+        float pick_1(::BareRuby::aot::Object* self_5, int32_t a_6, float b_7, int32_t d_8) {
           return b_7;
         }
-        int32_t take_2(BareRuby::aot::Object* self_9, int32_t n_10) {
+        int32_t take_2(::BareRuby::aot::Object* self_9, int32_t n_10) {
           return n_10;
         }
-        float first_3(BareRuby::aot::Object* self_11, bool c_12, int32_t a_13) {
+        float first_3(::BareRuby::aot::Object* self_11, bool c_12, int32_t a_13) {
           int32_t arg_14{};
           float arg_15{};
           arg_14 = a_13;
@@ -1465,25 +1465,25 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           } else {
             arg_15 = 2.5f;
           }
-          return BareRuby::aot::pick_1(self_11, arg_14, arg_15, a_13);
+          return ::BareRuby::aot::pick_1(self_11, arg_14, arg_15, a_13);
         }
-        int32_t only_4(BareRuby::aot::Object* self_16, bool c_17) {
+        int32_t only_4(::BareRuby::aot::Object* self_16, bool c_17) {
           int32_t arg_18{};
           if (c_17) {
             return 1;
           } else {
             arg_18 = 2;
           }
-          return BareRuby::aot::take_2(self_16, arg_18);
+          return ::BareRuby::aot::take_2(self_16, arg_18);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_19{&main_object};
-            BareRuby::aot::first_3(self_19, true, 1);
-            BareRuby::aot::only_4(self_19, true);
+            ::BareRuby::aot::Object* self_19{&main_object};
+            ::BareRuby::aot::first_3(self_19, true, 1);
+            ::BareRuby::aot::only_4(self_19, true);
           }
         }
       CPP
@@ -1517,65 +1517,65 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        int32_t take_1(BareRuby::aot::Object*, int32_t);
-        bool flag_2(BareRuby::aot::Object*, bool);
-        void drop_3(BareRuby::aot::Object*);
-        int32_t pick_4(BareRuby::aot::Object*, bool);
-        bool deny_5(BareRuby::aot::Object*, bool);
-        bool allow_6(BareRuby::aot::Object*, bool, bool);
-        void skip_7(BareRuby::aot::Object*, bool);
-        int32_t take_1(BareRuby::aot::Object* self_8, int32_t n_9) {
+        int32_t take_1(::BareRuby::aot::Object*, int32_t);
+        bool flag_2(::BareRuby::aot::Object*, bool);
+        void drop_3(::BareRuby::aot::Object*);
+        int32_t pick_4(::BareRuby::aot::Object*, bool);
+        bool deny_5(::BareRuby::aot::Object*, bool);
+        bool allow_6(::BareRuby::aot::Object*, bool, bool);
+        void skip_7(::BareRuby::aot::Object*, bool);
+        int32_t take_1(::BareRuby::aot::Object* self_8, int32_t n_9) {
           return n_9;
         }
-        bool flag_2(BareRuby::aot::Object* self_10, bool b_11) {
+        bool flag_2(::BareRuby::aot::Object* self_10, bool b_11) {
           return b_11;
         }
-        void drop_3(BareRuby::aot::Object* self_12) {
+        void drop_3(::BareRuby::aot::Object* self_12) {
         }
-        int32_t pick_4(BareRuby::aot::Object* self_13, bool c_14) {
+        int32_t pick_4(::BareRuby::aot::Object* self_13, bool c_14) {
           int32_t arg_15{};
           if (c_14) {
             return 1;
           } else {
             arg_15 = 2;
           }
-          return BareRuby::aot::take_1(self_13, arg_15);
+          return ::BareRuby::aot::take_1(self_13, arg_15);
         }
-        bool deny_5(BareRuby::aot::Object* self_16, bool c_17) {
+        bool deny_5(::BareRuby::aot::Object* self_16, bool c_17) {
           bool arg_18{};
           if (c_17) {
             return false;
           } else {
             arg_18 = false;
           }
-          return BareRuby::aot::flag_2(self_16, arg_18);
+          return ::BareRuby::aot::flag_2(self_16, arg_18);
         }
-        bool allow_6(BareRuby::aot::Object* self_19, bool c_20, bool d_21) {
+        bool allow_6(::BareRuby::aot::Object* self_19, bool c_20, bool d_21) {
           bool arg_22{};
           if (c_20) {
             arg_22 = true;
           } else {
             return d_21;
           }
-          return BareRuby::aot::flag_2(self_19, arg_22);
+          return ::BareRuby::aot::flag_2(self_19, arg_22);
         }
-        void skip_7(BareRuby::aot::Object* self_23, bool c_24) {
+        void skip_7(::BareRuby::aot::Object* self_23, bool c_24) {
           if (c_24) {
             return;
           } else {
           }
-          BareRuby::aot::drop_3(self_23);
+          ::BareRuby::aot::drop_3(self_23);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_25{&main_object};
-            BareRuby::aot::pick_4(self_25, true);
-            BareRuby::aot::deny_5(self_25, true);
-            BareRuby::aot::allow_6(self_25, true, false);
-            BareRuby::aot::skip_7(self_25, true);
+            ::BareRuby::aot::Object* self_25{&main_object};
+            ::BareRuby::aot::pick_4(self_25, true);
+            ::BareRuby::aot::deny_5(self_25, true);
+            ::BareRuby::aot::allow_6(self_25, true, false);
+            ::BareRuby::aot::skip_7(self_25, true);
           }
         }
       CPP
@@ -1601,27 +1601,27 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        int32_t take_1(BareRuby::aot::Object*, int32_t);
-        int32_t call_on_2(BareRuby::aot::Object*, bool, int32_t);
-        int32_t take_1(BareRuby::aot::Object* self_3, int32_t n_4) {
+        int32_t take_1(::BareRuby::aot::Object*, int32_t);
+        int32_t call_on_2(::BareRuby::aot::Object*, bool, int32_t);
+        int32_t take_1(::BareRuby::aot::Object* self_3, int32_t n_4) {
           return n_4;
         }
-        int32_t call_on_2(BareRuby::aot::Object* self_5, bool c_6, int32_t a_7) {
-          BareRuby::aot::Object* arg_8{};
+        int32_t call_on_2(::BareRuby::aot::Object* self_5, bool c_6, int32_t a_7) {
+          ::BareRuby::aot::Object* arg_8{};
           if (c_6) {
             return 1;
           } else {
             arg_8 = self_5;
           }
-          return BareRuby::aot::take_1(arg_8, a_7);
+          return ::BareRuby::aot::take_1(arg_8, a_7);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_9{&main_object};
-            BareRuby::aot::call_on_2(self_9, true, 1);
+            ::BareRuby::aot::Object* self_9{&main_object};
+            ::BareRuby::aot::call_on_2(self_9, true, 1);
           }
         }
       CPP
@@ -1653,25 +1653,25 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        int32_t take_1(BareRuby::aot::Object*, int32_t);
-        int32_t nest_2(BareRuby::aot::Object*, bool);
-        int32_t pass_3(BareRuby::aot::Object*, bool);
-        int32_t take_1(BareRuby::aot::Object* self_4, int32_t n_5) {
+        int32_t take_1(::BareRuby::aot::Object*, int32_t);
+        int32_t nest_2(::BareRuby::aot::Object*, bool);
+        int32_t pass_3(::BareRuby::aot::Object*, bool);
+        int32_t take_1(::BareRuby::aot::Object* self_4, int32_t n_5) {
           return n_5;
         }
-        int32_t nest_2(BareRuby::aot::Object* self_6, bool c_7) {
-          BareRuby::Nilable<int32_t> y_8{};
+        int32_t nest_2(::BareRuby::aot::Object* self_6, bool c_7) {
+          ::BareRuby::Nilable<int32_t> y_8{};
           int32_t x_9{};
-          y_8 = BareRuby::Nilable<int32_t>{};
+          y_8 = ::BareRuby::Nilable<int32_t>{};
           if (c_7) {
             return 4;
           } else {
-            y_8 = BareRuby::Nilable<int32_t>{true, 5};
+            y_8 = ::BareRuby::Nilable<int32_t>{true, 5};
           }
           x_9 = y_8.value;
           return x_9;
         }
-        int32_t pass_3(BareRuby::aot::Object* self_10, bool c_11) {
+        int32_t pass_3(::BareRuby::aot::Object* self_10, bool c_11) {
           int32_t z_12{};
           int32_t arg_13{};
           if (c_11) {
@@ -1680,16 +1680,16 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             z_12 = 7;
           }
           arg_13 = z_12;
-          return BareRuby::aot::take_1(self_10, arg_13);
+          return ::BareRuby::aot::take_1(self_10, arg_13);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_14{&main_object};
-            BareRuby::aot::nest_2(self_14, true);
-            BareRuby::aot::pass_3(self_14, true);
+            ::BareRuby::aot::Object* self_14{&main_object};
+            ::BareRuby::aot::nest_2(self_14, true);
+            ::BareRuby::aot::pass_3(self_14, true);
           }
         }
       CPP
@@ -1738,16 +1738,16 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        bool flag_1(BareRuby::aot::Object*, bool);
-        int32_t first_2(BareRuby::aot::Object*, bool, bool);
-        int32_t second_3(BareRuby::aot::Object*, bool, bool);
-        int32_t later_4(BareRuby::aot::Object*, bool, bool);
-        bool flag_1(BareRuby::aot::Object* self_5, bool b_6) {
+        bool flag_1(::BareRuby::aot::Object*, bool);
+        int32_t first_2(::BareRuby::aot::Object*, bool, bool);
+        int32_t second_3(::BareRuby::aot::Object*, bool, bool);
+        int32_t later_4(::BareRuby::aot::Object*, bool, bool);
+        bool flag_1(::BareRuby::aot::Object* self_5, bool b_6) {
           return b_6;
         }
-        int32_t first_2(BareRuby::aot::Object* self_7, bool c_8, bool d_9) {
+        int32_t first_2(::BareRuby::aot::Object* self_7, bool c_8, bool d_9) {
           bool value_10{};
-          BareRuby::aot::flag_1(self_7, d_9);
+          ::BareRuby::aot::flag_1(self_7, d_9);
           if (c_8) {
             return 1;
           } else {
@@ -1759,7 +1759,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             return 3;
           }
         }
-        int32_t second_3(BareRuby::aot::Object* self_11, bool c_12, bool d_13) {
+        int32_t second_3(::BareRuby::aot::Object* self_11, bool c_12, bool d_13) {
           bool value_14{};
           if (d_13) {
             return 4;
@@ -1776,7 +1776,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             }
           }
         }
-        int32_t later_4(BareRuby::aot::Object* self_15, bool c_16, bool d_17) {
+        int32_t later_4(::BareRuby::aot::Object* self_15, bool c_16, bool d_17) {
           bool match_18{};
           bool value_19{};
           match_18 = d_17;
@@ -1797,12 +1797,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_20{&main_object};
-            BareRuby::aot::first_2(self_20, true, false);
-            BareRuby::aot::second_3(self_20, true, false);
-            BareRuby::aot::later_4(self_20, true, false);
+            ::BareRuby::aot::Object* self_20{&main_object};
+            ::BareRuby::aot::first_2(self_20, true, false);
+            ::BareRuby::aot::second_3(self_20, true, false);
+            ::BareRuby::aot::later_4(self_20, true, false);
           }
         }
       CPP
@@ -1838,14 +1838,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        bool flag_1(BareRuby::aot::Object*, bool);
-        bool both_2(BareRuby::aot::Object*, bool, bool);
-        bool either_3(BareRuby::aot::Object*, bool, bool);
-        int32_t drop_4(BareRuby::aot::Object*, bool, bool);
-        bool flag_1(BareRuby::aot::Object* self_5, bool b_6) {
+        bool flag_1(::BareRuby::aot::Object*, bool);
+        bool both_2(::BareRuby::aot::Object*, bool, bool);
+        bool either_3(::BareRuby::aot::Object*, bool, bool);
+        int32_t drop_4(::BareRuby::aot::Object*, bool, bool);
+        bool flag_1(::BareRuby::aot::Object* self_5, bool b_6) {
           return b_6;
         }
-        bool both_2(BareRuby::aot::Object* self_7, bool c_8, bool d_9) {
+        bool both_2(::BareRuby::aot::Object* self_7, bool c_8, bool d_9) {
           bool arg_10{};
           bool value_11{};
           if (c_8) {
@@ -1858,9 +1858,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           } else {
             arg_10 = false;
           }
-          return BareRuby::aot::flag_1(self_7, arg_10);
+          return ::BareRuby::aot::flag_1(self_7, arg_10);
         }
-        bool either_3(BareRuby::aot::Object* self_12, bool c_13, bool d_14) {
+        bool either_3(::BareRuby::aot::Object* self_12, bool c_13, bool d_14) {
           bool x_15{};
           bool value_16{};
           if (c_13) {
@@ -1875,7 +1875,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           }
           return x_15;
         }
-        int32_t drop_4(BareRuby::aot::Object* self_17, bool c_18, bool d_19) {
+        int32_t drop_4(::BareRuby::aot::Object* self_17, bool c_18, bool d_19) {
           bool value_20{};
           if (c_18) {
             return 1;
@@ -1883,19 +1883,19 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             value_20 = d_19;
           }
           if (value_20) {
-            BareRuby::aot::flag_1(self_17, d_19);
+            ::BareRuby::aot::flag_1(self_17, d_19);
           }
           return 2;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_21{&main_object};
-            BareRuby::aot::both_2(self_21, true, false);
-            BareRuby::aot::either_3(self_21, true, false);
-            BareRuby::aot::drop_4(self_21, true, false);
+            ::BareRuby::aot::Object* self_21{&main_object};
+            ::BareRuby::aot::both_2(self_21, true, false);
+            ::BareRuby::aot::either_3(self_21, true, false);
+            ::BareRuby::aot::drop_4(self_21, true, false);
           }
         }
       CPP
@@ -1923,27 +1923,27 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        int32_t take_1(BareRuby::aot::Object*, int32_t);
-        int32_t back_2(BareRuby::aot::Object*, bool);
-        int32_t take_1(BareRuby::aot::Object* self_3, int32_t n_4) {
+        int32_t take_1(::BareRuby::aot::Object*, int32_t);
+        int32_t back_2(::BareRuby::aot::Object*, bool);
+        int32_t take_1(::BareRuby::aot::Object* self_3, int32_t n_4) {
           return n_4;
         }
-        int32_t back_2(BareRuby::aot::Object* self_5, bool c_6) {
+        int32_t back_2(::BareRuby::aot::Object* self_5, bool c_6) {
           int32_t arg_7{};
           if (c_6) {
             return 3;
           } else {
             arg_7 = 4;
           }
-          return BareRuby::aot::take_1(self_5, arg_7);
+          return ::BareRuby::aot::take_1(self_5, arg_7);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_8{&main_object};
-            BareRuby::aot::back_2(self_8, true);
+            ::BareRuby::aot::Object* self_8{&main_object};
+            ::BareRuby::aot::back_2(self_8, true);
           }
         }
       CPP
@@ -1980,17 +1980,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        bool flag_1(BareRuby::aot::Object*, bool);
-        int32_t outer_2(BareRuby::aot::Object*, bool, bool);
-        bool flag_1(BareRuby::aot::Object* self_3, bool b_4) {
+        bool flag_1(::BareRuby::aot::Object*, bool);
+        int32_t outer_2(::BareRuby::aot::Object*, bool, bool);
+        bool flag_1(::BareRuby::aot::Object* self_3, bool b_4) {
           return b_4;
         }
-        int32_t outer_2(BareRuby::aot::Object* self_5, bool c_6, bool d_7) {
+        int32_t outer_2(::BareRuby::aot::Object* self_5, bool c_6, bool d_7) {
           while (c_6) {
             while (!(d_7)) {
-              d_7 = BareRuby::aot::flag_1(self_5, c_6);
+              d_7 = ::BareRuby::aot::flag_1(self_5, c_6);
               if (d_7) {
-                BareRuby::aot::flag_1(self_5, d_7);
+                ::BareRuby::aot::flag_1(self_5, d_7);
                 continue;
               }
               break;
@@ -1998,7 +1998,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             if (d_7) {
               c_6 = false;
             } else {
-              c_6 = BareRuby::aot::flag_1(self_5, c_6);
+              c_6 = ::BareRuby::aot::flag_1(self_5, c_6);
             }
           }
           return 2;
@@ -2006,13 +2006,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_8{&main_object};
+            ::BareRuby::aot::Object* self_8{&main_object};
             bool t_9{};
-            BareRuby::aot::outer_2(self_8, true, false);
+            ::BareRuby::aot::outer_2(self_8, true, false);
             while ((t_9 = false, t_9)) {
-              BareRuby::aot::flag_1(self_8, true);
+              ::BareRuby::aot::flag_1(self_8, true);
             }
           }
         }
@@ -2063,30 +2063,30 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        bool flag_1(BareRuby::aot::Object*, bool);
-        BareRuby::Nilable<int32_t> assigned_2(BareRuby::aot::Object*, bool);
-        uint8_t returned_3(BareRuby::aot::Object*, bool);
-        BareRuby::Nilable<float> last_4(BareRuby::aot::Object*, bool);
-        void ended_5(BareRuby::aot::Object*, bool);
-        bool flag_1(BareRuby::aot::Object* self_6, bool b_7) {
+        bool flag_1(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> assigned_2(::BareRuby::aot::Object*, bool);
+        uint8_t returned_3(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<float> last_4(::BareRuby::aot::Object*, bool);
+        void ended_5(::BareRuby::aot::Object*, bool);
+        bool flag_1(::BareRuby::aot::Object* self_6, bool b_7) {
           return b_7;
         }
-        BareRuby::Nilable<int32_t> assigned_2(BareRuby::aot::Object* self_8, bool c_9) {
-          BareRuby::Nilable<int32_t> x_10{};
+        ::BareRuby::Nilable<int32_t> assigned_2(::BareRuby::aot::Object* self_8, bool c_9) {
+          ::BareRuby::Nilable<int32_t> x_10{};
           while (true) {
             if (!(c_9)) {
-              x_10 = BareRuby::Nilable<int32_t>{};
+              x_10 = ::BareRuby::Nilable<int32_t>{};
               break;
             }
-            if (BareRuby::aot::flag_1(self_8, c_9)) {
-              x_10 = BareRuby::Nilable<int32_t>{true, 5};
+            if (::BareRuby::aot::flag_1(self_8, c_9)) {
+              x_10 = ::BareRuby::Nilable<int32_t>{true, 5};
               break;
             }
             c_9 = false;
           }
           return x_10;
         }
-        uint8_t returned_3(BareRuby::aot::Object* self_11, bool c_12) {
+        uint8_t returned_3(::BareRuby::aot::Object* self_11, bool c_12) {
           while (true) {
             if (c_12) {
               return 2;
@@ -2094,19 +2094,19 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             return static_cast<uint8_t>(true);
           }
         }
-        BareRuby::Nilable<float> last_4(BareRuby::aot::Object* self_13, bool c_14) {
+        ::BareRuby::Nilable<float> last_4(::BareRuby::aot::Object* self_13, bool c_14) {
           while (true) {
             if (c_14) {
-              return BareRuby::Nilable<float>{};
+              return ::BareRuby::Nilable<float>{};
             }
-            c_14 = BareRuby::aot::flag_1(self_13, true);
+            c_14 = ::BareRuby::aot::flag_1(self_13, true);
             if (c_14) {
-              return BareRuby::Nilable<float>{true, 2.5f};
+              return ::BareRuby::Nilable<float>{true, 2.5f};
             }
-            return BareRuby::Nilable<float>{};
+            return ::BareRuby::Nilable<float>{};
           }
         }
-        void ended_5(BareRuby::aot::Object* self_15, bool c_16) {
+        void ended_5(::BareRuby::aot::Object* self_15, bool c_16) {
           while (c_16) {
             c_16 = false;
           }
@@ -2114,13 +2114,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_17{&main_object};
-            BareRuby::aot::assigned_2(self_17, true);
-            BareRuby::aot::returned_3(self_17, false);
-            BareRuby::aot::last_4(self_17, false);
-            BareRuby::aot::ended_5(self_17, true);
+            ::BareRuby::aot::Object* self_17{&main_object};
+            ::BareRuby::aot::assigned_2(self_17, true);
+            ::BareRuby::aot::returned_3(self_17, false);
+            ::BareRuby::aot::last_4(self_17, false);
+            ::BareRuby::aot::ended_5(self_17, true);
           }
         }
       CPP
@@ -2157,30 +2157,30 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        bool flag_1(BareRuby::aot::Object*, bool);
-        BareRuby::Nilable<int32_t> left_2(BareRuby::aot::Object*, bool, bool);
-        bool again_3(BareRuby::aot::Object*, bool, bool);
-        bool flag_1(BareRuby::aot::Object* self_4, bool b_5) {
+        bool flag_1(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> left_2(::BareRuby::aot::Object*, bool, bool);
+        bool again_3(::BareRuby::aot::Object*, bool, bool);
+        bool flag_1(::BareRuby::aot::Object* self_4, bool b_5) {
           return b_5;
         }
-        BareRuby::Nilable<int32_t> left_2(BareRuby::aot::Object* self_6, bool c_7, bool d_8) {
+        ::BareRuby::Nilable<int32_t> left_2(::BareRuby::aot::Object* self_6, bool c_7, bool d_8) {
           bool value_9{};
           while (true) {
             if (c_7) {
-              return BareRuby::Nilable<int32_t>{true, 8};
+              return ::BareRuby::Nilable<int32_t>{true, 8};
             } else {
               value_9 = d_8;
             }
             if (!(value_9)) {
-              return BareRuby::Nilable<int32_t>{};
+              return ::BareRuby::Nilable<int32_t>{};
             }
             d_8 = false;
           }
         }
-        bool again_3(BareRuby::aot::Object* self_10, bool c_11, bool d_12) {
+        bool again_3(::BareRuby::aot::Object* self_10, bool c_11, bool d_12) {
           bool value_13{};
           while (true) {
-            d_12 = BareRuby::aot::flag_1(self_10, c_11);
+            d_12 = ::BareRuby::aot::flag_1(self_10, c_11);
             if (c_11) {
               value_13 = c_11;
             } else {
@@ -2197,11 +2197,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_14{&main_object};
-            BareRuby::aot::left_2(self_14, true, false);
-            BareRuby::aot::again_3(self_14, false, true);
+            ::BareRuby::aot::Object* self_14{&main_object};
+            ::BareRuby::aot::left_2(self_14, true, false);
+            ::BareRuby::aot::again_3(self_14, false, true);
           }
         }
       CPP
@@ -2254,33 +2254,33 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::Nilable<int32_t> take_1(BareRuby::aot::Object*, BareRuby::Nilable<int32_t>);
-        void take_2(BareRuby::aot::Object*);
-        BareRuby::Nilable<int32_t> pass_3(BareRuby::aot::Object*, bool);
-        int32_t test_4(BareRuby::aot::Object*, bool);
-        BareRuby::Nilable<int32_t> both_5(BareRuby::aot::Object*, bool);
-        BareRuby::Nilable<int32_t> nested_6(BareRuby::aot::Object*, bool);
-        void alone_7(BareRuby::aot::Object*, bool);
-        bool skipped_8(BareRuby::aot::Object*, bool);
-        bool stopped_9(BareRuby::aot::Object*, bool);
-        BareRuby::Nilable<int32_t> take_1(BareRuby::aot::Object* self_10, BareRuby::Nilable<int32_t> n_11) {
+        ::BareRuby::Nilable<int32_t> take_1(::BareRuby::aot::Object*, ::BareRuby::Nilable<int32_t>);
+        void take_2(::BareRuby::aot::Object*);
+        ::BareRuby::Nilable<int32_t> pass_3(::BareRuby::aot::Object*, bool);
+        int32_t test_4(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> both_5(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> nested_6(::BareRuby::aot::Object*, bool);
+        void alone_7(::BareRuby::aot::Object*, bool);
+        bool skipped_8(::BareRuby::aot::Object*, bool);
+        bool stopped_9(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> take_1(::BareRuby::aot::Object* self_10, ::BareRuby::Nilable<int32_t> n_11) {
           return n_11;
         }
-        void take_2(BareRuby::aot::Object* self_12) {
+        void take_2(::BareRuby::aot::Object* self_12) {
         }
-        BareRuby::Nilable<int32_t> pass_3(BareRuby::aot::Object* self_13, bool c_14) {
-          BareRuby::Nilable<int32_t> arg_15{};
+        ::BareRuby::Nilable<int32_t> pass_3(::BareRuby::aot::Object* self_13, bool c_14) {
+          ::BareRuby::Nilable<int32_t> arg_15{};
           while (true) {
             if (!(c_14)) {
-              arg_15 = BareRuby::Nilable<int32_t>{};
+              arg_15 = ::BareRuby::Nilable<int32_t>{};
               break;
             }
-            arg_15 = BareRuby::Nilable<int32_t>{true, 4};
+            arg_15 = ::BareRuby::Nilable<int32_t>{true, 4};
             break;
           }
-          return BareRuby::aot::take_1(self_13, arg_15);
+          return ::BareRuby::aot::take_1(self_13, arg_15);
         }
-        int32_t test_4(BareRuby::aot::Object* self_16, bool c_17) {
+        int32_t test_4(::BareRuby::aot::Object* self_16, bool c_17) {
           uint8_t value_18{};
           while (true) {
             if (!(c_17)) {
@@ -2296,50 +2296,50 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             return 2;
           }
         }
-        BareRuby::Nilable<int32_t> both_5(BareRuby::aot::Object* self_19, bool c_20) {
-          BareRuby::Nilable<int32_t> value_21{};
+        ::BareRuby::Nilable<int32_t> both_5(::BareRuby::aot::Object* self_19, bool c_20) {
+          ::BareRuby::Nilable<int32_t> value_21{};
           while (true) {
             if (!(c_20)) {
-              value_21 = BareRuby::Nilable<int32_t>{};
+              value_21 = ::BareRuby::Nilable<int32_t>{};
               break;
             }
-            value_21 = BareRuby::Nilable<int32_t>{true, 1};
+            value_21 = ::BareRuby::Nilable<int32_t>{true, 1};
             break;
           }
           if (value_21.present) {
-            return BareRuby::Nilable<int32_t>{true, 3};
+            return ::BareRuby::Nilable<int32_t>{true, 3};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
-        BareRuby::Nilable<int32_t> nested_6(BareRuby::aot::Object* self_22, bool c_23) {
-          BareRuby::Nilable<int32_t> x_24{};
-          BareRuby::Nilable<int32_t> y_25{};
+        ::BareRuby::Nilable<int32_t> nested_6(::BareRuby::aot::Object* self_22, bool c_23) {
+          ::BareRuby::Nilable<int32_t> x_24{};
+          ::BareRuby::Nilable<int32_t> y_25{};
           while (true) {
             if (c_23) {
-              y_25 = BareRuby::Nilable<int32_t>{};
+              y_25 = ::BareRuby::Nilable<int32_t>{};
               break;
             }
-            y_25 = BareRuby::Nilable<int32_t>{true, 6};
+            y_25 = ::BareRuby::Nilable<int32_t>{true, 6};
             break;
           }
           x_24 = y_25;
-          BareRuby::aot::take_1(self_22, x_24);
+          ::BareRuby::aot::take_1(self_22, x_24);
           return y_25;
         }
-        void alone_7(BareRuby::aot::Object* self_26, bool c_27) {
+        void alone_7(::BareRuby::aot::Object* self_26, bool c_27) {
           while (!(c_27)) {
             c_27 = true;
           }
-          BareRuby::aot::take_2(self_26);
+          ::BareRuby::aot::take_2(self_26);
         }
-        bool skipped_8(BareRuby::aot::Object* self_28, bool c_29) {
+        bool skipped_8(::BareRuby::aot::Object* self_28, bool c_29) {
           while (c_29) {
             c_29 = false;
           }
           return c_29;
         }
-        bool stopped_9(BareRuby::aot::Object* self_30, bool c_31) {
+        bool stopped_9(::BareRuby::aot::Object* self_30, bool c_31) {
           while (true) {
             if (c_31) {
               break;
@@ -2351,16 +2351,16 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_32{&main_object};
-            BareRuby::aot::pass_3(self_32, true);
-            BareRuby::aot::test_4(self_32, true);
-            BareRuby::aot::both_5(self_32, true);
-            BareRuby::aot::nested_6(self_32, false);
-            BareRuby::aot::alone_7(self_32, false);
-            BareRuby::aot::skipped_8(self_32, true);
-            BareRuby::aot::stopped_9(self_32, false);
+            ::BareRuby::aot::Object* self_32{&main_object};
+            ::BareRuby::aot::pass_3(self_32, true);
+            ::BareRuby::aot::test_4(self_32, true);
+            ::BareRuby::aot::both_5(self_32, true);
+            ::BareRuby::aot::nested_6(self_32, false);
+            ::BareRuby::aot::alone_7(self_32, false);
+            ::BareRuby::aot::skipped_8(self_32, true);
+            ::BareRuby::aot::stopped_9(self_32, false);
           }
         }
       CPP
@@ -2399,35 +2399,35 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        int32_t helper_1(BareRuby::aot::Object*, int32_t);
-        int32_t run_2(BareRuby::aot::Object*, int32_t);
-        bool inner_3(BareRuby::aot::Object*, bool);
-        int32_t helper_1(BareRuby::aot::Object* self_4, int32_t n_5) {
+        int32_t helper_1(::BareRuby::aot::Object*, int32_t);
+        int32_t run_2(::BareRuby::aot::Object*, int32_t);
+        bool inner_3(::BareRuby::aot::Object*, bool);
+        int32_t helper_1(::BareRuby::aot::Object* self_4, int32_t n_5) {
           return n_5;
         }
-        int32_t run_2(BareRuby::aot::Object* self_6, int32_t n_7) {
+        int32_t run_2(::BareRuby::aot::Object* self_6, int32_t n_7) {
           int32_t x_8{};
-          BareRuby::aot::Object* self_9{};
+          ::BareRuby::aot::Object* self_9{};
           int32_t m_10{};
           int32_t m_11{};
-          BareRuby::aot::Object* self_12{};
-          BareRuby::aot::Object* self_13{};
+          ::BareRuby::aot::Object* self_12{};
+          ::BareRuby::aot::Object* self_13{};
           {
             self_9 = self_6;
-            BareRuby::aot::helper_1(self_9, 3);
+            ::BareRuby::aot::helper_1(self_9, 3);
             {
               m_10 = 1;
-              BareRuby::aot::helper_1(self_6, m_10);
+              ::BareRuby::aot::helper_1(self_6, m_10);
             }
             {
               m_11 = 2;
-              BareRuby::aot::helper_1(self_6, m_11);
+              ::BareRuby::aot::helper_1(self_6, m_11);
             }
           }
           {
             self_12 = self_6;
             {
-              BareRuby::aot::helper_1(self_6, n_7);
+              ::BareRuby::aot::helper_1(self_6, n_7);
               x_8 = 4;
             }
           }
@@ -2438,8 +2438,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             }
           }
         }
-        bool inner_3(BareRuby::aot::Object* self_14, bool c_15) {
-          BareRuby::aot::Object* self_16{};
+        bool inner_3(::BareRuby::aot::Object* self_14, bool c_15) {
+          ::BareRuby::aot::Object* self_16{};
           {
             self_16 = self_14;
             {
@@ -2450,24 +2450,24 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_17{&main_object};
-            BareRuby::aot::Object* self_18{};
+            ::BareRuby::aot::Object* self_17{&main_object};
+            ::BareRuby::aot::Object* self_18{};
             int32_t m_19{};
             int32_t m_20{};
-            BareRuby::aot::run_2(self_17, 5);
-            BareRuby::aot::inner_3(self_17, true);
+            ::BareRuby::aot::run_2(self_17, 5);
+            ::BareRuby::aot::inner_3(self_17, true);
             {
               self_18 = self_17;
-              BareRuby::aot::helper_1(self_18, 3);
+              ::BareRuby::aot::helper_1(self_18, 3);
               {
                 m_19 = 1;
-                BareRuby::aot::helper_1(self_17, m_19);
+                ::BareRuby::aot::helper_1(self_17, m_19);
               }
               {
                 m_20 = 2;
-                BareRuby::aot::helper_1(self_17, m_20);
+                ::BareRuby::aot::helper_1(self_17, m_20);
               }
             }
           }
@@ -2528,39 +2528,39 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        bool flag_1(BareRuby::aot::Object*, bool);
-        int32_t skip_2(BareRuby::aot::Object*, bool);
-        BareRuby::Nilable<int32_t> stop_3(BareRuby::aot::Object*, bool);
-        BareRuby::Nilable<int32_t> direct_4(BareRuby::aot::Object*, bool);
-        int32_t leave_5(BareRuby::aot::Object*, bool);
-        void ended_6(BareRuby::aot::Object*, bool);
-        bool flag_1(BareRuby::aot::Object* self_7, bool b_8) {
+        bool flag_1(::BareRuby::aot::Object*, bool);
+        int32_t skip_2(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> stop_3(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> direct_4(::BareRuby::aot::Object*, bool);
+        int32_t leave_5(::BareRuby::aot::Object*, bool);
+        void ended_6(::BareRuby::aot::Object*, bool);
+        bool flag_1(::BareRuby::aot::Object* self_7, bool b_8) {
           return b_8;
         }
-        int32_t skip_2(BareRuby::aot::Object* self_9, bool c_10) {
+        int32_t skip_2(::BareRuby::aot::Object* self_9, bool c_10) {
           int32_t x_11{};
-          BareRuby::aot::Object* self_12{};
+          ::BareRuby::aot::Object* self_12{};
           int32_t n_13{};
           int32_t n_14{};
-          BareRuby::aot::Object* self_15{};
+          ::BareRuby::aot::Object* self_15{};
           {
             self_12 = self_9;
             {
               n_13 = 1;
               if (c_10) {
-                BareRuby::aot::flag_1(self_9, c_10);
+                ::BareRuby::aot::flag_1(self_9, c_10);
                 goto end_1;
               }
-              BareRuby::aot::flag_1(self_9, false);
+              ::BareRuby::aot::flag_1(self_9, false);
             }
             end_1:;
             {
               n_14 = 2;
               if (c_10) {
-                BareRuby::aot::flag_1(self_9, c_10);
+                ::BareRuby::aot::flag_1(self_9, c_10);
                 goto end_2;
               }
-              BareRuby::aot::flag_1(self_9, false);
+              ::BareRuby::aot::flag_1(self_9, false);
             }
             end_2:;
           }
@@ -2577,15 +2577,15 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           }
           return x_11;
         }
-        BareRuby::Nilable<int32_t> stop_3(BareRuby::aot::Object* self_16, bool c_17) {
-          BareRuby::Nilable<int32_t> y_18{};
-          BareRuby::aot::Object* self_19{};
-          BareRuby::aot::Object* self_20{};
+        ::BareRuby::Nilable<int32_t> stop_3(::BareRuby::aot::Object* self_16, bool c_17) {
+          ::BareRuby::Nilable<int32_t> y_18{};
+          ::BareRuby::aot::Object* self_19{};
+          ::BareRuby::aot::Object* self_20{};
           {
             self_19 = self_16;
             while (true) {
               {
-                if (BareRuby::aot::flag_1(self_16, c_17)) {
+                if (::BareRuby::aot::flag_1(self_16, c_17)) {
                   goto end_4;
                 } else {
                   c_17 = true;
@@ -2598,40 +2598,40 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             self_20 = self_16;
             while (true) {
               if (!(true)) {
-                y_18 = BareRuby::Nilable<int32_t>{};
+                y_18 = ::BareRuby::Nilable<int32_t>{};
                 break;
               }
               {
                 if (c_17) {
-                  y_18 = BareRuby::Nilable<int32_t>{true, 7};
+                  y_18 = ::BareRuby::Nilable<int32_t>{true, 7};
                   goto end_5;
                 }
-                c_17 = BareRuby::aot::flag_1(self_16, true);
+                c_17 = ::BareRuby::aot::flag_1(self_16, true);
               }
             }
           }
           end_5:;
           return y_18;
         }
-        BareRuby::Nilable<int32_t> direct_4(BareRuby::aot::Object* self_21, bool c_22) {
-          BareRuby::aot::Object* self_23{};
+        ::BareRuby::Nilable<int32_t> direct_4(::BareRuby::aot::Object* self_21, bool c_22) {
+          ::BareRuby::aot::Object* self_23{};
           {
             self_23 = self_21;
             while (true) {
               if (!(true)) {
-                return BareRuby::Nilable<int32_t>{};
+                return ::BareRuby::Nilable<int32_t>{};
               }
               {
                 if (c_22) {
-                  return BareRuby::Nilable<int32_t>{true, 1};
+                  return ::BareRuby::Nilable<int32_t>{true, 1};
                 }
                 c_22 = true;
               }
             }
           }
         }
-        int32_t leave_5(BareRuby::aot::Object* self_24, bool c_25) {
-          BareRuby::aot::Object* self_26{};
+        int32_t leave_5(::BareRuby::aot::Object* self_24, bool c_25) {
+          ::BareRuby::aot::Object* self_26{};
           {
             self_26 = self_24;
             while (true) {
@@ -2645,15 +2645,15 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           }
           return 3;
         }
-        void ended_6(BareRuby::aot::Object* self_27, bool c_28) {
-          BareRuby::aot::Object* self_29{};
+        void ended_6(::BareRuby::aot::Object* self_27, bool c_28) {
+          ::BareRuby::aot::Object* self_29{};
           {
             self_29 = self_27;
             {
               if (c_28) {
                 goto end_6;
               }
-              BareRuby::aot::flag_1(self_27, c_28);
+              ::BareRuby::aot::flag_1(self_27, c_28);
             }
             end_6:;
           }
@@ -2661,14 +2661,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_30{&main_object};
-            BareRuby::aot::skip_2(self_30, true);
-            BareRuby::aot::stop_3(self_30, false);
-            BareRuby::aot::direct_4(self_30, false);
-            BareRuby::aot::leave_5(self_30, false);
-            BareRuby::aot::ended_6(self_30, true);
+            ::BareRuby::aot::Object* self_30{&main_object};
+            ::BareRuby::aot::skip_2(self_30, true);
+            ::BareRuby::aot::stop_3(self_30, false);
+            ::BareRuby::aot::direct_4(self_30, false);
+            ::BareRuby::aot::leave_5(self_30, false);
+            ::BareRuby::aot::ended_6(self_30, true);
           }
         }
       CPP
@@ -2708,45 +2708,45 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        bool flag_1(BareRuby::aot::Object*, bool);
-        int32_t pair_2(BareRuby::aot::Object*, int32_t, int32_t);
-        int32_t pair_3(BareRuby::aot::Object*, bool, int32_t);
-        void pair_4(BareRuby::aot::Object*, bool);
-        int32_t group_5(BareRuby::aot::Object*, bool);
-        int32_t passed_6(BareRuby::aot::Object*, bool);
-        int32_t tested_7(BareRuby::aot::Object*, bool);
-        int32_t held_8(BareRuby::aot::Object*, bool);
-        bool left_9(BareRuby::aot::Object*, bool);
-        int32_t looped_10(BareRuby::aot::Object*, bool);
-        void empty_11(BareRuby::aot::Object*, bool);
-        bool flag_1(BareRuby::aot::Object* self_12, bool b_13) {
+        bool flag_1(::BareRuby::aot::Object*, bool);
+        int32_t pair_2(::BareRuby::aot::Object*, int32_t, int32_t);
+        int32_t pair_3(::BareRuby::aot::Object*, bool, int32_t);
+        void pair_4(::BareRuby::aot::Object*, bool);
+        int32_t group_5(::BareRuby::aot::Object*, bool);
+        int32_t passed_6(::BareRuby::aot::Object*, bool);
+        int32_t tested_7(::BareRuby::aot::Object*, bool);
+        int32_t held_8(::BareRuby::aot::Object*, bool);
+        bool left_9(::BareRuby::aot::Object*, bool);
+        int32_t looped_10(::BareRuby::aot::Object*, bool);
+        void empty_11(::BareRuby::aot::Object*, bool);
+        bool flag_1(::BareRuby::aot::Object* self_12, bool b_13) {
           return b_13;
         }
-        int32_t pair_2(BareRuby::aot::Object* self_14, int32_t a_15, int32_t b_16) {
+        int32_t pair_2(::BareRuby::aot::Object* self_14, int32_t a_15, int32_t b_16) {
           return b_16;
         }
-        int32_t pair_3(BareRuby::aot::Object* self_17, bool a_18, int32_t b_19) {
+        int32_t pair_3(::BareRuby::aot::Object* self_17, bool a_18, int32_t b_19) {
           return b_19;
         }
-        void pair_4(BareRuby::aot::Object* self_20, bool a_21) {
+        void pair_4(::BareRuby::aot::Object* self_20, bool a_21) {
         }
-        int32_t group_5(BareRuby::aot::Object* self_22, bool c_23) {
-          return BareRuby::aot::pair_2(self_22, (BareRuby::aot::flag_1(self_22, c_23), 1), 2);
+        int32_t group_5(::BareRuby::aot::Object* self_22, bool c_23) {
+          return ::BareRuby::aot::pair_2(self_22, (::BareRuby::aot::flag_1(self_22, c_23), 1), 2);
         }
-        int32_t passed_6(BareRuby::aot::Object* self_24, bool c_25) {
-          BareRuby::aot::Object* self_26{};
-          return BareRuby::aot::pair_2(self_24, 1, (self_26 = self_24, (BareRuby::aot::flag_1(self_24, c_25), 8)));
+        int32_t passed_6(::BareRuby::aot::Object* self_24, bool c_25) {
+          ::BareRuby::aot::Object* self_26{};
+          return ::BareRuby::aot::pair_2(self_24, 1, (self_26 = self_24, (::BareRuby::aot::flag_1(self_24, c_25), 8)));
         }
-        int32_t tested_7(BareRuby::aot::Object* self_27, bool c_28) {
-          BareRuby::aot::Object* self_29{};
+        int32_t tested_7(::BareRuby::aot::Object* self_27, bool c_28) {
+          ::BareRuby::aot::Object* self_29{};
           if ((self_29 = self_27, c_28)) {
             return 1;
           } else {
             return 2;
           }
         }
-        int32_t held_8(BareRuby::aot::Object* self_30, bool c_31) {
-          BareRuby::aot::Object* self_32{};
+        int32_t held_8(::BareRuby::aot::Object* self_30, bool c_31) {
+          ::BareRuby::aot::Object* self_32{};
           bool arg_33{};
           int32_t arg_34{};
           arg_33 = c_31;
@@ -2761,10 +2761,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             }
             end_1:;
           }
-          return BareRuby::aot::pair_3(self_30, arg_33, arg_34);
+          return ::BareRuby::aot::pair_3(self_30, arg_33, arg_34);
         }
-        bool left_9(BareRuby::aot::Object* self_35, bool c_36) {
-          BareRuby::aot::Object* self_37{};
+        bool left_9(::BareRuby::aot::Object* self_35, bool c_36) {
+          ::BareRuby::aot::Object* self_37{};
           bool value_38{};
           {
             self_37 = self_35;
@@ -2783,8 +2783,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             return false;
           }
         }
-        int32_t looped_10(BareRuby::aot::Object* self_39, bool c_40) {
-          BareRuby::aot::Object* self_41{};
+        int32_t looped_10(::BareRuby::aot::Object* self_39, bool c_40) {
+          ::BareRuby::aot::Object* self_41{};
           bool arg_42{};
           int32_t arg_43{};
           arg_42 = c_40;
@@ -2797,26 +2797,26 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
               arg_43 = 5;
             }
           }
-          return BareRuby::aot::pair_3(self_39, arg_42, arg_43);
+          return ::BareRuby::aot::pair_3(self_39, arg_42, arg_43);
         }
-        void empty_11(BareRuby::aot::Object* self_44, bool c_45) {
-          BareRuby::aot::Object* self_46{};
+        void empty_11(::BareRuby::aot::Object* self_44, bool c_45) {
+          ::BareRuby::aot::Object* self_46{};
           bool arg_47{};
-          (arg_47 = c_45, (self_46 = self_44, static_cast<void>((BareRuby::aot::flag_1(self_44, c_45), static_cast<void>(0)))), BareRuby::aot::pair_4(self_44, arg_47));
+          (arg_47 = c_45, (self_46 = self_44, static_cast<void>((::BareRuby::aot::flag_1(self_44, c_45), static_cast<void>(0)))), ::BareRuby::aot::pair_4(self_44, arg_47));
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_48{&main_object};
-            BareRuby::aot::group_5(self_48, true);
-            BareRuby::aot::passed_6(self_48, true);
-            BareRuby::aot::tested_7(self_48, false);
-            BareRuby::aot::held_8(self_48, true);
-            BareRuby::aot::left_9(self_48, true);
-            BareRuby::aot::looped_10(self_48, true);
-            BareRuby::aot::empty_11(self_48, true);
+            ::BareRuby::aot::Object* self_48{&main_object};
+            ::BareRuby::aot::group_5(self_48, true);
+            ::BareRuby::aot::passed_6(self_48, true);
+            ::BareRuby::aot::tested_7(self_48, false);
+            ::BareRuby::aot::held_8(self_48, true);
+            ::BareRuby::aot::left_9(self_48, true);
+            ::BareRuby::aot::looped_10(self_48, true);
+            ::BareRuby::aot::empty_11(self_48, true);
           }
         }
       CPP
@@ -2845,17 +2845,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        float pick_1(BareRuby::aot::Object*, int32_t);
-        float pick_1(BareRuby::aot::Object* self_2, int32_t n_3) {
+        float pick_1(::BareRuby::aot::Object*, int32_t);
+        float pick_1(::BareRuby::aot::Object* self_2, int32_t n_3) {
           n_3;
           return 2.5f;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_4{&main_object};
+            ::BareRuby::aot::Object* self_4{&main_object};
             int32_t a_5{};
             float b_6{};
             float c_7{};
@@ -2863,7 +2863,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             1;
             a_5 = 2;
             b_6 = (c_7 = (a_5 = 3, 4.5f));
-            d_8 = BareRuby::aot::pick_1(self_4, (a_5 = (c_7, 5)));
+            d_8 = ::BareRuby::aot::pick_1(self_4, (a_5 = (c_7, 5)));
           }
         }
       CPP
@@ -2906,9 +2906,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_1{&main_object};
+            ::BareRuby::aot::Object* self_1{&main_object};
             int32_t x_2{};
             x_2 = 1;
             {
@@ -2974,10 +2974,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::Nilable<int32_t> j_3{};
-        int32_t pass_1(BareRuby::aot::Object*, int32_t);
+        ::BareRuby::Nilable<int32_t> j_3{};
+        int32_t pass_1(::BareRuby::aot::Object*, int32_t);
         int32_t make_2();
-        int32_t pass_1(BareRuby::aot::Object* self_4, int32_t k_5) {
+        int32_t pass_1(::BareRuby::aot::Object* self_4, int32_t k_5) {
           return k_5;
         }
         int32_t make_2() {
@@ -2986,9 +2986,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_6{&main_object};
+            ::BareRuby::aot::Object* self_6{&main_object};
             int32_t a_7{};
             float b_8{};
             bool c_9{};
@@ -3009,14 +3009,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             }
             {
               int32_t f_14{};
-              f_14 = BareRuby::aot::make_2();
+              f_14 = ::BareRuby::aot::make_2();
               e_11 = f_14;
             }
             d_10 = e_11;
             {
               arg_15 = 5;
             }
-            g_12 = BareRuby::aot::pass_1(self_6, arg_15);
+            g_12 = ::BareRuby::aot::pass_1(self_6, arg_15);
             {
               value_16 = true;
             }
@@ -3025,9 +3025,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             } else {
               h_13 = 2;
             }
-            BareRuby::aot::j_3 = BareRuby::Nilable<int32_t>{true, 6};
+            ::BareRuby::aot::j_3 = ::BareRuby::Nilable<int32_t>{true, 6};
             {
-              BareRuby::aot::j_3 = BareRuby::Nilable<int32_t>{};
+              ::BareRuby::aot::j_3 = ::BareRuby::Nilable<int32_t>{};
             }
           }
         }
@@ -3081,12 +3081,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         void me_3();
         void pick_4(int32_t);
         bool flag_p_5();
-        bool pass_6(BareRuby::aot::Object*, bool);
+        bool pass_6(::BareRuby::aot::Object*, bool);
         int32_t make_1() {
           return 1;
         }
         int32_t twice_2(int32_t n_7) {
-          return BareRuby::aot::make_1();
+          return ::BareRuby::aot::make_1();
         }
         void me_3() {
         }
@@ -3095,15 +3095,15 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         bool flag_p_5() {
           return true;
         }
-        bool pass_6(BareRuby::aot::Object* self_9, bool k_10) {
+        bool pass_6(::BareRuby::aot::Object* self_9, bool k_10) {
           return k_10;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_11{&main_object};
+            ::BareRuby::aot::Object* self_11{&main_object};
             int32_t b_12{};
             int32_t d_13{};
             bool e_14{};
@@ -3116,22 +3116,22 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             bool m_21{};
             {
               int32_t a_22{};
-              a_22 = BareRuby::aot::make_1();
+              a_22 = ::BareRuby::aot::make_1();
             }
-            b_12 = BareRuby::aot::twice_2(3);
-            d_13 = BareRuby::aot::make_1();
+            b_12 = ::BareRuby::aot::twice_2(3);
+            d_13 = ::BareRuby::aot::make_1();
             e_14 = true;
-            f_15 = BareRuby::aot::flag_p_5();
-            BareRuby::aot::pick_4(b_12);
+            f_15 = ::BareRuby::aot::flag_p_5();
+            ::BareRuby::aot::pick_4(b_12);
             h_16 = 1;
-            i_17 = (BareRuby::aot::me_3(), BareRuby::aot::make_1());
-            j_18 = BareRuby::aot::pass_6(self_11, e_14);
+            i_17 = (::BareRuby::aot::me_3(), ::BareRuby::aot::make_1());
+            j_18 = ::BareRuby::aot::pass_6(self_11, e_14);
             if (e_14) {
               k_19 = 1;
             } else {
               k_19 = 2;
             }
-            BareRuby::aot::me_3();
+            ::BareRuby::aot::me_3();
             l_20 = 5;
             if (e_14) {
               m_21 = true;
@@ -3187,7 +3187,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           return n_8;
         }
         int32_t again_3(int32_t self_9) {
-          return BareRuby::aot::pick_2(self_9, BareRuby::aot::me_1(self_9));
+          return ::BareRuby::aot::pick_2(self_9, ::BareRuby::aot::me_1(self_9));
         }
         float me_4(float self_10) {
           return self_10;
@@ -3198,17 +3198,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_11{&main_object};
+            ::BareRuby::aot::Object* self_11{&main_object};
             int32_t a_12{};
             int32_t b_13{};
             float c_14{};
             bool d_15{};
-            a_12 = BareRuby::aot::me_1(5);
-            b_13 = BareRuby::aot::again_3(a_12);
-            c_14 = BareRuby::aot::me_4(2.5f);
-            d_15 = BareRuby::aot::none_p_5();
+            a_12 = ::BareRuby::aot::me_1(5);
+            b_13 = ::BareRuby::aot::again_3(a_12);
+            c_14 = ::BareRuby::aot::me_4(2.5f);
+            d_15 = ::BareRuby::aot::none_p_5();
           }
         }
       CPP
@@ -3249,51 +3249,51 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::Nilable<int32_t> count_3{};
+        ::BareRuby::Nilable<int32_t> count_3{};
         uint8_t flag_4{2};
         bool kind_5{};
-        BareRuby::Nilable<float> rate_6{};
-        int32_t bump_1(BareRuby::aot::Object*, int32_t);
-        int32_t add_2(BareRuby::aot::Object*, BareRuby::Nilable<int32_t>, int32_t);
-        int32_t bump_1(BareRuby::aot::Object* self_7, int32_t n_8) {
-          return (count_3 = BareRuby::Nilable<int32_t>{true, n_8}).value;
+        ::BareRuby::Nilable<float> rate_6{};
+        int32_t bump_1(::BareRuby::aot::Object*, int32_t);
+        int32_t add_2(::BareRuby::aot::Object*, ::BareRuby::Nilable<int32_t>, int32_t);
+        int32_t bump_1(::BareRuby::aot::Object* self_7, int32_t n_8) {
+          return (count_3 = ::BareRuby::Nilable<int32_t>{true, n_8}).value;
         }
-        int32_t add_2(BareRuby::aot::Object* self_9, BareRuby::Nilable<int32_t> a_10, int32_t b_11) {
+        int32_t add_2(::BareRuby::aot::Object* self_9, ::BareRuby::Nilable<int32_t> a_10, int32_t b_11) {
           return b_11;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_12{&main_object};
-            BareRuby::Nilable<int32_t> a_13{};
+            ::BareRuby::aot::Object* self_12{&main_object};
+            ::BareRuby::Nilable<int32_t> a_13{};
             float b_14{};
             int32_t d_15{};
             int32_t e_16{};
             bool f_17{};
             bool g_18{};
-            BareRuby::Nilable<int32_t> arg_19{};
+            ::BareRuby::Nilable<int32_t> arg_19{};
             int32_t arg_20{};
-            BareRuby::aot::count_3 = BareRuby::Nilable<int32_t>{true, 1};
+            ::BareRuby::aot::count_3 = ::BareRuby::Nilable<int32_t>{true, 1};
             {
-              BareRuby::aot::flag_4 = static_cast<uint8_t>(true);
-              BareRuby::aot::kind_5 = true;
+              ::BareRuby::aot::flag_4 = static_cast<uint8_t>(true);
+              ::BareRuby::aot::kind_5 = true;
             }
-            a_13 = BareRuby::aot::count_3;
-            b_14 = (BareRuby::aot::rate_6 = BareRuby::Nilable<float>{true, 2.5f}).value;
-            d_15 = (arg_19 = BareRuby::aot::count_3, arg_20 = BareRuby::aot::bump_1(self_12, 4), BareRuby::aot::add_2(self_12, arg_19, arg_20));
-            if (BareRuby::aot::count_3.present) {
+            a_13 = ::BareRuby::aot::count_3;
+            b_14 = (::BareRuby::aot::rate_6 = ::BareRuby::Nilable<float>{true, 2.5f}).value;
+            d_15 = (arg_19 = ::BareRuby::aot::count_3, arg_20 = ::BareRuby::aot::bump_1(self_12, 4), ::BareRuby::aot::add_2(self_12, arg_19, arg_20));
+            if (::BareRuby::aot::count_3.present) {
               e_16 = 1;
             } else {
               e_16 = 2;
             }
-            if (BareRuby::aot::kind_5) {
+            if (::BareRuby::aot::kind_5) {
               f_17 = true;
             } else {
               f_17 = false;
             }
-            if (BareRuby::aot::flag_4 == 1) {
+            if (::BareRuby::aot::flag_4 == 1) {
               g_18 = true;
             } else {
               g_18 = false;
@@ -3364,25 +3364,25 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         bool K2_14_initialized{};
         float rate_1();
         int32_t size_2();
-        void config_3(BareRuby::aot::Object*);
-        int32_t add_4(BareRuby::aot::Object*, int32_t, int32_t);
+        void config_3(::BareRuby::aot::Object*);
+        int32_t add_4(::BareRuby::aot::Object*, int32_t, int32_t);
         float rate_1() {
           return RATE_6;
         }
         int32_t size_2() {
           return SIZE_7;
         }
-        void config_3(BareRuby::aot::Object* self_15) {
+        void config_3(::BareRuby::aot::Object* self_15) {
         }
-        int32_t add_4(BareRuby::aot::Object* self_16, int32_t a_17, int32_t b_18) {
+        int32_t add_4(::BareRuby::aot::Object* self_16, int32_t a_17, int32_t b_18) {
           return b_18;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_19{&main_object};
+            ::BareRuby::aot::Object* self_19{&main_object};
             float a_20{};
             int32_t b_21{};
             int32_t c_22{};
@@ -3394,33 +3394,33 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             int32_t i_28{};
             int32_t arg_29{};
             int32_t arg_30{};
-            BareRuby::aot::LIMIT_5 = 10;
-            BareRuby::aot::LIMIT_5_initialized = true;
+            ::BareRuby::aot::LIMIT_5 = 10;
+            ::BareRuby::aot::LIMIT_5_initialized = true;
             {
-              BareRuby::aot::RATE_6 = 2.5f;
-              BareRuby::aot::RATE_6_initialized = true;
+              ::BareRuby::aot::RATE_6 = 2.5f;
+              ::BareRuby::aot::RATE_6_initialized = true;
               {
-                BareRuby::aot::SIZE_7 = 3;
-                BareRuby::aot::SIZE_7_initialized = true;
+                ::BareRuby::aot::SIZE_7 = 3;
+                ::BareRuby::aot::SIZE_7_initialized = true;
               }
             }
-            BareRuby::aot::DEPTH_8 = 4;
-            BareRuby::aot::DEPTH_8_initialized = true;
-            BareRuby::aot::TOP_9 = 5;
-            BareRuby::aot::TOP_9_initialized = true;
-            BareRuby::aot::config_3(self_19);
-            BareRuby::aot::WIDTH_10 = 6;
-            BareRuby::aot::WIDTH_10_initialized = true;
-            BareRuby::aot::NONE_11_initialized = true;
-            BareRuby::aot::K_12_initialized = true;
-            a_20 = BareRuby::aot::rate_1();
-            b_21 = BareRuby::aot::size_2();
-            c_22 = BareRuby::aot::DEPTH_8;
-            d_23 = BareRuby::aot::TOP_9;
-            e_24 = (BareRuby::aot::config_3(self_19), BareRuby::aot::WIDTH_10);
-            f_25 = (BareRuby::aot::LAST_13 = 7, BareRuby::aot::LAST_13_initialized = true, BareRuby::aot::LAST_13);
-            g_26 = BareRuby::aot::rate_1();
-            h_27 = (arg_29 = BareRuby::aot::LIMIT_5, arg_30 = (BareRuby::aot::K2_14_initialized = true, BareRuby::aot::size_2()), BareRuby::aot::add_4(self_19, arg_29, arg_30));
+            ::BareRuby::aot::DEPTH_8 = 4;
+            ::BareRuby::aot::DEPTH_8_initialized = true;
+            ::BareRuby::aot::TOP_9 = 5;
+            ::BareRuby::aot::TOP_9_initialized = true;
+            ::BareRuby::aot::config_3(self_19);
+            ::BareRuby::aot::WIDTH_10 = 6;
+            ::BareRuby::aot::WIDTH_10_initialized = true;
+            ::BareRuby::aot::NONE_11_initialized = true;
+            ::BareRuby::aot::K_12_initialized = true;
+            a_20 = ::BareRuby::aot::rate_1();
+            b_21 = ::BareRuby::aot::size_2();
+            c_22 = ::BareRuby::aot::DEPTH_8;
+            d_23 = ::BareRuby::aot::TOP_9;
+            e_24 = (::BareRuby::aot::config_3(self_19), ::BareRuby::aot::WIDTH_10);
+            f_25 = (::BareRuby::aot::LAST_13 = 7, ::BareRuby::aot::LAST_13_initialized = true, ::BareRuby::aot::LAST_13);
+            g_26 = ::BareRuby::aot::rate_1();
+            h_27 = (arg_29 = ::BareRuby::aot::LIMIT_5, arg_30 = (::BareRuby::aot::K2_14_initialized = true, ::BareRuby::aot::size_2()), ::BareRuby::aot::add_4(self_19, arg_29, arg_30));
             i_28 = 2;
           }
         }
@@ -3455,8 +3455,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         bool A_2_initialized{};
         int32_t B_3{};
         bool B_3_initialized{};
-        bool foo_1(BareRuby::aot::Object*, bool);
-        bool foo_1(BareRuby::aot::Object* self_4, bool c_5) {
+        bool foo_1(::BareRuby::aot::Object*, bool);
+        bool foo_1(::BareRuby::aot::Object* self_4, bool c_5) {
           if (c_5) {
             return true;
           } else {
@@ -3466,20 +3466,20 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_6{&main_object};
+            ::BareRuby::aot::Object* self_6{&main_object};
             int32_t a_7{};
             int32_t b_8{};
             {
-              BareRuby::aot::A_2 = 1;
-              BareRuby::aot::A_2_initialized = true;
+              ::BareRuby::aot::A_2 = 1;
+              ::BareRuby::aot::A_2_initialized = true;
             }
-            a_7 = (BareRuby::aot::foo_1(self_6, true), BareRuby::aot::A_2);
-            BareRuby::aot::foo_1(self_6, true);
-            BareRuby::aot::B_3 = 2;
-            BareRuby::aot::B_3_initialized = true;
-            b_8 = BareRuby::aot::B_3;
+            a_7 = (::BareRuby::aot::foo_1(self_6, true), ::BareRuby::aot::A_2);
+            ::BareRuby::aot::foo_1(self_6, true);
+            ::BareRuby::aot::B_3 = 2;
+            ::BareRuby::aot::B_3_initialized = true;
+            b_8 = ::BareRuby::aot::B_3;
           }
         }
       CPP
@@ -3534,13 +3534,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         bool RATE_8_initialized{};
         bool Engine_9_initialized{};
         int32_t limit_1();
-        BareRuby::Nilable<float> rate_2();
+        ::BareRuby::Nilable<float> rate_2();
         bool engine_3();
         int32_t limit_1() {
           return (LIMIT_7_initialized ? LIMIT_7 : (LIMIT_6_initialized ? LIMIT_6 : LIMIT_4));
         }
-        BareRuby::Nilable<float> rate_2() {
-          return (RATE_8_initialized ? BareRuby::Nilable<float>{true, RATE_8} : BareRuby::Nilable<float>{});
+        ::BareRuby::Nilable<float> rate_2() {
+          return (RATE_8_initialized ? ::BareRuby::Nilable<float>{true, RATE_8} : ::BareRuby::Nilable<float>{});
         }
         bool engine_3() {
           return (Engine_9_initialized ? false : true);
@@ -3548,35 +3548,35 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_10{&main_object};
+            ::BareRuby::aot::Object* self_10{&main_object};
             int32_t b_11{};
-            BareRuby::Nilable<float> c_12{};
+            ::BareRuby::Nilable<float> c_12{};
             bool d_13{};
             int32_t e_14{};
             int32_t f_15{};
-            BareRuby::aot::LIMIT_4 = 10;
-            BareRuby::aot::LIMIT_4_initialized = true;
-            BareRuby::aot::RATE_5_initialized = true;
+            ::BareRuby::aot::LIMIT_4 = 10;
+            ::BareRuby::aot::LIMIT_4_initialized = true;
+            ::BareRuby::aot::RATE_5_initialized = true;
             {
-              BareRuby::aot::LIMIT_6 = 20;
-              BareRuby::aot::LIMIT_6_initialized = true;
+              ::BareRuby::aot::LIMIT_6 = 20;
+              ::BareRuby::aot::LIMIT_6_initialized = true;
             }
             {
               int32_t a_16{};
-              a_16 = BareRuby::aot::limit_1();
-              BareRuby::aot::LIMIT_7 = 30;
-              BareRuby::aot::LIMIT_7_initialized = true;
-              BareRuby::aot::RATE_8 = 2.5f;
-              BareRuby::aot::RATE_8_initialized = true;
-              BareRuby::aot::Engine_9_initialized = true;
+              a_16 = ::BareRuby::aot::limit_1();
+              ::BareRuby::aot::LIMIT_7 = 30;
+              ::BareRuby::aot::LIMIT_7_initialized = true;
+              ::BareRuby::aot::RATE_8 = 2.5f;
+              ::BareRuby::aot::RATE_8_initialized = true;
+              ::BareRuby::aot::Engine_9_initialized = true;
             }
-            b_11 = BareRuby::aot::limit_1();
-            c_12 = BareRuby::aot::rate_2();
-            d_13 = BareRuby::aot::engine_3();
-            e_14 = (BareRuby::aot::LIMIT_7_initialized ? BareRuby::aot::LIMIT_7 : BareRuby::aot::LIMIT_6);
-            if ((BareRuby::aot::rate_2()).present) {
+            b_11 = ::BareRuby::aot::limit_1();
+            c_12 = ::BareRuby::aot::rate_2();
+            d_13 = ::BareRuby::aot::engine_3();
+            e_14 = (::BareRuby::aot::LIMIT_7_initialized ? ::BareRuby::aot::LIMIT_7 : ::BareRuby::aot::LIMIT_6);
+            if ((::BareRuby::aot::rate_2()).present) {
               f_15 = 1;
             } else {
               f_15 = 2;
@@ -3626,19 +3626,19 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         bool Bar_5{true};
         bool Foo_3_initialized{};
         bool foo_1();
-        bool foo_2(BareRuby::aot::Object*);
+        bool foo_2(::BareRuby::aot::Object*);
         bool foo_1() {
           return (Foo_3_initialized ? false : Foo_4);
         }
-        bool foo_2(BareRuby::aot::Object* self_6) {
+        bool foo_2(::BareRuby::aot::Object* self_6) {
           return Foo_4;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_7{&main_object};
+            ::BareRuby::aot::Object* self_7{&main_object};
             bool b_8{};
             bool c_9{};
             int32_t d_10{};
@@ -3646,26 +3646,26 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             int32_t f_12{};
             {
               bool a_13{};
-              a_13 = BareRuby::aot::foo_1();
-              BareRuby::aot::Foo_3_initialized = true;
+              a_13 = ::BareRuby::aot::foo_1();
+              ::BareRuby::aot::Foo_3_initialized = true;
             }
-            b_8 = BareRuby::aot::foo_2(self_7);
-            BareRuby::aot::Foo_4 = false;
-            c_9 = BareRuby::aot::foo_2(self_7);
-            if (BareRuby::aot::Foo_4) {
+            b_8 = ::BareRuby::aot::foo_2(self_7);
+            ::BareRuby::aot::Foo_4 = false;
+            c_9 = ::BareRuby::aot::foo_2(self_7);
+            if (::BareRuby::aot::Foo_4) {
               d_10 = 1;
             } else {
               d_10 = 2;
             }
-            if (!(BareRuby::aot::Foo_4)) {
-              BareRuby::aot::Foo_4 = b_8;
+            if (!(::BareRuby::aot::Foo_4)) {
+              ::BareRuby::aot::Foo_4 = b_8;
             }
-            if (BareRuby::aot::Foo_4) {
-              BareRuby::aot::Foo_4 = false;
+            if (::BareRuby::aot::Foo_4) {
+              ::BareRuby::aot::Foo_4 = false;
             }
-            e_11 = (BareRuby::aot::Foo_4 = b_8, BareRuby::aot::Foo_4);
-            BareRuby::aot::Bar_5 = false;
-            if (BareRuby::aot::Bar_5) {
+            e_11 = (::BareRuby::aot::Foo_4 = b_8, ::BareRuby::aot::Foo_4);
+            ::BareRuby::aot::Bar_5 = false;
+            if (::BareRuby::aot::Bar_5) {
               f_12 = 1;
             } else {
               f_12 = 2;
@@ -3719,13 +3719,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         int32_t total_5{};
         bool total_5_initialized{};
         bool last_6_initialized{};
-        BareRuby::Nilable<int32_t> seen_7{};
+        ::BareRuby::Nilable<int32_t> seen_7{};
         bool seen_7_initialized{};
         int32_t total_8{};
         bool total_8_initialized{};
-        BareRuby::Nilable<int32_t> seen_9{};
+        ::BareRuby::Nilable<int32_t> seen_9{};
         bool seen_9_initialized{};
-        BareRuby::Nilable<int32_t> seen_10{};
+        ::BareRuby::Nilable<int32_t> seen_10{};
         bool seen_10_initialized{};
         int32_t total_1();
         int32_t reset_2();
@@ -3738,7 +3738,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           return (total_5 = 1, total_5_initialized = true, total_5);
         }
         int32_t mark_3(int32_t n_11) {
-          return (seen_7 = BareRuby::Nilable<int32_t>{true, n_11}, seen_7_initialized = true, seen_7.value);
+          return (seen_7 = ::BareRuby::Nilable<int32_t>{true, n_11}, seen_7_initialized = true, seen_7.value);
         }
         int32_t child_total_4() {
           return (total_8_initialized ? total_8 : total_5);
@@ -3746,52 +3746,52 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_12{&main_object};
+            ::BareRuby::aot::Object* self_12{&main_object};
             int32_t b_13{};
             int32_t c_14{};
             int32_t d_15{};
             {
-              BareRuby::aot::total_5 = 0;
-              BareRuby::aot::total_5_initialized = true;
-              BareRuby::aot::last_6_initialized = true;
+              ::BareRuby::aot::total_5 = 0;
+              ::BareRuby::aot::total_5_initialized = true;
+              ::BareRuby::aot::last_6_initialized = true;
             }
             {
               int32_t a_16{};
               int32_t assigned_17{};
               int32_t assigned_18{};
               assigned_17 = 7;
-              if (BareRuby::aot::total_5_initialized) {
-                BareRuby::aot::total_5 = assigned_17;
+              if (::BareRuby::aot::total_5_initialized) {
+                ::BareRuby::aot::total_5 = assigned_17;
               } else {
-                BareRuby::aot::total_8 = assigned_17;
-                BareRuby::aot::total_8_initialized = true;
+                ::BareRuby::aot::total_8 = assigned_17;
+                ::BareRuby::aot::total_8_initialized = true;
               }
-              a_16 = (assigned_18 = 8, (BareRuby::aot::total_5_initialized ? static_cast<void>(BareRuby::aot::total_5 = assigned_18) : static_cast<void>((BareRuby::aot::total_8 = assigned_18, BareRuby::aot::total_8_initialized = true))), assigned_18);
-              if (BareRuby::aot::seen_7_initialized) {
-                BareRuby::aot::seen_7 = BareRuby::Nilable<int32_t>{};
+              a_16 = (assigned_18 = 8, (::BareRuby::aot::total_5_initialized ? static_cast<void>(::BareRuby::aot::total_5 = assigned_18) : static_cast<void>((::BareRuby::aot::total_8 = assigned_18, ::BareRuby::aot::total_8_initialized = true))), assigned_18);
+              if (::BareRuby::aot::seen_7_initialized) {
+                ::BareRuby::aot::seen_7 = ::BareRuby::Nilable<int32_t>{};
               } else {
-                BareRuby::aot::seen_9 = BareRuby::Nilable<int32_t>{};
-                BareRuby::aot::seen_9_initialized = true;
+                ::BareRuby::aot::seen_9 = ::BareRuby::Nilable<int32_t>{};
+                ::BareRuby::aot::seen_9_initialized = true;
               }
             }
             {
               int32_t assigned_19{};
               assigned_19 = 3;
-              if (BareRuby::aot::seen_9_initialized) {
-                BareRuby::aot::seen_9 = BareRuby::Nilable<int32_t>{true, assigned_19};
-              } else if (BareRuby::aot::seen_7_initialized) {
-                BareRuby::aot::seen_7 = BareRuby::Nilable<int32_t>{true, assigned_19};
+              if (::BareRuby::aot::seen_9_initialized) {
+                ::BareRuby::aot::seen_9 = ::BareRuby::Nilable<int32_t>{true, assigned_19};
+              } else if (::BareRuby::aot::seen_7_initialized) {
+                ::BareRuby::aot::seen_7 = ::BareRuby::Nilable<int32_t>{true, assigned_19};
               } else {
-                BareRuby::aot::seen_10 = BareRuby::Nilable<int32_t>{true, assigned_19};
-                BareRuby::aot::seen_10_initialized = true;
+                ::BareRuby::aot::seen_10 = ::BareRuby::Nilable<int32_t>{true, assigned_19};
+                ::BareRuby::aot::seen_10_initialized = true;
               }
             }
-            b_13 = BareRuby::aot::reset_2();
-            c_14 = BareRuby::aot::child_total_4();
-            d_15 = BareRuby::aot::total_1();
-            BareRuby::aot::mark_3(4);
+            b_13 = ::BareRuby::aot::reset_2();
+            c_14 = ::BareRuby::aot::child_total_4();
+            d_15 = ::BareRuby::aot::total_1();
+            ::BareRuby::aot::mark_3(4);
           }
         }
       CPP
@@ -3838,7 +3838,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::Nilable<int32_t> LIMIT_4{};
+        ::BareRuby::Nilable<int32_t> LIMIT_4{};
         bool LIMIT_4_initialized{};
         int32_t RATE_5{};
         bool RATE_5_initialized{};
@@ -3856,13 +3856,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         bool LIMIT_11_initialized{};
         int32_t total_12{};
         bool total_12_initialized{};
-        int32_t pass_1(BareRuby::aot::Object*, int32_t);
-        void config_2(BareRuby::aot::Object*);
+        int32_t pass_1(::BareRuby::aot::Object*, int32_t);
+        void config_2(::BareRuby::aot::Object*);
         int32_t memo_3();
-        int32_t pass_1(BareRuby::aot::Object* self_13, int32_t n_14) {
+        int32_t pass_1(::BareRuby::aot::Object* self_13, int32_t n_14) {
           return n_14;
         }
-        void config_2(BareRuby::aot::Object* self_15) {
+        void config_2(::BareRuby::aot::Object* self_15) {
         }
         int32_t memo_3() {
           if (memo_10_initialized) {
@@ -3876,81 +3876,81 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_16{&main_object};
+            ::BareRuby::aot::Object* self_16{&main_object};
             bool a_17{};
             int32_t b_18{};
-            BareRuby::Nilable<int32_t> c_19{};
+            ::BareRuby::Nilable<int32_t> c_19{};
             int32_t e_20{};
-            BareRuby::aot::LIMIT_4 = BareRuby::Nilable<int32_t>{};
-            BareRuby::aot::LIMIT_4_initialized = true;
-            if (!(BareRuby::aot::LIMIT_4_initialized && BareRuby::aot::LIMIT_4.present)) {
-              BareRuby::aot::LIMIT_4 = BareRuby::Nilable<int32_t>{true, 4};
-              BareRuby::aot::LIMIT_4_initialized = true;
+            ::BareRuby::aot::LIMIT_4 = ::BareRuby::Nilable<int32_t>{};
+            ::BareRuby::aot::LIMIT_4_initialized = true;
+            if (!(::BareRuby::aot::LIMIT_4_initialized && ::BareRuby::aot::LIMIT_4.present)) {
+              ::BareRuby::aot::LIMIT_4 = ::BareRuby::Nilable<int32_t>{true, 4};
+              ::BareRuby::aot::LIMIT_4_initialized = true;
             }
-            BareRuby::aot::RATE_5 = 2;
-            BareRuby::aot::RATE_5_initialized = true;
-            BareRuby::aot::RATE_5 = 3;
-            BareRuby::aot::RATE_5_initialized = true;
-            BareRuby::aot::FLAG_6 = false;
-            BareRuby::aot::FLAG_6_initialized = true;
-            if (BareRuby::aot::FLAG_6) {
-              BareRuby::aot::FLAG_6 = true;
-              BareRuby::aot::FLAG_6_initialized = true;
-              a_17 = BareRuby::aot::FLAG_6;
+            ::BareRuby::aot::RATE_5 = 2;
+            ::BareRuby::aot::RATE_5_initialized = true;
+            ::BareRuby::aot::RATE_5 = 3;
+            ::BareRuby::aot::RATE_5_initialized = true;
+            ::BareRuby::aot::FLAG_6 = false;
+            ::BareRuby::aot::FLAG_6_initialized = true;
+            if (::BareRuby::aot::FLAG_6) {
+              ::BareRuby::aot::FLAG_6 = true;
+              ::BareRuby::aot::FLAG_6_initialized = true;
+              a_17 = ::BareRuby::aot::FLAG_6;
             } else {
               a_17 = false;
             }
-            b_18 = BareRuby::aot::pass_1(self_16, (BareRuby::aot::EXTRA_7_initialized ? BareRuby::aot::EXTRA_7 : (BareRuby::aot::EXTRA_7 = 5, BareRuby::aot::EXTRA_7_initialized = true, BareRuby::aot::EXTRA_7)));
-            if (BareRuby::aot::LIMIT_4.present) {
-              BareRuby::aot::LIMIT_4 = BareRuby::Nilable<int32_t>{true, 6};
-              BareRuby::aot::LIMIT_4_initialized = true;
-              c_19 = BareRuby::Nilable<int32_t>{true, BareRuby::aot::LIMIT_4.value};
+            b_18 = ::BareRuby::aot::pass_1(self_16, (::BareRuby::aot::EXTRA_7_initialized ? ::BareRuby::aot::EXTRA_7 : (::BareRuby::aot::EXTRA_7 = 5, ::BareRuby::aot::EXTRA_7_initialized = true, ::BareRuby::aot::EXTRA_7)));
+            if (::BareRuby::aot::LIMIT_4.present) {
+              ::BareRuby::aot::LIMIT_4 = ::BareRuby::Nilable<int32_t>{true, 6};
+              ::BareRuby::aot::LIMIT_4_initialized = true;
+              c_19 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::LIMIT_4.value};
             } else {
-              c_19 = BareRuby::Nilable<int32_t>{};
+              c_19 = ::BareRuby::Nilable<int32_t>{};
             }
-            BareRuby::aot::config_2(self_16);
-            if (!(BareRuby::aot::DEPTH_8_initialized)) {
-              BareRuby::aot::DEPTH_8 = 7;
-              BareRuby::aot::DEPTH_8_initialized = true;
+            ::BareRuby::aot::config_2(self_16);
+            if (!(::BareRuby::aot::DEPTH_8_initialized)) {
+              ::BareRuby::aot::DEPTH_8 = 7;
+              ::BareRuby::aot::DEPTH_8_initialized = true;
             }
             if (!(true)) {
-              BareRuby::aot::config_2(self_16);
+              ::BareRuby::aot::config_2(self_16);
             }
             {
-              if (!(BareRuby::aot::total_9_initialized)) {
-                BareRuby::aot::total_9 = 1;
-                BareRuby::aot::total_9_initialized = true;
+              if (!(::BareRuby::aot::total_9_initialized)) {
+                ::BareRuby::aot::total_9 = 1;
+                ::BareRuby::aot::total_9_initialized = true;
               }
             }
             {
               int32_t d_21{};
               int32_t assigned_22{};
               int32_t assigned_23{};
-              if (!((BareRuby::aot::LIMIT_11_initialized ? true : BareRuby::aot::LIMIT_4_initialized && BareRuby::aot::LIMIT_4.present))) {
-                BareRuby::aot::LIMIT_11 = 9;
-                BareRuby::aot::LIMIT_11_initialized = true;
+              if (!((::BareRuby::aot::LIMIT_11_initialized ? true : ::BareRuby::aot::LIMIT_4_initialized && ::BareRuby::aot::LIMIT_4.present))) {
+                ::BareRuby::aot::LIMIT_11 = 9;
+                ::BareRuby::aot::LIMIT_11_initialized = true;
               }
-              if (!((BareRuby::aot::total_12_initialized ? true : BareRuby::aot::total_9_initialized))) {
+              if (!((::BareRuby::aot::total_12_initialized ? true : ::BareRuby::aot::total_9_initialized))) {
                 assigned_22 = 10;
-                if (BareRuby::aot::total_9_initialized) {
-                  BareRuby::aot::total_9 = assigned_22;
+                if (::BareRuby::aot::total_9_initialized) {
+                  ::BareRuby::aot::total_9 = assigned_22;
                 } else {
-                  BareRuby::aot::total_12 = assigned_22;
-                  BareRuby::aot::total_12_initialized = true;
+                  ::BareRuby::aot::total_12 = assigned_22;
+                  ::BareRuby::aot::total_12_initialized = true;
                 }
               }
               assigned_23 = 11;
-              if (BareRuby::aot::total_9_initialized) {
-                BareRuby::aot::total_9 = assigned_23;
+              if (::BareRuby::aot::total_9_initialized) {
+                ::BareRuby::aot::total_9 = assigned_23;
               } else {
-                BareRuby::aot::total_12 = assigned_23;
-                BareRuby::aot::total_12_initialized = true;
+                ::BareRuby::aot::total_12 = assigned_23;
+                ::BareRuby::aot::total_12_initialized = true;
               }
               d_21 = assigned_23;
             }
-            e_20 = BareRuby::aot::memo_3();
+            e_20 = ::BareRuby::aot::memo_3();
           }
         }
       CPP
@@ -3996,22 +3996,22 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::Nilable<int32_t> level_7{};
+        ::BareRuby::Nilable<int32_t> level_7{};
         int32_t value_8{};
         bool value_8_initialized{};
         int32_t value_9{};
         bool value_9_initialized{};
-        int32_t set_1(BareRuby::aot::Object*, bool);
+        int32_t set_1(::BareRuby::aot::Object*, bool);
         int32_t take_2(int32_t, int32_t);
         int32_t take_3(int32_t, int32_t);
         int32_t get_4(bool);
         int32_t put_5(bool, int32_t);
         int32_t fill_6(bool, int32_t);
-        int32_t set_1(BareRuby::aot::Object* self_10, bool c_11) {
+        int32_t set_1(::BareRuby::aot::Object* self_10, bool c_11) {
           if (c_11) {
             return 3;
           } else {
-            level_7 = BareRuby::Nilable<int32_t>{true, 4};
+            level_7 = ::BareRuby::Nilable<int32_t>{true, 4};
           }
           return 5;
         }
@@ -4045,7 +4045,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           }
           value_8_initialized = true;
           arg_20 = value_8;
-          return BareRuby::aot::take_2(arg_19, arg_20);
+          return ::BareRuby::aot::take_2(arg_19, arg_20);
         }
         int32_t fill_6(bool c_21, int32_t n_22) {
           int32_t arg_23{};
@@ -4064,36 +4064,36 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             value_9_initialized = true;
           }
           arg_24 = assigned_25;
-          return BareRuby::aot::take_3(arg_23, arg_24);
+          return ::BareRuby::aot::take_3(arg_23, arg_24);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_25{&main_object};
+            ::BareRuby::aot::Object* self_25{&main_object};
             int32_t d_26{};
             int32_t e_27{};
             int32_t a_28{};
             int32_t b_29{};
             int32_t f_30{};
             int32_t g_31{};
-            d_26 = BareRuby::aot::get_4(true);
-            e_27 = BareRuby::aot::get_4(false);
+            d_26 = ::BareRuby::aot::get_4(true);
+            e_27 = ::BareRuby::aot::get_4(false);
             {
               int32_t assigned_32{};
               assigned_32 = 1;
-              if (BareRuby::aot::value_8_initialized) {
-                BareRuby::aot::value_8 = assigned_32;
+              if (::BareRuby::aot::value_8_initialized) {
+                ::BareRuby::aot::value_8 = assigned_32;
               } else {
-                BareRuby::aot::value_9 = assigned_32;
-                BareRuby::aot::value_9_initialized = true;
+                ::BareRuby::aot::value_9 = assigned_32;
+                ::BareRuby::aot::value_9_initialized = true;
               }
             }
-            a_28 = BareRuby::aot::set_1(self_25, true);
-            b_29 = BareRuby::aot::set_1(self_25, false);
-            f_30 = BareRuby::aot::put_5(false, 1);
-            g_31 = BareRuby::aot::fill_6(false, 1);
+            a_28 = ::BareRuby::aot::set_1(self_25, true);
+            b_29 = ::BareRuby::aot::set_1(self_25, false);
+            f_30 = ::BareRuby::aot::put_5(false, 1);
+            g_31 = ::BareRuby::aot::fill_6(false, 1);
           }
         }
       CPP
@@ -4127,8 +4127,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         struct Object {};
         int32_t RATE_2{};
         bool RATE_2_initialized{};
-        int32_t rate_1(BareRuby::aot::Object*, bool);
-        int32_t rate_1(BareRuby::aot::Object* self_3, bool c_4) {
+        int32_t rate_1(::BareRuby::aot::Object*, bool);
+        int32_t rate_1(::BareRuby::aot::Object* self_3, bool c_4) {
           int32_t x_5{};
           if (c_4) {
             return 1;
@@ -4140,17 +4140,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_6{&main_object};
+            ::BareRuby::aot::Object* self_6{&main_object};
             int32_t a_7{};
             int32_t b_8{};
             {
-              BareRuby::aot::RATE_2 = 2;
-              BareRuby::aot::RATE_2_initialized = true;
+              ::BareRuby::aot::RATE_2 = 2;
+              ::BareRuby::aot::RATE_2_initialized = true;
             }
-            a_7 = BareRuby::aot::rate_1(self_6, true);
-            b_8 = BareRuby::aot::rate_1(self_6, false);
+            a_7 = ::BareRuby::aot::rate_1(self_6, true);
+            b_8 = ::BareRuby::aot::rate_1(self_6, false);
           }
         }
       CPP
@@ -4197,16 +4197,16 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::Nilable<int32_t> add_1(int32_t, BareRuby::Nilable<int32_t>);
+        ::BareRuby::Nilable<int32_t> add_1(int32_t, ::BareRuby::Nilable<int32_t>);
         int32_t add_2(int32_t, int32_t, int32_t);
         int32_t add_3(int32_t, int32_t, int32_t);
         int32_t level_4(int32_t);
-        int32_t add_5(BareRuby::Nilable<int32_t>);
+        int32_t add_5(::BareRuby::Nilable<int32_t>);
         int32_t add_6(int32_t, int32_t);
         int32_t add_7(int32_t, int32_t);
         void level_8();
-        BareRuby::Nilable<int32_t> pick_9(BareRuby::aot::Object*, bool, int32_t);
-        BareRuby::Nilable<int32_t> add_1(int32_t self_10, BareRuby::Nilable<int32_t> a_11) {
+        ::BareRuby::Nilable<int32_t> pick_9(::BareRuby::aot::Object*, bool, int32_t);
+        ::BareRuby::Nilable<int32_t> add_1(int32_t self_10, ::BareRuby::Nilable<int32_t> a_11) {
           int32_t k_12{};
           k_12 = 5;
           return a_11;
@@ -4220,7 +4220,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         int32_t level_4(int32_t self_19) {
           return 2;
         }
-        int32_t add_5(BareRuby::Nilable<int32_t> a_20) {
+        int32_t add_5(::BareRuby::Nilable<int32_t> a_20) {
           int32_t b_21{};
           int32_t k_22{};
           b_21 = 7;
@@ -4239,85 +4239,85 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
         void level_8() {
         }
-        BareRuby::Nilable<int32_t> pick_9(BareRuby::aot::Object* self_29, bool c_30, int32_t v_31) {
+        ::BareRuby::Nilable<int32_t> pick_9(::BareRuby::aot::Object* self_29, bool c_30, int32_t v_31) {
           if (c_30) {
-            return BareRuby::Nilable<int32_t>{true, v_31};
+            return ::BareRuby::Nilable<int32_t>{true, v_31};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_32{&main_object};
-            BareRuby::Nilable<int32_t> x_33{};
-            BareRuby::Nilable<int32_t> a_34{};
+            ::BareRuby::aot::Object* self_32{&main_object};
+            ::BareRuby::Nilable<int32_t> x_33{};
+            ::BareRuby::Nilable<int32_t> a_34{};
             int32_t b_35{};
             int32_t c_36{};
             int32_t d_37{};
-            BareRuby::Nilable<int32_t> e_38{};
-            BareRuby::Nilable<int32_t> f_39{};
-            BareRuby::Nilable<int32_t> arg_40{};
+            ::BareRuby::Nilable<int32_t> e_38{};
+            ::BareRuby::Nilable<int32_t> f_39{};
+            ::BareRuby::Nilable<int32_t> arg_40{};
             int32_t arg_41{};
             int32_t arg_42{};
-            BareRuby::Nilable<int32_t> arg_43{};
-            BareRuby::Nilable<int32_t> arg_44{};
-            BareRuby::Nilable<int32_t> arg_45{};
-            BareRuby::Nilable<int32_t> arg_46{};
-            BareRuby::Nilable<int32_t> arg_47{};
-            BareRuby::Nilable<int32_t> arg_48{};
-            BareRuby::Nilable<int32_t> arg_49{};
-            x_33 = BareRuby::aot::pick_9(self_32, true, 3);
+            ::BareRuby::Nilable<int32_t> arg_43{};
+            ::BareRuby::Nilable<int32_t> arg_44{};
+            ::BareRuby::Nilable<int32_t> arg_45{};
+            ::BareRuby::Nilable<int32_t> arg_46{};
+            ::BareRuby::Nilable<int32_t> arg_47{};
+            ::BareRuby::Nilable<int32_t> arg_48{};
+            ::BareRuby::Nilable<int32_t> arg_49{};
+            x_33 = ::BareRuby::aot::pick_9(self_32, true, 3);
             if (x_33.present) {
-              a_34 = BareRuby::aot::add_1(x_33.value, BareRuby::Nilable<int32_t>{true, 1});
+              a_34 = ::BareRuby::aot::add_1(x_33.value, ::BareRuby::Nilable<int32_t>{true, 1});
             } else {
-              a_34 = BareRuby::Nilable<int32_t>{true, BareRuby::aot::add_5(BareRuby::Nilable<int32_t>{true, 1})};
+              a_34 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::add_5(::BareRuby::Nilable<int32_t>{true, 1})};
             }
             arg_40 = x_33;
             arg_41 = (a_34.present ? 4 : 5);
-            arg_42 = ((BareRuby::aot::pick_9(self_32, true, 6)).present ? 7 : 8);
+            arg_42 = ((::BareRuby::aot::pick_9(self_32, true, 6)).present ? 7 : 8);
             if (arg_40.present) {
-              b_35 = BareRuby::aot::add_2(arg_40.value, arg_41, arg_42);
+              b_35 = ::BareRuby::aot::add_2(arg_40.value, arg_41, arg_42);
             } else {
-              b_35 = BareRuby::aot::add_6(arg_41, arg_42);
+              b_35 = ::BareRuby::aot::add_6(arg_41, arg_42);
             }
-            arg_43 = BareRuby::aot::pick_9(self_32, false, 3);
-            ((BareRuby::aot::pick_9(self_32, false, 2)).present ? 9 : 10);
+            arg_43 = ::BareRuby::aot::pick_9(self_32, false, 3);
+            ((::BareRuby::aot::pick_9(self_32, false, 2)).present ? 9 : 10);
             if (arg_43.present) {
-              c_36 = BareRuby::aot::add_3(arg_43.value, 1, 11);
+              c_36 = ::BareRuby::aot::add_3(arg_43.value, 1, 11);
             } else {
-              c_36 = BareRuby::aot::add_7(1, 11);
+              c_36 = ::BareRuby::aot::add_7(1, 11);
             }
             if (x_33.present) {
-              BareRuby::aot::add_1(x_33.value, BareRuby::Nilable<int32_t>{true, 1});
+              ::BareRuby::aot::add_1(x_33.value, ::BareRuby::Nilable<int32_t>{true, 1});
             } else {
-              BareRuby::aot::add_5(BareRuby::Nilable<int32_t>{true, 1});
+              ::BareRuby::aot::add_5(::BareRuby::Nilable<int32_t>{true, 1});
             }
-            arg_44 = BareRuby::aot::pick_9(self_32, true, 3);
+            arg_44 = ::BareRuby::aot::pick_9(self_32, true, 3);
             if (arg_44.present) {
-              BareRuby::aot::level_4(arg_44.value);
+              ::BareRuby::aot::level_4(arg_44.value);
             } else {
-              BareRuby::aot::level_8();
+              ::BareRuby::aot::level_8();
             }
-            if (((arg_45 = BareRuby::aot::pick_9(self_32, true, 3), (arg_45.present ? BareRuby::Nilable<int32_t>{true, BareRuby::aot::level_4(arg_45.value)} : (BareRuby::aot::level_8(), BareRuby::Nilable<int32_t>{})))).present) {
+            if (((arg_45 = ::BareRuby::aot::pick_9(self_32, true, 3), (arg_45.present ? ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::level_4(arg_45.value)} : (::BareRuby::aot::level_8(), ::BareRuby::Nilable<int32_t>{})))).present) {
               d_37 = 1;
             } else {
               d_37 = 2;
             }
             arg_46 = x_33;
-            arg_47 = (x_33 = BareRuby::aot::pick_9(self_32, false, 4));
+            arg_47 = (x_33 = ::BareRuby::aot::pick_9(self_32, false, 4));
             if (arg_46.present) {
-              e_38 = BareRuby::aot::add_1(arg_46.value, arg_47);
+              e_38 = ::BareRuby::aot::add_1(arg_46.value, arg_47);
             } else {
-              e_38 = BareRuby::Nilable<int32_t>{true, BareRuby::aot::add_5(arg_47)};
+              e_38 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::add_5(arg_47)};
             }
-            arg_49 = (arg_48 = BareRuby::aot::pick_9(self_32, true, 2), (arg_48.present ? BareRuby::Nilable<int32_t>{true, BareRuby::aot::level_4(arg_48.value)} : (BareRuby::aot::level_8(), BareRuby::Nilable<int32_t>{})));
+            arg_49 = (arg_48 = ::BareRuby::aot::pick_9(self_32, true, 2), (arg_48.present ? ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::level_4(arg_48.value)} : (::BareRuby::aot::level_8(), ::BareRuby::Nilable<int32_t>{})));
             if (arg_49.present) {
-              f_39 = BareRuby::aot::add_1(arg_49.value, BareRuby::Nilable<int32_t>{true, 6});
+              f_39 = ::BareRuby::aot::add_1(arg_49.value, ::BareRuby::Nilable<int32_t>{true, 6});
             } else {
-              f_39 = BareRuby::Nilable<int32_t>{true, BareRuby::aot::add_5(BareRuby::Nilable<int32_t>{true, 6})};
+              f_39 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::add_5(::BareRuby::Nilable<int32_t>{true, 6})};
             }
           }
         }
@@ -4367,9 +4367,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         bool flag_2(int32_t);
         int32_t add_3(int32_t);
         int32_t size_4();
-        BareRuby::Nilable<int32_t> pick_5(BareRuby::aot::Object*, bool, int32_t);
-        bool pick_6(BareRuby::aot::Object*, bool);
-        bool flagged_7(BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> pick_5(::BareRuby::aot::Object*, bool, int32_t);
+        bool pick_6(::BareRuby::aot::Object*, bool);
+        bool flagged_7(::BareRuby::aot::Object*, bool);
         int32_t twice_1(int32_t self_8) {
           return 6;
         }
@@ -4382,40 +4382,40 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         int32_t size_4() {
           return 5;
         }
-        BareRuby::Nilable<int32_t> pick_5(BareRuby::aot::Object* self_11, bool c_12, int32_t v_13) {
+        ::BareRuby::Nilable<int32_t> pick_5(::BareRuby::aot::Object* self_11, bool c_12, int32_t v_13) {
           if (c_12) {
-            return BareRuby::Nilable<int32_t>{true, v_13};
+            return ::BareRuby::Nilable<int32_t>{true, v_13};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
-        bool pick_6(BareRuby::aot::Object* self_14, bool c_15) {
+        bool pick_6(::BareRuby::aot::Object* self_14, bool c_15) {
           if (c_15) {
             return true;
           } else {
             return false;
           }
         }
-        bool flagged_7(BareRuby::aot::Object* self_16, bool c_17) {
-          return BareRuby::aot::flag_2((BareRuby::aot::pick_5(self_16, c_17, 3)).value);
+        bool flagged_7(::BareRuby::aot::Object* self_16, bool c_17) {
+          return ::BareRuby::aot::flag_2((::BareRuby::aot::pick_5(self_16, c_17, 3)).value);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_18{&main_object};
+            ::BareRuby::aot::Object* self_18{&main_object};
             int32_t a_19{};
             int32_t b_20{};
-            BareRuby::Nilable<int32_t> x_21{};
+            ::BareRuby::Nilable<int32_t> x_21{};
             int32_t c_22{};
             bool d_23{};
-            a_19 = BareRuby::aot::twice_1((BareRuby::aot::pick_5(self_18, true, 3)).value);
-            b_20 = (BareRuby::aot::pick_5(self_18, false, 3), BareRuby::aot::add_3(4));
-            x_21 = BareRuby::aot::pick_5(self_18, true, 7);
-            BareRuby::aot::twice_1(x_21.value);
-            c_22 = (BareRuby::aot::pick_6(self_18, true), BareRuby::aot::size_4());
-            d_23 = BareRuby::aot::flagged_7(self_18, true);
+            a_19 = ::BareRuby::aot::twice_1((::BareRuby::aot::pick_5(self_18, true, 3)).value);
+            b_20 = (::BareRuby::aot::pick_5(self_18, false, 3), ::BareRuby::aot::add_3(4));
+            x_21 = ::BareRuby::aot::pick_5(self_18, true, 7);
+            ::BareRuby::aot::twice_1(x_21.value);
+            c_22 = (::BareRuby::aot::pick_6(self_18, true), ::BareRuby::aot::size_4());
+            d_23 = ::BareRuby::aot::flagged_7(self_18, true);
           }
         }
       CPP
@@ -4474,9 +4474,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         void none_4(int32_t);
         int32_t to_i_5(bool);
         int32_t size_6();
-        BareRuby::Nilable<int32_t> pick_7(BareRuby::aot::Object*, bool, int32_t);
-        bool pick_8(BareRuby::aot::Object*, bool);
-        BareRuby::Nilable<int32_t> last_9(BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> pick_7(::BareRuby::aot::Object*, bool, int32_t);
+        bool pick_8(::BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> last_9(::BareRuby::aot::Object*, bool);
         int32_t add_1(int32_t self_10, int32_t a_11) {
           return a_11;
         }
@@ -4494,89 +4494,89 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         int32_t size_6() {
           return 5;
         }
-        BareRuby::Nilable<int32_t> pick_7(BareRuby::aot::Object* self_16, bool c_17, int32_t v_18) {
+        ::BareRuby::Nilable<int32_t> pick_7(::BareRuby::aot::Object* self_16, bool c_17, int32_t v_18) {
           if (c_17) {
-            return BareRuby::Nilable<int32_t>{true, v_18};
+            return ::BareRuby::Nilable<int32_t>{true, v_18};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
-        bool pick_8(BareRuby::aot::Object* self_19, bool c_20) {
+        bool pick_8(::BareRuby::aot::Object* self_19, bool c_20) {
           if (c_20) {
             return true;
           } else {
             return false;
           }
         }
-        BareRuby::Nilable<int32_t> last_9(BareRuby::aot::Object* self_21, bool c_22) {
-          BareRuby::Nilable<int32_t> arg_23{};
-          arg_23 = BareRuby::aot::pick_7(self_21, c_22, 3);
+        ::BareRuby::Nilable<int32_t> last_9(::BareRuby::aot::Object* self_21, bool c_22) {
+          ::BareRuby::Nilable<int32_t> arg_23{};
+          arg_23 = ::BareRuby::aot::pick_7(self_21, c_22, 3);
           if (arg_23.present) {
-            return BareRuby::Nilable<int32_t>{true, BareRuby::aot::add_1(arg_23.value, ((BareRuby::aot::pick_7(self_21, true, 4)).present ? 5 : 6))};
+            return ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::add_1(arg_23.value, ((::BareRuby::aot::pick_7(self_21, true, 4)).present ? 5 : 6))};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_24{&main_object};
-            BareRuby::Nilable<int32_t> x_25{};
-            BareRuby::Nilable<int32_t> a_26{};
-            BareRuby::Nilable<float> b_27{};
-            BareRuby::Nilable<int32_t> c_28{};
-            BareRuby::Nilable<int32_t> d_29{};
+            ::BareRuby::aot::Object* self_24{&main_object};
+            ::BareRuby::Nilable<int32_t> x_25{};
+            ::BareRuby::Nilable<int32_t> a_26{};
+            ::BareRuby::Nilable<float> b_27{};
+            ::BareRuby::Nilable<int32_t> c_28{};
+            ::BareRuby::Nilable<int32_t> d_29{};
             int32_t f_30{};
             int32_t h_31{};
-            BareRuby::Nilable<int32_t> i_32{};
-            BareRuby::Nilable<int32_t> arg_33{};
-            BareRuby::Nilable<int32_t> arg_34{};
+            ::BareRuby::Nilable<int32_t> i_32{};
+            ::BareRuby::Nilable<int32_t> arg_33{};
+            ::BareRuby::Nilable<int32_t> arg_34{};
             uint8_t arg_35{};
             bool arg_36{};
-            BareRuby::Nilable<int32_t> arg_37{};
-            x_25 = BareRuby::aot::pick_7(self_24, true, 0);
+            ::BareRuby::Nilable<int32_t> arg_37{};
+            x_25 = ::BareRuby::aot::pick_7(self_24, true, 0);
             if (x_25.present) {
-              a_26 = BareRuby::Nilable<int32_t>{true, BareRuby::aot::add_1(x_25.value, 1)};
+              a_26 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::add_1(x_25.value, 1)};
             } else {
-              a_26 = BareRuby::Nilable<int32_t>{};
+              a_26 = ::BareRuby::Nilable<int32_t>{};
             }
-            arg_33 = BareRuby::aot::pick_7(self_24, false, 3);
+            arg_33 = ::BareRuby::aot::pick_7(self_24, false, 3);
             if (arg_33.present) {
-              b_27 = BareRuby::Nilable<float>{true, BareRuby::aot::big_2(arg_33.value)};
+              b_27 = ::BareRuby::Nilable<float>{true, ::BareRuby::aot::big_2(arg_33.value)};
             } else {
-              b_27 = BareRuby::Nilable<float>{};
+              b_27 = ::BareRuby::Nilable<float>{};
             }
-            arg_35 = (arg_34 = BareRuby::aot::pick_7(self_24, true, 3), (arg_34.present ? static_cast<uint8_t>(BareRuby::aot::flag_3(arg_34.value)) : 2));
+            arg_35 = (arg_34 = ::BareRuby::aot::pick_7(self_24, true, 3), (arg_34.present ? static_cast<uint8_t>(::BareRuby::aot::flag_3(arg_34.value)) : 2));
             if (arg_35 != 2) {
-              c_28 = BareRuby::Nilable<int32_t>{true, BareRuby::aot::to_i_5(arg_35 == 1)};
+              c_28 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::to_i_5(arg_35 == 1)};
             } else {
-              c_28 = BareRuby::Nilable<int32_t>{};
+              c_28 = ::BareRuby::Nilable<int32_t>{};
             }
-            arg_36 = BareRuby::aot::pick_8(self_24, true);
+            arg_36 = ::BareRuby::aot::pick_8(self_24, true);
             if (arg_36) {
-              d_29 = BareRuby::Nilable<int32_t>{true, BareRuby::aot::size_6()};
+              d_29 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::size_6()};
             } else {
-              d_29 = BareRuby::Nilable<int32_t>{};
+              d_29 = ::BareRuby::Nilable<int32_t>{};
             }
-            f_30 = BareRuby::aot::add_1(4, 2);
+            f_30 = ::BareRuby::aot::add_1(4, 2);
             if (x_25.present) {
-              BareRuby::aot::none_4(x_25.value);
+              ::BareRuby::aot::none_4(x_25.value);
             }
             if (x_25.present) {
-              BareRuby::aot::add_1(x_25.value, 3);
+              ::BareRuby::aot::add_1(x_25.value, 3);
             }
-            arg_37 = BareRuby::aot::pick_7(self_24, true, 3);
+            arg_37 = ::BareRuby::aot::pick_7(self_24, true, 3);
             if (arg_37.present) {
-              BareRuby::aot::add_1(arg_37.value, 4);
+              ::BareRuby::aot::add_1(arg_37.value, 4);
             }
-            if (((x_25.present ? static_cast<uint8_t>(BareRuby::aot::flag_3(x_25.value)) : 2)) == 1) {
+            if (((x_25.present ? static_cast<uint8_t>(::BareRuby::aot::flag_3(x_25.value)) : 2)) == 1) {
               h_31 = 1;
             } else {
               h_31 = 2;
             }
-            i_32 = BareRuby::aot::last_9(self_24, false);
+            i_32 = ::BareRuby::aot::last_9(self_24, false);
           }
         }
       CPP
@@ -4625,9 +4625,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         void level_1(int32_t);
         bool level_set_2(int32_t, int32_t);
         bool level_set_3(int32_t);
-        BareRuby::Nilable<int32_t> pick_4(BareRuby::aot::Object*, bool, int32_t);
-        int32_t put_5(BareRuby::aot::Object*, int32_t);
-        void clear_6(BareRuby::aot::Object*);
+        ::BareRuby::Nilable<int32_t> pick_4(::BareRuby::aot::Object*, bool, int32_t);
+        int32_t put_5(::BareRuby::aot::Object*, int32_t);
+        void clear_6(::BareRuby::aot::Object*);
         void level_1(int32_t self_7) {
         }
         bool level_set_2(int32_t self_8, int32_t v_9) {
@@ -4636,26 +4636,26 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         bool level_set_3(int32_t self_10) {
           return false;
         }
-        BareRuby::Nilable<int32_t> pick_4(BareRuby::aot::Object* self_11, bool c_12, int32_t v_13) {
+        ::BareRuby::Nilable<int32_t> pick_4(::BareRuby::aot::Object* self_11, bool c_12, int32_t v_13) {
           if (c_12) {
-            return BareRuby::Nilable<int32_t>{true, v_13};
+            return ::BareRuby::Nilable<int32_t>{true, v_13};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
-        int32_t put_5(BareRuby::aot::Object* self_14, int32_t v_15) {
+        int32_t put_5(::BareRuby::aot::Object* self_14, int32_t v_15) {
           int32_t arg_16{};
-          return (arg_16 = v_15, BareRuby::aot::level_set_2(3, arg_16), arg_16);
+          return (arg_16 = v_15, ::BareRuby::aot::level_set_2(3, arg_16), arg_16);
         }
-        void clear_6(BareRuby::aot::Object* self_17) {
-          return static_cast<void>(BareRuby::aot::level_set_3(3));
+        void clear_6(::BareRuby::aot::Object* self_17) {
+          return static_cast<void>(::BareRuby::aot::level_set_3(3));
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_18{&main_object};
+            ::BareRuby::aot::Object* self_18{&main_object};
             int32_t a_19{};
             int32_t b_20{};
             int32_t c_21{};
@@ -4663,18 +4663,18 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             int32_t forwarded_23{};
             int32_t arg_24{};
             int32_t arg_25{};
-            a_19 = (BareRuby::aot::level_set_2(3, 2), 2);
-            b_20 = (arg_24 = ((BareRuby::aot::pick_4(self_18, true, 1)).present ? 4 : 5), arg_25 = ((BareRuby::aot::pick_4(self_18, true, 1)).present ? 6 : 7), BareRuby::aot::level_set_2(arg_24, arg_25), arg_25);
-            BareRuby::aot::level_set_2(4, ((BareRuby::aot::pick_4(self_18, true, 8)).present ? 9 : 10));
-            BareRuby::aot::level_set_2(4, 11);
-            c_21 = BareRuby::aot::put_5(self_18, 12);
-            BareRuby::aot::clear_6(self_18);
+            a_19 = (::BareRuby::aot::level_set_2(3, 2), 2);
+            b_20 = (arg_24 = ((::BareRuby::aot::pick_4(self_18, true, 1)).present ? 4 : 5), arg_25 = ((::BareRuby::aot::pick_4(self_18, true, 1)).present ? 6 : 7), ::BareRuby::aot::level_set_2(arg_24, arg_25), arg_25);
+            ::BareRuby::aot::level_set_2(4, ((::BareRuby::aot::pick_4(self_18, true, 8)).present ? 9 : 10));
+            ::BareRuby::aot::level_set_2(4, 11);
+            c_21 = ::BareRuby::aot::put_5(self_18, 12);
+            ::BareRuby::aot::clear_6(self_18);
             {
               forwarded_23 = 4;
-              BareRuby::aot::level_1(forwarded_23);
-              d_22 = (BareRuby::aot::level_set_2(forwarded_23, 13), 13);
+              ::BareRuby::aot::level_1(forwarded_23);
+              d_22 = (::BareRuby::aot::level_set_2(forwarded_23, 13), 13);
             }
-            BareRuby::aot::level_set_3(4);
+            ::BareRuby::aot::level_set_3(4);
           }
         }
       CPP
@@ -4723,7 +4723,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         int32_t level_1(int32_t);
         void level_set_2(int32_t, int32_t);
         bool level_set_3(int32_t);
-        BareRuby::Nilable<int32_t> pick_4(BareRuby::aot::Object*, bool, int32_t);
+        ::BareRuby::Nilable<int32_t> pick_4(::BareRuby::aot::Object*, bool, int32_t);
         int32_t level_1(int32_t self_5) {
           return 1;
         }
@@ -4732,87 +4732,87 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         bool level_set_3(int32_t v_8) {
           return false;
         }
-        BareRuby::Nilable<int32_t> pick_4(BareRuby::aot::Object* self_9, bool c_10, int32_t v_11) {
+        ::BareRuby::Nilable<int32_t> pick_4(::BareRuby::aot::Object* self_9, bool c_10, int32_t v_11) {
           if (c_10) {
-            return BareRuby::Nilable<int32_t>{true, v_11};
+            return ::BareRuby::Nilable<int32_t>{true, v_11};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_12{&main_object};
-            BareRuby::Nilable<int32_t> x_13{};
+            ::BareRuby::aot::Object* self_12{&main_object};
+            ::BareRuby::Nilable<int32_t> x_13{};
             int32_t a_14{};
             int32_t b_15{};
-            BareRuby::Nilable<int32_t> c_16{};
-            BareRuby::Nilable<int32_t> d_17{};
-            BareRuby::Nilable<int32_t> e_18{};
-            BareRuby::Nilable<int32_t> f_19{};
-            BareRuby::Nilable<int32_t> forwarded_20{};
-            BareRuby::Nilable<int32_t> forwarded_21{};
-            BareRuby::Nilable<int32_t> arg_22{};
+            ::BareRuby::Nilable<int32_t> c_16{};
+            ::BareRuby::Nilable<int32_t> d_17{};
+            ::BareRuby::Nilable<int32_t> e_18{};
+            ::BareRuby::Nilable<int32_t> f_19{};
+            ::BareRuby::Nilable<int32_t> forwarded_20{};
+            ::BareRuby::Nilable<int32_t> forwarded_21{};
+            ::BareRuby::Nilable<int32_t> arg_22{};
             int32_t arg_23{};
-            BareRuby::Nilable<int32_t> arg_24{};
+            ::BareRuby::Nilable<int32_t> arg_24{};
             int32_t arg_25{};
-            BareRuby::Nilable<int32_t> left_26{};
-            x_13 = BareRuby::aot::pick_4(self_12, true, 3);
+            ::BareRuby::Nilable<int32_t> left_26{};
+            x_13 = ::BareRuby::aot::pick_4(self_12, true, 3);
             if (x_13.present) {
-              a_14 = (BareRuby::aot::level_set_2(x_13.value, 1), 1);
+              a_14 = (::BareRuby::aot::level_set_2(x_13.value, 1), 1);
             } else {
-              a_14 = (BareRuby::aot::level_set_3(1), 1);
+              a_14 = (::BareRuby::aot::level_set_3(1), 1);
             }
-            arg_22 = BareRuby::aot::pick_4(self_12, false, 3);
-            arg_23 = ((BareRuby::aot::pick_4(self_12, true, 4)).present ? 5 : 6);
+            arg_22 = ::BareRuby::aot::pick_4(self_12, false, 3);
+            arg_23 = ((::BareRuby::aot::pick_4(self_12, true, 4)).present ? 5 : 6);
             if (arg_22.present) {
-              b_15 = (BareRuby::aot::level_set_2(arg_22.value, arg_23), arg_23);
+              b_15 = (::BareRuby::aot::level_set_2(arg_22.value, arg_23), arg_23);
             } else {
-              b_15 = (BareRuby::aot::level_set_3(arg_23), arg_23);
+              b_15 = (::BareRuby::aot::level_set_3(arg_23), arg_23);
             }
             if (x_13.present) {
-              BareRuby::aot::level_set_2(x_13.value, 2);
+              ::BareRuby::aot::level_set_2(x_13.value, 2);
             } else {
-              BareRuby::aot::level_set_3(2);
+              ::BareRuby::aot::level_set_3(2);
             }
             if (x_13.present) {
-              c_16 = BareRuby::Nilable<int32_t>{true, (BareRuby::aot::level_set_2(x_13.value, 7), 7)};
+              c_16 = ::BareRuby::Nilable<int32_t>{true, (::BareRuby::aot::level_set_2(x_13.value, 7), 7)};
             } else {
-              c_16 = BareRuby::Nilable<int32_t>{};
+              c_16 = ::BareRuby::Nilable<int32_t>{};
             }
-            arg_24 = BareRuby::aot::pick_4(self_12, false, 3);
+            arg_24 = ::BareRuby::aot::pick_4(self_12, false, 3);
             if (arg_24.present) {
-              d_17 = BareRuby::Nilable<int32_t>{true, (arg_25 = ((BareRuby::aot::pick_4(self_12, true, 4)).present ? 5 : 6), BareRuby::aot::level_set_2(arg_24.value, arg_25), arg_25)};
+              d_17 = ::BareRuby::Nilable<int32_t>{true, (arg_25 = ((::BareRuby::aot::pick_4(self_12, true, 4)).present ? 5 : 6), ::BareRuby::aot::level_set_2(arg_24.value, arg_25), arg_25)};
             } else {
-              d_17 = BareRuby::Nilable<int32_t>{};
+              d_17 = ::BareRuby::Nilable<int32_t>{};
             }
             if (x_13.present) {
-              BareRuby::aot::level_set_2(x_13.value, 8);
+              ::BareRuby::aot::level_set_2(x_13.value, 8);
             }
             {
               forwarded_20 = x_13;
-              if ((left_26 = (forwarded_20.present ? BareRuby::Nilable<int32_t>{true, BareRuby::aot::level_1(forwarded_20.value)} : BareRuby::Nilable<int32_t>{})).present) {
-                e_18 = BareRuby::Nilable<int32_t>{true, left_26.value};
+              if ((left_26 = (forwarded_20.present ? ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::level_1(forwarded_20.value)} : ::BareRuby::Nilable<int32_t>{})).present) {
+                e_18 = ::BareRuby::Nilable<int32_t>{true, left_26.value};
               } else {
                 if (forwarded_20.present) {
-                  e_18 = BareRuby::Nilable<int32_t>{true, (BareRuby::aot::level_set_2(forwarded_20.value, 9), 9)};
+                  e_18 = ::BareRuby::Nilable<int32_t>{true, (::BareRuby::aot::level_set_2(forwarded_20.value, 9), 9)};
                 } else {
-                  e_18 = BareRuby::Nilable<int32_t>{};
+                  e_18 = ::BareRuby::Nilable<int32_t>{};
                 }
               }
             }
             {
               forwarded_21 = x_13;
-              if (((forwarded_21.present ? BareRuby::Nilable<int32_t>{true, BareRuby::aot::level_1(forwarded_21.value)} : BareRuby::Nilable<int32_t>{})).present) {
+              if (((forwarded_21.present ? ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::level_1(forwarded_21.value)} : ::BareRuby::Nilable<int32_t>{})).present) {
                 if (forwarded_21.present) {
-                  f_19 = BareRuby::Nilable<int32_t>{true, (BareRuby::aot::level_set_2(forwarded_21.value, 10), 10)};
+                  f_19 = ::BareRuby::Nilable<int32_t>{true, (::BareRuby::aot::level_set_2(forwarded_21.value, 10), 10)};
                 } else {
-                  f_19 = BareRuby::Nilable<int32_t>{};
+                  f_19 = ::BareRuby::Nilable<int32_t>{};
                 }
               } else {
-                f_19 = BareRuby::Nilable<int32_t>{};
+                f_19 = ::BareRuby::Nilable<int32_t>{};
               }
             }
           }
@@ -4879,12 +4879,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         int32_t add_1(int32_t, int32_t);
         bool level_set_2(int32_t, int32_t);
         int32_t add_3(int32_t);
-        BareRuby::Nilable<int32_t> pick_4(BareRuby::aot::Object*, bool, int32_t);
-        int32_t both_5(BareRuby::aot::Object*, bool, bool);
-        BareRuby::Nilable<int32_t> safe_6(BareRuby::aot::Object*, bool, bool);
-        BareRuby::Nilable<int32_t> receiver_7(BareRuby::aot::Object*, bool, bool);
-        BareRuby::Nilable<int32_t> assign_8(BareRuby::aot::Object*, bool, bool);
-        int32_t never_9(BareRuby::aot::Object*, bool);
+        ::BareRuby::Nilable<int32_t> pick_4(::BareRuby::aot::Object*, bool, int32_t);
+        int32_t both_5(::BareRuby::aot::Object*, bool, bool);
+        ::BareRuby::Nilable<int32_t> safe_6(::BareRuby::aot::Object*, bool, bool);
+        ::BareRuby::Nilable<int32_t> receiver_7(::BareRuby::aot::Object*, bool, bool);
+        ::BareRuby::Nilable<int32_t> assign_8(::BareRuby::aot::Object*, bool, bool);
+        int32_t never_9(::BareRuby::aot::Object*, bool);
         int32_t add_1(int32_t self_10, int32_t a_11) {
           return a_11;
         }
@@ -4894,106 +4894,106 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         int32_t add_3(int32_t a_14) {
           return a_14;
         }
-        BareRuby::Nilable<int32_t> pick_4(BareRuby::aot::Object* self_15, bool c_16, int32_t v_17) {
+        ::BareRuby::Nilable<int32_t> pick_4(::BareRuby::aot::Object* self_15, bool c_16, int32_t v_17) {
           if (c_16) {
-            return BareRuby::Nilable<int32_t>{true, v_17};
+            return ::BareRuby::Nilable<int32_t>{true, v_17};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
-        int32_t both_5(BareRuby::aot::Object* self_18, bool c_19, bool d_20) {
+        int32_t both_5(::BareRuby::aot::Object* self_18, bool c_19, bool d_20) {
           int32_t x_21{};
-          BareRuby::Nilable<int32_t> arg_22{};
+          ::BareRuby::Nilable<int32_t> arg_22{};
           int32_t arg_23{};
-          arg_22 = BareRuby::aot::pick_4(self_18, c_19, 3);
+          arg_22 = ::BareRuby::aot::pick_4(self_18, c_19, 3);
           if (d_20) {
             return 1;
           } else {
             arg_23 = 2;
           }
           if (arg_22.present) {
-            x_21 = BareRuby::aot::add_1(arg_22.value, arg_23);
+            x_21 = ::BareRuby::aot::add_1(arg_22.value, arg_23);
           } else {
-            x_21 = BareRuby::aot::add_3(arg_23);
+            x_21 = ::BareRuby::aot::add_3(arg_23);
           }
           return x_21;
         }
-        BareRuby::Nilable<int32_t> safe_6(BareRuby::aot::Object* self_24, bool c_25, bool d_26) {
-          BareRuby::Nilable<int32_t> x_27{};
-          BareRuby::Nilable<int32_t> arg_28{};
+        ::BareRuby::Nilable<int32_t> safe_6(::BareRuby::aot::Object* self_24, bool c_25, bool d_26) {
+          ::BareRuby::Nilable<int32_t> x_27{};
+          ::BareRuby::Nilable<int32_t> arg_28{};
           int32_t arg_29{};
-          arg_28 = BareRuby::aot::pick_4(self_24, c_25, 3);
+          arg_28 = ::BareRuby::aot::pick_4(self_24, c_25, 3);
           if (arg_28.present) {
             if (d_26) {
-              return BareRuby::Nilable<int32_t>{true, 1};
+              return ::BareRuby::Nilable<int32_t>{true, 1};
             } else {
               arg_29 = 2;
             }
-            x_27 = BareRuby::Nilable<int32_t>{true, BareRuby::aot::add_1(arg_28.value, arg_29)};
+            x_27 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::add_1(arg_28.value, arg_29)};
           } else {
-            x_27 = BareRuby::Nilable<int32_t>{};
+            x_27 = ::BareRuby::Nilable<int32_t>{};
           }
           return x_27;
         }
-        BareRuby::Nilable<int32_t> receiver_7(BareRuby::aot::Object* self_30, bool c_31, bool d_32) {
-          BareRuby::Nilable<int32_t> arg_33{};
+        ::BareRuby::Nilable<int32_t> receiver_7(::BareRuby::aot::Object* self_30, bool c_31, bool d_32) {
+          ::BareRuby::Nilable<int32_t> arg_33{};
           if (c_31) {
             if (d_32) {
-              return BareRuby::Nilable<int32_t>{true, 1};
+              return ::BareRuby::Nilable<int32_t>{true, 1};
             } else {
-              arg_33 = BareRuby::Nilable<int32_t>{true, 2};
+              arg_33 = ::BareRuby::Nilable<int32_t>{true, 2};
             }
           } else {
-            arg_33 = BareRuby::Nilable<int32_t>{};
+            arg_33 = ::BareRuby::Nilable<int32_t>{};
           }
           if (arg_33.present) {
-            return BareRuby::Nilable<int32_t>{true, BareRuby::aot::add_1(arg_33.value, 3)};
+            return ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::add_1(arg_33.value, 3)};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
-        BareRuby::Nilable<int32_t> assign_8(BareRuby::aot::Object* self_34, bool c_35, bool d_36) {
-          BareRuby::Nilable<int32_t> arg_37{};
+        ::BareRuby::Nilable<int32_t> assign_8(::BareRuby::aot::Object* self_34, bool c_35, bool d_36) {
+          ::BareRuby::Nilable<int32_t> arg_37{};
           int32_t arg_38{};
-          arg_37 = BareRuby::aot::pick_4(self_34, c_35, 3);
+          arg_37 = ::BareRuby::aot::pick_4(self_34, c_35, 3);
           if (arg_37.present) {
             if (d_36) {
-              return BareRuby::Nilable<int32_t>{true, 1};
+              return ::BareRuby::Nilable<int32_t>{true, 1};
             } else {
               arg_38 = 2;
             }
-            return BareRuby::Nilable<int32_t>{true, (BareRuby::aot::level_set_2(arg_37.value, arg_38), arg_38)};
+            return ::BareRuby::Nilable<int32_t>{true, (::BareRuby::aot::level_set_2(arg_37.value, arg_38), arg_38)};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
-        int32_t never_9(BareRuby::aot::Object* self_39, bool d_40) {
+        int32_t never_9(::BareRuby::aot::Object* self_39, bool d_40) {
           return 4;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_41{&main_object};
+            ::BareRuby::aot::Object* self_41{&main_object};
             int32_t a_42{};
             int32_t b_43{};
-            BareRuby::Nilable<int32_t> c_44{};
-            BareRuby::Nilable<int32_t> d_45{};
-            BareRuby::Nilable<int32_t> e_46{};
-            BareRuby::Nilable<int32_t> f_47{};
-            BareRuby::Nilable<int32_t> g_48{};
-            BareRuby::Nilable<int32_t> h_49{};
+            ::BareRuby::Nilable<int32_t> c_44{};
+            ::BareRuby::Nilable<int32_t> d_45{};
+            ::BareRuby::Nilable<int32_t> e_46{};
+            ::BareRuby::Nilable<int32_t> f_47{};
+            ::BareRuby::Nilable<int32_t> g_48{};
+            ::BareRuby::Nilable<int32_t> h_49{};
             int32_t i_50{};
-            a_42 = BareRuby::aot::both_5(self_41, true, true);
-            b_43 = BareRuby::aot::both_5(self_41, false, false);
-            c_44 = BareRuby::aot::safe_6(self_41, true, true);
-            d_45 = BareRuby::aot::safe_6(self_41, false, true);
-            e_46 = BareRuby::aot::receiver_7(self_41, true, true);
-            f_47 = BareRuby::aot::receiver_7(self_41, false, true);
-            g_48 = BareRuby::aot::assign_8(self_41, true, false);
-            h_49 = BareRuby::aot::assign_8(self_41, false, true);
-            i_50 = BareRuby::aot::never_9(self_41, true);
+            a_42 = ::BareRuby::aot::both_5(self_41, true, true);
+            b_43 = ::BareRuby::aot::both_5(self_41, false, false);
+            c_44 = ::BareRuby::aot::safe_6(self_41, true, true);
+            d_45 = ::BareRuby::aot::safe_6(self_41, false, true);
+            e_46 = ::BareRuby::aot::receiver_7(self_41, true, true);
+            f_47 = ::BareRuby::aot::receiver_7(self_41, false, true);
+            g_48 = ::BareRuby::aot::assign_8(self_41, true, false);
+            h_49 = ::BareRuby::aot::assign_8(self_41, false, true);
+            i_50 = ::BareRuby::aot::never_9(self_41, true);
           }
         }
       CPP
@@ -5053,21 +5053,21 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        int32_t pick_1(BareRuby::aot::Object*, bool);
-        int32_t early_2(BareRuby::aot::Object*, int32_t);
-        int32_t loops_3(BareRuby::aot::Object*, bool);
-        int32_t choose_4(BareRuby::aot::Object*, bool);
-        int32_t pick_1(BareRuby::aot::Object* self_5, bool c_6) {
+        int32_t pick_1(::BareRuby::aot::Object*, bool);
+        int32_t early_2(::BareRuby::aot::Object*, int32_t);
+        int32_t loops_3(::BareRuby::aot::Object*, bool);
+        int32_t choose_4(::BareRuby::aot::Object*, bool);
+        int32_t pick_1(::BareRuby::aot::Object* self_5, bool c_6) {
           if (c_6) {
             return 1;
           } else {
             return 2;
           }
         }
-        int32_t early_2(BareRuby::aot::Object* self_7, int32_t n_8) {
+        int32_t early_2(::BareRuby::aot::Object* self_7, int32_t n_8) {
           return n_8;
         }
-        int32_t loops_3(BareRuby::aot::Object* self_9, bool c_10) {
+        int32_t loops_3(::BareRuby::aot::Object* self_9, bool c_10) {
           while (c_10) {
             break;
           }
@@ -5077,7 +5077,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           }
           return 3;
         }
-        int32_t choose_4(BareRuby::aot::Object* self_11, bool c_12) {
+        int32_t choose_4(::BareRuby::aot::Object* self_11, bool c_12) {
           if (c_12) {
             return 1;
           } else {
@@ -5087,13 +5087,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_13{&main_object};
-            BareRuby::aot::pick_1(self_13, true);
-            BareRuby::aot::early_2(self_13, 4);
-            BareRuby::aot::loops_3(self_13, true);
-            BareRuby::aot::choose_4(self_13, true);
+            ::BareRuby::aot::Object* self_13{&main_object};
+            ::BareRuby::aot::pick_1(self_13, true);
+            ::BareRuby::aot::early_2(self_13, 4);
+            ::BareRuby::aot::loops_3(self_13, true);
+            ::BareRuby::aot::choose_4(self_13, true);
           }
         }
       CPP
@@ -5153,24 +5153,24 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         namespace BareRuby::aot {
         struct Object {};
         bool NONE_4_initialized{};
-        bool yes_1(BareRuby::aot::Object*, bool);
-        int32_t take_2(BareRuby::aot::Object*, int32_t);
-        int32_t log_3(BareRuby::aot::Object*);
-        bool yes_1(BareRuby::aot::Object* self_5, bool c_6) {
+        bool yes_1(::BareRuby::aot::Object*, bool);
+        int32_t take_2(::BareRuby::aot::Object*, int32_t);
+        int32_t log_3(::BareRuby::aot::Object*);
+        bool yes_1(::BareRuby::aot::Object* self_5, bool c_6) {
           return c_6;
         }
-        int32_t take_2(BareRuby::aot::Object* self_7, int32_t n_8) {
+        int32_t take_2(::BareRuby::aot::Object* self_7, int32_t n_8) {
           return n_8;
         }
-        int32_t log_3(BareRuby::aot::Object* self_9) {
+        int32_t log_3(::BareRuby::aot::Object* self_9) {
           return 1;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_10{&main_object};
+            ::BareRuby::aot::Object* self_10{&main_object};
             bool b_11{};
             int32_t c_12{};
             bool d_13{};
@@ -5178,27 +5178,27 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             int32_t g_15{};
             int32_t h_16{};
             int32_t i_17{};
-            BareRuby::aot::NONE_4_initialized = true;
+            ::BareRuby::aot::NONE_4_initialized = true;
             b_11 = false;
             c_12 = 5;
             d_13 = true;
-            BareRuby::aot::log_3(self_10);
-            if (BareRuby::aot::yes_1(self_10, false)) {
+            ::BareRuby::aot::log_3(self_10);
+            if (::BareRuby::aot::yes_1(self_10, false)) {
               f_14 = 4;
             } else {
               f_14 = 5;
             }
-            if (BareRuby::aot::yes_1(self_10, true)) {
+            if (::BareRuby::aot::yes_1(self_10, true)) {
               f_14 = 6;
             } else {
-              BareRuby::aot::log_3(self_10);
+              ::BareRuby::aot::log_3(self_10);
               f_14 = 7;
             }
-            g_15 = BareRuby::aot::take_2(self_10, 8);
-            h_16 = BareRuby::aot::take_2(self_10, (BareRuby::aot::log_3(self_10), 9));
-            i_17 = BareRuby::aot::take_2(self_10, BareRuby::aot::log_3(self_10));
-            BareRuby::aot::log_3(self_10);
-            BareRuby::aot::log_3(self_10);
+            g_15 = ::BareRuby::aot::take_2(self_10, 8);
+            h_16 = ::BareRuby::aot::take_2(self_10, (::BareRuby::aot::log_3(self_10), 9));
+            i_17 = ::BareRuby::aot::take_2(self_10, ::BareRuby::aot::log_3(self_10));
+            ::BareRuby::aot::log_3(self_10);
+            ::BareRuby::aot::log_3(self_10);
           }
         }
       CPP
@@ -5242,27 +5242,27 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         namespace BareRuby::aot {
         struct Object {};
         int32_t add_1(int32_t, int32_t);
-        int32_t log_2(BareRuby::aot::Object*);
-        BareRuby::Nilable<int32_t> maybe_3(BareRuby::aot::Object*, bool);
-        int32_t safe_4(BareRuby::aot::Object*, bool);
-        int32_t both_5(BareRuby::aot::Object*, bool);
-        int32_t picked_6(BareRuby::aot::Object*, bool);
+        int32_t log_2(::BareRuby::aot::Object*);
+        ::BareRuby::Nilable<int32_t> maybe_3(::BareRuby::aot::Object*, bool);
+        int32_t safe_4(::BareRuby::aot::Object*, bool);
+        int32_t both_5(::BareRuby::aot::Object*, bool);
+        int32_t picked_6(::BareRuby::aot::Object*, bool);
         int32_t add_1(int32_t self_7, int32_t n_8) {
           return n_8;
         }
-        int32_t log_2(BareRuby::aot::Object* self_9) {
+        int32_t log_2(::BareRuby::aot::Object* self_9) {
           return 1;
         }
-        BareRuby::Nilable<int32_t> maybe_3(BareRuby::aot::Object* self_10, bool c_11) {
+        ::BareRuby::Nilable<int32_t> maybe_3(::BareRuby::aot::Object* self_10, bool c_11) {
           if (c_11) {
-            return BareRuby::Nilable<int32_t>{true, 1};
+            return ::BareRuby::Nilable<int32_t>{true, 1};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
-        int32_t safe_4(BareRuby::aot::Object* self_12, bool c_13) {
-          BareRuby::Nilable<int32_t> arg_14{};
-          arg_14 = BareRuby::aot::maybe_3(self_12, c_13);
+        int32_t safe_4(::BareRuby::aot::Object* self_12, bool c_13) {
+          ::BareRuby::Nilable<int32_t> arg_14{};
+          arg_14 = ::BareRuby::aot::maybe_3(self_12, c_13);
           if (arg_14.present) {
             {
               return 2;
@@ -5270,35 +5270,35 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           }
           return 3;
         }
-        int32_t both_5(BareRuby::aot::Object* self_15, bool c_16) {
-          BareRuby::aot::maybe_3(self_15, c_16);
+        int32_t both_5(::BareRuby::aot::Object* self_15, bool c_16) {
+          ::BareRuby::aot::maybe_3(self_15, c_16);
           {
             return 4;
           }
         }
-        int32_t picked_6(BareRuby::aot::Object* self_17, bool c_18) {
+        int32_t picked_6(::BareRuby::aot::Object* self_17, bool c_18) {
           int32_t arg_19{};
           int32_t arg_20{};
-          BareRuby::Nilable<int32_t> arg_21{};
-          arg_19 = BareRuby::aot::log_2(self_17);
-          arg_21 = BareRuby::aot::maybe_3(self_17, c_18);
+          ::BareRuby::Nilable<int32_t> arg_21{};
+          arg_19 = ::BareRuby::aot::log_2(self_17);
+          arg_21 = ::BareRuby::aot::maybe_3(self_17, c_18);
           if (arg_21.present) {
             {
               return 5;
             }
           }
           arg_20 = 2;
-          return BareRuby::aot::add_1(arg_19, arg_20);
+          return ::BareRuby::aot::add_1(arg_19, arg_20);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_22{&main_object};
-            BareRuby::aot::safe_4(self_22, true);
-            BareRuby::aot::both_5(self_22, true);
-            BareRuby::aot::picked_6(self_22, true);
+            ::BareRuby::aot::Object* self_22{&main_object};
+            ::BareRuby::aot::safe_4(self_22, true);
+            ::BareRuby::aot::both_5(self_22, true);
+            ::BareRuby::aot::picked_6(self_22, true);
           }
         }
       CPP
@@ -5394,41 +5394,41 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::Nilable<int32_t> value_17{};
+        ::BareRuby::Nilable<int32_t> value_17{};
         bool value_17_initialized{};
-        int32_t log_1(BareRuby::aot::Object*);
-        int32_t argument_2(BareRuby::aot::Object*, int32_t);
-        int32_t receiver_3(BareRuby::aot::Object*);
-        int32_t assigned_4(BareRuby::aot::Object*);
-        int32_t expanded_5(BareRuby::aot::Object*, int32_t);
-        int32_t left_6(BareRuby::aot::Object*);
-        int32_t predicate_7(BareRuby::aot::Object*);
-        int32_t chosen_8(BareRuby::aot::Object*, bool);
-        int32_t picked_9(BareRuby::aot::Object*, bool);
-        int32_t second_10(BareRuby::aot::Object*, bool);
-        int32_t looped_11(BareRuby::aot::Object*);
-        int32_t stopped_12(BareRuby::aot::Object*);
-        int32_t omitted_13(BareRuby::aot::Object*);
-        BareRuby::Nilable<int32_t> returned_14(BareRuby::aot::Object*);
+        int32_t log_1(::BareRuby::aot::Object*);
+        int32_t argument_2(::BareRuby::aot::Object*, int32_t);
+        int32_t receiver_3(::BareRuby::aot::Object*);
+        int32_t assigned_4(::BareRuby::aot::Object*);
+        int32_t expanded_5(::BareRuby::aot::Object*, int32_t);
+        int32_t left_6(::BareRuby::aot::Object*);
+        int32_t predicate_7(::BareRuby::aot::Object*);
+        int32_t chosen_8(::BareRuby::aot::Object*, bool);
+        int32_t picked_9(::BareRuby::aot::Object*, bool);
+        int32_t second_10(::BareRuby::aot::Object*, bool);
+        int32_t looped_11(::BareRuby::aot::Object*);
+        int32_t stopped_12(::BareRuby::aot::Object*);
+        int32_t omitted_13(::BareRuby::aot::Object*);
+        ::BareRuby::Nilable<int32_t> returned_14(::BareRuby::aot::Object*);
         int32_t get_15();
         int32_t set_16();
-        int32_t log_1(BareRuby::aot::Object* self_18) {
+        int32_t log_1(::BareRuby::aot::Object* self_18) {
           return 1;
         }
-        int32_t argument_2(BareRuby::aot::Object* self_19, int32_t n_20) {
-          BareRuby::aot::log_1(self_19);
+        int32_t argument_2(::BareRuby::aot::Object* self_19, int32_t n_20) {
+          ::BareRuby::aot::log_1(self_19);
           {
             return 2;
           }
         }
-        int32_t receiver_3(BareRuby::aot::Object* self_21) {
+        int32_t receiver_3(::BareRuby::aot::Object* self_21) {
           return 3;
         }
-        int32_t assigned_4(BareRuby::aot::Object* self_22) {
+        int32_t assigned_4(::BareRuby::aot::Object* self_22) {
           return 4;
         }
-        int32_t expanded_5(BareRuby::aot::Object* self_23, int32_t n_24) {
-          BareRuby::aot::Object* self_25{};
+        int32_t expanded_5(::BareRuby::aot::Object* self_23, int32_t n_24) {
+          ::BareRuby::aot::Object* self_25{};
           {
             self_25 = self_23;
             {
@@ -5436,13 +5436,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             }
           }
         }
-        int32_t left_6(BareRuby::aot::Object* self_26) {
+        int32_t left_6(::BareRuby::aot::Object* self_26) {
           return 5;
         }
-        int32_t predicate_7(BareRuby::aot::Object* self_27) {
+        int32_t predicate_7(::BareRuby::aot::Object* self_27) {
           return 6;
         }
-        int32_t chosen_8(BareRuby::aot::Object* self_28, bool c_29) {
+        int32_t chosen_8(::BareRuby::aot::Object* self_28, bool c_29) {
           int32_t x_30{};
           x_30 = 0;
           if (c_29) {
@@ -5452,7 +5452,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           }
           return x_30;
         }
-        int32_t picked_9(BareRuby::aot::Object* self_31, bool c_32) {
+        int32_t picked_9(::BareRuby::aot::Object* self_31, bool c_32) {
           if (c_32) {
             return 1;
           } else {
@@ -5461,7 +5461,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             }
           }
         }
-        int32_t second_10(BareRuby::aot::Object* self_33, bool c_34) {
+        int32_t second_10(::BareRuby::aot::Object* self_33, bool c_34) {
           if (!(c_34)) {
             {
               return 9;
@@ -5469,22 +5469,22 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           }
           return 1;
         }
-        int32_t looped_11(BareRuby::aot::Object* self_35) {
+        int32_t looped_11(::BareRuby::aot::Object* self_35) {
           while (true) {
             return 10;
           }
         }
-        int32_t stopped_12(BareRuby::aot::Object* self_36) {
+        int32_t stopped_12(::BareRuby::aot::Object* self_36) {
           while (true) {
             break;
           }
           return 11;
         }
-        int32_t omitted_13(BareRuby::aot::Object* self_37) {
+        int32_t omitted_13(::BareRuby::aot::Object* self_37) {
           return 12;
         }
-        BareRuby::Nilable<int32_t> returned_14(BareRuby::aot::Object* self_38) {
-          return BareRuby::Nilable<int32_t>{true, 13};
+        ::BareRuby::Nilable<int32_t> returned_14(::BareRuby::aot::Object* self_38) {
+          return ::BareRuby::Nilable<int32_t>{true, 13};
         }
         int32_t get_15() {
           if (value_17_initialized && value_17.present) {
@@ -5494,29 +5494,29 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           }
         }
         int32_t set_16() {
-          return (value_17 = BareRuby::Nilable<int32_t>{true, 15}, value_17_initialized = true, value_17.value);
+          return (value_17 = ::BareRuby::Nilable<int32_t>{true, 15}, value_17_initialized = true, value_17.value);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_39{&main_object};
-            BareRuby::aot::argument_2(self_39, 1);
-            BareRuby::aot::receiver_3(self_39);
-            BareRuby::aot::assigned_4(self_39);
-            BareRuby::aot::expanded_5(self_39, 1);
-            BareRuby::aot::left_6(self_39);
-            BareRuby::aot::predicate_7(self_39);
-            BareRuby::aot::chosen_8(self_39, true);
-            BareRuby::aot::picked_9(self_39, true);
-            BareRuby::aot::second_10(self_39, true);
-            BareRuby::aot::looped_11(self_39);
-            BareRuby::aot::stopped_12(self_39);
-            BareRuby::aot::omitted_13(self_39);
-            BareRuby::aot::returned_14(self_39);
-            BareRuby::aot::get_15();
-            BareRuby::aot::set_16();
+            ::BareRuby::aot::Object* self_39{&main_object};
+            ::BareRuby::aot::argument_2(self_39, 1);
+            ::BareRuby::aot::receiver_3(self_39);
+            ::BareRuby::aot::assigned_4(self_39);
+            ::BareRuby::aot::expanded_5(self_39, 1);
+            ::BareRuby::aot::left_6(self_39);
+            ::BareRuby::aot::predicate_7(self_39);
+            ::BareRuby::aot::chosen_8(self_39, true);
+            ::BareRuby::aot::picked_9(self_39, true);
+            ::BareRuby::aot::second_10(self_39, true);
+            ::BareRuby::aot::looped_11(self_39);
+            ::BareRuby::aot::stopped_12(self_39);
+            ::BareRuby::aot::omitted_13(self_39);
+            ::BareRuby::aot::returned_14(self_39);
+            ::BareRuby::aot::get_15();
+            ::BareRuby::aot::set_16();
           }
         }
       CPP
@@ -5562,48 +5562,48 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        bool yes_1(BareRuby::aot::Object*, bool);
-        int32_t take_2(BareRuby::aot::Object*, int32_t);
-        bool yes_1(BareRuby::aot::Object* self_3, bool c_4) {
+        bool yes_1(::BareRuby::aot::Object*, bool);
+        int32_t take_2(::BareRuby::aot::Object*, int32_t);
+        bool yes_1(::BareRuby::aot::Object* self_3, bool c_4) {
           return c_4;
         }
-        int32_t take_2(BareRuby::aot::Object* self_5, int32_t n_6) {
+        int32_t take_2(::BareRuby::aot::Object* self_5, int32_t n_6) {
           return n_6;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_7{&main_object};
+            ::BareRuby::aot::Object* self_7{&main_object};
             int32_t x_8{};
             x_8 = 1;
             goto end_1;
           }
           end_1:;
           {
-            BareRuby::aot::Object* self_9{&main_object};
+            ::BareRuby::aot::Object* self_9{&main_object};
             int32_t a_10{};
             int32_t b_11{};
-            BareRuby::aot::Object* self_12{};
+            ::BareRuby::aot::Object* self_12{};
             a_10 = 1;
-            if (BareRuby::aot::yes_1(self_9, false)) {
+            if (::BareRuby::aot::yes_1(self_9, false)) {
               goto end_2;
             }
-            while (BareRuby::aot::yes_1(self_9, false)) {
-              BareRuby::aot::take_2(self_9, 2);
+            while (::BareRuby::aot::yes_1(self_9, false)) {
+              ::BareRuby::aot::take_2(self_9, 2);
               goto end_2;
             }
             {
               self_12 = self_9;
               {
-                if (BareRuby::aot::yes_1(self_9, false)) {
+                if (::BareRuby::aot::yes_1(self_9, false)) {
                   goto end_2;
                 }
               }
             }
             b_11 = 3;
-            BareRuby::aot::take_2(self_9, 4);
+            ::BareRuby::aot::take_2(self_9, 4);
             goto end_2;
           }
           end_2:;
@@ -6419,45 +6419,45 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {
-          BareRuby::Nilable<int32_t> count{};
+          ::BareRuby::Nilable<int32_t> count{};
           uint8_t switch_{2};
-          BareRuby::Nilable<float> switch__{};
+          ::BareRuby::Nilable<float> switch__{};
           bool kind{};
-          BareRuby::Nilable<float> rate{};
+          ::BareRuby::Nilable<float> rate{};
         };
-        int32_t bump_1(BareRuby::aot::Object*, int32_t);
-        BareRuby::Nilable<int32_t> count_2(BareRuby::aot::Object*);
-        int32_t add_3(BareRuby::aot::Object*, BareRuby::Nilable<int32_t>, int32_t);
-        int32_t bump_1(BareRuby::aot::Object* self_4, int32_t n_5) {
-          return (self_4->count = BareRuby::Nilable<int32_t>{true, n_5}).value;
+        int32_t bump_1(::BareRuby::aot::Object*, int32_t);
+        ::BareRuby::Nilable<int32_t> count_2(::BareRuby::aot::Object*);
+        int32_t add_3(::BareRuby::aot::Object*, ::BareRuby::Nilable<int32_t>, int32_t);
+        int32_t bump_1(::BareRuby::aot::Object* self_4, int32_t n_5) {
+          return (self_4->count = ::BareRuby::Nilable<int32_t>{true, n_5}).value;
         }
-        BareRuby::Nilable<int32_t> count_2(BareRuby::aot::Object* self_6) {
+        ::BareRuby::Nilable<int32_t> count_2(::BareRuby::aot::Object* self_6) {
           return self_6->count;
         }
-        int32_t add_3(BareRuby::aot::Object* self_7, BareRuby::Nilable<int32_t> a_8, int32_t b_9) {
+        int32_t add_3(::BareRuby::aot::Object* self_7, ::BareRuby::Nilable<int32_t> a_8, int32_t b_9) {
           return b_9;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_10{&main_object};
-            BareRuby::Nilable<int32_t> a_11{};
+            ::BareRuby::aot::Object* self_10{&main_object};
+            ::BareRuby::Nilable<int32_t> a_11{};
             int32_t b_12{};
             float c_13{};
             int32_t e_14{};
             bool f_15{};
             int32_t g_16{};
-            BareRuby::Nilable<int32_t> arg_17{};
+            ::BareRuby::Nilable<int32_t> arg_17{};
             int32_t arg_18{};
-            self_10->count = BareRuby::Nilable<int32_t>{true, 1};
+            self_10->count = ::BareRuby::Nilable<int32_t>{true, 1};
             self_10->switch_ = static_cast<uint8_t>(true);
-            self_10->switch__ = BareRuby::Nilable<float>{true, 2.5f};
+            self_10->switch__ = ::BareRuby::Nilable<float>{true, 2.5f};
             self_10->kind = true;
-            a_11 = BareRuby::aot::count_2(self_10);
-            b_12 = BareRuby::aot::bump_1(self_10, 4);
-            c_13 = (self_10->rate = BareRuby::Nilable<float>{true, 2.5f}).value;
+            a_11 = ::BareRuby::aot::count_2(self_10);
+            b_12 = ::BareRuby::aot::bump_1(self_10, 4);
+            c_13 = (self_10->rate = ::BareRuby::Nilable<float>{true, 2.5f}).value;
             if (self_10->switch_ == 1) {
               e_14 = 1;
             } else {
@@ -6468,7 +6468,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             } else {
               f_15 = false;
             }
-            g_16 = (arg_17 = self_10->count, arg_18 = BareRuby::aot::bump_1(self_10, 5), BareRuby::aot::add_3(self_10, arg_17, arg_18));
+            g_16 = (arg_17 = self_10->count, arg_18 = ::BareRuby::aot::bump_1(self_10, 5), ::BareRuby::aot::add_3(self_10, arg_17, arg_18));
           }
         }
       CPP
@@ -6514,24 +6514,24 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::Nilable<int32_t> count_6{};
+        ::BareRuby::Nilable<int32_t> count_6{};
         uint8_t flag_7{2};
-        BareRuby::Nilable<float> count_8{};
+        ::BareRuby::Nilable<float> count_8{};
         bool kind_9{};
-        BareRuby::Nilable<int32_t> count_1();
+        ::BareRuby::Nilable<int32_t> count_1();
         int32_t add_2(int32_t);
         void unset_3();
-        BareRuby::Nilable<float> count_4();
+        ::BareRuby::Nilable<float> count_4();
         bool kind_p_5();
-        BareRuby::Nilable<int32_t> count_1() {
+        ::BareRuby::Nilable<int32_t> count_1() {
           return count_6;
         }
         int32_t add_2(int32_t n_10) {
-          return (count_6 = BareRuby::Nilable<int32_t>{true, n_10}).value;
+          return (count_6 = ::BareRuby::Nilable<int32_t>{true, n_10}).value;
         }
         void unset_3() {
         }
-        BareRuby::Nilable<float> count_4() {
+        ::BareRuby::Nilable<float> count_4() {
           return count_8;
         }
         bool kind_p_5() {
@@ -6544,30 +6544,30 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_11{&main_object};
-            BareRuby::Nilable<int32_t> a_12{};
+            ::BareRuby::aot::Object* self_11{&main_object};
+            ::BareRuby::Nilable<int32_t> a_12{};
             int32_t b_13{};
-            BareRuby::Nilable<float> c_14{};
+            ::BareRuby::Nilable<float> c_14{};
             bool e_15{};
-            BareRuby::Nilable<int32_t> f_16{};
+            ::BareRuby::Nilable<int32_t> f_16{};
             {
-              BareRuby::aot::count_6 = BareRuby::Nilable<int32_t>{true, 1};
-              BareRuby::aot::flag_7 = static_cast<uint8_t>(true);
+              ::BareRuby::aot::count_6 = ::BareRuby::Nilable<int32_t>{true, 1};
+              ::BareRuby::aot::flag_7 = static_cast<uint8_t>(true);
             }
             {
-              BareRuby::aot::count_8 = BareRuby::Nilable<float>{true, 2.5f};
+              ::BareRuby::aot::count_8 = ::BareRuby::Nilable<float>{true, 2.5f};
             }
             {
-              BareRuby::aot::kind_9 = true;
+              ::BareRuby::aot::kind_9 = true;
             }
-            a_12 = BareRuby::aot::count_1();
-            b_13 = BareRuby::aot::add_2(4);
-            c_14 = BareRuby::aot::count_4();
-            BareRuby::aot::unset_3();
-            e_15 = BareRuby::aot::kind_p_5();
-            f_16 = BareRuby::aot::count_1();
+            a_12 = ::BareRuby::aot::count_1();
+            b_13 = ::BareRuby::aot::add_2(4);
+            c_14 = ::BareRuby::aot::count_4();
+            ::BareRuby::aot::unset_3();
+            e_15 = ::BareRuby::aot::kind_p_5();
+            f_16 = ::BareRuby::aot::count_1();
           }
         }
       CPP
@@ -6611,12 +6611,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_4{&main_object};
+            ::BareRuby::aot::Object* self_4{&main_object};
             int32_t b_5{};
-            BareRuby::aot::tag_1(5);
-            b_5 = BareRuby::aot::note_2();
+            ::BareRuby::aot::tag_1(5);
+            b_5 = ::BareRuby::aot::note_2();
           }
         }
       CPP
@@ -6718,73 +6718,73 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         struct Led_2;
         struct Object {};
         struct Pin_1 {
-          BareRuby::Nilable<int32_t> number{};
+          ::BareRuby::Nilable<int32_t> number{};
           uint8_t switch_{2};
         };
         struct Led_2 {
-          BareRuby::Nilable<int32_t> level{};
+          ::BareRuby::Nilable<int32_t> level{};
         };
-        void initialize_3(BareRuby::aot::Led_2*);
-        BareRuby::aot::Pin_1* new_4(BareRuby::aot::Pin_1*, int32_t);
-        BareRuby::aot::Led_2* new_5(BareRuby::aot::Led_2*);
-        BareRuby::Nilable<int32_t> number_6(BareRuby::aot::Pin_1*);
-        bool initialize_7(BareRuby::aot::Pin_1*, int32_t);
-        uint8_t on_p_8(BareRuby::aot::Pin_1*);
-        uint8_t label_9(BareRuby::aot::Pin_1*);
-        BareRuby::Nilable<int32_t> level_10(BareRuby::aot::Led_2*);
-        int32_t level_set_11(BareRuby::aot::Led_2*, int32_t);
-        void initialize_3(BareRuby::aot::Led_2* self_12) {
+        void initialize_3(::BareRuby::aot::Led_2*);
+        ::BareRuby::aot::Pin_1* new_4(::BareRuby::aot::Pin_1*, int32_t);
+        ::BareRuby::aot::Led_2* new_5(::BareRuby::aot::Led_2*);
+        ::BareRuby::Nilable<int32_t> number_6(::BareRuby::aot::Pin_1*);
+        bool initialize_7(::BareRuby::aot::Pin_1*, int32_t);
+        uint8_t on_p_8(::BareRuby::aot::Pin_1*);
+        uint8_t label_9(::BareRuby::aot::Pin_1*);
+        ::BareRuby::Nilable<int32_t> level_10(::BareRuby::aot::Led_2*);
+        int32_t level_set_11(::BareRuby::aot::Led_2*, int32_t);
+        void initialize_3(::BareRuby::aot::Led_2* self_12) {
         }
-        BareRuby::aot::Pin_1* new_4(BareRuby::aot::Pin_1* region_13, int32_t forwarded_14) {
-          *region_13 = BareRuby::aot::Pin_1{};
-          BareRuby::aot::initialize_7(region_13, forwarded_14);
+        ::BareRuby::aot::Pin_1* new_4(::BareRuby::aot::Pin_1* region_13, int32_t forwarded_14) {
+          *region_13 = ::BareRuby::aot::Pin_1{};
+          ::BareRuby::aot::initialize_7(region_13, forwarded_14);
           return region_13;
         }
-        BareRuby::aot::Led_2* new_5(BareRuby::aot::Led_2* region_15) {
-          *region_15 = BareRuby::aot::Led_2{};
-          BareRuby::aot::initialize_3(region_15);
+        ::BareRuby::aot::Led_2* new_5(::BareRuby::aot::Led_2* region_15) {
+          *region_15 = ::BareRuby::aot::Led_2{};
+          ::BareRuby::aot::initialize_3(region_15);
           return region_15;
         }
-        BareRuby::Nilable<int32_t> number_6(BareRuby::aot::Pin_1* self_16) {
+        ::BareRuby::Nilable<int32_t> number_6(::BareRuby::aot::Pin_1* self_16) {
           return self_16->number;
         }
-        bool initialize_7(BareRuby::aot::Pin_1* self_17, int32_t number_18) {
-          self_17->number = BareRuby::Nilable<int32_t>{true, number_18};
+        bool initialize_7(::BareRuby::aot::Pin_1* self_17, int32_t number_18) {
+          self_17->number = ::BareRuby::Nilable<int32_t>{true, number_18};
           return ((self_17->switch_ = static_cast<uint8_t>(true)) == 1);
         }
-        uint8_t on_p_8(BareRuby::aot::Pin_1* self_19) {
+        uint8_t on_p_8(::BareRuby::aot::Pin_1* self_19) {
           return self_19->switch_;
         }
-        uint8_t label_9(BareRuby::aot::Pin_1* self_20) {
-          return BareRuby::aot::on_p_8(self_20);
+        uint8_t label_9(::BareRuby::aot::Pin_1* self_20) {
+          return ::BareRuby::aot::on_p_8(self_20);
         }
-        BareRuby::Nilable<int32_t> level_10(BareRuby::aot::Led_2* self_21) {
+        ::BareRuby::Nilable<int32_t> level_10(::BareRuby::aot::Led_2* self_21) {
           return self_21->level;
         }
-        int32_t level_set_11(BareRuby::aot::Led_2* self_22, int32_t forwarded_23) {
-          return (self_22->level = BareRuby::Nilable<int32_t>{true, forwarded_23}).value;
+        int32_t level_set_11(::BareRuby::aot::Led_2* self_22, int32_t forwarded_23) {
+          return (self_22->level = ::BareRuby::Nilable<int32_t>{true, forwarded_23}).value;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_24{&main_object};
-            BareRuby::aot::Pin_1* pin_25{};
-            BareRuby::aot::Led_2* led_26{};
-            BareRuby::Nilable<int32_t> a_27{};
-            BareRuby::Nilable<int32_t> b_28{};
-            BareRuby::Nilable<int32_t> c_29{};
+            ::BareRuby::aot::Object* self_24{&main_object};
+            ::BareRuby::aot::Pin_1* pin_25{};
+            ::BareRuby::aot::Led_2* led_26{};
+            ::BareRuby::Nilable<int32_t> a_27{};
+            ::BareRuby::Nilable<int32_t> b_28{};
+            ::BareRuby::Nilable<int32_t> c_29{};
             uint8_t d_30{2};
-            BareRuby::aot::Pin_1 region_31{};
-            BareRuby::aot::Led_2 region_32{};
-            pin_25 = BareRuby::aot::new_4(&region_31, 4);
-            led_26 = BareRuby::aot::new_5(&region_32);
-            a_27 = BareRuby::aot::number_6(pin_25);
-            b_28 = BareRuby::aot::level_10(led_26);
-            BareRuby::aot::level_set_11(led_26, 7);
-            c_29 = BareRuby::aot::level_10(led_26);
-            d_30 = BareRuby::aot::label_9(pin_25);
+            ::BareRuby::aot::Pin_1 region_31{};
+            ::BareRuby::aot::Led_2 region_32{};
+            pin_25 = ::BareRuby::aot::new_4(&region_31, 4);
+            led_26 = ::BareRuby::aot::new_5(&region_32);
+            a_27 = ::BareRuby::aot::number_6(pin_25);
+            b_28 = ::BareRuby::aot::level_10(led_26);
+            ::BareRuby::aot::level_set_11(led_26, 7);
+            c_29 = ::BareRuby::aot::level_10(led_26);
+            d_30 = ::BareRuby::aot::label_9(pin_25);
           }
         }
       CPP
@@ -6826,57 +6826,57 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         struct Pin_1;
         struct Object {};
         struct Pin_1 {
-          BareRuby::Nilable<int32_t> number{};
+          ::BareRuby::Nilable<int32_t> number{};
           uint8_t on{2};
         };
-        BareRuby::aot::Pin_1* new_2(BareRuby::aot::Pin_1*, int32_t, bool);
-        BareRuby::Nilable<int32_t> number_3(BareRuby::aot::Pin_1*);
-        bool initialize_4(BareRuby::aot::Pin_1*, int32_t, bool);
-        uint8_t on_p_5(BareRuby::aot::Pin_1*);
-        BareRuby::Nilable<int32_t> last_6(BareRuby::aot::Object*, BareRuby::Nilable<int32_t>, BareRuby::Nilable<int32_t>);
-        BareRuby::aot::Pin_1* new_2(BareRuby::aot::Pin_1* region_7, int32_t forwarded_8, bool forwarded_9) {
+        ::BareRuby::aot::Pin_1* new_2(::BareRuby::aot::Pin_1*, int32_t, bool);
+        ::BareRuby::Nilable<int32_t> number_3(::BareRuby::aot::Pin_1*);
+        bool initialize_4(::BareRuby::aot::Pin_1*, int32_t, bool);
+        uint8_t on_p_5(::BareRuby::aot::Pin_1*);
+        ::BareRuby::Nilable<int32_t> last_6(::BareRuby::aot::Object*, ::BareRuby::Nilable<int32_t>, ::BareRuby::Nilable<int32_t>);
+        ::BareRuby::aot::Pin_1* new_2(::BareRuby::aot::Pin_1* region_7, int32_t forwarded_8, bool forwarded_9) {
           int32_t arg_10{};
           bool arg_11{};
           arg_10 = forwarded_8;
           arg_11 = forwarded_9;
-          *region_7 = BareRuby::aot::Pin_1{};
-          BareRuby::aot::initialize_4(region_7, arg_10, arg_11);
+          *region_7 = ::BareRuby::aot::Pin_1{};
+          ::BareRuby::aot::initialize_4(region_7, arg_10, arg_11);
           return region_7;
         }
-        BareRuby::Nilable<int32_t> number_3(BareRuby::aot::Pin_1* self_12) {
+        ::BareRuby::Nilable<int32_t> number_3(::BareRuby::aot::Pin_1* self_12) {
           return self_12->number;
         }
-        bool initialize_4(BareRuby::aot::Pin_1* self_13, int32_t number_14, bool on_15) {
-          self_13->number = BareRuby::Nilable<int32_t>{true, number_14};
+        bool initialize_4(::BareRuby::aot::Pin_1* self_13, int32_t number_14, bool on_15) {
+          self_13->number = ::BareRuby::Nilable<int32_t>{true, number_14};
           return ((self_13->on = static_cast<uint8_t>(on_15)) == 1);
         }
-        uint8_t on_p_5(BareRuby::aot::Pin_1* self_16) {
+        uint8_t on_p_5(::BareRuby::aot::Pin_1* self_16) {
           return self_16->on;
         }
-        BareRuby::Nilable<int32_t> last_6(BareRuby::aot::Object* self_17, BareRuby::Nilable<int32_t> a_18, BareRuby::Nilable<int32_t> b_19) {
+        ::BareRuby::Nilable<int32_t> last_6(::BareRuby::aot::Object* self_17, ::BareRuby::Nilable<int32_t> a_18, ::BareRuby::Nilable<int32_t> b_19) {
           return b_19;
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_20{&main_object};
-            BareRuby::Nilable<int32_t> a_21{};
-            BareRuby::Nilable<int32_t> b_22{};
-            BareRuby::aot::Pin_1* pin_23{};
-            BareRuby::aot::Pin_1 region_24{};
-            BareRuby::Nilable<int32_t> arg_25{};
-            BareRuby::aot::Pin_1 region_26{};
-            BareRuby::Nilable<int32_t> arg_27{};
-            BareRuby::aot::Pin_1 region_28{};
-            a_21 = (arg_25 = BareRuby::aot::number_3(BareRuby::aot::new_2(&region_24, 1, true)), arg_27 = BareRuby::aot::number_3(BareRuby::aot::new_2(&region_26, 2, true)), BareRuby::aot::last_6(self_20, arg_25, arg_27));
-            if ((BareRuby::aot::on_p_5((pin_23 = BareRuby::aot::new_2(&region_28, 3, false)))) == 1) {
-              b_22 = BareRuby::Nilable<int32_t>{true, 1};
-            } else if ((BareRuby::aot::number_3(pin_23)).present) {
-              b_22 = BareRuby::Nilable<int32_t>{true, 2};
+            ::BareRuby::aot::Object* self_20{&main_object};
+            ::BareRuby::Nilable<int32_t> a_21{};
+            ::BareRuby::Nilable<int32_t> b_22{};
+            ::BareRuby::aot::Pin_1* pin_23{};
+            ::BareRuby::aot::Pin_1 region_24{};
+            ::BareRuby::Nilable<int32_t> arg_25{};
+            ::BareRuby::aot::Pin_1 region_26{};
+            ::BareRuby::Nilable<int32_t> arg_27{};
+            ::BareRuby::aot::Pin_1 region_28{};
+            a_21 = (arg_25 = ::BareRuby::aot::number_3(::BareRuby::aot::new_2(&region_24, 1, true)), arg_27 = ::BareRuby::aot::number_3(::BareRuby::aot::new_2(&region_26, 2, true)), ::BareRuby::aot::last_6(self_20, arg_25, arg_27));
+            if ((::BareRuby::aot::on_p_5((pin_23 = ::BareRuby::aot::new_2(&region_28, 3, false)))) == 1) {
+              b_22 = ::BareRuby::Nilable<int32_t>{true, 1};
+            } else if ((::BareRuby::aot::number_3(pin_23)).present) {
+              b_22 = ::BareRuby::Nilable<int32_t>{true, 2};
             } else {
-              b_22 = BareRuby::Nilable<int32_t>{};
+              b_22 = ::BareRuby::Nilable<int32_t>{};
             }
           }
         }
@@ -6930,40 +6930,40 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         struct Pin_1;
         struct Object {};
         struct Pin_1 {
-          BareRuby::Nilable<int32_t> mark{};
-          BareRuby::Nilable<int32_t> number{};
+          ::BareRuby::Nilable<int32_t> mark{};
+          ::BareRuby::Nilable<int32_t> number{};
         };
-        BareRuby::aot::Pin_1* make_2(BareRuby::aot::Pin_1*);
-        BareRuby::aot::Pin_1* make_3(BareRuby::aot::Pin_1*, BareRuby::aot::Pin_1*);
-        BareRuby::Nilable<int32_t> mark_4(BareRuby::aot::Pin_1*);
-        int32_t mark_set_5(BareRuby::aot::Pin_1*, int32_t);
-        int32_t initialize_6(BareRuby::aot::Pin_1*, int32_t);
-        int32_t number_7(BareRuby::aot::Pin_1*);
+        ::BareRuby::aot::Pin_1* make_2(::BareRuby::aot::Pin_1*);
+        ::BareRuby::aot::Pin_1* make_3(::BareRuby::aot::Pin_1*, ::BareRuby::aot::Pin_1*);
+        ::BareRuby::Nilable<int32_t> mark_4(::BareRuby::aot::Pin_1*);
+        int32_t mark_set_5(::BareRuby::aot::Pin_1*, int32_t);
+        int32_t initialize_6(::BareRuby::aot::Pin_1*, int32_t);
+        int32_t number_7(::BareRuby::aot::Pin_1*);
         int32_t number_8();
-        BareRuby::aot::Pin_1* make_2(BareRuby::aot::Pin_1* region_9) {
+        ::BareRuby::aot::Pin_1* make_2(::BareRuby::aot::Pin_1* region_9) {
           int32_t arg_10{};
-          arg_10 = BareRuby::aot::number_8();
-          *region_9 = BareRuby::aot::Pin_1{};
-          BareRuby::aot::initialize_6(region_9, arg_10);
+          arg_10 = ::BareRuby::aot::number_8();
+          *region_9 = ::BareRuby::aot::Pin_1{};
+          ::BareRuby::aot::initialize_6(region_9, arg_10);
           return region_9;
         }
-        BareRuby::aot::Pin_1* make_3(BareRuby::aot::Pin_1* region_11, BareRuby::aot::Pin_1* pin_12) {
+        ::BareRuby::aot::Pin_1* make_3(::BareRuby::aot::Pin_1* region_11, ::BareRuby::aot::Pin_1* pin_12) {
           int32_t arg_13{};
-          arg_13 = BareRuby::aot::number_7(pin_12);
-          *region_11 = BareRuby::aot::Pin_1{};
-          BareRuby::aot::initialize_6(region_11, arg_13);
+          arg_13 = ::BareRuby::aot::number_7(pin_12);
+          *region_11 = ::BareRuby::aot::Pin_1{};
+          ::BareRuby::aot::initialize_6(region_11, arg_13);
           return region_11;
         }
-        BareRuby::Nilable<int32_t> mark_4(BareRuby::aot::Pin_1* self_14) {
+        ::BareRuby::Nilable<int32_t> mark_4(::BareRuby::aot::Pin_1* self_14) {
           return self_14->mark;
         }
-        int32_t mark_set_5(BareRuby::aot::Pin_1* self_15, int32_t forwarded_16) {
-          return (self_15->mark = BareRuby::Nilable<int32_t>{true, forwarded_16}).value;
+        int32_t mark_set_5(::BareRuby::aot::Pin_1* self_15, int32_t forwarded_16) {
+          return (self_15->mark = ::BareRuby::Nilable<int32_t>{true, forwarded_16}).value;
         }
-        int32_t initialize_6(BareRuby::aot::Pin_1* self_17, int32_t number_18) {
-          return (self_17->number = BareRuby::Nilable<int32_t>{true, number_18}).value;
+        int32_t initialize_6(::BareRuby::aot::Pin_1* self_17, int32_t number_18) {
+          return (self_17->number = ::BareRuby::Nilable<int32_t>{true, number_18}).value;
         }
-        int32_t number_7(BareRuby::aot::Pin_1* self_19) {
+        int32_t number_7(::BareRuby::aot::Pin_1* self_19) {
           if (self_19->number.present) {
             return self_19->number.value;
           } else {
@@ -6976,27 +6976,27 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_20{&main_object};
-            BareRuby::aot::Pin_1* pin_21{};
+            ::BareRuby::aot::Object* self_20{&main_object};
+            ::BareRuby::aot::Pin_1* pin_21{};
             bool a_22{};
             bool b_23{};
-            BareRuby::Nilable<int32_t> c_24{};
+            ::BareRuby::Nilable<int32_t> c_24{};
             int32_t d_25{};
-            BareRuby::aot::Pin_1 region_26{};
-            BareRuby::aot::Pin_1 region_27{};
-            pin_21 = BareRuby::aot::make_2(&region_26);
+            ::BareRuby::aot::Pin_1 region_26{};
+            ::BareRuby::aot::Pin_1 region_27{};
+            pin_21 = ::BareRuby::aot::make_2(&region_26);
             a_22 = true;
             b_23 = true;
             while (a_22) {
               a_22 = b_23;
               b_23 = false;
-              pin_21 = BareRuby::aot::make_3(&region_27, pin_21);
-              c_24 = BareRuby::aot::mark_4(pin_21);
-              BareRuby::aot::mark_set_5(pin_21, 1);
+              pin_21 = ::BareRuby::aot::make_3(&region_27, pin_21);
+              c_24 = ::BareRuby::aot::mark_4(pin_21);
+              ::BareRuby::aot::mark_set_5(pin_21, 1);
             }
-            d_25 = BareRuby::aot::number_7(pin_21);
+            d_25 = ::BareRuby::aot::number_7(pin_21);
           }
         }
       CPP
@@ -7048,50 +7048,50 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         struct Pin_1;
         struct Object {};
         struct Pin_1 {
-          BareRuby::Nilable<int32_t> number{};
+          ::BareRuby::Nilable<int32_t> number{};
         };
-        BareRuby::aot::Pin_1* new_2(BareRuby::aot::Pin_1*, int32_t);
-        BareRuby::Nilable<int32_t> number_3(BareRuby::aot::Pin_1*);
-        int32_t initialize_4(BareRuby::aot::Pin_1*, int32_t);
+        ::BareRuby::aot::Pin_1* new_2(::BareRuby::aot::Pin_1*, int32_t);
+        ::BareRuby::Nilable<int32_t> number_3(::BareRuby::aot::Pin_1*);
+        int32_t initialize_4(::BareRuby::aot::Pin_1*, int32_t);
         int32_t number_5();
-        BareRuby::Nilable<int32_t> pick_6(BareRuby::aot::Object*, bool);
-        BareRuby::aot::Pin_1* maybe_7(BareRuby::aot::Object*, BareRuby::aot::Pin_1*, bool);
-        bool set_p_8(BareRuby::aot::Object*, BareRuby::aot::Pin_1*);
-        BareRuby::aot::Pin_1* new_2(BareRuby::aot::Pin_1* region_9, int32_t forwarded_10) {
-          *region_9 = BareRuby::aot::Pin_1{};
-          BareRuby::aot::initialize_4(region_9, forwarded_10);
+        ::BareRuby::Nilable<int32_t> pick_6(::BareRuby::aot::Object*, bool);
+        ::BareRuby::aot::Pin_1* maybe_7(::BareRuby::aot::Object*, ::BareRuby::aot::Pin_1*, bool);
+        bool set_p_8(::BareRuby::aot::Object*, ::BareRuby::aot::Pin_1*);
+        ::BareRuby::aot::Pin_1* new_2(::BareRuby::aot::Pin_1* region_9, int32_t forwarded_10) {
+          *region_9 = ::BareRuby::aot::Pin_1{};
+          ::BareRuby::aot::initialize_4(region_9, forwarded_10);
           return region_9;
         }
-        BareRuby::Nilable<int32_t> number_3(BareRuby::aot::Pin_1* self_11) {
+        ::BareRuby::Nilable<int32_t> number_3(::BareRuby::aot::Pin_1* self_11) {
           return self_11->number;
         }
-        int32_t initialize_4(BareRuby::aot::Pin_1* self_12, int32_t number_13) {
-          return (self_12->number = BareRuby::Nilable<int32_t>{true, number_13}).value;
+        int32_t initialize_4(::BareRuby::aot::Pin_1* self_12, int32_t number_13) {
+          return (self_12->number = ::BareRuby::Nilable<int32_t>{true, number_13}).value;
         }
         int32_t number_5() {
           return 9;
         }
-        BareRuby::Nilable<int32_t> pick_6(BareRuby::aot::Object* self_14, bool c_15) {
-          BareRuby::aot::Pin_1* pin_16{};
-          BareRuby::aot::Pin_1 region_17{};
-          pin_16 = BareRuby::aot::new_2(&region_17, 7);
+        ::BareRuby::Nilable<int32_t> pick_6(::BareRuby::aot::Object* self_14, bool c_15) {
+          ::BareRuby::aot::Pin_1* pin_16{};
+          ::BareRuby::aot::Pin_1 region_17{};
+          pin_16 = ::BareRuby::aot::new_2(&region_17, 7);
           if (c_15) {
             pin_16 = nullptr;
           }
           if (pin_16 != nullptr) {
-            return BareRuby::aot::number_3(pin_16);
+            return ::BareRuby::aot::number_3(pin_16);
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
-        BareRuby::aot::Pin_1* maybe_7(BareRuby::aot::Object* self_18, BareRuby::aot::Pin_1* pin_19, bool c_20) {
+        ::BareRuby::aot::Pin_1* maybe_7(::BareRuby::aot::Object* self_18, ::BareRuby::aot::Pin_1* pin_19, bool c_20) {
           if (c_20) {
             return pin_19;
           } else {
             return nullptr;
           }
         }
-        bool set_p_8(BareRuby::aot::Object* self_21, BareRuby::aot::Pin_1* pin_22) {
+        bool set_p_8(::BareRuby::aot::Object* self_21, ::BareRuby::aot::Pin_1* pin_22) {
           if (pin_22 != nullptr) {
             return true;
           } else {
@@ -7101,29 +7101,29 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_23{&main_object};
-            BareRuby::aot::Pin_1* pin_24{};
-            BareRuby::aot::Pin_1* some_25{};
-            BareRuby::Nilable<int32_t> a_26{};
+            ::BareRuby::aot::Object* self_23{&main_object};
+            ::BareRuby::aot::Pin_1* pin_24{};
+            ::BareRuby::aot::Pin_1* some_25{};
+            ::BareRuby::Nilable<int32_t> a_26{};
             bool b_27{};
-            BareRuby::Nilable<int32_t> c_28{};
-            BareRuby::Nilable<int32_t> d_29{};
-            BareRuby::Nilable<int32_t> e_30{};
-            BareRuby::aot::Pin_1 region_31{};
-            pin_24 = BareRuby::aot::new_2(&region_31, 3);
-            some_25 = BareRuby::aot::maybe_7(self_23, pin_24, true);
-            a_26 = BareRuby::aot::pick_6(self_23, true);
-            b_27 = BareRuby::aot::set_p_8(self_23, some_25);
+            ::BareRuby::Nilable<int32_t> c_28{};
+            ::BareRuby::Nilable<int32_t> d_29{};
+            ::BareRuby::Nilable<int32_t> e_30{};
+            ::BareRuby::aot::Pin_1 region_31{};
+            pin_24 = ::BareRuby::aot::new_2(&region_31, 3);
+            some_25 = ::BareRuby::aot::maybe_7(self_23, pin_24, true);
+            a_26 = ::BareRuby::aot::pick_6(self_23, true);
+            b_27 = ::BareRuby::aot::set_p_8(self_23, some_25);
             if (some_25 != nullptr) {
-              c_28 = BareRuby::aot::number_3(some_25);
+              c_28 = ::BareRuby::aot::number_3(some_25);
             } else {
-              c_28 = BareRuby::Nilable<int32_t>{true, BareRuby::aot::number_5()};
+              c_28 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::number_5()};
             }
-            d_29 = BareRuby::aot::number_3((some_25 != nullptr ? some_25 : pin_24));
+            d_29 = ::BareRuby::aot::number_3((some_25 != nullptr ? some_25 : pin_24));
             some_25 = pin_24;
-            e_30 = BareRuby::aot::number_3(some_25);
+            e_30 = ::BareRuby::aot::number_3(some_25);
           }
         }
       CPP
@@ -7179,85 +7179,85 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         struct Pin_1;
         struct Led_2;
         struct Object {
-          BareRuby::Nilable<int32_t> top{};
+          ::BareRuby::Nilable<int32_t> top{};
         };
         struct Pin_1 {
-          BareRuby::Nilable<int32_t> number{};
+          ::BareRuby::Nilable<int32_t> number{};
         };
         struct Led_2 {
-          BareRuby::aot::Pin_1* pin{};
+          ::BareRuby::aot::Pin_1* pin{};
         };
-        BareRuby::Nilable<int32_t> count_11{};
-        BareRuby::aot::Pin_1* new_3(BareRuby::aot::Pin_1*, int32_t);
-        BareRuby::aot::Led_2* new_4(BareRuby::aot::Led_2*, BareRuby::aot::Pin_1*);
-        BareRuby::Nilable<int32_t> number_5(BareRuby::aot::Pin_1*);
-        int32_t initialize_6(BareRuby::aot::Pin_1*, int32_t);
-        BareRuby::aot::Pin_1* initialize_7(BareRuby::aot::Led_2*, BareRuby::aot::Pin_1*);
-        BareRuby::Nilable<int32_t> number_8(BareRuby::aot::Led_2*);
-        BareRuby::Nilable<int32_t> count_9();
-        BareRuby::Nilable<int32_t> pick_10(BareRuby::aot::Object*, bool);
-        BareRuby::aot::Pin_1* new_3(BareRuby::aot::Pin_1* region_12, int32_t forwarded_13) {
-          *region_12 = BareRuby::aot::Pin_1{};
-          BareRuby::aot::initialize_6(region_12, forwarded_13);
+        ::BareRuby::Nilable<int32_t> count_11{};
+        ::BareRuby::aot::Pin_1* new_3(::BareRuby::aot::Pin_1*, int32_t);
+        ::BareRuby::aot::Led_2* new_4(::BareRuby::aot::Led_2*, ::BareRuby::aot::Pin_1*);
+        ::BareRuby::Nilable<int32_t> number_5(::BareRuby::aot::Pin_1*);
+        int32_t initialize_6(::BareRuby::aot::Pin_1*, int32_t);
+        ::BareRuby::aot::Pin_1* initialize_7(::BareRuby::aot::Led_2*, ::BareRuby::aot::Pin_1*);
+        ::BareRuby::Nilable<int32_t> number_8(::BareRuby::aot::Led_2*);
+        ::BareRuby::Nilable<int32_t> count_9();
+        ::BareRuby::Nilable<int32_t> pick_10(::BareRuby::aot::Object*, bool);
+        ::BareRuby::aot::Pin_1* new_3(::BareRuby::aot::Pin_1* region_12, int32_t forwarded_13) {
+          *region_12 = ::BareRuby::aot::Pin_1{};
+          ::BareRuby::aot::initialize_6(region_12, forwarded_13);
           return region_12;
         }
-        BareRuby::aot::Led_2* new_4(BareRuby::aot::Led_2* region_14, BareRuby::aot::Pin_1* forwarded_15) {
-          *region_14 = BareRuby::aot::Led_2{};
-          BareRuby::aot::initialize_7(region_14, forwarded_15);
+        ::BareRuby::aot::Led_2* new_4(::BareRuby::aot::Led_2* region_14, ::BareRuby::aot::Pin_1* forwarded_15) {
+          *region_14 = ::BareRuby::aot::Led_2{};
+          ::BareRuby::aot::initialize_7(region_14, forwarded_15);
           return region_14;
         }
-        BareRuby::Nilable<int32_t> number_5(BareRuby::aot::Pin_1* self_16) {
+        ::BareRuby::Nilable<int32_t> number_5(::BareRuby::aot::Pin_1* self_16) {
           return self_16->number;
         }
-        int32_t initialize_6(BareRuby::aot::Pin_1* self_17, int32_t number_18) {
-          return (self_17->number = BareRuby::Nilable<int32_t>{true, number_18}).value;
+        int32_t initialize_6(::BareRuby::aot::Pin_1* self_17, int32_t number_18) {
+          return (self_17->number = ::BareRuby::Nilable<int32_t>{true, number_18}).value;
         }
-        BareRuby::aot::Pin_1* initialize_7(BareRuby::aot::Led_2* self_19, BareRuby::aot::Pin_1* pin_20) {
+        ::BareRuby::aot::Pin_1* initialize_7(::BareRuby::aot::Led_2* self_19, ::BareRuby::aot::Pin_1* pin_20) {
           return (self_19->pin = pin_20);
         }
-        BareRuby::Nilable<int32_t> number_8(BareRuby::aot::Led_2* self_21) {
+        ::BareRuby::Nilable<int32_t> number_8(::BareRuby::aot::Led_2* self_21) {
           if (self_21->pin != nullptr) {
-            return BareRuby::aot::number_5(self_21->pin);
+            return ::BareRuby::aot::number_5(self_21->pin);
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
-        BareRuby::Nilable<int32_t> count_9() {
+        ::BareRuby::Nilable<int32_t> count_9() {
           return count_11;
         }
-        BareRuby::Nilable<int32_t> pick_10(BareRuby::aot::Object* self_22, bool c_23) {
-          BareRuby::aot::Led_2* led_24{};
-          BareRuby::aot::Led_2 region_25{};
-          BareRuby::aot::Pin_1 region_26{};
-          led_24 = BareRuby::aot::new_4(&region_25, BareRuby::aot::new_3(&region_26, 7));
+        ::BareRuby::Nilable<int32_t> pick_10(::BareRuby::aot::Object* self_22, bool c_23) {
+          ::BareRuby::aot::Led_2* led_24{};
+          ::BareRuby::aot::Led_2 region_25{};
+          ::BareRuby::aot::Pin_1 region_26{};
+          led_24 = ::BareRuby::aot::new_4(&region_25, ::BareRuby::aot::new_3(&region_26, 7));
           if (c_23) {
             led_24 = nullptr;
           }
           if (led_24 != nullptr) {
-            return BareRuby::aot::number_8(led_24);
+            return ::BareRuby::aot::number_8(led_24);
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_27{&main_object};
-            BareRuby::Nilable<int32_t> a_28{};
-            BareRuby::Nilable<int32_t> b_29{};
-            BareRuby::Nilable<int32_t> c_30{};
-            BareRuby::Nilable<int32_t> d_31{};
+            ::BareRuby::aot::Object* self_27{&main_object};
+            ::BareRuby::Nilable<int32_t> a_28{};
+            ::BareRuby::Nilable<int32_t> b_29{};
+            ::BareRuby::Nilable<int32_t> c_30{};
+            ::BareRuby::Nilable<int32_t> d_31{};
             {
-              BareRuby::aot::count_11 = BareRuby::Nilable<int32_t>{true, 6};
+              ::BareRuby::aot::count_11 = ::BareRuby::Nilable<int32_t>{true, 6};
             }
-            self_27->top = BareRuby::Nilable<int32_t>{true, 5};
-            BareRuby::aot::Pin_1 region_32{};
-            a_28 = BareRuby::aot::number_5(BareRuby::aot::new_3(&region_32, 4));
-            b_29 = BareRuby::aot::pick_10(self_27, true);
-            c_30 = BareRuby::aot::pick_10(self_27, false);
-            d_31 = BareRuby::aot::count_9();
+            self_27->top = ::BareRuby::Nilable<int32_t>{true, 5};
+            ::BareRuby::aot::Pin_1 region_32{};
+            a_28 = ::BareRuby::aot::number_5(::BareRuby::aot::new_3(&region_32, 4));
+            b_29 = ::BareRuby::aot::pick_10(self_27, true);
+            c_30 = ::BareRuby::aot::pick_10(self_27, false);
+            d_31 = ::BareRuby::aot::count_9();
           }
         }
       CPP
@@ -7300,68 +7300,68 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         struct Pin_1;
         struct Object {};
         struct Pin_1 {
-          BareRuby::Nilable<int32_t> number{};
+          ::BareRuby::Nilable<int32_t> number{};
         };
-        BareRuby::aot::Pin_1* new_2(BareRuby::aot::Pin_1*, int32_t);
-        BareRuby::aot::Pin_1* maybe_3(BareRuby::aot::Pin_1*, int32_t, bool);
-        BareRuby::aot::Pin_1* copy_4(BareRuby::aot::Pin_1*, BareRuby::aot::Pin_1*);
-        BareRuby::Nilable<int32_t> number_5(BareRuby::aot::Pin_1*);
-        int32_t initialize_6(BareRuby::aot::Pin_1*, int32_t);
-        BareRuby::Nilable<int32_t> pick_7(BareRuby::aot::Object*, bool);
-        BareRuby::aot::Pin_1* new_2(BareRuby::aot::Pin_1* region_8, int32_t forwarded_9) {
-          *region_8 = BareRuby::aot::Pin_1{};
-          BareRuby::aot::initialize_6(region_8, forwarded_9);
+        ::BareRuby::aot::Pin_1* new_2(::BareRuby::aot::Pin_1*, int32_t);
+        ::BareRuby::aot::Pin_1* maybe_3(::BareRuby::aot::Pin_1*, int32_t, bool);
+        ::BareRuby::aot::Pin_1* copy_4(::BareRuby::aot::Pin_1*, ::BareRuby::aot::Pin_1*);
+        ::BareRuby::Nilable<int32_t> number_5(::BareRuby::aot::Pin_1*);
+        int32_t initialize_6(::BareRuby::aot::Pin_1*, int32_t);
+        ::BareRuby::Nilable<int32_t> pick_7(::BareRuby::aot::Object*, bool);
+        ::BareRuby::aot::Pin_1* new_2(::BareRuby::aot::Pin_1* region_8, int32_t forwarded_9) {
+          *region_8 = ::BareRuby::aot::Pin_1{};
+          ::BareRuby::aot::initialize_6(region_8, forwarded_9);
           return region_8;
         }
-        BareRuby::aot::Pin_1* maybe_3(BareRuby::aot::Pin_1* region_10, int32_t n_11, bool c_12) {
+        ::BareRuby::aot::Pin_1* maybe_3(::BareRuby::aot::Pin_1* region_10, int32_t n_11, bool c_12) {
           int32_t arg_13{};
           if (c_12) {
             return nullptr;
           } else {
             arg_13 = n_11;
           }
-          *region_10 = BareRuby::aot::Pin_1{};
-          BareRuby::aot::initialize_6(region_10, arg_13);
+          *region_10 = ::BareRuby::aot::Pin_1{};
+          ::BareRuby::aot::initialize_6(region_10, arg_13);
           return region_10;
         }
-        BareRuby::aot::Pin_1* copy_4(BareRuby::aot::Pin_1* region_14, BareRuby::aot::Pin_1* pin_15) {
+        ::BareRuby::aot::Pin_1* copy_4(::BareRuby::aot::Pin_1* region_14, ::BareRuby::aot::Pin_1* pin_15) {
           {
             return pin_15;
           }
         }
-        BareRuby::Nilable<int32_t> number_5(BareRuby::aot::Pin_1* self_16) {
+        ::BareRuby::Nilable<int32_t> number_5(::BareRuby::aot::Pin_1* self_16) {
           return self_16->number;
         }
-        int32_t initialize_6(BareRuby::aot::Pin_1* self_17, int32_t number_18) {
-          return (self_17->number = BareRuby::Nilable<int32_t>{true, number_18}).value;
+        int32_t initialize_6(::BareRuby::aot::Pin_1* self_17, int32_t number_18) {
+          return (self_17->number = ::BareRuby::Nilable<int32_t>{true, number_18}).value;
         }
-        BareRuby::Nilable<int32_t> pick_7(BareRuby::aot::Object* self_19, bool c_20) {
-          BareRuby::aot::Pin_1* pin_21{};
+        ::BareRuby::Nilable<int32_t> pick_7(::BareRuby::aot::Object* self_19, bool c_20) {
+          ::BareRuby::aot::Pin_1* pin_21{};
           int32_t arg_23{};
-          BareRuby::aot::Pin_1 region_22{};
+          ::BareRuby::aot::Pin_1 region_22{};
           if (c_20) {
-            return BareRuby::Nilable<int32_t>{true, 1};
+            return ::BareRuby::Nilable<int32_t>{true, 1};
           } else {
             arg_23 = 2;
           }
-          pin_21 = BareRuby::aot::new_2(&region_22, arg_23);
-          return BareRuby::aot::number_5(pin_21);
+          pin_21 = ::BareRuby::aot::new_2(&region_22, arg_23);
+          return ::BareRuby::aot::number_5(pin_21);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_24{&main_object};
-            BareRuby::Nilable<int32_t> a_25{};
-            BareRuby::aot::Pin_1* b_26{};
-            BareRuby::Nilable<int32_t> c_27{};
-            BareRuby::aot::Pin_1 region_28{};
-            a_25 = BareRuby::aot::pick_7(self_24, true);
-            b_26 = BareRuby::aot::maybe_3(&region_28, 5, false);
-            BareRuby::aot::Pin_1 region_29{};
-            BareRuby::aot::Pin_1 region_30{};
-            c_27 = BareRuby::aot::number_5(BareRuby::aot::copy_4(&region_29, BareRuby::aot::new_2(&region_30, 3)));
+            ::BareRuby::aot::Object* self_24{&main_object};
+            ::BareRuby::Nilable<int32_t> a_25{};
+            ::BareRuby::aot::Pin_1* b_26{};
+            ::BareRuby::Nilable<int32_t> c_27{};
+            ::BareRuby::aot::Pin_1 region_28{};
+            a_25 = ::BareRuby::aot::pick_7(self_24, true);
+            b_26 = ::BareRuby::aot::maybe_3(&region_28, 5, false);
+            ::BareRuby::aot::Pin_1 region_29{};
+            ::BareRuby::aot::Pin_1 region_30{};
+            c_27 = ::BareRuby::aot::number_5(::BareRuby::aot::copy_4(&region_29, ::BareRuby::aot::new_2(&region_30, 3)));
           }
         }
       CPP
@@ -7412,32 +7412,32 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         struct Explicit_1;
         struct Object {};
         struct Explicit_1 {
-          BareRuby::Nilable<float> n{};
-          BareRuby::Nilable<int32_t> m{};
+          ::BareRuby::Nilable<float> n{};
+          ::BareRuby::Nilable<int32_t> m{};
         };
-        BareRuby::aot::Explicit_1* new_2(BareRuby::aot::Explicit_1*, int32_t, float);
-        float initialize_3(BareRuby::aot::Explicit_1*, float);
-        int32_t size_4(BareRuby::aot::Explicit_1*, int32_t, int32_t);
-        int32_t size_5(BareRuby::aot::Explicit_1*);
-        int32_t size_6(BareRuby::aot::Explicit_1*, int32_t, int32_t);
-        int32_t initialize_7(BareRuby::aot::Explicit_1*, int32_t, float);
-        int32_t size_8(BareRuby::aot::Explicit_1*, int32_t, int32_t);
-        BareRuby::aot::Explicit_1* new_2(BareRuby::aot::Explicit_1* region_9, int32_t forwarded_10, float forwarded_11) {
+        ::BareRuby::aot::Explicit_1* new_2(::BareRuby::aot::Explicit_1*, int32_t, float);
+        float initialize_3(::BareRuby::aot::Explicit_1*, float);
+        int32_t size_4(::BareRuby::aot::Explicit_1*, int32_t, int32_t);
+        int32_t size_5(::BareRuby::aot::Explicit_1*);
+        int32_t size_6(::BareRuby::aot::Explicit_1*, int32_t, int32_t);
+        int32_t initialize_7(::BareRuby::aot::Explicit_1*, int32_t, float);
+        int32_t size_8(::BareRuby::aot::Explicit_1*, int32_t, int32_t);
+        ::BareRuby::aot::Explicit_1* new_2(::BareRuby::aot::Explicit_1* region_9, int32_t forwarded_10, float forwarded_11) {
           int32_t arg_12{};
           float arg_13{};
           arg_12 = forwarded_10;
           arg_13 = forwarded_11;
-          *region_9 = BareRuby::aot::Explicit_1{};
-          BareRuby::aot::initialize_7(region_9, arg_12, arg_13);
+          *region_9 = ::BareRuby::aot::Explicit_1{};
+          ::BareRuby::aot::initialize_7(region_9, arg_12, arg_13);
           return region_9;
         }
-        float initialize_3(BareRuby::aot::Explicit_1* self_14, float n_15) {
-          return (self_14->n = BareRuby::Nilable<float>{true, n_15}).value;
+        float initialize_3(::BareRuby::aot::Explicit_1* self_14, float n_15) {
+          return (self_14->n = ::BareRuby::Nilable<float>{true, n_15}).value;
         }
-        int32_t size_4(BareRuby::aot::Explicit_1* self_16, int32_t a_17, int32_t k_18) {
+        int32_t size_4(::BareRuby::aot::Explicit_1* self_16, int32_t a_17, int32_t k_18) {
           return a_17;
         }
-        int32_t size_5(BareRuby::aot::Explicit_1* self_19) {
+        int32_t size_5(::BareRuby::aot::Explicit_1* self_19) {
           int32_t a_20{};
           int32_t k_21{};
           int32_t arg_22{};
@@ -7445,29 +7445,29 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           a_20 = 2;
           k_21 = 3;
           a_20 = 4;
-          return (arg_22 = a_20, arg_23 = k_21, BareRuby::aot::size_4(self_19, arg_22, arg_23));
+          return (arg_22 = a_20, arg_23 = k_21, ::BareRuby::aot::size_4(self_19, arg_22, arg_23));
         }
-        int32_t size_6(BareRuby::aot::Explicit_1* self_24, int32_t a_25, int32_t k_26) {
-          return BareRuby::aot::size_5(self_24);
+        int32_t size_6(::BareRuby::aot::Explicit_1* self_24, int32_t a_25, int32_t k_26) {
+          return ::BareRuby::aot::size_5(self_24);
         }
-        int32_t initialize_7(BareRuby::aot::Explicit_1* self_27, int32_t n_28, float m_29) {
-          BareRuby::aot::initialize_3(self_27, m_29);
-          return (self_27->m = BareRuby::Nilable<int32_t>{true, n_28}).value;
+        int32_t initialize_7(::BareRuby::aot::Explicit_1* self_27, int32_t n_28, float m_29) {
+          ::BareRuby::aot::initialize_3(self_27, m_29);
+          return (self_27->m = ::BareRuby::Nilable<int32_t>{true, n_28}).value;
         }
-        int32_t size_8(BareRuby::aot::Explicit_1* self_30, int32_t a_31, int32_t k_32) {
+        int32_t size_8(::BareRuby::aot::Explicit_1* self_30, int32_t a_31, int32_t k_32) {
           int32_t arg_33{};
           int32_t arg_34{};
-          return (arg_33 = k_32, arg_34 = a_31, BareRuby::aot::size_6(self_30, arg_33, arg_34));
+          return (arg_33 = k_32, arg_34 = a_31, ::BareRuby::aot::size_6(self_30, arg_33, arg_34));
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_35{&main_object};
+            ::BareRuby::aot::Object* self_35{&main_object};
             int32_t x_36{};
-            BareRuby::aot::Explicit_1 region_37{};
-            x_36 = BareRuby::aot::size_8(BareRuby::aot::new_2(&region_37, 1, 2.5f), 5, 6);
+            ::BareRuby::aot::Explicit_1 region_37{};
+            x_36 = ::BareRuby::aot::size_8(::BareRuby::aot::new_2(&region_37, 1, 2.5f), 5, 6);
           }
         }
       CPP
@@ -7507,7 +7507,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         int32_t pick_1(bool, int32_t);
         bool pick_2(int32_t, bool);
         int32_t pick_3(bool, bool);
-        BareRuby::Nilable<int32_t> stop_4(int32_t);
+        ::BareRuby::Nilable<int32_t> stop_4(int32_t);
         int32_t pick_1(bool a_5, int32_t b_6) {
           return b_6;
         }
@@ -7525,34 +7525,34 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           } else {
             arg_13 = 3;
           }
-          BareRuby::aot::pick_1(arg_12, arg_13);
+          ::BareRuby::aot::pick_1(arg_12, arg_13);
           if (a_9) {
             return 5;
           } else {
             arg_14 = 6;
           }
-          x_11 = BareRuby::aot::pick_2(arg_14, b_10);
+          x_11 = ::BareRuby::aot::pick_2(arg_14, b_10);
           if (x_11) {
             return 1;
           } else {
             return 2;
           }
         }
-        BareRuby::Nilable<int32_t> stop_4(int32_t n_15) {
+        ::BareRuby::Nilable<int32_t> stop_4(int32_t n_15) {
           {
-            return BareRuby::Nilable<int32_t>{true, n_15};
+            return ::BareRuby::Nilable<int32_t>{true, n_15};
           }
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_16{&main_object};
+            ::BareRuby::aot::Object* self_16{&main_object};
             int32_t y_17{};
-            BareRuby::Nilable<int32_t> z_18{};
-            y_17 = BareRuby::aot::pick_3(false, true);
-            z_18 = BareRuby::aot::stop_4(7);
+            ::BareRuby::Nilable<int32_t> z_18{};
+            y_17 = ::BareRuby::aot::pick_3(false, true);
+            z_18 = ::BareRuby::aot::stop_4(7);
           }
         }
       CPP
@@ -7616,32 +7616,32 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           return n_12;
         }
         int32_t tag_4(int32_t n_13) {
-          return BareRuby::aot::tag_1(2);
+          return ::BareRuby::aot::tag_1(2);
         }
         int32_t tag_5(int32_t self_14, int32_t n_15) {
-          return BareRuby::aot::tag_2(self_14, 2);
+          return ::BareRuby::aot::tag_2(self_14, 2);
         }
         int32_t tag_6(int32_t n_16) {
-          return BareRuby::aot::tag_4(n_16);
+          return ::BareRuby::aot::tag_4(n_16);
         }
         int32_t tag_7(int32_t self_17, int32_t n_18) {
-          return BareRuby::aot::tag_5(self_17, n_18);
+          return ::BareRuby::aot::tag_5(self_17, n_18);
         }
         int32_t tag_8(int32_t n_19) {
-          return BareRuby::aot::tag_3(n_19);
+          return ::BareRuby::aot::tag_3(n_19);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_20{&main_object};
+            ::BareRuby::aot::Object* self_20{&main_object};
             int32_t a_21{};
             int32_t b_22{};
             int32_t c_23{};
-            a_21 = BareRuby::aot::tag_6(1);
-            b_22 = BareRuby::aot::tag_7(3, 4);
-            c_23 = BareRuby::aot::tag_8(5);
+            a_21 = ::BareRuby::aot::tag_6(1);
+            b_22 = ::BareRuby::aot::tag_7(3, 4);
+            c_23 = ::BareRuby::aot::tag_8(5);
           }
         }
       CPP
@@ -7692,17 +7692,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         namespace BareRuby::aot {
         struct Object {};
-        BareRuby::Nilable<int32_t> find_1(bool);
+        ::BareRuby::Nilable<int32_t> find_1(bool);
         void none_2(bool);
         bool flag_3(bool);
-        BareRuby::Nilable<int32_t> find_4(bool);
+        ::BareRuby::Nilable<int32_t> find_4(bool);
         bool none_5(bool);
         bool flag_6(bool);
-        BareRuby::Nilable<int32_t> find_1(bool c_7) {
+        ::BareRuby::Nilable<int32_t> find_1(bool c_7) {
           if (c_7) {
-            return BareRuby::Nilable<int32_t>{true, 4};
+            return ::BareRuby::Nilable<int32_t>{true, 4};
           } else {
-            return BareRuby::Nilable<int32_t>{};
+            return ::BareRuby::Nilable<int32_t>{};
           }
         }
         void none_2(bool c_8) {
@@ -7710,34 +7710,34 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         bool flag_3(bool c_9) {
           return c_9;
         }
-        BareRuby::Nilable<int32_t> find_4(bool c_10) {
-          BareRuby::Nilable<int32_t> x_11{};
-          x_11 = BareRuby::aot::find_1(c_10);
+        ::BareRuby::Nilable<int32_t> find_4(bool c_10) {
+          ::BareRuby::Nilable<int32_t> x_11{};
+          x_11 = ::BareRuby::aot::find_1(c_10);
           if (x_11.present) {
             {
               {
-                BareRuby::aot::find_1(true);
+                ::BareRuby::aot::find_1(true);
               }
             }
           }
           {
             {
-              x_11 = BareRuby::aot::find_1(true);
+              x_11 = ::BareRuby::aot::find_1(true);
             }
           }
           return x_11;
         }
         bool none_5(bool c_12) {
-          BareRuby::aot::none_2(c_12);
-          BareRuby::aot::none_2(c_12);
+          ::BareRuby::aot::none_2(c_12);
+          ::BareRuby::aot::none_2(c_12);
           return c_12;
         }
         bool flag_6(bool c_13) {
-          while (BareRuby::aot::flag_3(c_13)) {
+          while (::BareRuby::aot::flag_3(c_13)) {
             c_13 = false;
           }
-          if (BareRuby::aot::flag_3(c_13)) {
-            return BareRuby::aot::flag_3(true);
+          if (::BareRuby::aot::flag_3(c_13)) {
+            return ::BareRuby::aot::flag_3(true);
           } else {
             return false;
           }
@@ -7745,15 +7745,15 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_14{&main_object};
-            BareRuby::Nilable<int32_t> a_15{};
+            ::BareRuby::aot::Object* self_14{&main_object};
+            ::BareRuby::Nilable<int32_t> a_15{};
             bool b_16{};
             bool d_17{};
-            a_15 = BareRuby::aot::find_4(false);
-            b_16 = BareRuby::aot::none_5(true);
-            d_17 = BareRuby::aot::flag_6(true);
+            a_15 = ::BareRuby::aot::find_4(false);
+            b_16 = ::BareRuby::aot::none_5(true);
+            d_17 = ::BareRuby::aot::flag_6(true);
           }
         }
       CPP
@@ -7801,55 +7801,55 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         struct Pin_2;
         struct Object {};
         struct Blue_1 {
-          BareRuby::aot::Pin_2* pin{};
+          ::BareRuby::aot::Pin_2* pin{};
         };
         struct Pin_2 {
-          BareRuby::Nilable<int32_t> number{};
+          ::BareRuby::Nilable<int32_t> number{};
         };
-        BareRuby::aot::Blue_1* new_3(BareRuby::aot::Blue_1*, BareRuby::aot::Pin_2*, int32_t);
-        BareRuby::aot::Pin_2* new_4(BareRuby::aot::Pin_2*, int32_t);
-        BareRuby::Nilable<int32_t> number_5(BareRuby::aot::Pin_2*);
-        int32_t initialize_6(BareRuby::aot::Pin_2*, int32_t);
-        BareRuby::aot::Pin_2* pin_7(BareRuby::aot::Blue_1*);
-        BareRuby::aot::Pin_2* initialize_8(BareRuby::aot::Blue_1*, BareRuby::aot::Pin_2*, int32_t);
-        BareRuby::aot::Pin_2* initialize_9(BareRuby::aot::Blue_1*, BareRuby::aot::Pin_2*, int32_t);
-        BareRuby::aot::Blue_1* new_3(BareRuby::aot::Blue_1* region_10, BareRuby::aot::Pin_2* region_11, int32_t forwarded_12) {
-          *region_10 = BareRuby::aot::Blue_1{};
-          BareRuby::aot::initialize_9(region_10, region_11, forwarded_12);
+        ::BareRuby::aot::Blue_1* new_3(::BareRuby::aot::Blue_1*, ::BareRuby::aot::Pin_2*, int32_t);
+        ::BareRuby::aot::Pin_2* new_4(::BareRuby::aot::Pin_2*, int32_t);
+        ::BareRuby::Nilable<int32_t> number_5(::BareRuby::aot::Pin_2*);
+        int32_t initialize_6(::BareRuby::aot::Pin_2*, int32_t);
+        ::BareRuby::aot::Pin_2* pin_7(::BareRuby::aot::Blue_1*);
+        ::BareRuby::aot::Pin_2* initialize_8(::BareRuby::aot::Blue_1*, ::BareRuby::aot::Pin_2*, int32_t);
+        ::BareRuby::aot::Pin_2* initialize_9(::BareRuby::aot::Blue_1*, ::BareRuby::aot::Pin_2*, int32_t);
+        ::BareRuby::aot::Blue_1* new_3(::BareRuby::aot::Blue_1* region_10, ::BareRuby::aot::Pin_2* region_11, int32_t forwarded_12) {
+          *region_10 = ::BareRuby::aot::Blue_1{};
+          ::BareRuby::aot::initialize_9(region_10, region_11, forwarded_12);
           return region_10;
         }
-        BareRuby::aot::Pin_2* new_4(BareRuby::aot::Pin_2* region_13, int32_t forwarded_14) {
-          *region_13 = BareRuby::aot::Pin_2{};
-          BareRuby::aot::initialize_6(region_13, forwarded_14);
+        ::BareRuby::aot::Pin_2* new_4(::BareRuby::aot::Pin_2* region_13, int32_t forwarded_14) {
+          *region_13 = ::BareRuby::aot::Pin_2{};
+          ::BareRuby::aot::initialize_6(region_13, forwarded_14);
           return region_13;
         }
-        BareRuby::Nilable<int32_t> number_5(BareRuby::aot::Pin_2* self_15) {
+        ::BareRuby::Nilable<int32_t> number_5(::BareRuby::aot::Pin_2* self_15) {
           return self_15->number;
         }
-        int32_t initialize_6(BareRuby::aot::Pin_2* self_16, int32_t number_17) {
-          return (self_16->number = BareRuby::Nilable<int32_t>{true, number_17}).value;
+        int32_t initialize_6(::BareRuby::aot::Pin_2* self_16, int32_t number_17) {
+          return (self_16->number = ::BareRuby::Nilable<int32_t>{true, number_17}).value;
         }
-        BareRuby::aot::Pin_2* pin_7(BareRuby::aot::Blue_1* self_18) {
+        ::BareRuby::aot::Pin_2* pin_7(::BareRuby::aot::Blue_1* self_18) {
           return self_18->pin;
         }
-        BareRuby::aot::Pin_2* initialize_8(BareRuby::aot::Blue_1* self_19, BareRuby::aot::Pin_2* region_20, int32_t number_21) {
-          return (self_19->pin = BareRuby::aot::new_4(region_20, number_21));
+        ::BareRuby::aot::Pin_2* initialize_8(::BareRuby::aot::Blue_1* self_19, ::BareRuby::aot::Pin_2* region_20, int32_t number_21) {
+          return (self_19->pin = ::BareRuby::aot::new_4(region_20, number_21));
         }
-        BareRuby::aot::Pin_2* initialize_9(BareRuby::aot::Blue_1* self_22, BareRuby::aot::Pin_2* region_23, int32_t number_24) {
-          return BareRuby::aot::initialize_8(self_22, region_23, number_24);
+        ::BareRuby::aot::Pin_2* initialize_9(::BareRuby::aot::Blue_1* self_22, ::BareRuby::aot::Pin_2* region_23, int32_t number_24) {
+          return ::BareRuby::aot::initialize_8(self_22, region_23, number_24);
         }
         }
 
         int main() {
-          BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Object main_object{};
           {
-            BareRuby::aot::Object* self_25{&main_object};
-            BareRuby::aot::Blue_1* blue_26{};
-            BareRuby::Nilable<int32_t> a_27{};
-            BareRuby::aot::Blue_1 region_28{};
-            BareRuby::aot::Pin_2 region_29{};
-            blue_26 = BareRuby::aot::new_3(&region_28, &region_29, 4);
-            a_27 = BareRuby::aot::number_5(BareRuby::aot::pin_7(blue_26));
+            ::BareRuby::aot::Object* self_25{&main_object};
+            ::BareRuby::aot::Blue_1* blue_26{};
+            ::BareRuby::Nilable<int32_t> a_27{};
+            ::BareRuby::aot::Blue_1 region_28{};
+            ::BareRuby::aot::Pin_2 region_29{};
+            blue_26 = ::BareRuby::aot::new_3(&region_28, &region_29, 4);
+            a_27 = ::BareRuby::aot::number_5(::BareRuby::aot::pin_7(blue_26));
           }
         }
       CPP
