@@ -19,6 +19,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     end
   end
 
+  def received_region_of(call)
+    include(id: call.fetch(:fields).fetch(:received_region), fields: { name: nil, type: nil })
+  end
+
   describe "#run" do
     subject(:pass) { described_class.new(bareruby_ast).run }
 
@@ -935,9 +939,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         RUBY
 
         let(:fill_again) { method_definitions.find { it.fetch(:fields).fetch(:name) == :fill_again } }
-        let(:recursive_call) { nodes_of_kind(nodes_of_kind(fill_again, :if).fetch(0), :call).fetch(0) }
+        let(:fill_again_scope) { children(fill_again, :body).fetch(0) }
+        let(:fill_again_calls) { nodes_of_kind(fill_again, :call) }
+        let(:expected_regions) { [region_of(fill_again_calls.first), received_region_of(fill_again_calls.last)] }
 
-        it { expect(children(fill_again, :region_parameters)).to match([region_of(recursive_call)]) }
+        it { expect(region_declarations(fill_again_scope, :body)).to match(expected_regions) }
         it { expect(region_declarations(program_scope, :body).size).to eq(2) }
       end
 
@@ -1469,6 +1475,327 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         let(:make_calls) { nodes_of_kind(fill, :call).select { it.fetch(:fields).fetch(:name) == :make } }
 
         it { expect(children(fill, :region_parameters)).to match(make_calls.map { region_of(it) }) }
+      end
+    end
+
+    context "with a recursive method that creates objects that outlive it in each call" do
+      let(:node_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Node
+          attr_accessor :child, :other
+        end
+        flag = true
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:program_calls) { calls - method_definitions.flat_map { nodes_of_kind(it, :call) } }
+      let(:definition) { method_definitions.select { it.fetch(:fields).fetch(:name) == method_name }.last }
+      let(:definition_scope) { children(definition, :body).fetch(0) }
+      let(:definition_calls) { nodes_of_kind(definition, :call) }
+      let(:definition_sites) { definition_calls.select { it.fetch(:fields).fetch(:name) == :new } }
+      let(:recursive_calls) { definition_calls.select { it.fetch(:fields).fetch(:name) == method_name } }
+      let(:moved_regions) { children(definition, :moved_regions).map { it.fetch(:fields) } }
+
+      context "with a list that the method returns" do
+        let(:source) { <<~RUBY }
+          #{node_prelude}def build(done)
+            node = Node.new
+            node.child = build(true) unless done
+            node
+          end
+          list = build(false)
+          list.child
+          nil
+        RUBY
+
+        let(:method_name) { :build }
+        let(:site_region) { region_of(definition_sites.fetch(0), :Node) }
+        let(:expected_regions) { [site_region, received_region_of(recursive_calls.fetch(0))] }
+        let(:declared_regions) { region_declarations(definition_scope, :body) }
+
+        it { expect(declared_regions).to match(expected_regions) }
+        it { expect(moved_regions).to match(declared_regions.map { { region: it.fetch(:id), destinations: [] } }) }
+        it { expect(children(definition, :region_parameters)).to be_empty }
+        it { expect(region_declarations(program_scope, :body)).to match([received_region_of(program_calls.fetch(0))]) }
+      end
+
+      context "with a tree that the method returns" do
+        let(:source) { <<~RUBY }
+          #{node_prelude}def build(done)
+            return nil if done
+            left = build(true)
+            right = build(true)
+            node = Node.new
+            node.child = left
+            node.other = right
+            node
+          end
+          build(false)
+          nil
+        RUBY
+
+        let(:method_name) { :build }
+        let(:received_regions) { recursive_calls.map { received_region_of(it) } }
+        let(:expected_regions) { [*received_regions, region_of(definition_sites.fetch(0), :Node)] }
+
+        it { expect(region_declarations(definition_scope, :body)).to match(expected_regions) }
+        it { expect(moved_regions.size).to eq(3) }
+      end
+
+      context "with either of two objects that the method returns" do
+        let(:source) { <<~RUBY }
+          #{node_prelude}def best(done)
+            node = Node.new
+            return node if done
+            other = best(true)
+            done ? node : other
+          end
+          best(false)
+          nil
+        RUBY
+
+        let(:method_name) { :best }
+        let(:site_region) { region_of(definition_sites.fetch(0), :Node) }
+        let(:expected_regions) { [site_region, received_region_of(recursive_calls.fetch(0))] }
+
+        it { expect(region_declarations(definition_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with a call in the body of an if after the object" do
+        let(:source) { <<~RUBY }
+          #{node_prelude}def build(done)
+            if done
+              Node.new
+            else
+              node = Node.new
+              node.child = build(true)
+              node
+            end
+          end
+          build(false)
+          nil
+        RUBY
+
+        let(:method_name) { :build }
+
+        it { expect(region_declarations(definition_scope, :body).size).to eq(2) }
+        it { expect(moved_regions.size).to eq(2) }
+      end
+
+      context "with two methods that call each other" do
+        let(:source) { <<~RUBY }
+          #{node_prelude}def build(done)
+            node = Node.new
+            node.child = build_child(done)
+            node
+          end
+          def build_child(done)
+            return nil if done
+            build(true)
+          end
+          build(false)
+          nil
+        RUBY
+
+        let(:method_name) { :build_child }
+        let(:build_call) { definition_calls.fetch(0) }
+
+        it { expect(children(definition, :region_parameters)).to be_empty }
+        it { expect(region_declarations(definition_scope, :body)).to match([received_region_of(build_call)]) }
+        it { expect(moved_regions.size).to eq(1) }
+      end
+    end
+
+    context "with a recursive method whose paths evaluate the object and the call in each kind of structure" do
+      let(:path_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+          def raise(...) = Primitive.raise_exception(...)
+        end
+        class Exception
+          def initialize(message = nil) = nil
+        end
+        class StandardError < Exception
+        end
+        class Node
+          attr_accessor :child
+        end
+        flag = true
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:definition) { method_definitions.select { %i[build fill].include?(it.fetch(:fields).fetch(:name)) }.last }
+      let(:moved_regions) { children(definition, :moved_regions) }
+
+      context "with a branch of a case for each" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def build(done)
+            case
+            when done then Node.new
+            else build(true)
+            end
+          end
+          build(false)
+          nil
+        RUBY
+
+        it { expect(moved_regions).to be_empty }
+      end
+
+      context "with a branch of an unless for each" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def build(done)
+            unless done
+              build(true)
+            else
+              Node.new
+            end
+          end
+          build(false)
+          nil
+        RUBY
+
+        it { expect(moved_regions).to be_empty }
+      end
+
+      context "with the object in the body of an if before the call" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def fill(node, done)
+            if flag?
+              node.child = Node.new
+            end
+            fill(node, true) unless done
+            nil
+          end
+          def flag? = true
+          node = Node.new
+          fill(node, false)
+          node.child
+          nil
+        RUBY
+
+        it { expect(moved_regions.size).to eq(2) }
+      end
+
+      context "with a loop that only return leaves before the call" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def build(done)
+            while done
+              return Node.new
+            end
+            build(true)
+          end
+          build(false)
+          nil
+        RUBY
+
+        it { expect(moved_regions).to be_empty }
+      end
+
+      context "with a loop that break leaves before the call" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def fill(node, done)
+            while flag?
+              node.child = Node.new
+              break
+            end
+            fill(node, true) unless done
+            nil
+          end
+          def flag? = true
+          node = Node.new
+          fill(node, false)
+          node.child
+          nil
+        RUBY
+
+        it { expect(moved_regions.size).to eq(2) }
+      end
+
+      context "with the call in a rescue clause" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def build(done)
+            begin
+              node = Node.new
+              raise StandardError unless done
+              node
+            rescue StandardError
+              build(true)
+            end
+          end
+          build(false)
+          nil
+        RUBY
+
+        it { expect(moved_regions.size).to eq(2) }
+      end
+
+      context "with the object and the call in two rescue clauses" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}class FirstError < StandardError
+          end
+          def build(done)
+            begin
+              raise FirstError if done
+              raise StandardError
+            rescue FirstError
+              Node.new
+            rescue StandardError
+              build(true)
+            end
+          end
+          build(false)
+          nil
+        RUBY
+
+        it { expect(moved_regions).to be_empty }
+      end
+
+      context "with the call in an ensure clause after return" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def fill(node, done)
+            begin
+              return node.child = Node.new
+            ensure
+              fill(node, true) unless done
+            end
+          end
+          node = Node.new
+          fill(node, false)
+          node.child
+          nil
+        RUBY
+
+        it { expect(moved_regions.size).to eq(2) }
+      end
+
+      context "with the call on the right side of an and" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def fill(node, more)
+            node.child = Node.new
+            more && fill(node, false)
+            nil
+          end
+          node = Node.new
+          fill(node, true)
+          node.child
+          nil
+        RUBY
+
+        it { expect(moved_regions.size).to eq(2) }
+      end
+
+      context "with the object in the default value of a parameter" do
+        let(:source) { <<~RUBY }
+          #{path_prelude}def build(done, node = Node.new)
+            node.child = build(true) unless done
+            node
+          end
+          build(false)
+          nil
+        RUBY
+
+        it { expect(moved_regions.size).to eq(2) }
       end
     end
   end

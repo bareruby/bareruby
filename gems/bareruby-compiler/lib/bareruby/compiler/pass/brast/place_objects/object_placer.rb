@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../ast_ir/bareruby_ast"
+require_relative "use_counter"
 
 module BareRuby
   module Compiler
@@ -14,7 +15,7 @@ module BareRuby
             # A value of these types is not a reference, so reading it out of an object does not keep the object.
             VALUE_TYPES = %w[Bool Float Symbol never nil Int8 Int16 Int32 Int64 UInt8 UInt16 UInt32 UInt64].freeze
 
-            # rubocop:disable-next Metrics/MethodLength -- one line makes each table that the placement reads
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one line makes each table that the placement reads
             def initialize(root)
               @root = root
               @reads = {}.compare_by_identity
@@ -23,10 +24,16 @@ module BareRuby
               @stored = {}.compare_by_identity
               @permanent = {}.compare_by_identity
               @calls = []
-              @kept = {}.compare_by_identity
-              @origins = {}.compare_by_identity
-              @passed = {}.compare_by_identity
               @callees = {}.compare_by_identity
+              @created = {}.compare_by_identity
+              @takers = {}.compare_by_identity
+              @origins = {}.compare_by_identity
+              @added = {}.compare_by_identity
+              @repeated = {}.compare_by_identity
+              @taken = {}.compare_by_identity
+              @kept = {}.compare_by_identity
+              @moved = {}.compare_by_identity
+              @passed = {}.compare_by_identity
             end
 
             def place
@@ -34,7 +41,8 @@ module BareRuby
               @calls.each { (@callees[enclosing_method(it)] ||= []).concat(methods_called(it)) }
               find_flows
               pass_regions
-              each_region { |call, parameter| place_region(call, parameter) }
+              @taken.each { |method, parameters| parameters.each { method.region_parameters.insert_before(it) } }
+              @calls.each { place_regions(it) }
               nil
             end
 
@@ -325,38 +333,83 @@ module BareRuby
               new_instance = method.body.after.body.before
               return if new_instance.region
 
-              new_instance.region = add_region_parameter(method, new_instance.span, method.return_variable.type)
-              @kept[new_instance.region] = { method => true }.compare_by_identity
+              new_instance.region = make_region(new_instance.span, method.return_variable.type)
+              @created[new_instance.region] = new_instance
+              @takers[new_instance.region] = method
             end
 
-            def add_region_parameter(method, span, type)
-              parameter = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span:, name: nil)
-              parameter.type = type
-              method.region_parameters.insert_before(parameter)
-              parameter
+            def make_region(span, type)
+              region = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span:, name: nil)
+              region.type = type
+              region
             end
 
-            # A region that a method takes adds a region to every call of the method, and the caller can take that one
-            # from its own caller. The search repeats until no method takes more.
+            # A path that uses one region twice would put two objects in it, so each of those uses has a region in the
+            # method, and the method moves the objects to its caller. A moved region changes what the callers pass, so
+            # the search starts again until no path uses a region twice.
             def pass_regions
-              created = @calls.grep(Compiler::ASTIR::BareRubyAST::NewInstanceNode).select(&:region)
-              created.each { @kept[it.region].merge!(flow([it], []).last) }
+              created = @created.transform_values { flow([it], []).last }
               loop do
-                size = @kept.each_value.sum(&:size)
-                each_region { |call, parameter| keep_region(call, parameter) }
-                break if @kept.each_value.sum(&:size) == size
+                [@taken, @moved, @passed].each(&:clear)
+                created.each { |region, stored| take_created_region(region, stored) }
+                find_passed_regions
+                repeated = repeated_regions
+                break if repeated.empty?
+
+                repeated.each { repeat_region(it) }
               end
             end
 
-            def each_region
-              @calls.each do |call|
-                methods_called(call).each do |method|
-                  parameter = method.region_parameters.after
-                  until parameter.terminal?
-                    yield call, parameter
-                    parameter = parameter.after
-                  end
+            def take_created_region(region, stored)
+              method = @takers.fetch(region)
+              take_region(method, region)
+              @kept[region].merge!(stored)[method] = true
+            end
+
+            # A region that a method takes adds a region to every call of the method, and the caller can take that one
+            # from its own caller. The search repeats until no method takes or moves more.
+            def find_passed_regions
+              loop do
+                size = regions_size
+                @calls.each do |call|
+                  each_region(call) { |parameter| keep_region(call, parameter) }
+                  keep_received_region(call)
                 end
+                break if regions_size == size
+              end
+            end
+
+            def regions_size
+              @taken.each_value.sum { |parameters| parameters.sum { @kept.fetch(it).size + 1 } } +
+                @moved.each_value.sum { it.size + 1 }
+            end
+
+            def each_region(call, &)
+              methods_called(call).each { |method| @taken.fetch(method, []).each(&) }
+            end
+
+            def repeated_regions
+              passed_uses.filter_map do |region, uses|
+                region if UseCounter.new(uses).maximum(@takers.fetch(region)) > 1
+              end
+            end
+
+            # callee and nil_callee are never both called, so only the larger count of the two is a use.
+            def passed_uses
+              uses = {}.compare_by_identity
+              @passed.each do |call, regions|
+                regions.group_by(&:last).each do |region, passed|
+                  callees = passed.map { |parameter, _| @takers.fetch(parameter) }
+                  (uses[region] ||= {}.compare_by_identity)[call] = callees.tally.each_value.max
+                end
+              end
+              uses
+            end
+
+            def repeat_region(region)
+              @passed.each do |call, regions|
+                repeated = regions.select { |_, passed| passed.equal?(region) }
+                repeated.each_key { (@repeated[call] ||= {}.compare_by_identity)[it] = true }
               end
             end
 
@@ -369,23 +422,44 @@ module BareRuby
             def keep_region(call, parameter)
               method = enclosing_method(call)
               _, reached, stored = region_flow(call, parameter)
-              return if method.nil? || (stored.empty? && !reached.key?(method))
+              return unless outlives?(method, reached, stored)
+              return move(method, stored) if @repeated.dig(call, parameter)
 
               passed = passed_region(call, method, parameter)
               @kept[passed].merge!(stored)
               @kept[passed][method] = true if reached.key?(method)
             end
 
+            def keep_received_region(call)
+              method = enclosing_method(call)
+              return unless receives?(call)
+
+              _, reached, stored = received_flow(call)
+              move(method, stored) if outlives?(method, reached, stored)
+            end
+
+            def outlives?(method, reached, stored) = !method.nil? && (stored.any? || reached.key?(method))
+
+            # The value of the method is always one of the places that the moved objects are reached from.
+            def move(method, stored)
+              (@moved[method] ||= { method => true }.compare_by_identity).merge!(stored)
+            end
+
+            def receives?(call) = methods_called(call).any? { @moved.key?(it) }
+
             def enclosing_method(node)
               node = node.parent until node.nil? || node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
               node
             end
 
-            def region_flow(call, parameter)
-              method = parameter.parent
-              kept = @kept.fetch(parameter)
-              containers = kept.keys.flat_map { passed_values(call, method, it) }
-              flow(kept.key?(method) && gives_return_value?(call) ? [call] : [], containers)
+            def region_flow(call, parameter) = kept_flow(call, { @takers.fetch(parameter) => @kept.fetch(parameter) })
+
+            def received_flow(call) = kept_flow(call, @moved.slice(*methods_called(call)))
+
+            def kept_flow(call, kept)
+              containers = kept.flat_map { |method, keepers| keepers.keys.flat_map { passed_values(call, method, it) } }
+              returned = gives_return_value?(call) && kept.any? { |method, keepers| keepers.key?(method) }
+              flow(returned ? [call] : [], containers)
             end
 
             def gives_return_value?(call)
@@ -400,26 +474,39 @@ module BareRuby
             # A recursive call passes a region that the method around it already takes, because a new region for every
             # call would add region parameters without end.
             def passed_region(call, method, parameter)
-              passed = (@passed[call] ||= {}.compare_by_identity)
-              passed[parameter] ||=
-                origin_region(method, parameter) || shared_region(method, parameter) ||
-                add_region_parameter(method, call.span, parameter.type).tap do |added|
-                  @origins[added] = parameter
-                  @kept[added] = {}.compare_by_identity
-                end
+              added = (@added[call] ||= {}.compare_by_identity)
+              region = added[parameter] ||= origin_region(method, parameter) || shared_region(method, parameter) ||
+                                            add_region(call, method, parameter)
+              take_region(method, region)
+              (@passed[call] ||= {}.compare_by_identity)[parameter] = region
+            end
+
+            def add_region(call, method, parameter)
+              region = make_region(call.span, parameter.type)
+              @takers[region] = method
+              @origins[region] = parameter
+              region
+            end
+
+            def take_region(method, region)
+              taken = (@taken[method] ||= [])
+              return if taken.any? { it.equal?(region) }
+
+              taken << region
+              @kept[region] = {}.compare_by_identity
             end
 
             def origin_region(method, parameter)
-              parameter = @origins[parameter] until parameter.nil? || parameter.parent.equal?(method)
+              parameter = @origins[parameter] until parameter.nil? || @takers.fetch(parameter).equal?(method)
               parameter
             end
 
             # The calls of one recursion pass one region, so a method that takes one of two branches needs only one.
             def shared_region(method, parameter)
-              return unless calls_method?(parameter.parent, method)
+              return unless calls_method?(@takers.fetch(parameter), method)
 
-              @origins.each { |added, origin| return added if origin.equal?(parameter) && added.parent.equal?(method) }
-              nil
+              shared = @origins.find { |added, origin| origin.equal?(parameter) && @takers.fetch(added).equal?(method) }
+              shared&.first
             end
 
             def calls_method?(caller, method)
@@ -436,21 +523,37 @@ module BareRuby
               false
             end
 
-            def place_region(call, parameter)
-              region = @passed.dig(call, parameter) || declare_region(call, parameter)
-              argument = Compiler::ASTIR::BareRubyAST::RegionArgumentNode.new(span: call.span, parameter:, region:)
-              call.region_arguments.insert_before(argument)
+            def place_regions(call)
+              each_region(call) do |parameter|
+                region = @passed.dig(call, parameter)
+                region ||= declare_region(call, parameter.type, region_flow(call, parameter))
+                argument = Compiler::ASTIR::BareRubyAST::RegionArgumentNode.new(span: call.span, parameter:, region:)
+                call.region_arguments.insert_before(argument)
+              end
+              call.received_region = declare_region(call, nil, received_flow(call)) if receives?(call)
             end
 
-            def declare_region(call, parameter)
-              region = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: call.span, name: nil)
-              region.type = parameter.type
-              positions, _, stored = region_flow(call, parameter)
-              terminal = stored.key?(@root) ? @root.programs : innermost_chain([call, *positions])
+            def declare_region(call, type, flow)
+              region = make_region(call.span, type)
+              positions, reached, stored = flow
+              method = enclosing_method(call)
+              if outlives?(method, reached, stored)
+                insert_region(method.body.after.body, region)
+                method.moved_regions.insert_before(moved_region(region))
+              else
+                insert_region(stored.key?(@root) ? @root.programs : innermost_chain([call, *positions]), region)
+              end
+              region
+            end
+
+            def insert_region(terminal, region)
               following = terminal.after
               following = following.after while following.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
               following.insert_before(region)
-              region
+            end
+
+            def moved_region(region)
+              Compiler::ASTIR::BareRubyAST::MovedRegionNode.new(span: region.span, region:, destinations: [])
             end
           end
         end
