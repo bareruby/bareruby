@@ -84142,5 +84142,35 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(populated_blocks(integer_node3)).to be_empty
       end
     end
+
+    context "with a method that forwards its arguments to a raise" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize(message = nil) = nil
+        end
+        class StandardError < Exception
+        end
+        class Boom < StandardError
+        end
+        def raise(...) = Primitive.raise_exception(...)
+        begin
+          raise Boom
+        rescue Boom => e
+          e
+        end
+      RUBY
+
+      let(:raise_method) { nodes_of_kind(tree, :method_definition).find { it[:fields].fetch(:name) == :raise } }
+      let(:parameter) { children(raise_method, :positional_parameters).fetch(0) }
+      let(:raise_node) { nodes_of_kind(raise_method, :raise_exception).fetch(0) }
+      let(:argument) { children(raise_node, :arguments).fetch(0) }
+      let(:argument_value) { children(argument, :value).fetch(0) }
+      let(:rescue_node) { nodes_of_kind(tree, :rescue).fetch(0) }
+
+      it { expect(raise_node[:fields].fetch(:exception_class)).to eq(:Boom) }
+      it { expect(argument_value[:fields].fetch(:variable)).to eql(parameter[:fields].fetch(:variable)) }
+      it { expect(rescue_node[:fields].fetch(:exception_class)).to eq(:Boom) }
+      it { expect(rescue_node[:blocks][:statements][:reachable]).to be(true) }
+    end
   end
 end
