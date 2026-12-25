@@ -515,6 +515,37 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.destinations).to match([equal(copied_referenced)]) }
       end
 
+      context "with the variables of an EnvironmentNode" do
+        let(:referencing) { ast::EnvironmentNode.new(span:, variables: [referenced]) }
+
+        it { expect(copied_referencing.variables).to match([equal(copied_referenced)]) }
+      end
+
+      context "with the environment around an EnvironmentNode" do
+        let(:referencing) { ast::EnvironmentNode.new(span:, variables: []).tap { it.outer = referenced } }
+
+        it { expect(copied_referencing.outer).to equal(copied_referenced) }
+      end
+
+      context "with the regions of an EnvironmentNode" do
+        let(:referencing) { ast::EnvironmentNode.new(span:, variables: []).tap { it.regions = [referenced] } }
+
+        it { expect(copied_referencing.regions).to match([equal(copied_referenced)]) }
+      end
+
+      context "with the environment of a BlockNode" do
+        let(:block) { ast::BlockNode.new(span:, trailing_comma: false, return_variable: nil) }
+        let(:referencing) { block.tap { it.environment = referenced } }
+
+        it { expect(copied_referencing.environment).to equal(copied_referenced) }
+      end
+
+      context "with the environment of a LambdaNode" do
+        let(:referencing) { ast::LambdaNode.new(span:, return_variable: nil).tap { it.environment = referenced } }
+
+        it { expect(copied_referencing.environment).to equal(copied_referenced) }
+      end
+
       context "with the variable that the base of a RegionHolderNode reads" do
         let(:read) { ast::LocalVariableReadNode.new(span:, variable: referenced) }
         let(:referencing) { ast::RegionHolderNode.new(span:, path: [:@last]).tap { it.base.insert_before(read) } }

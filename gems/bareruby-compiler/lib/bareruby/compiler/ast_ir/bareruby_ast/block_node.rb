@@ -9,11 +9,13 @@ module BareRuby
       class BareRubyAST
         class BlockNode < NodeBase
           attr_reader :trailing_comma, :return_variable
+          attr_accessor :environment
 
           def initialize(span:, trailing_comma:, return_variable:)
             super(span:)
             @trailing_comma = trailing_comma
             @return_variable = return_variable
+            @environment = nil
             @sub_code_blocks = {
               positional_parameters: SubCodeBlockTerminalNode.new(self, :positional_parameters),
               keyword_parameters: SubCodeBlockTerminalNode.new(self, :keyword_parameters),
@@ -30,12 +32,13 @@ module BareRuby
           def deconstruct_keys(_keys)
             {
               span:, positional_parameters:, keyword_parameters:, block_parameter:, body:, trailing_comma:,
-              return_variable:
+              return_variable:, environment:
             }
           end
 
           def redirect_references(copies)
             @return_variable = copies.fetch(@return_variable, @return_variable)
+            @environment = copies.fetch(@environment, @environment)
             nil
           end
         end

@@ -9,10 +9,12 @@ module BareRuby
       class BareRubyAST
         class LambdaNode < NodeBase
           attr_reader :return_variable
+          attr_accessor :environment
 
           def initialize(span:, return_variable:)
             super(span:)
             @return_variable = return_variable
+            @environment = nil
             @sub_code_blocks = {
               positional_parameters: SubCodeBlockTerminalNode.new(self, :positional_parameters),
               keyword_parameters: SubCodeBlockTerminalNode.new(self, :keyword_parameters),
@@ -27,11 +29,15 @@ module BareRuby
           def body = @sub_code_blocks[:body]
 
           def deconstruct_keys(_keys)
-            { span:, positional_parameters:, keyword_parameters:, block_parameter:, body:, return_variable: }
+            {
+              span:, positional_parameters:, keyword_parameters:, block_parameter:, body:, return_variable:,
+              environment:
+            }
           end
 
           def redirect_references(copies)
             @return_variable = copies.fetch(@return_variable, @return_variable)
+            @environment = copies.fetch(@environment, @environment)
             nil
           end
         end
