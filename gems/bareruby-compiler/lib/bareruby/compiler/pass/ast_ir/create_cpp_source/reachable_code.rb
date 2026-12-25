@@ -26,6 +26,8 @@ module BareRuby
               self
             end
 
+            def visited?(node) = @visited.key?(node)
+
             def method?(method_definition) = @methods.key?(method_definition)
 
             def completes?(node) = !@incomplete.key?(node)
@@ -41,10 +43,15 @@ module BareRuby
               nodes = []
               node = terminal.after
               until node.terminal?
-                nodes << node unless node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+                nodes << node unless declaration?(node)
                 node = node.after
               end
               nodes
+            end
+
+            def declaration?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) ||
+                node.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
             end
 
             def reach(node)

@@ -57,6 +57,32 @@ module BareRuby
             }
           CPP
 
+          # An exception is a pointer to an object in exception_area, so an exception that is raised again stays the
+          # same object. Raising a second exception while one is handled stops the program.
+          EXCEPTION_HEADER = <<~CPP
+            #pragma once
+            #include <cstddef>
+            #include <exception>
+            #include <new>
+            namespace BareRuby {
+            alignas(std::max_align_t) inline unsigned char exception_area[256];
+            inline std::size_t exception_top = 0;
+            inline const void* handled = nullptr;
+            template <typename T>
+            T* allocate_exception() {
+              std::size_t start = (exception_top + alignof(T) - 1) / alignof(T) * alignof(T);
+              if (start + sizeof(T) > sizeof(exception_area)) std::terminate();
+              exception_top = start + sizeof(T);
+              return new (&exception_area[start]) T{};
+            }
+            struct Handling {
+              const void* outer = handled;
+              explicit Handling(const void* exception) { handled = exception; }
+              ~Handling() { handled = outer; }
+            };
+            }
+          CPP
+
           attr_reader :result
 
           def initialize(bareruby_ast)
@@ -67,7 +93,8 @@ module BareRuby
             root = @bareruby_ast.root
             native_headers = NativeHeaders.new(root)
             writer = MainSourceWriter.new(root, ReachableCode.new(root).trace, native_headers)
-            @result = { "main.cpp" => writer.source, "nilable.hpp" => NILABLE_HEADER, **native_headers.files }
+            headers = { "nilable.hpp" => NILABLE_HEADER, "exception.hpp" => EXCEPTION_HEADER }
+            @result = { "main.cpp" => writer.source, **headers, **native_headers.files }
             @result["objects.hpp"] = writer.objects_header if native_headers.exposed_types.any?
             @result["array.hpp"] = ARRAY_HEADER if writer.arrays?
 
