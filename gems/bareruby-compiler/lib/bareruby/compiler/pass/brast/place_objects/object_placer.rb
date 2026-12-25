@@ -1000,7 +1000,7 @@ module BareRuby
             def places_of(call, parameter, flow)
               _, reached, stored = flow
               crossed = crossed_literals(call, parameter, flow)
-              return if separate_environments?(crossed, flow)
+              return if separate_environments?(crossed, flow) || environment_in_use?(call, crossed)
 
               lasting = crossed.to_h { [it, lasts?(it)] }.compare_by_identity
               @places.find(call, reached, stored, created_objects(call, parameter), lasting)
@@ -1014,6 +1014,11 @@ module BareRuby
               keeping_environments(crossed, flow).any? do |environment|
                 !definition(environment).equal?(home) || kept_by_loop?(environment, flow)
               end
+            end
+
+            # A run of a literal uses its environment until it ends, and no variable tells that to a run inside it.
+            def environment_in_use?(call, crossed)
+              call.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode) && crossed.any? { calls_method?(it, it) }
             end
 
             # The environments of the literals whose variables keep the object.

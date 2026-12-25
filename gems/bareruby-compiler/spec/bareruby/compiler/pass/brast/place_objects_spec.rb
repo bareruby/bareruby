@@ -5364,6 +5364,65 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(moves_of(block)).to eq([[site_regions.fetch(0), [tree.fetch(:id), rect.fetch(:id)]]]) }
       end
 
+      context "with the environment of a closure in the body of a closure that calls itself" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}flag = true
+          again = nil
+          read = nil
+          again = proc do
+            value = 1
+            read = proc { value }
+            again.call if flag
+            read.call
+          end
+          again.call
+        RUBY
+
+        let(:block) { nodes_of_kind(tree, :block).fetch(0) }
+        let(:regions) { nodes_of_kind(tree, :environment).last.fetch(:fields).fetch(:regions) }
+        let(:read) { variable_id(program_scope, :read) }
+
+        it { expect(moves_of(block)).to include([regions.fetch(0), include(read)]) }
+      end
+
+      context "with a method that calls itself in the block that it passes" do
+        let(:recursion) { definition_named.call(:nest) }
+        let(:nested_call) { nodes_of_kind(block, :call).find { it.fetch(:fields).fetch(:name) == :nest } }
+        let(:call) { call_named.call(:nest) }
+
+        context "with one object on every path" do
+          let(:source) { <<~RUBY }
+            #{body_prelude}def nest(runner, flag)
+              runner.run { nest(runner, false) } if flag
+              Rect.new(1, 2)
+            end
+            nest(Runner.new, true).w
+          RUBY
+
+          let(:passed) { children(nested_call, :region_arguments).map { it.fetch(:fields).fetch(:region) } }
+
+          it { expect(region_ids_of_parameters(recursion).size).to eq(1) }
+          it { expect(region_ids(children(block, :body).fetch(0), :body)).to eq(passed) }
+        end
+
+        context "with a captured variable that keeps an object of every call" do
+          let(:source) { <<~RUBY }
+            #{body_prelude}def nest(runner, flag)
+              node = Node.new(nil)
+              runner.run { node = Node.new(nest(runner, false)) } if flag
+              node
+            end
+            nest(Runner.new, true).link
+          RUBY
+
+          let(:destinations) { moves_of(recursion).map(&:last) }
+
+          it { expect(region_ids_of_parameters(recursion)).to be_empty }
+          it { expect(destinations).not_to be_empty }
+          it { expect(region_declarations(program_scope, :body)).to include(received_region_of(call)) }
+        end
+      end
+
       context "with the environment of a closure that a captured variable keeps" do
         let(:source) { <<~RUBY }
           #{body_prelude}kept = nil
