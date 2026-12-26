@@ -192,10 +192,16 @@ module BareRuby
             def collect_nodes
               @environments = program_environments
               @structs = struct_names
-              @literals = numbered_literals
+              collect_blocks
               @failures = chain(@root.failures).reject(&:failure_class).to_h { [it.exception_class, it] }
               @used_regions = used_regions.to_h { [it, true] }.compare_by_identity
               @passed_variables = passed_variables(@root).to_h { [it, true] }.compare_by_identity
+            end
+
+            def collect_blocks
+              @literals = numbered_literals
+              @block_parameters = method_block_parameters
+              @assigned_blocks = assigned_blocks
             end
 
             def program_environments
@@ -204,6 +210,18 @@ module BareRuby
             end
 
             def environment_type(environment) = :"Environment{#{environment.number}}"
+
+            def method_block_parameters
+              methods = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              methods.flat_map { chain(it.block_parameter) }.to_h { [it.variable, it] }.compare_by_identity
+            end
+
+            # The parameters of the block variables that a method assigns.
+            def assigned_blocks
+              targets = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode)
+              variables = targets.map(&:variable).select { @block_parameters.key?(it) }
+              variables.to_h { [it, @block_parameters[it]] }.compare_by_identity
+            end
 
             # The number 0 is the one of nil.
             def numbered_literals
@@ -401,17 +419,24 @@ module BareRuby
               fields(members.fetch(type, []))
             end
 
-            # The variables of the scopes that one environment serves may have the same name.
+            # The variables of the scopes that one environment serves may have the same name. A key is a variable, or
+            # the parameter of a block variable that is assigned, which stands for the block that the call passed.
             def environment_fields(environment)
-              fields = named_members(environment).map { "  #{declaration(@members.fetch(it), it.type)}" }
+              fields = named_members(environment).map { "  #{declaration(@members.fetch(it), key_type(it))}" }
               fields << "  #{struct_type(environment_type(environment.outer))}* outer{};" if environment.outer
               fields
             end
 
             def named_members(environment)
-              variables = environment.variables.reject { valueless?(it.type) }
-              variables.each { @members[it] = numbered(variable_name(it)) }
+              keys = environment_keys(environment).reject { valueless?(key_type(it)) }
+              keys.each { @members[it] = numbered(it == key_variable(it) ? variable_name(it) : "block") }
             end
+
+            def environment_keys(environment) = environment.variables.flat_map { [it, *@assigned_blocks[it]] }
+
+            def key_variable(key) = key.is_a?(Compiler::ASTIR::BareRubyAST::ParameterNode) ? key.variable : key
+
+            def key_type(key) = key_variable(key).type
 
             # An end that is always nil has no C++ value, so it has no data member.
             def range_fields(type)
@@ -536,8 +561,10 @@ module BareRuby
               bindings.uniq { |literal, binding| [literal, binding.variant] }
             end
 
+            def called_literals(node) = reached_literals(node).select { accepts?(it, node) }
+
             # InferTypes may leave the blocks of copies that are no longer in the tree among the callees.
-            def called_literals(node) = node.callees.select { @literals.key?(it) && accepts?(it, node) }
+            def reached_literals(node) = node.callees.select { @literals.key?(it) }
 
             def accepts?(literal, node) = @reachable_code.accepts?(literal, chain(node.arguments).map(&:name))
 
@@ -698,7 +725,7 @@ module BareRuby
               name = pointer = numbered("environment")
               environment = literal.environment
               while environment
-                name_environment(environment, pointer, "#{pointer}->", environment.variables)
+                name_environment(environment, pointer, "#{pointer}->", environment_keys(environment))
                 environment = environment.outer
                 pointer = "#{pointer}->outer"
               end
@@ -727,12 +754,23 @@ module BareRuby
 
             def function_lines(method)
               @areas = []
-              scope = method.body.after
-              type = method.return_variable.type
-              destination = [:return, type] unless valueless?(type)
               parameters = name_variables(parameter_variables(method)).map { "#{parameter_type(it)} #{@names[it]}" }
-              lines = scope_lines(scope, local_variables(method), "  ") { method_lines(method, destination) }
-              ["#{function_header(method, parameters)} {", *lines, "}"]
+              declarations = passed_block_lines(method)
+              lines = scope_lines(method.body.after, local_variables(method), "  ") do
+                method_lines(method, return_destination(method))
+              end
+              ["#{function_header(method, parameters)} {", *declarations, *lines, "}"]
+            end
+
+            # A yield calls the block that the call passed, even after the method assigns its block variable.
+            def passed_block_lines(method)
+              taken_blocks(method).select { @assigned_blocks.key?(it) }.flat_map do |variable|
+                name = @names[@assigned_blocks[variable]] = @names[variable]
+                next [] if captured?(variable)
+
+                @names[variable] = numbered(variable_name(variable))
+                "  ::BareRuby::Proc #{@names[variable]}{#{name}};"
+              end
             end
 
             def local_variables(method)
@@ -927,7 +965,7 @@ module BareRuby
             end
 
             def kept_values(environment)
-              held = environment.variables.select { @names.key?(it) && @members.key?(it) }
+              held = environment_keys(environment).select { @names.key?(it) && @members.key?(it) }
               values = held.map { [@members.fetch(it), @names.fetch(it)] }
               environment.outer ? [*values, ["outer", @names.fetch(environment.outer)]] : values
             end
@@ -1500,7 +1538,10 @@ module BareRuby
             def presence_code(code, type)
               return "#{operand(code)} != 0" if type == :Symbol?
 
-              "#{operand(code)}#{instance?(type) ? " != nullptr" : ".present"}"
+              "#{operand(code)}#{if instance?(type) then " != nullptr"
+                                 elsif proc?(type) then ".literal != 0"
+                                 else ".present"
+                                 end}"
             end
 
             def if_expression(node)
@@ -1586,7 +1627,7 @@ module BareRuby
             end
 
             # The values of these types include one for nil, so a value has the same C++ type with and without nil.
-            def nil_inside?(type) = instance?(type) || %i[Symbol Symbol?].include?(type)
+            def nil_inside?(type) = instance?(type) || proc?(type) || %i[Symbol Symbol?].include?(type)
 
             # An instance is a pointer to its struct, and nil is the null pointer.
             def instance?(type) = array?(type) || string?(type) || @structs.key?(non_nil_type(type))
@@ -1959,7 +2000,7 @@ module BareRuby
             end
 
             def invocation(node, callee, codes)
-              codes = { **codes, **region_codes(node), **block_codes(node, callee) }
+              codes = { **codes, **region_codes(node), **block_codes(node, callee, codes) }
               arguments = parameter_variables(callee).map { codes.fetch(it) { @names.fetch(@self_variable) } }
               function = native?(callee) ? @native_headers.function_name(callee) : "::BareRuby::aot::#{@names.fetch(callee)}"
               "#{function}(#{arguments.join(", ")})"
@@ -1969,14 +2010,35 @@ module BareRuby
               chain(node.region_arguments).to_h { [it.parameter, region_code(it.region)] }
             end
 
-            def block_codes(node, callee)
-              block_variable(callee).reject { valueless?(it.type) }.to_h { [it, block_code(node)] }
+            def block_codes(node, callee, codes)
+              taken_blocks(callee).to_h { [it, block_code(node, codes, it.type)] }
             end
 
-            def block_code(node)
+            def taken_blocks(callee) = block_variable(callee).reject { valueless?(it.type) }
+
+            def block_code(node, codes, type)
+              value = block_value(node)
+              return argument_code(codes[value], expression_type(value), type) if value
+
               literal = node.block.after
+              return "::BareRuby::Proc{}" if literal.terminal?
+
               environment = literal.environment ? @names.fetch(literal.environment) : "nullptr"
               "::BareRuby::Proc{#{@literals.fetch(literal)}, #{environment}}"
+            end
+
+            def block_value(node)
+              block = node.sub_code_blocks[:block]&.after
+              block.expression.before if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockArgumentNode)
+            end
+
+            # Ruby evaluates the value passed with & after the arguments, also when the method takes no block.
+            def block_operands(node)
+              value = block_value(node)
+              return [] unless value
+
+              callees = [node.callee, *(node.nil_callee if node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode))]
+              [[value, value, callees.any? { taken_blocks(it).any? } ? expression_type(value) : :nil]]
             end
 
             # A chain written inside an expression has no line for the declaration of its region, so the region is
@@ -2119,7 +2181,8 @@ module BareRuby
             def argument_operands(node)
               arguments = chain(node.arguments)
               types = arguments.map { repeated?(it, arguments) ? :nil : expression_type(it.value.before) }
-              arguments.zip(types).map { |argument, type| [argument.value.before, argument.value.before, type] }
+              values = arguments.map { it.value.before }
+              [*values.zip(values, types), *block_operands(node)]
             end
 
             # A receiver that is not passed is still evaluated.
@@ -2218,8 +2281,9 @@ module BareRuby
 
             def path_invocation(node, path, codes)
               values = passed_values(node, path)
-              codes = values.to_h { |variable, value| [variable, passed_code(value, codes, variable.type)] }
-              invocation(node, path.first, codes)
+              passed = values.to_h { |variable, value| [variable, passed_code(value, codes, variable.type)] }
+              value = block_value(node)
+              invocation(node, path.first, value ? { **passed, value => codes[value] } : passed)
             end
 
             def passed_values(node, (callee, variables))
@@ -2646,24 +2710,34 @@ module BareRuby
 
             def lowered_yield(node, indent)
               arguments = argument_operands(node)
-              literals = called_literals(node)
+              literals = reached_literals(node)
               lines, codes, evaluations = lowered_operands(arguments, indent, reread_values(node, arguments, literals))
               calls = literals.map { block_call_code(node, it, codes) }
-              [lines, comma_code([*evaluations, chosen_block_code(node, literals, calls)])]
+              [lines, comma_code([*evaluations, *block_checks(node), chosen_block_code(node, literals, calls)])]
             end
 
-            # Ruby evaluates the arguments that no parameter takes too, and evaluates all of them before it chooses the
-            # block.
+            def block_checks(node)
+              type = node.block_parameter.type
+              nilable?(type) ? [check_code(presence_code(passed_block_code(node), type), :LocalJumpError)] : []
+            end
+
+            def passed_block_code(node)
+              variable = method_block(node)
+              @names.fetch(@assigned_blocks.fetch(variable, variable))
+            end
+
+            # Ruby evaluates the arguments that no parameter takes too, and evaluates all of them before it looks for
+            # the block.
             def reread_values(node, arguments, literals)
               values = arguments.map(&:first).reject { pure?(it) }
-              return values if literals.size > 1
+              return values if literals.size > 1 || nilable?(node.block_parameter.type)
 
               taken = BlockBinding.new(node, literals.first).taken.map { it.value.before }
-              values.reject { |value| taken.any? { it.equal?(value) } }
+              values - taken
             end
 
             def chosen_block_code(node, literals, calls)
-              block = @names.fetch(node.block_parameter)
+              block = passed_block_code(node)
               *tested, last = literals.zip(calls)
               return last.last if tested.empty?
 
@@ -2672,6 +2746,8 @@ module BareRuby
             end
 
             def block_call_code(node, literal, codes)
+              return failing_value(:ArgumentError, node.type) unless accepts?(literal, node)
+
               binding = BlockBinding.new(node, literal)
               arguments = binding.array_type ? codes.values : parameter_codes(binding, codes)
               arguments.unshift(environment_argument(node, literal)) if literal.environment
@@ -2693,7 +2769,7 @@ module BareRuby
             end
 
             def environment_argument(node, literal)
-              "static_cast<#{environment_pointer(literal)}>(#{@names.fetch(node.block_parameter)}.environment)"
+              "static_cast<#{environment_pointer(literal)}>(#{passed_block_code(node)}.environment)"
             end
 
             def block_query?(node)
@@ -2701,7 +2777,10 @@ module BareRuby
             end
 
             def block_query_code(node)
-              (!valueless?(method_block(node)&.type)).to_s
+              variable = method_block(node)
+              return "false" if valueless?(variable&.type)
+
+              nilable?(variable.type) ? presence_code(passed_block_code(node), variable.type) : "true"
             end
 
             # A block has a yield and a block_given? of the method around it.
@@ -2787,7 +2866,7 @@ module BareRuby
 
             def argument_pairs(node)
               arguments = chain(node.arguments)
-              arguments.map { [it.parameter, it.value.before, operand_type(it, arguments)] }
+              [*arguments.map { [it.parameter, it.value.before, operand_type(it, arguments)] }, *block_operands(node)]
             end
 
             # Ruby evaluates every argument of a keyword written twice and passes the last one.
@@ -2819,7 +2898,7 @@ module BareRuby
               case node
               in _ if any_kind?(node, CONSTANT_NODES) || block_query?(node) then true
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode
-                node.variable.name == :self || valueless?(node.type)
+                valueless?(node.type) || fixed_variable?(node.variable)
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then fixed_constant?(node)
               else false
               end
@@ -2827,6 +2906,10 @@ module BareRuby
 
             def fixed_constant?(node)
               valueless?(node.type) && always_initialized?(node) && chain(node.receiver).all? { constant?(it) }
+            end
+
+            def fixed_variable?(variable)
+              variable.name == :self || (@block_parameters.key?(variable) && !@assigned_blocks.key?(variable))
             end
 
             def temporary(value, type, prefix = "arg")
