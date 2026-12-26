@@ -845,6 +845,35 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_text) }
     end
 
+    context "with a block that reads its parameter in the default value before the value" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+          Primitive.native_def :show, function: :show_nil, returns: nil, parameters: { value: nil }
+        end
+        def both
+          yield
+          yield(1)
+        end
+        both do |x = (y = x; z = 2; 3)|
+          show(x)
+          show(y)
+          show(z)
+        end
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        void BareRuby::Object::show_nil() { std::printf("nil\\n"); }
+      CPP
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("3\nnil\n2\n1\nnil\nnil\n") }
+    end
+
     context "with methods that forward positional and keyword arguments" do
       let(:source) { <<~RUBY }
         class BasicObject

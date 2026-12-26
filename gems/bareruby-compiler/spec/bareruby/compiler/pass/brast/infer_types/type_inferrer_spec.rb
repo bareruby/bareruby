@@ -24770,6 +24770,88 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(super_node[:fields].fetch(:type)).to eq(:Int32) }
     end
 
+    context "with a block that reads its parameter in the default value before the value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        m do |x = (y = x; 3)|
+          x
+          y
+        end
+      RUBY
+
+      let(:reads) { nodes_of_kind(tree, :local_variable_read) }
+
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[nil Int32 nil]) }
+    end
+
+    context "with a block whose keyword parameter is its own default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield
+        m { |k: k| k }
+      RUBY
+
+      let(:reads) { nodes_of_kind(tree, :local_variable_read) }
+
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[nil nil]) }
+    end
+
+    context "with a lambda that reads its parameter in the default value before the value" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Proc
+          def call = Primitive.proc_call
+        end
+        ->(x = (y = x; 3)) { y }.call
+      RUBY
+
+      let(:lambda_node) { nodes_of_kind(tree, :lambda).fetch(0) }
+      let(:reads) { nodes_of_kind(lambda_node, :local_variable_read) }
+
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[nil nil]) }
+    end
+
+    context "with yields that pass and leave out an argument of a block that reads its parameter in its default" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m
+          yield
+          yield(1.5)
+        end
+        m do |x = (y = x; z = 2; 3.5)|
+          x
+          y
+          z
+        end
+      RUBY
+
+      let(:reads) { nodes_of_kind(tree, :local_variable_read) }
+
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[nil Float nil Int32?]) }
+    end
+
+    context "with a yield of an array to a block that reads the second parameter in its default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield([1, 2])
+        m do |a, b = (y = b; 3)|
+          a
+          b
+        end
+      RUBY
+
+      let(:reads) { nodes_of_kind(tree, :local_variable_read) }
+
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[nil Int32? Int32]) }
+    end
+
+    context "with a yield of an array or nil to a block whose first parameter has a default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(c) = yield(c ? [1, 2] : nil)
+        m(true) { |a = 3, b| a }
+      RUBY
+
+      let(:reads) { nodes_of_kind(tree, :local_variable_read) }
+
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[Bool Int32?]) }
+    end
+
     context "with a method whose body ends with an if whose branches both return an integer" do
       let(:source) { <<~RUBY }
         #{prelude}def m(t)
