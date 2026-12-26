@@ -1493,13 +1493,13 @@ module BareRuby
               chains.reject { CLAUSE_CHAINS.include?(it.sub_code_block_name) }.last
             end
 
-            # The bytes of a string are on the stack of the run that makes it even when its String is outside the loop,
-            # so every loop between the two packs the bytes.
+            # The run that makes a string puts its bytes above what the runs before left even when its String is outside
+            # the loop, so every loop between the two packs the bytes.
             def find_loops_around(call, parameter, regions)
               return unless parameter.type == :String
 
               flow = region_flow(call, parameter)
-              regions.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode).each do |region|
+              regions.each do |region|
                 loops = @keepers.enclosing_loops(call).reject { inside?(region, it) }
                 loops.each { ((@strings[it] ||= {}.compare_by_identity)[region] ||= []) << flow }
               end

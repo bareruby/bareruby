@@ -7165,6 +7165,70 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(keeps_exception_region?(if_node, :statements)).to be(false) }
       end
+
+      context "with a string that every run of a loop makes longer for an exception" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def read(message, flag)
+            while flag
+              message = "\#{message}x"
+            end
+            Primitive.raise_exception(SensorError, message)
+          end
+          begin
+            read("a", flag)
+          rescue SensorError => e
+            e.message.size
+          end
+        RUBY
+
+        let(:loop_node) { nodes_of_kind(read, :while).fetch(0) }
+
+        it { expect(moves_of(loop_node)).to eq([[string_region, [variable_id(read_scope, :message)]]]) }
+        it { expect(keeps_exception_region?(loop_node, :statements)).to be(true) }
+      end
+
+      context "with a string that every run of a loop stores in an exception" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def read(name, flag)
+            error = SensorError.new
+            while flag
+              error.detail = "detail \#{name}"
+            end
+            Primitive.raise_exception(error)
+          end
+          begin
+            read("a", flag)
+          rescue SensorError => e
+            e.detail.size
+          end
+        RUBY
+
+        let(:loop_node) { nodes_of_kind(read, :while).fetch(0) }
+
+        it { expect(region_declarations(read_scope, :body)).to include(received_exception_region_of(loop_node)) }
+        it { expect(moves_of(loop_node).map(&:first)).to include(string_region) }
+        it { expect(keeps_exception_region?(loop_node, :statements)).to be(true) }
+      end
+
+      context "with a string of an exception that ends in one run of a loop" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def read(name, flag)
+            while flag
+              Primitive.raise_exception(SensorError, "detail \#{name}") if flag
+            end
+          end
+          begin
+            read("a", flag)
+          rescue SensorError => e
+            e.message.size
+          end
+        RUBY
+
+        let(:loop_node) { nodes_of_kind(read, :while).fetch(0) }
+
+        it { expect(moves_of(loop_node)).to be_empty }
+        it { expect(keeps_exception_region?(loop_node, :statements)).to be(false) }
+      end
     end
   end
 end

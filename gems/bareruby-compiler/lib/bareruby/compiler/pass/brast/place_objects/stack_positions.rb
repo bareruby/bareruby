@@ -20,7 +20,7 @@ module BareRuby
             def restore
               sized = @nodes.flat_map { |node| sized_regions(node).map { [node, it] } }
               exceptional, ordinary = sized.partition { |_, region| exception_region?(region) }
-              crossed_chains(exceptional).each { it.keeps_exception_region = true }
+              keep_exception_regions(exceptional)
               restore_stack(ordinary)
               nil
             end
@@ -29,10 +29,16 @@ module BareRuby
 
             def exception_region?(region) = region.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
 
+            # A loop that packs an exception region also gives back the rest of what the run put there.
+            def keep_exception_regions(sized)
+              loops = packing_loops.select { |node| regions_outside(node).any? { exception_region?(it) } }
+              (crossed_chains(sized) + packed_chains(loops)).each { it.keeps_exception_region = true }
+            end
+
             # A chain gives back nothing when a chain around it still needs a part of what it put on the stack.
             def restore_stack(sized)
               ends = sized.map { |_, region| chain_of(region) }
-              restoring = ends - crossed_chains(sized) - packed_chains
+              restoring = ends - crossed_chains(sized) - packed_chains(packing_loops)
               restoring.each { it.restores_stack_position = true unless ends_frame?(it) }
             end
 
@@ -58,14 +64,18 @@ module BareRuby
               nodes_in(node.region_arguments).map(&:region).select { it.type == :String }
             end
 
+            def packing_loops = @nodes.select { it.sub_code_blocks.key?(:moved_regions) }
+
             # A loop that packs the objects of a run also gives back the rest of what the run put on the stack.
-            def packed_chains
-              loops = @nodes.select { |node| node.sub_code_blocks.key?(:moved_regions) }
-              loops.flat_map do |node|
-                moved = nodes_in(node.moved_regions).map(&:region).select { inside?(it, node) }
-                [node.statements, *moved.map { chain_of(it) }]
-              end
+            def packed_chains(loops)
+              loops.flat_map { |node| [node.statements, *regions_inside(node).map { chain_of(it) }] }
             end
+
+            def regions_inside(loop_node) = moved_regions(loop_node).select { inside?(it, loop_node) }
+
+            def regions_outside(loop_node) = moved_regions(loop_node).reject { inside?(it, loop_node) }
+
+            def moved_regions(loop_node) = nodes_in(loop_node.moved_regions).map(&:region)
 
             def inside?(node, ancestor)
               node = node.parent until node.nil? || node.equal?(ancestor)
