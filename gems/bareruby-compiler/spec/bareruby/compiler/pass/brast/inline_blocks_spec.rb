@@ -1421,6 +1421,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         it { expect(children(inlined_body, :body).fetch(0)).to eq(inlined_environments.fetch(0)) }
       end
 
+      context "with a variable of a block that a default value calls a method with" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}class Object
+            def evaluate = yield
+            def keep(value = evaluate { count = 1; $last = -> { count }; 2 }) = yield(value)
+          end
+          keep { |value| value }
+        RUBY
+
+        let(:inlined_environments) { nodes_of_kind(statements.last, :environment) }
+        let(:inlined_default) { nodes_of_kind(statements.last, :statements).fetch(1) }
+        let(:inlined_block) { children(inlined_default, :body).last }
+
+        it { expect(inlined_environments.map { it[:fields].fetch(:variables) }).to eq([variable_ids.call(:count)]) }
+        it { expect(children(inlined_block, :body).fetch(0)).to eq(inlined_environments.fetch(0)) }
+      end
+
       context "with a block that the expansion removes" do
         let(:source) { <<~RUBY }
           #{closure_prelude}class Object

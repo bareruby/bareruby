@@ -21,9 +21,10 @@ module BareRuby
               restore_callees
               write_receivers
               yield_nodes = evaluated_nodes.grep(Compiler::ASTIR::BareRubyAST::YieldNode)
-              writes = entry_writes
+              # The writes take the default values out of the definition, so the environment comes first.
+              writes = [new_environment(callee_variables, @definition), *entry_writes]
+              move_variables
               statements = new_statements(@call.type)
-              add_environment(statements, move_variables, @definition)
               replacements = replace_yields(yield_nodes, statements)
               [*writes, *body_statements(@definition)].each { statements.body.insert_before(it) }
               update_references(statements, replacements)
@@ -151,9 +152,9 @@ module BareRuby
             def block_body(yield_node, statements)
               block = copied_block
               body = new_statements(block.return_variable.type)
-              add_environment(body, block_variables(block), block)
               retarget_jumps(block, body, statements)
-              [*block_writes(yield_node, block), *body_statements(block)].each { body.body.insert_before(it) }
+              writes = [new_environment(block_variables(block), block), *block_writes(yield_node, block)]
+              [*writes, *body_statements(block)].each { body.body.insert_before(it) }
               move_block_variables(block)
               body
             end
@@ -215,11 +216,10 @@ module BareRuby
 
             # The scope around the call gets the variables, so without this node nothing would tell that every run of
             # the statements has its own variables. The environments of the calls expanded before keep theirs.
-            def add_environment(statements, variables, definition)
+            def new_environment(variables, definition)
               kept = all_nodes(definition).grep(Compiler::ASTIR::BareRubyAST::EnvironmentNode).flat_map(&:variables)
               variables = variables.reject { |variable| kept.any? { it.equal?(variable) } }
-              environment = Compiler::ASTIR::BareRubyAST::EnvironmentNode.new(span: @call.span, variables:)
-              statements.body.insert_before(environment)
+              Compiler::ASTIR::BareRubyAST::EnvironmentNode.new(span: @call.span, variables:)
             end
 
             def block_variables(block)
@@ -240,10 +240,15 @@ module BareRuby
 
             def nil_node = Compiler::ASTIR::BareRubyAST::NilNode.new(span: @call.span)
 
-            def move_variables
+            def callee_variables
               unused = unused_variables
-              moved = detach_chain(callee_scope.variables).reject { |variable| unused.any? { it.equal?(variable) } }
-              moved.each { @scope.variables.insert_before(it) }
+              nodes(callee_scope.variables).reject { |variable| unused.any? { it.equal?(variable) } }
+            end
+
+            def move_variables
+              variables = callee_variables
+              detach_chain(callee_scope.variables)
+              variables.each { @scope.variables.insert_before(it) }
             end
 
             def unused_variables
