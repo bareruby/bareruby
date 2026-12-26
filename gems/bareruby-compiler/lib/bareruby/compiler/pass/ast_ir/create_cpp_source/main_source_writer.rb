@@ -246,6 +246,8 @@ module BareRuby
               nodes.take((nodes.index { !@reachable_code.completes?(it) } || nodes.size) + 1)
             end
 
+            def skipped?(terminal) = @reachable_code.skipped?(terminal)
+
             def completes?(terminal) = chain(terminal).all? { @reachable_code.completes?(it) }
 
             # The evaluation of a value that nothing uses is written only for its side effects.
@@ -255,9 +257,9 @@ module BareRuby
 
             # Only one side of a branch runs when the condition always turns out the same, and a call in
             # the other side may have no callee, so the side that runs is written without a C++ if.
-            def one_sided?(node) = [node.statements, node.subsequent].any? { it.reachable == false }
+            def one_sided?(node) = [node.statements, node.subsequent].any? { skipped?(it) }
 
-            def running_side(node) = node.statements.reachable == false ? node.subsequent : node.statements
+            def running_side(node) = skipped?(node.statements) ? node.subsequent : node.statements
 
             def passed_variables(node)
               passed = case node
@@ -702,7 +704,7 @@ module BareRuby
             def name_regions(regions) = regions.each { @names[it] = numbered("region") }
 
             def exception_regions(terminal)
-              return [] if terminal.reachable == false
+              return [] if skipped?(terminal)
 
               regions = nodes(terminal).select { exception_region?(it) && !@names.key?(it) }
               parts = chain(terminal).grep_v(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode).flat_map do |node|
@@ -867,7 +869,7 @@ module BareRuby
             end
 
             def begin_lines(node, destination, indent)
-              clauses = chain(node.rescue_clauses).reject { it.statements.reachable == false }
+              clauses = chain(node.rescue_clauses).reject { skipped?(it.statements) }
               inner = "#{indent}  "
               lines = if clauses.empty? then protected_lines(node, destination, inner)
                       else rescued_lines(node, clauses, destination, inner)
@@ -955,7 +957,7 @@ module BareRuby
             def tested_loop_lines(node, destination, indent)
               inner = "#{indent}  "
               prelude, stay, leave = loop_conditions(node, inner)
-              body = node.statements.reachable == false ? [] : body_lines(node.statements, nil, inner)
+              body = skipped?(node.statements) ? [] : body_lines(node.statements, nil, inner)
               return ["#{indent}while (#{stay}) {", *body, "#{indent}}"] if prelude.empty? && destination.nil?
 
               exit_lines = loop_exit_lines(leave, destination, inner)
@@ -963,7 +965,7 @@ module BareRuby
             end
 
             # A break in the condition still needs the C++ loop to leave.
-            def idle_loop?(node) = node.statements.reachable == false && !stepwise_in?(node.predicate)
+            def idle_loop?(node) = skipped?(node.statements) && !stepwise_in?(node.predicate)
 
             def idle_loop_lines(node, destination, indent)
               [*effect_lines(node.predicate, indent), *value_lines(nil, :nil, destination, indent)]
@@ -1160,7 +1162,7 @@ module BareRuby
               [*held, *logical_branch_lines(parts, [condition, value], destination, indent)]
             end
 
-            def left_only?(node) = node.right.reachable == false || !completes?(node.left)
+            def left_only?(node) = skipped?(node.right) || !completes?(node.left)
 
             def left_lines(terminal, destination, indent)
               destination ? body_lines(terminal, destination, indent) : effect_lines(terminal, indent)
@@ -1204,7 +1206,7 @@ module BareRuby
             end
 
             def logical_expression(node)
-              return branch_value(node.left, node.type) if node.right.reachable == false
+              return branch_value(node.left, node.type) if skipped?(node.right)
 
               parts = logical_parts(node)
               comma_code([*parts.prefix.map { expression(it) }, *logical_values(parts, node.type)])
@@ -1613,7 +1615,7 @@ module BareRuby
               return receiver unless completes?(node.target)
 
               receiver += access_check_lines(node, indent, reads: and_write?(node))
-              return [*receiver, *unwritten_lines(node, destination, indent)] if node.value.reachable == false
+              return [*receiver, *unwritten_lines(node, destination, indent)] if skipped?(node.value)
 
               condition = logical_write_condition(node)
               return [*receiver, *assigned_lines(node, destination, indent)] if always_writes?(node, condition)
@@ -1651,7 +1653,7 @@ module BareRuby
             end
 
             def logical_write_value(node)
-              return typed_value(kept_value(node), node.type, node.type) if node.value.reachable == false
+              return typed_value(kept_value(node), node.type, node.type) if skipped?(node.value)
 
               condition = logical_write_condition(node)
               written = comma_code([*write_codes(node), written_value(node)])
@@ -2416,10 +2418,25 @@ module BareRuby
               case node
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode[region:]
                 [new_instance_lines(node, indent), (region_code(region) if value_used)]
+              in _ if block_query?(node) then [[], block_query_code(node)]
               in Compiler::ASTIR::BareRubyAST::SuperNode then lowered_super(node, indent, value_used:)
               in _ if skipped_call?(node) then lowered(node.receiver.before, indent)
               else lowered_method_call(node, indent, value_used:)
               end
+            end
+
+            def block_query?(node)
+              node in { callee: { kind: :builtin_def, name: :block_given? } }
+            end
+
+            def block_query_code(node)
+              (!valueless?(method_block(node)&.type)).to_s
+            end
+
+            # A block has a yield and a block_given? of the method around it.
+            def method_block(node)
+              node = node.parent until node.nil? || node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              chain(node.block_parameter).first&.variable if node
             end
 
             def lowered_super(node, indent, value_used:)
@@ -2475,7 +2492,7 @@ module BareRuby
               return true if any_kind?(node, STEPS) || !@reachable_code.completes?(node) || checked_step?(node)
               return false if node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
 
-              node.sub_code_blocks.each_value.any? { it.reachable != false && (stepwise_in?(it) || takes_region?(it)) }
+              node.sub_code_blocks.each_value.any? { !skipped?(it) && (stepwise_in?(it) || takes_region?(it)) }
             end
 
             # The call that is skipped for nil and the receiver of an expanded call are checked in a statement.
@@ -2524,13 +2541,16 @@ module BareRuby
 
             def constant?(node)
               case node
-              in _ if any_kind?(node, CONSTANT_NODES) then true
+              in _ if any_kind?(node, CONSTANT_NODES) || block_query?(node) then true
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode
                 node.variable.name == :self || valueless?(node.type)
-              in Compiler::ASTIR::BareRubyAST::ConstantReadNode
-                valueless?(node.type) && always_initialized?(node) && chain(node.receiver).all? { constant?(it) }
+              in Compiler::ASTIR::BareRubyAST::ConstantReadNode then fixed_constant?(node)
               else false
               end
+            end
+
+            def fixed_constant?(node)
+              valueless?(node.type) && always_initialized?(node) && chain(node.receiver).all? { constant?(it) }
             end
 
             def temporary(value, type, prefix = "arg")

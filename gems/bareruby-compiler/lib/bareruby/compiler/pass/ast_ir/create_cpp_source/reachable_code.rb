@@ -15,6 +15,7 @@ module BareRuby
               @incomplete = {}.compare_by_identity
               @targets = {}.compare_by_identity
               @invocations = {}.compare_by_identity
+              @skipped = {}.compare_by_identity
               @undetermined = nil
             end
 
@@ -33,6 +34,8 @@ module BareRuby
             def method?(method_definition) = @methods.key?(method_definition)
 
             def completes?(node) = !@incomplete.key?(node)
+
+            def skipped?(terminal) = terminal.reachable == false || @skipped.key?(terminal)
 
             private
 
@@ -78,8 +81,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then true
               in Compiler::ASTIR::BareRubyAST::IfNode then reach_if(node)
               in Compiler::ASTIR::BareRubyAST::CaseNode then reach_case(node)
-              in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
-                reach_chain(node.left) && reach_optional(node.right, node)
+              in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode then reach_logical(node)
               in Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode
                 reach_logical_write(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then reach_write(node)
@@ -109,7 +111,9 @@ module BareRuby
             def reach_if(node)
               return false unless reach_chain(node.predicate)
 
-              sides = [node.statements, node.subsequent].reject { it.reachable == false }
+              skip_side(node.predicate, node.statements, true)
+              skip_side(node.predicate, node.subsequent, false)
+              sides = [node.statements, node.subsequent].reject { skipped?(it) }
               sides.map { reach_chain(it) }.any?
             end
 
@@ -127,8 +131,34 @@ module BareRuby
               [*tried, *(stopped if completes?(stopped.conditions.after))].map(&:statements)
             end
 
+            def reach_logical(node)
+              return false unless reach_chain(node.left)
+
+              skip_side(node.left, node.right, node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode))
+              reach_optional(node.right, node)
+            end
+
+            # One copy of a method always or never has a block, so a side that block_given? decides never runs in it.
+            def skip_side(condition, side, needed)
+              @skipped[side] = true if block_given(condition.before) == !needed
+            end
+
+            def block_given(node)
+              return unless node in { callee: { kind: :builtin_def, name: :block_given? } }
+
+              type = block_type(node)
+              return false if [nil, :nil].include?(type)
+
+              true unless type.end_with?("?")
+            end
+
+            def block_type(node)
+              node = node.parent until node.nil? || node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              chain(node.block_parameter).first&.variable&.type if node
+            end
+
             def reach_optional(terminal, node)
-              terminal.reachable == false || reach_chain(terminal) || node.type != :never
+              skipped?(terminal) || reach_chain(terminal) || node.type != :never
             end
 
             def reach_write(node)
@@ -172,7 +202,8 @@ module BareRuby
 
             def reach_loop(node)
               entered = reach_chain(node.predicate)
-              reach_chain(node.statements) if entered && node.statements.reachable != false
+              skip_side(node.predicate, node.statements, node.is_a?(Compiler::ASTIR::BareRubyAST::WhileNode))
+              reach_chain(node.statements) if entered && !skipped?(node.statements)
               entered || @targets.key?(node)
             end
 
@@ -212,7 +243,7 @@ module BareRuby
 
             # Ruby reads the classes of a clause only for an exception that no clause before it caught.
             def check_exceptions(clause)
-              return if clause.exceptions.reachable == false
+              return if skipped?(clause.exceptions)
 
               reach_chain(clause.exceptions)
               return if chain(clause.exceptions).all? { undetermined?(it) || class_value?(it) }
@@ -224,7 +255,7 @@ module BareRuby
 
             def reach_rescue(clause)
               check_exceptions(clause)
-              return false if clause.statements.reachable == false
+              return false if skipped?(clause.statements)
 
               @visited[clause] = true
               reach_ensures(clause, clause.ensure_clauses, reach_chain(clause.statements))
@@ -241,7 +272,7 @@ module BareRuby
 
             def reach_call(node)
               return false unless reach_chain(node.receiver)
-              return true if node.arguments.reachable == false
+              return true if skipped?(node.arguments)
               return skippable?(node) unless reach_chain(node.arguments) && reach_chain(node.block)
 
               reach_callees(node, [node.callee, node.nil_callee].compact)
