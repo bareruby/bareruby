@@ -1216,7 +1216,7 @@ module BareRuby
             def truthy_value(value, type)
               return ["true", :Bool] if %i[Bool Bool?].include?(type)
               return [nil, non_nil_type(type)] if class_value?(non_nil_type(type))
-              return [value, non_nil_type(type)] if instance?(type)
+              return [value, non_nil_type(type)] if nil_inside?(type)
               return ["#{operand(value)}.value", non_nil_type(type)] if nilable?(type)
 
               [value, type]
@@ -1261,7 +1261,11 @@ module BareRuby
               code.nil? || pure ? constant : "(#{code}, #{constant})"
             end
 
-            def presence_code(code, type) = "#{operand(code)}#{instance?(type) ? " != nullptr" : ".present"}"
+            def presence_code(code, type)
+              return "#{operand(code)} != 0" if type == :Symbol?
+
+              "#{operand(code)}#{instance?(type) ? " != nullptr" : ".present"}"
+            end
 
             def if_expression(node)
               return one_sided_expression(node) if one_sided?(node)
@@ -1336,6 +1340,9 @@ module BareRuby
               element = element_type(type)
               valueless?(element) ? "bool" : cpp_type(element)
             end
+
+            # The values of these types include one for nil, so a value has the same C++ type with and without nil.
+            def nil_inside?(type) = instance?(type) || %i[Symbol Symbol?].include?(type)
 
             # An instance is a pointer to its struct, and nil is the null pointer.
             def instance?(type) = array?(type) || @structs.key?(non_nil_type(type))
@@ -1416,7 +1423,7 @@ module BareRuby
 
               storage_type = node.variable.type
               name = @names.fetch(node.variable)
-              return name if node.type == storage_type || instance?(storage_type)
+              return name if node.type == storage_type || nil_inside?(storage_type)
               return "(#{name} == 1)" if storage_type == :Bool?
 
               "#{name}.value"
@@ -2418,7 +2425,7 @@ module BareRuby
 
             # Ruby gives the assigned value, so a variable that may be nil gives back the value it was given.
             def stored_value(code, storage_type, value_type)
-              return code if instance?(storage_type)
+              return code if nil_inside?(storage_type)
               return code unless nilable?(storage_type) && !nilable?(value_type) && !valueless?(value_type)
               return "(#{code} == 1)" if storage_type == :Bool?
 
@@ -2435,7 +2442,7 @@ module BareRuby
             end
 
             def convert(code, from_type, to_type)
-              return code if from_type == to_type || valueless?(to_type) || instance?(from_type)
+              return code if from_type == to_type || valueless?(to_type) || nil_inside?(from_type)
               return nilable_value(code, from_type, to_type) if nilable?(to_type)
 
               nilable?(from_type) ? non_nil_value(code, from_type) : code

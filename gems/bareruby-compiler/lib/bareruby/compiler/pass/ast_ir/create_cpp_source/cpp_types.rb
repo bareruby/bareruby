@@ -8,7 +8,8 @@ module BareRuby
           # The class that includes this module tells which classes have a struct by instance? and struct_type.
           module CppTypes
             FROZEN_TYPES = /\A(?:U?Int\d+|Float|Bool|Symbol|nil)\z/
-            SCALARS = { Float: "float", Bool: "bool", Bool?: "uint8_t", Symbol: "uint32_t" }.freeze
+            SCALARS = { Float: "float", Bool: "bool", Bool?: "uint8_t", Symbol: "uint32_t",
+                        Symbol?: "uint32_t" }.freeze
 
             private
 
