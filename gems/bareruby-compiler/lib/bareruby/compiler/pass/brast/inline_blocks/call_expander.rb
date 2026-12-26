@@ -73,10 +73,10 @@ module BareRuby
             def entry_writes
               receiver_write = write(callee_scope.variables.after, receiver_values)
               # A parameter counts as left out once its argument leaves the call, so the defaults come first.
-              defaults = default_writes
+              defaults = [*nil_writes(locals), *default_writes]
               arguments = detach_chain(@call.arguments)
               argument_writes = arguments.map { write(duplicated(it.parameter), detach_chain(it.value)) }
-              [receiver_write, *argument_writes, *nil_writes(locals), *defaults]
+              [receiver_write, *argument_writes, *defaults]
             end
 
             def duplicated(variable)
@@ -95,7 +95,8 @@ module BareRuby
             end
 
             def locals
-              bound = [callee_scope.variables.after, *parameters.map(&:variable), *unused_variables]
+              passed = parameters - omitted_parameters
+              bound = [callee_scope.variables.after, *passed.map(&:variable), *unused_variables]
               nodes(callee_scope.variables).reject { bound.include?(it) }
             end
 
@@ -163,7 +164,7 @@ module BareRuby
               pairs = argument_parameters(yield_node, block)
               bound = pairs.filter_map(&:last)
               arguments = pairs.flat_map { argument_statements(*it) }
-              [*arguments, *nil_writes(block_locals(block)), *parameter_writes(block, bound)]
+              [*arguments, *nil_writes(block_locals(block, bound)), *parameter_writes(block, bound)]
             end
 
             def retarget_jumps(block, body, statements)
@@ -198,10 +199,11 @@ module BareRuby
               missing.map { write(it.variable, parameter_values(it)) }
             end
 
-            def block_locals(block)
+            def block_locals(block, bound)
               terminals = [block.positional_parameters, block.keyword_parameters, block.block_parameter]
-              bound = [block.return_variable, *terminals.flat_map { nodes(it) }.map(&:variable)]
-              nodes(block.body.after.variables).reject { bound.include?(it) }
+              required = terminals.flat_map { nodes(it) }.select { it.value.after.terminal? }
+              assigned = [*bound, *required].map(&:variable)
+              nodes(block.body.after.variables) - [block.return_variable, *assigned]
             end
 
             def parameter_values(parameter)

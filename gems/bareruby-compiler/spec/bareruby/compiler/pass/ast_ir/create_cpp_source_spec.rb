@@ -874,6 +874,36 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("3\nnil\n2\n1\nnil\nnil\n") }
     end
 
+    context "with calls in a loop that assign parameters in a branch before their default values" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+          Primitive.native_def :show, function: :show_nil, returns: nil, parameters: { value: nil }
+        end
+        def m(c, x = (x = 1 if c; y = x; 5)) = yield(y)
+        def go(c) = yield(1, c)
+        first = true
+        again = true
+        while again
+          again = first
+          m(first) { |value| show(value) }
+          go(first) { |a, c, x = (x = a if c; y = x; 5)| show(y) }
+          first = false
+        end
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        void BareRuby::Object::show_nil() { std::printf("nil\\n"); }
+      CPP
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n1\nnil\nnil\n") }
+    end
+
     context "with methods that forward positional and keyword arguments" do
       let(:source) { <<~RUBY }
         class BasicObject
