@@ -7,7 +7,7 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class SubCodeBlockTerminalNode < NodeBase
-          attr_accessor :reachable
+          attr_accessor :reachable, :restores_stack_position
 
           def initialize(parent, sub_code_block_name)
             super(span: nil)
@@ -16,6 +16,7 @@ module BareRuby
             @before = self
             @after = self
             @reachable = nil
+            @restores_stack_position = false
           end
 
           def terminal? = true

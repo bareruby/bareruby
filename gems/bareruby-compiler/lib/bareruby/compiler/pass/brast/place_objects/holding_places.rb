@@ -20,7 +20,8 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode,
               Compiler::ASTIR::BareRubyAST::ProcCallNode, Compiler::ASTIR::BareRubyAST::PrimitiveCallNode,
               Compiler::ASTIR::BareRubyAST::RaiseExceptionNode, Compiler::ASTIR::BareRubyAST::ArrayNode,
-              Compiler::ASTIR::BareRubyAST::RangeNode, Compiler::ASTIR::BareRubyAST::CaseNode
+              Compiler::ASTIR::BareRubyAST::RangeNode, Compiler::ASTIR::BareRubyAST::CaseNode,
+              Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
             ].freeze
 
             def initialize(references, keepers, root)

@@ -122,7 +122,9 @@ module BareRuby
             children << node_tree(child)
             child = child.after
           end
-          { reachable: terminal.reachable, children: }
+          tree = { reachable: terminal.reachable, children: }
+          tree[:restores_stack_position] = true if terminal.restores_stack_position
+          tree
         end
 
         def nodes_in_order(node, nodes)

@@ -54,7 +54,7 @@ module BareRuby
               case node
               when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
                    Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode,
-                   Compiler::ASTIR::BareRubyAST::ProcCallNode
+                   Compiler::ASTIR::BareRubyAST::ProcCallNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
                 true
               else false
               end
@@ -73,7 +73,8 @@ module BareRuby
               case call
               when Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode
                 call.callees || []
-              when Compiler::ASTIR::BareRubyAST::CallNode then [call.callee, call.nil_callee].compact
+              when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+                [call.callee, call.nil_callee].compact
               else [call.callee].compact
               end
             end

@@ -71,6 +71,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     include(id: raise_node.fetch(:fields).fetch(:region), kind: :variable_definition, fields: { name: nil, type: })
   end
 
+  def restores_stack_position?(node, name) = node.fetch(:blocks).fetch(name).fetch(:restores_stack_position, false)
+
   describe "#run" do
     subject(:pass) { described_class.new(bareruby_ast).run }
 
@@ -106,7 +108,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     let(:calls) { nodes_of_kind(tree, :call) }
     let(:sites) { calls.select { it.fetch(:fields).fetch(:name) == :new } }
     let(:arrays) { nodes_of_kind(tree, :array) }
-    let(:program_scope) { children(children(tree, :programs).fetch(0), :scope).fetch(0) }
+    let(:program) { children(tree, :programs).find { it.fetch(:kind) == :program } }
+    let(:program_scope) { children(program, :scope).fetch(0) }
 
     context "with an object read in the whole method and one read only in the body of an if" do
       let(:source) { <<~RUBY }
@@ -6114,6 +6117,902 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         RUBY
 
         it { expect { subject }.not_to raise_error }
+      end
+    end
+
+    context "with interpolated strings" do
+      let(:string_prelude) { <<~RUBY }
+        #{prelude}class String
+          def size = 1
+        end
+        class Label
+          def initialize = nil
+          def rename(name)
+            @name = "label \#{name}"
+            nil
+          end
+          def name = @name
+        end
+        def label(name) = "label \#{name}"
+        flag = true
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:strings) { nodes_of_kind(tree, :interpolated_string) }
+      let(:program_strings) { strings - method_strings }
+      let(:method_strings) { method_definitions.flat_map { nodes_of_kind(it, :interpolated_string) } }
+      let(:program_calls) { calls - method_definitions.flat_map { nodes_of_kind(it, :call) } }
+      let(:if_node) { nodes_of_kind(tree, :if).fetch(0) }
+
+      context "with a string read in the whole program and one read only in the body of an if" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}first = "first \#{"a".size}"
+          if flag
+            second = "second \#{"b".size}"
+            second.size
+          end
+          first.size
+        RUBY
+
+        let(:first_region) { literal_region(program_strings.fetch(0), :String) }
+        let(:second_region) { literal_region(program_strings.fetch(1), :String) }
+
+        it { expect(region_declarations(program_scope, :body)).to match([first_region]) }
+        it { expect(region_declarations(if_node, :statements)).to match([second_region]) }
+      end
+
+      context "with a string that a called method returns" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}label("a").size
+        RUBY
+
+        let(:label) { method_definitions.find { it.fetch(:fields).fetch(:name) == :label } }
+        let(:label_string) { nodes_of_kind(label, :interpolated_string).fetch(0) }
+        let(:label_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :label } }
+
+        it { expect(children(label, :region_parameters)).to match([literal_region(label_string, :String)]) }
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(label_call, :String)]) }
+      end
+
+      context "with a string that a called method stores in its receiver" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}label = Label.new
+          if flag
+            label.rename("a")
+          end
+          label.name
+          nil
+        RUBY
+
+        let(:rename) { method_definitions.find { it.fetch(:fields).fetch(:name) == :rename } }
+        let(:rename_string) { nodes_of_kind(rename, :interpolated_string).fetch(0) }
+        let(:rename_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :rename } }
+        let(:new_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :new } }
+        let(:expected_regions) { [region_of(new_call, :Label), region_of(rename_call, :String)] }
+
+        it { expect(children(rename, :region_parameters)).to match([literal_region(rename_string, :String)]) }
+        it { expect(region_declarations(program_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with a string assigned to a global variable" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}if flag
+            $name = "global \#{"a".size}"
+            nil
+          end
+        RUBY
+
+        let(:string) { program_strings.fetch(0) }
+
+        it { expect(region_declarations(tree, :programs)).to match([literal_region(string, :String)]) }
+      end
+
+      context "with a string that a recursive method stores in each call" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Label
+            def rename_again(name, again)
+              @name = "again \#{name}"
+              rename_again(name, false) if again
+              nil
+            end
+          end
+          label = Label.new
+          label.rename_again("a", true)
+        RUBY
+
+        let(:rename_again) { method_definitions.find { it.fetch(:fields).fetch(:name) == :rename_again } }
+        let(:rename_scope) { children(rename_again, :body).fetch(0) }
+        let(:rename_string) { nodes_of_kind(rename_again, :interpolated_string).fetch(0) }
+        let(:rename_call) { nodes_of_kind(rename_again, :call).fetch(0) }
+        let(:expected_regions) { [literal_region(rename_string, :String), received_region_of(rename_call)] }
+
+        it { expect(children(rename_again, :region_parameters)).to be_empty }
+        it { expect(region_declarations(rename_scope, :body)).to match(expected_regions) }
+      end
+
+      context "with a string that an exception carries out of its method" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Exception
+            def initialize(message = nil)
+              @message = message
+            end
+          end
+          class StandardError < Exception
+          end
+          def fail_with_size
+            Primitive.raise_exception(StandardError, "failure \#{"a".size}")
+          end
+          begin
+            fail_with_size
+          rescue StandardError
+            nil
+          end
+        RUBY
+
+        let(:string_region) { strings.last.fetch(:fields).fetch(:region) }
+        let(:exception_regions) { nodes_of_kind(tree, :exception_region) }
+
+        it { expect(exception_regions).to include(include(id: string_region, fields: { type: :String })) }
+      end
+
+      context "with a string that a variable takes from a global variable in the body of a loop" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}$name = nil
+          name = nil
+          while flag
+            name
+            $name = "a \#{"a".size}"
+            name = $name if flag
+          end
+        RUBY
+
+        let(:loop_node) { nodes_of_kind(tree, :while).fetch(0) }
+        let(:string_region) { program_strings.fetch(0).fetch(:fields).fetch(:region) }
+        let(:received_region) { loop_node.fetch(:fields).fetch(:received_region) }
+        let(:destinations) { [tree.fetch(:id), variable_id(program_scope, :name)] }
+
+        it { expect(region_ids(loop_node, :statements)).to eq([string_region]) }
+        it { expect(moves_of(loop_node)).to eq([[received_region, destinations], [string_region, destinations]]) }
+      end
+
+      context "with an object that a part of a string creates" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Rect
+            def to_s = "rect"
+          end
+          if flag
+            text = "a \#{Rect.new(1, 2)}"
+            text.size
+          end
+        RUBY
+
+        let(:write) { nodes_of_kind(if_node, :write).fetch(0) }
+
+        it { expect(region_declarations(write, :value)).to match([region_of(sites.fetch(0))]) }
+      end
+
+      context "with an object in a string that outlives it" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Rect
+            def to_s = "rect"
+          end
+          text = nil
+          if flag
+            rect = Rect.new(1, 2)
+            text = "a \#{rect}"
+          end
+          text
+          nil
+        RUBY
+
+        it { expect(region_declarations(if_node, :statements)).to match([region_of(sites.fetch(0))]) }
+        it { expect(region_ids(program_scope, :body)).to eq([program_strings.fetch(0).fetch(:fields).fetch(:region)]) }
+      end
+
+      context "with a string that to_s creates for a part" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Rect
+            def to_s = "rect \#{"a".size}"
+          end
+          rect = Rect.new(1, 2)
+          text = "a \#{rect}"
+          text.size
+        RUBY
+
+        let(:write) { nodes_of_kind(program_scope, :write).last }
+        let(:part) { nodes_of_kind(write, :embedded_statements).fetch(0) }
+
+        it { expect(region_declarations(write, :value)).to match([region_of(part, :String)]) }
+      end
+
+      context "with an object that to_s stores in its receiver" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Label
+            def to_s
+              @rect = Rect.new(1, 2)
+              "label"
+            end
+            def rect = @rect
+          end
+          label = Label.new
+          if flag
+            text = "a \#{label}"
+            text.size
+          end
+          label.rect
+          nil
+        RUBY
+
+        let(:part) { nodes_of_kind(program_strings.fetch(0), :embedded_statements).fetch(0) }
+
+        it { expect(region_declarations(program_scope, :body)).to include(region_of(part, :Rect)) }
+      end
+
+      context "with a part that may be nil" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class NilClass
+            def to_s = "nil \#{"a".size}"
+          end
+          class Rect
+            def to_s = "rect \#{"a".size}"
+          end
+          rect = nil
+          rect = Rect.new(1, 2) if flag
+          text = "a \#{rect}"
+          text.size
+        RUBY
+
+        let(:write) { nodes_of_kind(program_scope, :write).last }
+        let(:part) { nodes_of_kind(write, :embedded_statements).fetch(0) }
+
+        it { expect(region_declarations(write, :value)).to match(regions_of(part, :String, :String)) }
+      end
+
+      context "with a part whose to_s stores an object in each call of a recursion" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Label
+            def fill(again)
+              @rect = Rect.new(1, 2)
+              fill(false) if again
+              nil
+            end
+            def to_s
+              fill(true)
+              "label"
+            end
+          end
+          label = Label.new
+          text = "a \#{label}"
+          text.size
+        RUBY
+
+        let(:part) { nodes_of_kind(program_strings.fetch(0), :embedded_statements).fetch(0) }
+
+        it { expect(region_declarations(program_scope, :body)).to include(received_region_of(part)) }
+      end
+
+      context "with a parameter in a string that an exception carries out of its method" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Exception
+            def initialize(message = nil)
+              @message = message
+            end
+          end
+          class StandardError < Exception
+          end
+          def fail_with(name)
+            Primitive.raise_exception(StandardError, "failure \#{name}")
+          end
+          begin
+            fail_with("a")
+          rescue StandardError
+            nil
+          end
+        RUBY
+
+        let(:string_region) { strings.last.fetch(:fields).fetch(:region) }
+        let(:exception_regions) { nodes_of_kind(tree, :exception_region) }
+
+        it { expect(exception_regions).to include(include(id: string_region, fields: { type: :String })) }
+      end
+
+      context "with an object that to_s stores in its receiver in the body of a loop" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class NilClass
+            def w = 0
+          end
+          class Label
+            def initialize
+              @rect = nil
+            end
+            def to_s
+              @rect = Rect.new(1, 2)
+              "label"
+            end
+            def rect = @rect
+          end
+          label = Label.new
+          while flag
+            rect = label.rect
+            "a \#{label}".size
+            rect.w
+          end
+        RUBY
+
+        let(:loop_node) { nodes_of_kind(tree, :while).fetch(0) }
+        let(:part) { nodes_of_kind(program_strings.fetch(0), :embedded_statements).fetch(0) }
+        let(:part_region) { children(part, :region_arguments).fetch(0).fetch(:fields).fetch(:region) }
+
+        it { expect(region_ids(loop_node, :statements)).to include(part_region) }
+        it { expect(moves_of(loop_node).map(&:first)).to include(part_region) }
+      end
+
+      context "with a value of to_s that a later part of the string replaces twice" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Label
+            def to_s = @name
+            def replace(name)
+              @name = "label \#{name}"
+              1
+            end
+          end
+          label = Label.new
+          label.rename("a")
+          while flag
+            "\#{label} \#{label.replace("b")} \#{label.replace("c")}".size
+          end
+        RUBY
+
+        let(:replacements) { program_calls.select { it.fetch(:fields).fetch(:name) == :replace } }
+
+        it { expect(replacements.map { holders_of(it) }).to all(be_empty) }
+      end
+
+      context "with a string that waits while to_s replaces it" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Label
+            def to_s
+              @name = "text"
+              "label"
+            end
+          end
+          def take_all(name, text, renamed) = name.size
+          label = Label.new
+          label.rename("a")
+          while flag
+            take_all(label.name, "a \#{label}", label.rename("b"))
+          end
+        RUBY
+
+        let(:rename_call) { program_calls.select { it.fetch(:fields).fetch(:name) == :rename }.last }
+
+        it { expect(holders_of(rename_call)).to be_empty }
+      end
+
+      context "with an object that a method keeps while to_s runs a block that replaces it" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Object
+            Primitive.builtin_def :proc, returns: Proc, parameters: {}
+          end
+          class NilClass
+            def w = 0
+          end
+          class Proc
+            def call(...) = Primitive.proc_call(...)
+          end
+          class Runner
+            def initialize(block)
+              @block = block
+            end
+            def to_s
+              @block.call
+              "runner"
+            end
+          end
+          def hold(rect, runner)
+            "a \#{runner}".size
+            rect.w
+          end
+          def last_of
+            last = nil
+            runner = Runner.new(proc { last = Rect.new(1, 2) })
+            hold(last, runner)
+            hold(last, runner)
+          end
+          last_of
+        RUBY
+
+        let(:block) { nodes_of_kind(tree, :block).last }
+        let(:site) { nodes_of_kind(block, :call).find { it.fetch(:fields).fetch(:name) == :new } }
+
+        it { expect(holders_of(site)).to be_empty }
+      end
+
+      context "with to_s that stores an object in the default value of its parameter" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Rect
+            attr_accessor :inner
+          end
+          class Label
+            def to_s(rect = Rect.new(1, 2))
+              rect.inner = Rect.new(3, 4)
+              "label"
+            end
+          end
+          label = Label.new
+          "a \#{label}".size
+        RUBY
+
+        let(:part) { nodes_of_kind(program_strings.fetch(0), :embedded_statements).fetch(0) }
+
+        it { expect(region_declarations(program_strings.fetch(0), :parts)).to match([region_of(part)]) }
+      end
+
+      context "with a string that a method returns through another method" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}def outer_label(name) = label(name)
+          outer_label("a").size
+        RUBY
+
+        let(:names) { %i[label outer_label] }
+        let(:definitions) { method_definitions.select { names.include?(it.fetch(:fields).fetch(:name)) } }
+        let(:moved_regions) { definitions.map { children(it, :moved_regions) } }
+        let(:region_parameters) { definitions.map { children(it, :region_parameters).fetch(0).fetch(:id) } }
+        let(:expected_regions) { region_parameters.map { [include(fields: { region: it, destinations: [] })] } }
+
+        it { expect(moved_regions).to match(expected_regions) }
+      end
+
+      context "with a string that a method only stores in its receiver" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}label = Label.new
+          label.rename("a")
+          label.name
+          nil
+        RUBY
+
+        let(:rename) { method_definitions.find { it.fetch(:fields).fetch(:name) == :rename } }
+        let(:region) { children(rename, :region_parameters).fetch(0).fetch(:id) }
+
+        it { expect(children(rename, :moved_regions)).to match([include(fields: { region:, destinations: [] })]) }
+      end
+
+      context "with a string that initialize stores" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Tag
+            def initialize(name)
+              @name = "tag \#{name}"
+            end
+          end
+          Tag.new("a")
+          nil
+        RUBY
+
+        let(:tag_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :new } }
+        let(:new_method) { method_definitions.find { it.fetch(:id) == tag_call.fetch(:fields).fetch(:callee) } }
+        let(:region) { children(new_method, :region_parameters).fetch(1).fetch(:id) }
+
+        it { expect(children(new_method, :moved_regions)).to match([include(fields: { region:, destinations: [] })]) }
+      end
+
+      context "with a method that returns an object of a fixed size" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}def make = Rect.new(1, 2)
+          make.w
+        RUBY
+
+        let(:make) { method_definitions.find { it.fetch(:fields).fetch(:name) == :make } }
+
+        it { expect(children(make, :moved_regions)).to be_empty }
+      end
+
+      context "with the strings of a block" do
+        let(:block_prelude) { <<~RUBY }
+          #{string_prelude}class NilClass
+            def size = 0
+          end
+          class Runner
+            def run
+              @running = true
+              yield 1
+              nil
+            end
+            def result
+              @running = true
+              yield 1
+            end
+          end
+        RUBY
+        let(:block) { nodes_of_kind(tree, :block).last }
+        let(:string) { nodes_of_kind(block, :interpolated_string).fetch(0) }
+        let(:string_region) { string.fetch(:fields).fetch(:region) }
+        let(:block_scope) { children(block, :body).fetch(0) }
+
+        context "with a string that is the value of the block" do
+          let(:source) { <<~RUBY }
+            #{block_prelude}Runner.new.result { |v| "a \#{v.size}" }.size
+          RUBY
+
+          it { expect(region_ids_of_parameters(block)).to eq([string_region]) }
+          it { expect(moves_of(block)).to eq([[string_region, []]]) }
+        end
+
+        context "with a string that a captured variable keeps" do
+          let(:source) { <<~RUBY }
+            #{block_prelude}last = nil
+            Runner.new.run { |v| last = "a \#{v.size}" }
+            last.size
+          RUBY
+
+          let(:yield_node) { nodes_of_kind(tree, :yield).fetch(0) }
+
+          it { expect(region_ids(block_scope, :body)).to eq([string_region]) }
+          it { expect(moves_of(block)).to eq([[string_region, [variable_id(program_scope, :last)]]]) }
+          it { expect(yield_node.fetch(:fields).fetch(:received_region)).not_to be_nil }
+        end
+
+        context "with a string that a called method makes for a captured variable" do
+          let(:source) { <<~RUBY }
+            #{block_prelude}last = nil
+            Runner.new.run { |v| last = label("a") }
+            last.size
+          RUBY
+
+          let(:label_call) { nodes_of_kind(block, :call).find { it.fetch(:fields).fetch(:name) == :label } }
+
+          it { expect(region_declarations(block_scope, :body)).to match([region_of(label_call, :String)]) }
+          it { expect(moves_of(block).map(&:last)).to eq([[variable_id(program_scope, :last)]]) }
+        end
+      end
+
+      context "with a string read only in the body of an if" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}if flag
+            text = "a \#{"a".size}"
+            text.size
+          end
+        RUBY
+
+        it { expect(restores_stack_position?(if_node, :statements)).to be(true) }
+      end
+
+      context "with a string that outlives the body of an if where another string ends" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}text = nil
+          if flag
+            text = "a \#{"a".size}"
+            other = "b \#{"b".size}"
+            other.size
+          end
+          text
+          nil
+        RUBY
+
+        it { expect(restores_stack_position?(if_node, :statements)).to be(false) }
+      end
+
+      context "with a string that a call in the body of an if returns" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}if flag
+            text = label("a")
+            text.size
+          end
+        RUBY
+
+        it { expect(restores_stack_position?(if_node, :statements)).to be(true) }
+      end
+
+      context "with a call in the body of an if that stores a string in an object that outlives the body" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}label = Label.new
+          if flag
+            label.rename("a")
+            text = "b \#{"b".size}"
+            text.size
+          end
+          label.name
+          nil
+        RUBY
+
+        it { expect(restores_stack_position?(if_node, :statements)).to be(false) }
+      end
+
+      context "with a call in the body of an if that receives the objects of a recursion" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Label
+            attr_accessor :child
+          end
+          def build(again)
+            label = Label.new
+            label.child = build(false) if again
+            label
+          end
+          if flag
+            built = build(true)
+            built.name
+            nil
+          end
+        RUBY
+
+        let(:program_if) { nodes_of_kind(tree, :if).last }
+
+        it { expect(restores_stack_position?(program_if, :statements)).to be(true) }
+      end
+
+      context "with a string read only in the body of a method" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}def measure(name)
+            text = "a \#{name}"
+            text.size
+          end
+          measure("a")
+        RUBY
+
+        let(:measure) { method_definitions.find { it.fetch(:fields).fetch(:name) == :measure } }
+        let(:measure_scope) { children(measure, :body).fetch(0) }
+
+        it { expect(restores_stack_position?(measure_scope, :body)).to be(false) }
+      end
+
+      context "with a string that the program keeps until it ends" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}$name = "a \#{"a".size}"
+          nil
+        RUBY
+
+        it { expect(restores_stack_position?(tree, :programs)).to be(false) }
+      end
+
+      context "with a string that an exception takes out of the body of an if" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Exception
+            def initialize(message = nil)
+              @message = message
+            end
+          end
+          class StandardError < Exception
+          end
+          def fail_with(name)
+            if flag?
+              Primitive.raise_exception(StandardError, "failure \#{name}")
+            end
+          end
+          def flag? = true
+          begin
+            fail_with("a")
+          rescue StandardError
+            nil
+          end
+        RUBY
+
+        it { expect(restores_stack_position?(if_node, :statements)).to be(false) }
+      end
+
+      context "with a string read only in the program that defines a method that returns a string" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}text = label("a")
+          text.size
+        RUBY
+
+        it { expect(restores_stack_position?(program_scope, :body)).to be(true) }
+      end
+
+      context "with the objects that a loop in the body of an if packs" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class NilClass
+            def link = nil
+          end
+          class Node
+            attr_reader :link
+            def initialize(link)
+              @link = link
+            end
+          end
+          if flag
+            head = nil
+            while flag
+              text = "a \#{"a".size}"
+              text.size
+              head = Node.new(head)
+            end
+            head.link
+            nil
+          end
+        RUBY
+
+        let(:loop_node) { nodes_of_kind(tree, :while).fetch(0) }
+
+        it { expect(restores_stack_position?(if_node, :statements)).to be(true) }
+        it { expect(restores_stack_position?(loop_node, :statements)).to be(false) }
+      end
+
+      context "with a string that a loop in the body of an if packs" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class NilClass
+            def size = 0
+          end
+          last = nil
+          while flag
+            previous = last
+            if flag
+              last = "a \#{"a".size}"
+            end
+            previous.size
+          end
+        RUBY
+
+        let(:loop_node) { nodes_of_kind(tree, :while).fetch(0) }
+
+        it { expect(restores_stack_position?(loop_node, :statements)).to be(false) }
+        it { expect(restores_stack_position?(if_node, :statements)).to be(false) }
+      end
+
+      context "with a string read only in one run of the body of a loop" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}while flag
+            text = "a \#{"a".size}"
+            text.size
+          end
+        RUBY
+
+        let(:loop_node) { nodes_of_kind(tree, :while).fetch(0) }
+
+        it { expect(restores_stack_position?(loop_node, :statements)).to be(true) }
+      end
+
+      context "with a string read only in the body of a lambda in the body of an if" do
+        let(:source) { <<~RUBY }
+          #{string_prelude}class Proc
+            def call(...) = Primitive.proc_call(...)
+          end
+          if flag
+            measure = ->(name) { "a \#{name}".size }
+            measure.call("a")
+          end
+        RUBY
+
+        let(:lambda_scope) { children(nodes_of_kind(tree, :lambda).fetch(0), :body).fetch(0) }
+
+        it { expect(restores_stack_position?(lambda_scope, :body)).to be(false) }
+        it { expect(restores_stack_position?(if_node, :statements)).to be(false) }
+      end
+
+      context "with strings that a loop makes" do
+        let(:loop_prelude) { <<~RUBY }
+          #{string_prelude}class NilClass
+            def size = 0
+          end
+        RUBY
+        let(:loops) { nodes_of_kind(tree, :while) }
+        let(:loop_node) { loops.last }
+        let(:string_region) { program_strings.fetch(0).fetch(:fields).fetch(:region) }
+
+        context "with a string that every run makes from the string of the run before" do
+          let(:source) { <<~RUBY }
+            #{loop_prelude}s = "a"
+            while flag
+              s = "\#{s}x"
+            end
+            s.size
+          RUBY
+
+          it { expect(region_ids(program_scope, :body)).to eq([string_region]) }
+          it { expect(moves_of(loop_node)).to eq([[string_region, [variable_id(program_scope, :s)]]]) }
+          it { expect(loop_node.fetch(:fields).fetch(:received_region)).to be_nil }
+        end
+
+        context "with a string that a called method makes" do
+          let(:source) { <<~RUBY }
+            #{loop_prelude}s = "a"
+            while flag
+              s = label(s)
+            end
+            s.size
+          RUBY
+
+          let(:label_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :label } }
+          let(:regions) { children(label_call, :region_arguments).map { it.fetch(:fields).fetch(:region) } }
+          let(:variable) { variable_id(program_scope, :s) }
+
+          it { expect(holders_of(label_call)).to eq([[variable]]) }
+          it { expect(moves_of(loop_node)).to eq(regions.map { [it, [variable]] }) }
+        end
+
+        context "with a string that a loop in the body of a loop makes" do
+          let(:source) { <<~RUBY }
+            #{loop_prelude}s = "a"
+            while flag
+              while flag
+                s = "\#{s}x"
+              end
+            end
+            s.size
+          RUBY
+
+          let(:expected_moves) { [[string_region, [variable_id(program_scope, :s)]]] }
+
+          it { expect(loops.map { moves_of(it) }).to eq([expected_moves, expected_moves]) }
+        end
+
+        context "with a string that a loop in the body of a loop makes for one run of the outer loop" do
+          let(:source) { <<~RUBY }
+            #{loop_prelude}while flag
+              s = "a"
+              while flag
+                s = "\#{s}x"
+              end
+              s.size
+            end
+          RUBY
+
+          it { expect(moves_of(loops.fetch(0))).to be_empty }
+          it { expect(moves_of(loop_node)).to eq([[string_region, [variable_id(program_scope, :s)]]]) }
+          it { expect(restores_stack_position?(loops.fetch(0), :statements)).to be(true) }
+        end
+
+        context "with a string that a loop of a method stores in its receiver" do
+          let(:source) { <<~RUBY }
+            #{loop_prelude}class Label
+              def rename_all(flag)
+                while flag
+                  rename("a")
+                end
+                nil
+              end
+            end
+            label = Label.new
+            label.rename_all(flag)
+            label.name.size
+          RUBY
+
+          let(:rename_all) { method_definitions.find { it.fetch(:fields).fetch(:name) == :rename_all } }
+          let(:self_id) { variable_id(children(rename_all, :body).fetch(0), :self) }
+          let(:regions) { region_ids_of_parameters(rename_all) }
+
+          it { expect(moves_of(loop_node)).to eq(regions.map { [it, [self_id]] }) }
+        end
+
+        context "with a string that the next run reads after the loop makes another" do
+          let(:source) { <<~RUBY }
+            #{loop_prelude}current = nil
+            while flag
+              previous = current
+              current = "a \#{"a".size}"
+              previous.size
+            end
+          RUBY
+
+          let(:received_region) { loop_node.fetch(:fields).fetch(:received_region) }
+
+          it { expect(region_ids(loop_node, :statements)).to eq([string_region]) }
+          it { expect(moves_of(loop_node).map(&:first)).to eq([received_region, string_region]) }
+        end
+
+        context "with a string that retry makes again" do
+          let(:source) { <<~RUBY }
+            #{loop_prelude}class Exception
+              def initialize(message = nil)
+                @message = message
+              end
+            end
+            class StandardError < Exception
+            end
+            s = "a"
+            begin
+              s = label(s)
+              Primitive.raise_exception(StandardError) if flag
+            rescue StandardError
+              retry
+            end
+            s.size
+          RUBY
+
+          let(:begin_node) { nodes_of_kind(tree, :begin).fetch(0) }
+
+          let(:label_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :label } }
+          let(:regions) { children(label_call, :region_arguments).map { it.fetch(:fields).fetch(:region) } }
+
+          it { expect(moves_of(begin_node)).to eq(regions.map { [it, [variable_id(program_scope, :s)]] }) }
+        end
       end
     end
   end
