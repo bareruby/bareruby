@@ -8,15 +8,17 @@ module BareRuby
           # The class that includes this module tells which classes have a struct by instance? and struct_type.
           module CppTypes
             FROZEN_TYPES = /\A(?:U?Int\d+|Float|Bool|Symbol|nil)\z/
-            SCALARS = { Float: "float", Bool: "bool", Bool?: "uint8_t", Symbol: "uint32_t",
-                        Symbol?: "uint32_t" }.freeze
+            CPP_TYPES = {
+              Float: "float", Bool: "bool", Bool?: "uint8_t", Symbol: "uint32_t", Symbol?: "uint32_t",
+              String: "::BareRuby::String*", String?: "::BareRuby::String*"
+            }.freeze
 
             private
 
             def cpp_type(type)
               case type
+              in _ if CPP_TYPES.key?(type) then CPP_TYPES.fetch(type)
               in _ if instance?(type) then "#{struct_type(type)}*"
-              in _ if SCALARS.key?(type) then SCALARS.fetch(type)
               in /\A#<Class:.*\?\z/ then "bool"
               in /\?\z/ then "::BareRuby::Nilable<#{cpp_type(non_nil_type(type))}>"
               in /\AU?Int\d+\z/ then "#{type.downcase}_t"
@@ -47,6 +49,8 @@ module BareRuby
             def nilable?(type) = type.end_with?("?")
 
             def non_nil_type(type) = type.to_s.delete_suffix("?").to_sym
+
+            def string?(type) = non_nil_type(type) == :String
 
             def class_value?(type) = type.start_with?("#<Class:") && !nilable?(type)
 

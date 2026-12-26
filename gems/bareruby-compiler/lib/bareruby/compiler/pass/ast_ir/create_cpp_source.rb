@@ -3,6 +3,7 @@
 require_relative "create_cpp_source/main_source_writer"
 require_relative "create_cpp_source/native_headers"
 require_relative "create_cpp_source/reachable_code"
+require_relative "create_cpp_source/string_header"
 
 module BareRuby
   module Compiler
@@ -100,6 +101,7 @@ module BareRuby
             writer = MainSourceWriter.new(root, ReachableCode.new(root).trace, native_headers)
             headers = { "nilable.hpp" => NILABLE_HEADER, "exception.hpp" => EXCEPTION_HEADER,
                         "array.hpp" => (ARRAY_HEADER if writer.arrays?),
+                        "string.hpp" => (STRING_HEADER if writer.strings?),
                         "symbol_table.hpp" => (SYMBOL_TABLE_HEADER if writer.symbols?) }.compact
             @result = { "main.cpp" => writer.source, **headers, **native_headers.files }
             @result["objects.hpp"] = writer.objects_header if native_headers.exposed_types.any?

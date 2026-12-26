@@ -16055,5 +16055,237 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
     end
+
+    context "with string literals" do
+      let(:source) { <<~'RUBY' }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { text: String }
+          Primitive.native_def :same?, function: :same_p, returns: Bool, parameters: { left: String, right: String }
+          Primitive.native_def :echo, function: :echo, returns: String, parameters: { text: String }
+        end
+        class String
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Memo
+          def initialize(text)
+            @text = text if text
+          end
+          def text = @text
+        end
+        def fixed = "fixed"
+        def pick(wanted) = (fixed if wanted)
+        show("q\"\\\0\n1é")
+        show("")
+        show(echo("back"))
+        show(pick(true) || "none")
+        show(pick(false) || "none")
+        show(Memo.new("kept").text || "none")
+        def tag(_value) = "tag"
+        show("same") if same?(tag(1), tag(1.5))
+        show("other") unless same?("fixed", "fixed")
+        "unused"
+        show("last") if "always"
+      RUBY
+
+      let(:expected_text) { <<~'CPP' }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "string.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        const ::BareRuby::String string_15{"fixed", 5};
+        const ::BareRuby::String string_20{"tag", 3};
+        const ::BareRuby::String string_25{"q\042\134\000\0121\303\251", 8};
+        const ::BareRuby::String string_26{"", 0};
+        const ::BareRuby::String string_27{"back", 4};
+        const ::BareRuby::String string_28{"none", 4};
+        const ::BareRuby::String string_30{"none", 4};
+        const ::BareRuby::String string_32{"none", 4};
+        const ::BareRuby::String string_33{"kept", 4};
+        const ::BareRuby::String string_37{"same", 4};
+        const ::BareRuby::String string_38{"fixed", 5};
+        const ::BareRuby::String string_39{"fixed", 5};
+        const ::BareRuby::String string_40{"other", 5};
+        const ::BareRuby::String string_41{"unused", 6};
+        const ::BareRuby::String string_42{"last", 4};
+        }
+
+        namespace BareRuby::aot {
+        struct Memo_1;
+        struct Object {};
+        struct Memo_1 {
+          ::BareRuby::String* text{};
+        };
+        ::BareRuby::aot::Memo_1* new_2(::BareRuby::aot::Memo_1*, ::BareRuby::String*);
+        ::BareRuby::String* initialize_3(::BareRuby::aot::Memo_1*, ::BareRuby::String*);
+        ::BareRuby::String* text_4(::BareRuby::aot::Memo_1*);
+        ::BareRuby::String* fixed_5(::BareRuby::aot::Object*);
+        ::BareRuby::String* pick_6(::BareRuby::aot::Object*, bool);
+        ::BareRuby::String* tag_7(::BareRuby::aot::Object*, int32_t);
+        ::BareRuby::String* tag_8(::BareRuby::aot::Object*, float);
+        ::BareRuby::aot::Memo_1* new_2(::BareRuby::aot::Memo_1* region_9, ::BareRuby::String* forwarded_10) {
+          *region_9 = ::BareRuby::aot::Memo_1{};
+          ::BareRuby::aot::initialize_3(region_9, forwarded_10);
+          return region_9;
+        }
+        ::BareRuby::String* initialize_3(::BareRuby::aot::Memo_1* self_11, ::BareRuby::String* text_12) {
+          return (self_11->text = text_12);
+        }
+        ::BareRuby::String* text_4(::BareRuby::aot::Memo_1* self_13) {
+          return self_13->text;
+        }
+        ::BareRuby::String* fixed_5(::BareRuby::aot::Object* self_14) {
+          return const_cast<::BareRuby::String*>(&::BareRuby::aot::string_15);
+        }
+        ::BareRuby::String* pick_6(::BareRuby::aot::Object* self_16, bool wanted_17) {
+          if (wanted_17) {
+            return ::BareRuby::aot::fixed_5(self_16);
+          } else {
+            return nullptr;
+          }
+        }
+        ::BareRuby::String* tag_7(::BareRuby::aot::Object* self_18, int32_t _value_19) {
+          return const_cast<::BareRuby::String*>(&::BareRuby::aot::string_20);
+        }
+        ::BareRuby::String* tag_8(::BareRuby::aot::Object* self_21, float _value_22) {
+          return const_cast<::BareRuby::String*>(&::BareRuby::aot::string_20);
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_23{&main_object};
+            ::BareRuby::String* left_29{};
+            ::BareRuby::String* left_31{};
+            ::BareRuby::String* left_34{};
+            ::BareRuby::String* arg_35{};
+            ::BareRuby::String* arg_36{};
+            ::BareRuby::aot::Memo_1 region_24{};
+            ::BareRuby::Object::show(const_cast<::BareRuby::String*>(&::BareRuby::aot::string_25));
+            ::BareRuby::Object::show(const_cast<::BareRuby::String*>(&::BareRuby::aot::string_26));
+            ::BareRuby::Object::show(::BareRuby::Object::echo(const_cast<::BareRuby::String*>(&::BareRuby::aot::string_27)));
+            ::BareRuby::Object::show(((left_29 = ::BareRuby::aot::pick_6(self_23, true)) != nullptr ? left_29 : const_cast<::BareRuby::String*>(&::BareRuby::aot::string_28)));
+            ::BareRuby::Object::show(((left_31 = ::BareRuby::aot::pick_6(self_23, false)) != nullptr ? left_31 : const_cast<::BareRuby::String*>(&::BareRuby::aot::string_30)));
+            ::BareRuby::Object::show(((left_34 = ::BareRuby::aot::text_4(::BareRuby::aot::new_2(&region_24, const_cast<::BareRuby::String*>(&::BareRuby::aot::string_33)))) != nullptr ? left_34 : const_cast<::BareRuby::String*>(&::BareRuby::aot::string_32)));
+            if ((arg_35 = ::BareRuby::aot::tag_7(self_23, 1), arg_36 = ::BareRuby::aot::tag_8(self_23, 1.5f), ::BareRuby::Object::same_p(arg_35, arg_36))) {
+              ::BareRuby::Object::show(const_cast<::BareRuby::String*>(&::BareRuby::aot::string_37));
+            }
+            if (::BareRuby::Object::same_p(const_cast<::BareRuby::String*>(&::BareRuby::aot::string_38), const_cast<::BareRuby::String*>(&::BareRuby::aot::string_39))) {
+            } else {
+              ::BareRuby::Object::show(const_cast<::BareRuby::String*>(&::BareRuby::aot::string_40));
+            }
+            const_cast<::BareRuby::String*>(&::BareRuby::aot::string_41);
+            ::BareRuby::Object::show(const_cast<::BareRuby::String*>(&::BareRuby::aot::string_42));
+          }
+        }
+      CPP
+
+      let(:string_text) { <<~CPP }
+        #pragma once
+        #include <cstdint>
+        namespace BareRuby {
+        struct String {
+          const char* bytes;
+          int32_t length;
+        };
+        }
+      CPP
+
+      let(:expected_header) { <<~CPP }
+        #pragma once
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "string.hpp"
+
+        namespace BareRuby::Object {
+        void show(::BareRuby::String*);
+        bool same_p(::BareRuby::String*, ::BareRuby::String*);
+        ::BareRuby::String* echo(::BareRuby::String*);
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(BareRuby::String* text) {
+          std::printf("%d", text->length);
+          for (int32_t index = 0; index < text->length; index++) {
+            std::printf(" %d", static_cast<unsigned char>(text->bytes[index]));
+          }
+          std::printf("\\n");
+        }
+        bool BareRuby::Object::same_p(BareRuby::String* left, BareRuby::String* right) { return left == right; }
+        BareRuby::String* BareRuby::Object::echo(BareRuby::String* text) { return text; }
+      CPP
+
+      let(:expected_output) { <<~TEXT }
+        8 113 34 92 0 10 49 195 169
+        0
+        4 98 97 99 107
+        5 102 105 120 101 100
+        4 110 111 110 101
+        4 107 101 112 116
+        4 115 97 109 101
+        5 111 116 104 101 114
+        4 108 97 115 116
+      TEXT
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(files.fetch("string.hpp")).to eq(string_text) }
+      it { expect(files.fetch("main.native.hpp")).to eq(expected_header) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
+    end
+
+    context "with an instance variable that holds a string and that a native method reads" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Label
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { self: Label }
+          def initialize(text, kind)
+            @text = text
+            @kind = kind
+          end
+        end
+        Label.new("port", :input).show
+      RUBY
+
+      let(:expected_objects) { <<~CPP }
+        #pragma once
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "string.hpp"
+
+        namespace BareRuby::aot {
+        struct Label {
+          ::BareRuby::String* text{};
+          uint32_t kind{};
+        };
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include "symbol_table.hpp"
+        #include <cstdio>
+        void BareRuby::Label::show(BareRuby::aot::Label* self) {
+          std::printf("%s %s\\n", self->text->bytes, BareRuby::symbol_names[self->kind].bytes);
+        }
+      CPP
+
+      it { expect(files.fetch("objects.hpp")).to eq(expected_objects) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("port input\n") }
+    end
   end
 end
