@@ -73,6 +73,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
   def restores_stack_position?(node, name) = node.fetch(:blocks).fetch(name).fetch(:restores_stack_position, false)
 
+  def keeps_exception_region?(node, name) = node.fetch(:blocks).fetch(name).fetch(:keeps_exception_region, false)
+
   describe "#run" do
     subject(:pass) { described_class.new(bareruby_ast).run }
 
@@ -7013,6 +7015,155 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
           it { expect(moves_of(begin_node)).to eq(regions.map { [it, [variable_id(program_scope, :s)]] }) }
         end
+      end
+    end
+
+    context "with interpolated strings and exceptions" do
+      let(:error_prelude) { <<~RUBY }
+        #{prelude}class String
+          def size = 1
+        end
+        class NilClass
+          def size = 0
+        end
+        class Exception
+          def initialize(message = nil)
+            @message = message
+          end
+          def message = @message
+        end
+        class StandardError < Exception
+        end
+        class SensorError < StandardError
+          def detail=(detail)
+            @detail = detail
+          end
+          def detail = @detail
+        end
+        class OtherError < StandardError
+        end
+        class Label
+          def initialize = nil
+          def name = @name
+          def rename_and_fail(name)
+            @name = "label \#{name}"
+            Primitive.raise_exception(SensorError)
+          end
+        end
+        def label(name) = "label \#{name}"
+        def check = Primitive.raise_exception(OtherError)
+        flag = true
+      RUBY
+      let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:read) { method_definitions.find { it.fetch(:fields).fetch(:name) == :read } }
+      let(:read_scope) { children(read, :body).fetch(0) }
+      let(:read_strings) { nodes_of_kind(read, :interpolated_string) }
+      let(:string_region) { read_strings.last.fetch(:fields).fetch(:region) }
+      let(:begin_node) { nodes_of_kind(tree, :begin).fetch(0) }
+      let(:clause) { children(begin_node, :rescue_clauses).fetch(0) }
+      let(:if_node) { nodes_of_kind(tree, :if).fetch(0) }
+
+      context "with a string that a begin stores in an exception raised after it" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def read(name)
+            error = SensorError.new
+            begin
+              error.detail = "detail \#{name}"
+              check
+            rescue OtherError
+              nil
+            end
+            Primitive.raise_exception(error)
+          end
+          begin
+            read("a")
+          rescue SensorError => e
+            e.detail.size
+          end
+        RUBY
+
+        it { expect(keeps_exception_region?(begin_node, :statements)).to be(true) }
+        it { expect(keeps_exception_region?(begin_node, :rescue_clauses)).to be(false) }
+        it { expect(keeps_exception_region?(read_scope, :body)).to be(false) }
+      end
+
+      context "with a string that a rescue clause stores in an exception raised after it" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def read(name)
+            error = SensorError.new
+            begin
+              check
+            rescue OtherError
+              error.detail = "detail \#{name}"
+            end
+            Primitive.raise_exception(error)
+          end
+          begin
+            read("a")
+          rescue SensorError => e
+            e.detail.size
+          end
+        RUBY
+
+        it { expect(keeps_exception_region?(clause, :statements)).to be(true) }
+        it { expect(keeps_exception_region?(begin_node, :rescue_clauses)).to be(true) }
+        it { expect(keeps_exception_region?(begin_node, :statements)).to be(false) }
+      end
+
+      context "with the body of an if that stores a string in an exception and makes another exception" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def read(name, flag)
+            error = SensorError.new
+            if flag
+              error.detail = "detail \#{name}"
+              Primitive.raise_exception(SensorError, "other \#{name}") if flag
+            end
+            Primitive.raise_exception(error)
+          end
+          begin
+            read("a", flag)
+          rescue SensorError => e
+            e.detail.size
+          end
+        RUBY
+
+        it { expect(keeps_exception_region?(if_node, :statements)).to be(true) }
+      end
+
+      context "with a call that returns a string for an exception" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def read(name, flag)
+            message = nil
+            if flag
+              message = label(name)
+            end
+            Primitive.raise_exception(SensorError, message)
+          end
+          begin
+            read("a", flag)
+          rescue SensorError => e
+            e.message.size
+          end
+        RUBY
+
+        it { expect(keeps_exception_region?(if_node, :statements)).to be(true) }
+      end
+
+      context "with an exception whose string ends in the body of an if" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def read(name, flag)
+            if flag
+              Primitive.raise_exception(SensorError, "detail \#{name}")
+            end
+          end
+          begin
+            read("a", flag)
+          rescue SensorError => e
+            e.message.size
+          end
+        RUBY
+
+        it { expect(keeps_exception_region?(if_node, :statements)).to be(false) }
       end
     end
   end

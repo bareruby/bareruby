@@ -17,17 +17,28 @@ module BareRuby
               @nodes = nodes
             end
 
-            # A chain gives back nothing when a chain around it still needs a part of what it put on the stack.
             def restore
-              ends = @nodes.flat_map { |node| sized_regions(node).map { [node, chain_of(it)] } }
-              restoring = ends.map(&:last) - ends.flat_map { outlived_chains(*it) } - packed_chains
-              restoring.each { it.restores_stack_position = true unless ends_frame?(it) }
+              sized = @nodes.flat_map { |node| sized_regions(node).map { [node, it] } }
+              exceptional, ordinary = sized.partition { |_, region| exception_region?(region) }
+              crossed_chains(exceptional).each { it.keeps_exception_region = true }
+              restore_stack(ordinary)
               nil
             end
 
             private
 
-            def outlived_chains(node, chain) = frame_chains(node).take_while { !it.equal?(chain) }
+            def exception_region?(region) = region.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
+
+            # A chain gives back nothing when a chain around it still needs a part of what it put on the stack.
+            def restore_stack(sized)
+              ends = sized.map { |_, region| chain_of(region) }
+              restoring = ends - crossed_chains(sized) - packed_chains
+              restoring.each { it.restores_stack_position = true unless ends_frame?(it) }
+            end
+
+            def crossed_chains(sized)
+              sized.flat_map { |node, region| frame_chains(node).take_while { !it.equal?(chain_of(region)) } }
+            end
 
             def sized_regions(node)
               regions =
@@ -38,7 +49,7 @@ module BareRuby
                   []
                 else [node.received_region, *string_arguments(node)]
                 end
-              regions.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              regions.compact
             end
 
             def string_arguments(node)
