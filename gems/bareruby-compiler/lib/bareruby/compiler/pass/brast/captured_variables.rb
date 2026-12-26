@@ -65,7 +65,8 @@ module BareRuby
               [node.variable].compact
             when Compiler::ASTIR::BareRubyAST::YieldNode then [node.block_parameter]
             when Compiler::ASTIR::BareRubyAST::CallNode then call_variables(node)
-            when Compiler::ASTIR::BareRubyAST::SuperNode, Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
+            when Compiler::ASTIR::BareRubyAST::SuperNode then super_variables(node)
+            when Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
                  Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode,
                  Compiler::ASTIR::BareRubyAST::PrimitiveCallNode
               [self_variable(node)]
@@ -82,6 +83,11 @@ module BareRuby
             in { kind: :builtin_def, name: :block_given? } then method_block(call)
             else [self_variable(call)]
             end
+          end
+
+          # A super without a block hands on the block of the method around it.
+          def super_variables(node)
+            [self_variable(node), *(method_block(node) if node.block.after.terminal?)]
           end
 
           def method_block(node)

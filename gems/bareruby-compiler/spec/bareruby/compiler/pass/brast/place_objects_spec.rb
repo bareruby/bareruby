@@ -5437,6 +5437,35 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(environment.fetch(:fields).fetch(:variables)).to eq([block_variable]) }
       end
 
+      context "with lambdas in which a super hands on the block of the method or gives another one" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}class Base
+            def make = yield
+            def other = yield
+          end
+          class Sub < Base
+            def make
+              run = -> { super() }
+              run.call
+            end
+            def other
+              run = -> { super() { 2 } }
+              run.call
+            end
+          end
+          Sub.new.make { 1 }
+          Sub.new.other { 1 }
+        RUBY
+
+        let(:definitions) { nodes_of_kind(tree, :method_definition) }
+        let(:methods) { environments.map { |node| definitions.find { nodes_of_kind(it, :environment).any?(node) } } }
+        let(:self_variables) { methods.map { variable_id(children(it, :body).fetch(0), :self) } }
+        let(:block_variable) { children(methods.fetch(0), :block_parameter).fetch(0).fetch(:fields).fetch(:variable) }
+        let(:variables) { environments.map { it.fetch(:fields).fetch(:variables) } }
+
+        it { expect(variables).to eq([[self_variables.fetch(0), block_variable], [self_variables.fetch(1)]]) }
+      end
+
       context "with a lambda that captures nothing" do
         let(:source) { <<~RUBY }
           #{closure_prelude}def make = -> { 1 }
