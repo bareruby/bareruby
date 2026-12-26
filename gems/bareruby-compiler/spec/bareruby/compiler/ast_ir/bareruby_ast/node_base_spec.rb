@@ -245,6 +245,17 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
       it { expect(copy.sub_code_blocks[:body].before.statements.restores_stack_position).to be(true) }
     end
 
+    context "when a sub code block keeps the position of the exception region" do
+      let(:if_node) { BareRuby::Compiler::ASTIR::BareRubyAST::IfNode.new(span:) }
+
+      before do
+        if_node.statements.keeps_exception_region = true
+        parent.sub_code_blocks[:body].insert_before(if_node)
+      end
+
+      it { expect(copy.sub_code_blocks[:body].before.statements.keeps_exception_region).to be(true) }
+    end
+
     context "when a node refers to a node outside the duplicated node" do
       let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
       let(:referencing) { ast::ReturnNode.new(span:, target: new_node) }

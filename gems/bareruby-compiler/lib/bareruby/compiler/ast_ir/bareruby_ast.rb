@@ -124,6 +124,7 @@ module BareRuby
           end
           tree = { reachable: terminal.reachable, children: }
           tree[:restores_stack_position] = true if terminal.restores_stack_position
+          tree[:keeps_exception_region] = true if terminal.keeps_exception_region
           tree
         end
 

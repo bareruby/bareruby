@@ -100,6 +100,7 @@ module BareRuby
             copy = SubCodeBlockTerminalNode.new(self, name)
             copy.reachable = terminal_node.reachable
             copy.restores_stack_position = terminal_node.restores_stack_position
+            copy.keeps_exception_region = terminal_node.keeps_exception_region
             copy
           end
         end
