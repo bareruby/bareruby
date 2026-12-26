@@ -986,7 +986,8 @@ module BareRuby
             end
 
             # A parameter can stop leading to what keeps a moved object, so the moves of a definition also start from
-            # the variables that lead there.
+            # the variables that lead there. The objects of those variables last until the definition ends, which can
+            # add other moves.
             def containers_added?
               size = tables_size(@containers)
               @calls.each do |call|
@@ -1236,8 +1237,9 @@ module BareRuby
             def received_flow(call) = kept_flow(call, @moved.slice(*methods_called(call)))
 
             def kept_flow(call, kept)
-              positions, reached, stored, raised = flow(*kept_destinations(call, kept))
-              aliases(call, stored.keys).each { reached[it] = true }
+              destinations = kept_destinations(call, kept)
+              positions, reached, stored, raised = flow(*destinations)
+              aliases(call, stored.keys | destinations.fetch(1)).each { reached[it] = true }
               [positions, reached, stored, raised]
             end
 
@@ -1502,7 +1504,13 @@ module BareRuby
 
             def reading_chain(call, positions, reached)
               variables = reached.keys.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
-              innermost_chain([call, *positions, *@keepers.loops(call, variables)])
+              innermost_chain([call, *positions, *@keepers.loops(call, variables), *last_moves(reached)])
+            end
+
+            # The last statements of the definitions whose moves start from one of the reached variables.
+            def last_moves(reached)
+              moving = @containers.select { |_, containers| reached.each_key.any? { containers.key?(it) } }
+              moving.keys.map { it.body.after.body.before }
             end
 
             # An exception can leave the frame while it keeps the object. The flow does not follow an object that a

@@ -5073,6 +5073,63 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           it { expect(moves_of(put)).to eq([[received_region, [box_id, node_id]]]) }
         end
 
+        context "with another object that one branch of a loop gives to a variable" do
+          let(:source) { <<~RUBY }
+            #{taking_prelude}def put(box, flag)
+              while flag
+                while flag
+                  first = box.node
+                  first.link = Node.new(first.link)
+                end
+                if flag
+                  node = box.node
+                else
+                  node = Node.new(nil)
+                  node.link
+                end
+              end
+              nil
+            end
+            first = Node.new(nil)
+            put(Box.new(first), flag)
+            first.link
+          RUBY
+
+          let(:put_sites) { nodes_of_kind(put, :call).select { it.fetch(:fields).fetch(:name) == :new } }
+
+          it { expect(region_declarations(put_scope, :body)).to include(region_of(put_sites.last, :Node)) }
+        end
+
+        context "with the objects of a call that an argument gives to a variable" do
+          let(:source) { <<~RUBY }
+            #{taking_prelude}def fill(box, flag)
+              node = box.node
+              while flag
+                node.link = Node.new(node.link)
+              end
+              nil
+            end
+            def put(box, flag)
+              node = flag ? Node.new(nil) : box.node
+              if flag
+                fill(Box.new(node), flag)
+              end
+              first = box.node
+              while flag
+                first.link = Node.new(first.link)
+              end
+              nil
+            end
+            first = Node.new(nil)
+            put(Box.new(first), flag)
+            first.link
+          RUBY
+
+          let(:fill_call) { nodes_of_kind(put, :call).find { it.fetch(:fields).fetch(:name) == :fill } }
+
+          it { expect(region_declarations(put_scope, :body)).to include(received_region_of(fill_call)) }
+        end
+
         context "with a captured variable of an expanded block" do
           let(:source) { <<~RUBY }
             #{taking_prelude}class Object
