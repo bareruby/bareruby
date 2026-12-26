@@ -8,6 +8,11 @@ module BareRuby
           # ReachableCode follows the program in the order it runs, so that the statements it never reaches are
           # neither written nor checked. A node it reaches that always fails stops the compilation.
           class ReachableCode # rubocop:disable Metrics/ClassLength -- one class follows every kind of node
+            DECLARATIONS = [
+              Compiler::ASTIR::BareRubyAST::VariableDefinitionNode, Compiler::ASTIR::BareRubyAST::ExceptionRegionNode,
+              Compiler::ASTIR::BareRubyAST::EnvironmentNode
+            ].freeze
+
             def initialize(root)
               @root = root
               @methods = {}.compare_by_identity
@@ -57,8 +62,7 @@ module BareRuby
             end
 
             def declaration?(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) ||
-                node.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
+              DECLARATIONS.any? { node.is_a?(it) }
             end
 
             def reach(node)

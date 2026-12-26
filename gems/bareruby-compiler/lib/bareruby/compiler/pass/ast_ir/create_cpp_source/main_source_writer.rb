@@ -11,6 +11,10 @@ module BareRuby
           class MainSourceWriter # rubocop:disable Metrics/ClassLength -- one class writes every kind of node into main.cpp
             include CppTypes
 
+            DECLARATIONS = [
+              Compiler::ASTIR::BareRubyAST::VariableDefinitionNode, Compiler::ASTIR::BareRubyAST::ExceptionRegionNode,
+              Compiler::ASTIR::BareRubyAST::EnvironmentNode
+            ].freeze
             LOOPS = [Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode].freeze
             NAMED_DEFINITIONS = [
               Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode
@@ -86,6 +90,7 @@ module BareRuby
               @native_headers = native_headers
               @program = nil
               @names = {}.compare_by_identity
+              @members = {}.compare_by_identity
               @name_count = 0
               @storages = {}
               @strings = {}
@@ -184,12 +189,20 @@ module BareRuby
             end
 
             def collect_nodes
+              @environments = program_environments
               @structs = struct_names
               @literals = numbered_literals
               @failures = chain(@root.failures).reject(&:failure_class).to_h { [it.exception_class, it] }
               @used_regions = used_regions.to_h { [it, true] }.compare_by_identity
               @passed_variables = passed_variables(@root).to_h { [it, true] }.compare_by_identity
             end
+
+            def program_environments
+              terminals = descendants(@root.programs).flat_map { it.sub_code_blocks.values }
+              [@root.programs, *terminals].flat_map { environments(it) }.to_h { [environment_type(it), it] }
+            end
+
+            def environment_type(environment) = :"Environment{#{environment.number}}"
 
             # The number 0 is the one of nil.
             def numbered_literals
@@ -232,11 +245,10 @@ module BareRuby
 
             # A declaration in a chain is not one of the statements or elements of the chain.
             def chain(terminal)
-              nodes(terminal).reject do |node|
-                node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) ||
-                  node.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
-              end
+              nodes(terminal).reject { any_kind?(it, DECLARATIONS) }
             end
+
+            def environments(terminal) = nodes(terminal).grep(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
 
             def variables(terminal) = nodes(terminal).grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
 
@@ -327,6 +339,7 @@ module BareRuby
                 type = created_type(node)
                 names[type] ||= numbered(struct_name(type)) if type
               end
+              @environments.each_key { names[it] = numbered("Environment") }
               names
             end
 
@@ -381,7 +394,22 @@ module BareRuby
             end
 
             def data_members(type, members)
-              range?(type) ? range_fields(type) : fields(members.fetch(type, []))
+              return range_fields(type) if range?(type)
+              return environment_fields(@environments.fetch(type)) if @environments.key?(type)
+
+              fields(members.fetch(type, []))
+            end
+
+            # The variables of the scopes that one environment serves may have the same name.
+            def environment_fields(environment)
+              fields = named_members(environment).map { "  #{declaration(@members.fetch(it), it.type)}" }
+              fields << "  #{struct_type(environment_type(environment.outer))}* outer{};" if environment.outer
+              fields
+            end
+
+            def named_members(environment)
+              variables = environment.variables.reject { valueless?(it.type) }
+              variables.each { @members[it] = numbered(variable_name(it)) }
             end
 
             # An end that is always nil has no C++ value, so it has no data member.
@@ -625,19 +653,47 @@ module BareRuby
             end
 
             def block_function_declaration(literal, binding)
-              types = block_parameters(binding).map { parameter_type(it) }
+              types = [*environment_pointer(literal), *block_parameters(binding).map { parameter_type(it) }]
               "#{function_header(literal, types, block_name(literal, binding))};"
+            end
+
+            def environment_pointer(literal)
+              "#{struct_type(environment_type(literal.environment))}*" if literal.environment
             end
 
             def block_parameters(binding) = binding.arguments.keys.reject { valueless?(it.type) }
 
             def block_name(literal, binding) = @block_names.fetch(literal).fetch(binding.variant)
 
+            # Each function of one block writes the same nodes, so the names that it gives them are forgotten after it.
             def block_function_lines(literal, binding)
+              names = @names
+              @names = names.dup
               @areas = []
+              environment = "#{environment_pointer(literal)} #{name_environments(literal)}" if literal.environment
               parameters = name_variables(block_parameters(binding)).map { "#{parameter_type(it)} #{@names[it]}" }
               lines = block_body_lines(literal, binding)
-              ["#{function_header(literal, parameters, block_name(literal, binding))} {", *lines, "}"]
+              name = block_name(literal, binding)
+              ["#{function_header(literal, [*environment, *parameters], name)} {", *lines, "}"]
+            ensure
+              @names = names
+            end
+
+            # A block reaches the variables outside of it through its environment and the ones around that.
+            def name_environments(literal)
+              name = pointer = numbered("environment")
+              environment = literal.environment
+              while environment
+                name_environment(environment, pointer, "#{pointer}->", environment.variables)
+                environment = environment.outer
+                pointer = "#{pointer}->outer"
+              end
+              name
+            end
+
+            def name_environment(environment, pointer, access, variables)
+              @names[environment] = pointer
+              variables.each { @names[it] = "#{access}#{@members.fetch(it)}" if @members.key?(it) }
             end
 
             def block_body_lines(literal, binding)
@@ -668,7 +724,7 @@ module BareRuby
               return omitted_lines(omitted, body) unless omitted.all? { completes?(it.value) }
 
               area_lines(body, destination, completes?(body), "  ") do |held|
-                [*omitted.flat_map { default_lines(it) }, *body_statement_lines(body, held, "  ")]
+                body_statement_lines(body, held, "  ") { omitted.flat_map { default_lines(it) } }
               end
             end
 
@@ -697,7 +753,7 @@ module BareRuby
             # and temporaries after the body. The block gives the lines of the body.
             def scope_lines(scope, variables, indent)
               outer = [@self_variable, @temporaries]
-              @self_variable = self_variable(scope)
+              @self_variable = self_variable(scope) || enclosing_self(scope.parent)
               @temporaries = []
               declarations = declaration_lines(variables, indent)
               statements = yield
@@ -786,19 +842,44 @@ module BareRuby
               end
             end
 
+            # The block gives the lines of the default values, which may read the environment of the method.
             def body_statement_lines(terminal, destination, indent)
               *statements, last = evaluated(terminal)
-              return value_lines(nil, :nil, destination, indent) unless last
+              opening = opening_lines(terminal, indent)
+              opening.concat(yield) if block_given?
+              return [*opening, *value_lines(nil, :nil, destination, indent)] unless last
 
               destination = nil unless @reachable_code.completes?(last)
-              regions = region_lines(terminal, indent)
               lines = statements.flat_map { [*statement_lines(it, nil, indent), *receiver_check_lines(it, indent)] }
-              return [*regions, *lines, *statement_lines(last, destination, indent)] unless checked_receiver(last)
+              return [*opening, *lines, *statement_lines(last, destination, indent)] unless checked_receiver(last)
 
               # A method with an empty body gives nil after the check of its receiver.
-              [*regions, *lines, *statement_lines(last, nil, indent), *receiver_check_lines(last, indent),
+              [*opening, *lines, *statement_lines(last, nil, indent), *receiver_check_lines(last, indent),
                *value_lines(nil, :nil, destination, indent)]
             end
+
+            def opening_lines(terminal, indent)
+              [*region_lines(terminal, indent), *environments(terminal).flat_map { environment_lines(it, indent) }]
+            end
+
+            # The chain may run again with the same region, so the variables go back to nil. The variables that have a
+            # name already are the ones that hold a value before the environment is made.
+            def environment_lines(environment, indent)
+              region = region_code(environment.regions.first)
+              name = region.delete_prefix("&")
+              object, access = region == name ? ["*#{name}", "#{name}->"] : [name, "#{name}."]
+              values = kept_values(environment).map { |member, value| "#{access}#{member} = #{value}" }
+              name_environment(environment, region, access, environment.variables.reject { unchanging?(it) })
+              ["#{object} = #{struct_type(environment_type(environment))}{}", *values].map { "#{indent}#{it};" }
+            end
+
+            def kept_values(environment)
+              held = environment.variables.select { @names.key?(it) && @members.key?(it) }
+              values = held.map { [@members.fetch(it), @names.fetch(it)] }
+              environment.outer ? [*values, ["outer", @names.fetch(environment.outer)]] : values
+            end
+
+            def unchanging?(variable) = variable.name == :self
 
             def region_lines(terminal, indent)
               variables(terminal).map { "#{indent}#{region_declaration(it)}" }
@@ -1393,7 +1474,7 @@ module BareRuby
               comma_code([*statements.map { expression(it) }, code])
             end
 
-            def operand(code) = code.match?(/\A[\w:]+(->\w+)?\z/) ? code : "(#{code})"
+            def operand(code) = code.match?(/\A[\w:]+(->\w+)?\z|\A[a-z]\w*((->|\.)\w+)+\z/) ? code : "(#{code})"
 
             def pure?(node)
               case node
@@ -1419,10 +1500,14 @@ module BareRuby
 
             # A variable that only unreachable statements assign may have no type.
             def declaration_lines(variables, indent)
-              name_variables(variables.reject { it.type.nil? || valueless?(it.type) }).map do |variable|
+              held = variables.reject { it.type.nil? || valueless?(it.type) || captured?(it) }
+              name_variables(held).map do |variable|
                 "#{indent}#{cpp_type(variable.type)} #{@names[variable]}{#{initial_value(variable)}};"
               end
             end
+
+            # The self of the program is a C++ variable too, which its environment copies.
+            def captured?(variable) = @members.key?(variable) && !unchanging?(variable)
 
             def initial_value(variable)
               return "&main_object" if variable.equal?(@self_variable)
@@ -1836,7 +1921,9 @@ module BareRuby
             end
 
             def block_code(node)
-              "::BareRuby::Proc{#{@literals.fetch(node.block.after)}, nullptr}"
+              literal = node.block.after
+              environment = literal.environment ? @names.fetch(literal.environment) : "nullptr"
+              "::BareRuby::Proc{#{@literals.fetch(literal)}, #{environment}}"
             end
 
             # A chain written inside an expression has no line for the declaration of its region, so the region is
@@ -2509,7 +2596,7 @@ module BareRuby
               literal = called_literals(node).first
               binding = BlockBinding.new(node, literal)
               lines, codes, evaluations = lowered_operands(arguments, indent, dropped_values(arguments, binding))
-              [lines, comma_code([*evaluations, block_call_code(literal, binding, codes)])]
+              [lines, comma_code([*evaluations, block_call_code(node, literal, codes)])]
             end
 
             # Ruby evaluates the arguments that no parameter takes too.
@@ -2518,12 +2605,18 @@ module BareRuby
               arguments.map(&:first).reject { |value| pure?(value) || taken.any? { it.equal?(value) } }
             end
 
-            def block_call_code(literal, binding, codes)
+            def block_call_code(node, literal, codes)
+              binding = BlockBinding.new(node, literal)
               arguments = block_parameters(binding).map do |variable|
                 value = binding.arguments.fetch(variable).value.before
                 argument_code(codes.fetch(value), expression_type(value), variable.type)
               end
+              arguments.unshift(environment_argument(node, literal)) if literal.environment
               "::BareRuby::aot::#{block_name(literal, binding)}(#{arguments.join(", ")})"
+            end
+
+            def environment_argument(node, literal)
+              "static_cast<#{environment_pointer(literal)}>(#{@names.fetch(node.block_parameter)}.environment)"
             end
 
             def block_query?(node)
@@ -2599,7 +2692,9 @@ module BareRuby
             # The call that is skipped for nil and the receiver of an expanded call are checked in a statement.
             def checked_step?(node) = rejected_call?(node) || receiver_write?(node)
 
-            def takes_region?(terminal) = nodes(terminal).any? { exception_region?(it) }
+            def takes_region?(terminal)
+              nodes(terminal).any? { exception_region?(it) || it.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode) }
+            end
 
             def call_operands(node)
               receiver = node.receiver.before
