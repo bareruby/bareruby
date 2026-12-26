@@ -2161,7 +2161,30 @@ module BareRuby
               return value unless callee
 
               variable = self_variable(callee.body.after)
-              invocation(part, callee, { variable => (argument_code(value, type, variable.type) if value) })
+              call = invocation(part, callee, { variable => (argument_code(value, type, variable.type) if value) })
+              returned = callee.return_variable.type
+              returned == :String ? call : named_text(call, returned, value, type)
+            end
+
+            # Ruby uses the class and the address of the object when its to_s gives no string.
+            def named_text(call, returned, value, type)
+              name = object_class(type)
+              holder = numbered("named")
+              @temporaries << "::BareRuby::NamedText<#{name.bytesize}> #{holder}{};"
+              written = "#{holder}.write(#{string_literal(name)}, #{value || "nullptr"})"
+              return "(#{call}, #{written})" unless returned == :String?
+
+              given = numbered("given")
+              @temporaries << "::BareRuby::String* #{given}{};"
+              "((#{given} = #{call}) != nullptr ? #{given} : #{written})"
+            end
+
+            # A class is an instance of Class, and an integer of any width is an Integer.
+            def object_class(type)
+              return "Class" if class_value?(type)
+              return "NilClass" if type == :nil
+
+              type.match?(/\AU?Int\d+\z/) ? "Integer" : type[/\A[^\[{]+/]
             end
 
             def primitive_type(node)
