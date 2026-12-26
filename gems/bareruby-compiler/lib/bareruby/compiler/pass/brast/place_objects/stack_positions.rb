@@ -37,7 +37,7 @@ module BareRuby
 
             # A chain gives back nothing when a chain around it still needs a part of what it put on the stack.
             def restore_stack(sized)
-              ends = sized.map { |_, region| chain_of(region) }
+              ends = sized.flat_map { |_, region| [chain_of(region), *handling_chains(region)] }
               restoring = ends - crossed_chains(sized) - packed_chains(packing_loops)
               restoring.each { it.restores_stack_position = true unless ends_frame?(it) }
             end
@@ -45,6 +45,24 @@ module BareRuby
             def crossed_chains(sized)
               sized.flat_map { |node, region| frame_chains(node).take_while { !it.equal?(chain_of(region)) } }
             end
+
+            # An exception skips the ends of the chains that it leaves, so the chain that hands it to its own begin
+            # gives back what they put on the stack.
+            def handling_chains(region)
+              return [] if ends_frame?(chain_of(region))
+
+              frame_chains(region).drop(1).select { handles_exceptions?(it) }
+            end
+
+            def handles_exceptions?(terminal)
+              owner = terminal.parent
+              case [owner, terminal.sub_code_block_name]
+              in [Compiler::ASTIR::BareRubyAST::BeginNode, :statements] then rescues?(owner)
+              else false
+              end
+            end
+
+            def rescues?(begin_node) = nodes_in(begin_node.rescue_clauses).any?(&:exception_class)
 
             def sized_regions(node)
               regions =

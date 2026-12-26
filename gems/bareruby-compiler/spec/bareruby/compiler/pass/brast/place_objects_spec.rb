@@ -7229,6 +7229,61 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(moves_of(loop_node)).to be_empty }
         it { expect(keeps_exception_region?(loop_node, :statements)).to be(false) }
       end
+
+      context "with a string that an exception leaves in the body of an if" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}begin
+            if flag
+              text = "a \#{"a".size}"
+              text.size
+              check
+            end
+          rescue OtherError
+            nil
+          end
+        RUBY
+
+        it { expect(restores_stack_position?(begin_node, :statements)).to be(true) }
+        it { expect(restores_stack_position?(begin_node, :rescue_clauses)).to be(false) }
+      end
+
+      context "with a string read after the begin that makes it" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}kept = nil
+          begin
+            kept = "kept \#{"a".size}"
+            if flag
+              text = "a \#{"a".size}"
+              text.size
+              check
+            end
+          rescue OtherError
+            nil
+          end
+          kept.size
+        RUBY
+
+        it { expect(restores_stack_position?(begin_node, :statements)).to be(false) }
+      end
+
+      context "with a string that an exception leaves in a begin in the body of a method" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def read(name, flag)
+            begin
+              if flag
+                text = "a \#{name}"
+                text.size
+                check
+              end
+            rescue OtherError
+              nil
+            end
+          end
+          read("a", flag)
+        RUBY
+
+        it { expect(restores_stack_position?(begin_node, :statements)).to be(true) }
+      end
     end
   end
 end
