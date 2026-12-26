@@ -11,6 +11,11 @@ module BareRuby
           # objects that a call or a loop receives is known only when the program runs, so they are on the stack above
           # the frame.
           class StackPositions
+            JUMPS = [Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
+                     Compiler::ASTIR::BareRubyAST::NextNode].freeze
+            FRAMES = [Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
+                      Compiler::ASTIR::BareRubyAST::LambdaNode].freeze
+
             # The nodes are the calls, the literals, and the loops that take a region.
             def initialize(root, nodes)
               @root = root
@@ -57,12 +62,24 @@ module BareRuby
             def handles_exceptions?(terminal)
               owner = terminal.parent
               case [owner, terminal.sub_code_block_name]
-              in [Compiler::ASTIR::BareRubyAST::BeginNode, :statements] then rescues?(owner)
+              in [Compiler::ASTIR::BareRubyAST::BeginNode, :statements] then rescues?(owner) || cancels?(owner)
+              in [Compiler::ASTIR::BareRubyAST::BeginNode, :else_clause] then cancels?(owner)
+              in [Compiler::ASTIR::BareRubyAST::RescueNode, :statements]
+                cancels?(owner.parent, owner.ensure_clauses)
               else false
               end
             end
 
             def rescues?(begin_node) = nodes_in(begin_node.rescue_clauses).any?(&:exception_class)
+
+            # An ensure clause that jumps out of its begin ends the exception. A rescue clause has its own copies of it.
+            def cancels?(begin_node, ensures = begin_node.ensure_clause)
+              nodes_under(ensures).any? { JUMPS.include?(it.class) && !inside?(it.target, begin_node) }
+            end
+
+            def nodes_under(terminal)
+              nodes_in(terminal).flat_map { [it, *it.sub_code_blocks.values.flat_map { |inner| nodes_under(inner) }] }
+            end
 
             def sized_regions(node)
               regions =
@@ -128,14 +145,7 @@ module BareRuby
               owner.equal?(@root) || frame?(owner) || frame?(owner.parent)
             end
 
-            def frame?(node)
-              case node
-              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
-                   Compiler::ASTIR::BareRubyAST::LambdaNode
-                true
-              else false
-              end
-            end
+            def frame?(node) = FRAMES.include?(node.class)
           end
         end
       end

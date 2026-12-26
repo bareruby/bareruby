@@ -7284,6 +7284,84 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(restores_stack_position?(begin_node, :statements)).to be(true) }
       end
+
+      context "with an ensure clause that ends the run of a loop" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}while flag
+            begin
+              if flag
+                text = "a \#{"a".size}"
+                text.size
+                check
+              end
+            ensure
+              next
+            end
+          end
+        RUBY
+
+        it { expect(restores_stack_position?(begin_node, :statements)).to be(true) }
+      end
+
+      context "with an ensure clause that ends the run of a loop after a rescue clause raises again" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}while flag
+            begin
+              check
+            rescue OtherError
+              if flag
+                text = "a \#{"a".size}"
+                text.size
+                Primitive.raise_exception
+              end
+            ensure
+              next
+            end
+          end
+        RUBY
+
+        it { expect(restores_stack_position?(clause, :statements)).to be(true) }
+      end
+
+      context "with an ensure clause that ends the run of a loop after an else clause fails" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}while flag
+            begin
+              flag
+            rescue OtherError
+              nil
+            else
+              if flag
+                text = "a \#{"a".size}"
+                text.size
+                check
+              end
+            ensure
+              next
+            end
+          end
+        RUBY
+
+        it { expect(restores_stack_position?(begin_node, :else_clause)).to be(true) }
+      end
+
+      context "with an ensure clause that lets the exception go on" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}begin
+            if flag
+              text = "a \#{"a".size}"
+              text.size
+              check
+            end
+          ensure
+            while flag
+              break
+            end
+          end
+        RUBY
+
+        it { expect(restores_stack_position?(begin_node, :statements)).to be(false) }
+      end
     end
   end
 end
