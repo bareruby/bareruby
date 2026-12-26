@@ -135,7 +135,7 @@ module BareRuby
                 (@reads[self_variable(node)] ||= []) << node if node.name == :array_element
               when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
                 @raises << node
-                @calls << node if node.exception_class
+                add_raised_region(node) if node.exception_class
               when Compiler::ASTIR::BareRubyAST::RescueNode
                 # A clause without a class takes no exception.
                 if node.variable && node.exception_class
@@ -635,7 +635,8 @@ module BareRuby
               case carrier
               when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::ScopeNode
                 [[], [], [], []]
-              when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then [[], *throw_from(carrier, carrier)]
+              when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
+                [[], *join([pass(carrier, nil), throw_from(carrier, carrier)])]
               # The clause stands for the exception that it takes, and its own value goes straight to the begin.
               when Compiler::ASTIR::BareRubyAST::RescueNode then clause_destinations(carrier)
               when Compiler::ASTIR::BareRubyAST::VariableDefinitionNode then variable_destinations(carrier)
@@ -947,6 +948,13 @@ module BareRuby
               @takers[region] = literal
             end
 
+            def add_raised_region(raise_node)
+              @calls << raise_node
+              region = make_region(raise_node.span, raise_node.exception_class)
+              @created[region] = raise_node
+              @takers[region] = raise_node
+            end
+
             def make_region(span, type)
               region = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span:, name: nil)
               region.type = type
@@ -957,7 +965,7 @@ module BareRuby
             # method, and the method moves the objects to its caller. A moved region changes what the callers pass, so
             # the search starts again until no path uses a region twice.
             def pass_regions
-              created = @created.transform_values { stored_in(it) }
+              created = @created.reject { |_, node| raised_only?(node) }.transform_values { stored_in(it) }
               loop do
                 [@taken, @moved, @passed].each(&:clear)
                 created.each { |region, stored| take_created_region(region, stored) }
@@ -967,6 +975,14 @@ module BareRuby
                 found = find_holders
                 break if found.empty? && repeated.empty?
               end
+            end
+
+            # The handling of an exception gives its region back unless initialize stores the exception outside itself.
+            def raised_only?(node)
+              return false unless creates_exception?(node)
+
+              _, containers = pass(node, nil)
+              containers.all? { it.equal?(node) }
             end
 
             # Only new can store the object before it returns it.
@@ -1110,7 +1126,7 @@ module BareRuby
             end
 
             def each_region(call, &)
-              methods_called(call).each { |method| @taken.fetch(method, []).each(&) }
+              ([call] | methods_called(call)).each { |taker| @taken.fetch(taker, []).each(&) }
             end
 
             def repeated_regions
@@ -1146,10 +1162,16 @@ module BareRuby
             end
 
             def takes_own_region?(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode) || LITERALS.include?(node.class)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode) || LITERALS.include?(node.class) ||
+                creates_exception?(node)
+            end
+
+            def creates_exception?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode) && !node.exception_class.nil?
             end
 
             def methods_called(call)
+              return [call.callee].compact if call.is_a?(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode)
               return [call] if takes_own_region?(call)
               return call.callees || [] if literal_call?(call)
 
@@ -1214,7 +1236,8 @@ module BareRuby
 
             def kept_destinations(call, kept)
               containers = kept.flat_map { |method, keepers| keepers.keys.flat_map { passed_values(call, method, it) } }
-              returned = gives_return_value?(call) && kept.any? { |method, keepers| keepers.key?(method) }
+              gives_object = gives_return_value?(call) || kept.key?(call)
+              returned = gives_object && kept.any? { |method, keepers| keepers.key?(method) }
               raised = kept.each_value.flat_map { exceptions_among(it.keys) }
               join([[returned ? [call] : [], containers, []], throw_each(call, raised)])
             end
@@ -1318,7 +1341,7 @@ module BareRuby
             end
 
             def place_regions(call)
-              place_created_exception(call) if call.is_a?(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode)
+              place_created_exception(call) if creates_exception?(call) && !@taken.key?(call)
               each_region(call) do |parameter|
                 regions = @passed.dig(call, parameter) || declare_regions(call, parameter)
                 pass_regions_to(call, parameter, regions)
@@ -1336,7 +1359,7 @@ module BareRuby
             def pass_regions_to(call, parameter, regions)
               capture_regions(call, parameter, regions)
               return call.regions = regions if call.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
-              return call.region = regions.first if LITERALS.include?(call.class)
+              return call.region = regions.first if @takers.fetch(parameter).equal?(call)
 
               regions.each { call.region_arguments.insert_before(region_argument(call, parameter, it)) }
             end

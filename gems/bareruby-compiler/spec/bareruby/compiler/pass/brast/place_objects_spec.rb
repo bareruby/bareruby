@@ -67,6 +67,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     include(id: raise_node.fetch(:fields).fetch(:region), kind: :exception_region, fields: { type: })
   end
 
+  def raised_region_of(raise_node, type)
+    include(id: raise_node.fetch(:fields).fetch(:region), kind: :variable_definition, fields: { name: nil, type: })
+  end
+
   describe "#run" do
     subject(:pass) { described_class.new(bareruby_ast).run }
 
@@ -2698,6 +2702,121 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(region_declarations(tree, :failures)).to match(expected_regions) }
         it { expect(region_declarations(tree, :programs)).to be_empty }
+      end
+
+      context "with a raise whose initialize assigns the exception to a global variable" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}class KeepError < StandardError
+            def initialize
+              $kept = self
+            end
+          end
+          begin
+            Primitive.raise_exception(KeepError)
+          rescue KeepError
+            nil
+          end
+          $kept
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([raised_region_of(raises.fetch(0), :KeepError)]) }
+      end
+
+      context "with a raise in a method whose initialize assigns the exception to a global variable" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}class KeepError < StandardError
+            def initialize
+              @rect = Rect.new(1, 2)
+              $kept = self
+            end
+          end
+          def run
+            Primitive.raise_exception(KeepError)
+          end
+          begin
+            run
+          rescue KeepError
+            nil
+          end
+          $kept
+        RUBY
+
+        let(:run_call) { calls.find { it.fetch(:fields).fetch(:name) == :run } }
+        let(:error_region) { raised_region_of(raises.fetch(0), :KeepError) }
+        let(:rect_region) { region_of(raises.fetch(0)) }
+        let(:program_regions) { regions_of(run_call, :KeepError, :Rect) }
+
+        it { expect(children(run, :region_parameters)).to contain_exactly(error_region, rect_region) }
+        it { expect(region_declarations(run_scope, :body)).to be_empty }
+        it { expect(region_declarations(tree, :programs)).to contain_exactly(*program_regions) }
+      end
+
+      context "with a raise whose initialize stores the exception in its message" do
+        let(:source) { <<~RUBY }
+          class String
+            attr_accessor :error
+          end
+          #{error_prelude}class KeepError < StandardError
+            def initialize(message)
+              message.error = self
+            end
+          end
+          def run
+            message = "m"
+            begin
+              Primitive.raise_exception(KeepError, message)
+            rescue KeepError
+              nil
+            end
+            message.error
+            nil
+          end
+          run
+        RUBY
+
+        it { expect(region_declarations(run_scope, :body)).to match([raised_region_of(raises.fetch(0), :KeepError)]) }
+      end
+
+      context "with a raise whose initialize stores the exception in the exception itself" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}class LoopError < StandardError
+            def initialize
+              @me = self
+            end
+          end
+          def run
+            Primitive.raise_exception(LoopError)
+          end
+          begin
+            run
+          rescue LoopError
+            nil
+          end
+        RUBY
+
+        let(:expected_region) { created_exception_region_of(raises.fetch(0), :LoopError) }
+
+        it { expect(region_declarations(run_scope, :body)).to match([expected_region]) }
+      end
+
+      context "with a failure whose initialize assigns the exception to a global variable" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}class NameError < StandardError
+            def initialize
+              $kept = self
+            end
+          end
+          LIMIT = 1
+          def run = LIMIT
+          begin
+            run
+          rescue NameError
+            nil
+          end
+          $kept
+        RUBY
+
+        it { expect(region_declarations(tree, :failures)).to match([raised_region_of(raises.fetch(0), :NameError)]) }
       end
 
       context "with an exception that leaves the method that creates it" do
@@ -5562,6 +5681,31 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(region_declarations(run_scope, :body)).to match([received_exception_region_of(while_node)]) }
         it { expect(region_declarations(while_node, :statements)).to match(expected_regions) }
+      end
+
+      context "with a raise whose initialize assigns the exception to a global variable" do
+        let(:source) { <<~RUBY }
+          #{raising_prelude}class SavedError < StandardError
+            def initialize
+              $kept = self
+            end
+          end
+          while flag
+            begin
+              Primitive.raise_exception(SavedError)
+            rescue SavedError
+              nil
+            end
+          end
+          $kept
+        RUBY
+
+        let(:while_node) { nodes_of_kind(tree, :while).fetch(0) }
+        let(:raise_node) { nodes_of_kind(while_node, :raise_exception).fetch(0) }
+        let(:created_region) { raise_node.fetch(:fields).fetch(:region) }
+
+        it { expect(region_ids(while_node, :statements)).to eq([created_region]) }
+        it { expect(moves_of(while_node).map(&:first)).to include(created_region) }
       end
 
       context "with an object that a rescue clause stores in an exception that a global variable also keeps" do
