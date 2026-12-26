@@ -966,7 +966,7 @@ module BareRuby
             # method, and the method moves the objects to its caller. A moved region changes what the callers pass, so
             # the search starts again until no path uses a region twice.
             def pass_regions
-              created = @created.reject { |_, node| raised_only?(node) }.transform_values { stored_in(it) }
+              created = created_regions
               loop do
                 [@taken, @moved, @passed].each(&:clear)
                 created.each { |region, stored| take_created_region(region, stored) }
@@ -976,6 +976,10 @@ module BareRuby
                 found = find_holders
                 break if found.empty? && repeated.empty? && !containers_added?
               end
+            end
+
+            def created_regions
+              @created.reject { |_, node| raised_only?(node) }.transform_values { stored_in(it) }
             end
 
             # The handling of an exception gives its region back unless initialize stores the exception outside itself.
