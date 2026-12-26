@@ -7362,6 +7362,45 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(restores_stack_position?(begin_node, :statements)).to be(false) }
       end
+
+      context "with a string that a method stores in its receiver before it fails" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}label = Label.new
+          begin
+            label.rename_and_fail("a")
+          rescue SensorError
+            nil
+          end
+          label.name.size
+        RUBY
+
+        let(:rename) { method_definitions.find { it.fetch(:fields).fetch(:name) == :rename_and_fail } }
+        let(:rename_call) { calls.find { it.fetch(:fields).fetch(:name) == :rename_and_fail } }
+
+        it { expect(moves_of(rename)).to eq([[region_ids_of_parameters(rename).fetch(0), []]]) }
+        it { expect(region_declarations(program_scope, :body)).to include(regions_of(rename_call, :String).fetch(0)) }
+        it { expect(restores_stack_position?(begin_node, :statements)).to be(false) }
+      end
+
+      context "with a string that a method returns to the arguments of raise" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def read(name)
+            Primitive.raise_exception(SensorError, label(name))
+          end
+          begin
+            read("a")
+          rescue SensorError => e
+            e.message.size
+          end
+        RUBY
+
+        let(:label_method) { method_definitions.find { it.fetch(:fields).fetch(:name) == :label } }
+        let(:label_call) { calls.find { it.fetch(:fields).fetch(:name) == :label } }
+        let(:label_region) { exception_regions_of(label_call, :String).fetch(0) }
+
+        it { expect(moves_of(label_method)).to eq([[region_ids_of_parameters(label_method).fetch(0), []]]) }
+        it { expect(region_declarations(read_scope, :body)).to include(label_region) }
+      end
     end
   end
 end
