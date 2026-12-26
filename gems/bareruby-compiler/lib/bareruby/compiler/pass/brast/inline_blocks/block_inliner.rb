@@ -66,22 +66,28 @@ module BareRuby
 
               block = node.block.after
               block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node) && accepted?(node) &&
-                callee_expandable?(node) && block_expandable?(block, node.callee)
+                callee_expandable?(node) && block_expandable?(block, node)
             end
 
             # A call that its callee does not accept always fails, and expanding it would hide the failure.
             def accepted?(call)
-              passed = nodes(call.arguments).map(&:parameter)
-              callee = call.callee
-              parameters = [*nodes(callee.positional_parameters), *nodes(callee.keyword_parameters)]
-              required = parameters.select { it.value.after.terminal? }.map(&:variable)
-              passed.all? && (required - passed).empty?
+              nodes(call.arguments).all?(&:parameter) && omitted_parameters(call).none? { it.value.after.terminal? }
             end
 
-            def block_expandable?(block, definition) = yields(definition).all? { binds?(block, it) }
+            def omitted_parameters(call)
+              passed = nodes(call.arguments).map(&:parameter)
+              parameters = nodes(call.callee.positional_parameters) + nodes(call.callee.keyword_parameters)
+              parameters.reject { passed.include?(it.variable) }
+            end
 
-            def yields(definition)
-              body_nodes(definition.body.after.body, false).map(&:first).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
+            # An expanded call does not evaluate the default value of a parameter that it passes an argument for.
+            def evaluated_terminals(call) = [*omitted_parameters(call).map(&:value), call.callee.body.after.body]
+
+            def block_expandable?(block, call) = yields(call).all? { binds?(block, it) }
+
+            def yields(call)
+              found = evaluated_terminals(call).flat_map { body_nodes(it, false) }
+              found.map(&:first).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
             end
 
             def binds?(block, yield_node)
@@ -112,14 +118,6 @@ module BareRuby
               evaluated_terminals(call).flat_map { body_nodes(it, false) }.none? do |node, in_block|
                 stops?(node, definition, in_block)
               end
-            end
-
-            # A default value moves to the call only when the call leaves its parameter out.
-            def evaluated_terminals(call)
-              passed = nodes(call.arguments).map(&:parameter)
-              callee = call.callee
-              parameters = [*nodes(callee.positional_parameters), *nodes(callee.keyword_parameters)]
-              [*parameters.reject { passed.include?(it.variable) }.map(&:value), callee.body.after.body]
             end
 
             def body_nodes(terminal, in_block)

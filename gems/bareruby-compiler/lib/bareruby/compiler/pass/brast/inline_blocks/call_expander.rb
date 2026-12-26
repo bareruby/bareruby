@@ -20,10 +20,11 @@ module BareRuby
             def expand
               restore_callees
               write_receivers
+              yield_nodes = evaluated_nodes.grep(Compiler::ASTIR::BareRubyAST::YieldNode)
               writes = entry_writes
               statements = new_statements(@call.type)
               add_environment(statements, move_variables, @definition)
-              replacements = replace_yields(statements)
+              replacements = replace_yields(yield_nodes, statements)
               [*writes, *body_statements(@definition)].each { statements.body.insert_before(it) }
               update_references(statements, replacements)
               statements
@@ -139,8 +140,8 @@ module BareRuby
               nil
             end
 
-            def replace_yields(statements)
-              yields(callee_scope.body).map do |yield_node|
+            def replace_yields(yield_nodes, statements)
+              yield_nodes.map do |yield_node|
                 body = block_body(yield_node, statements)
                 yield_node.replace(body)
                 [yield_node, body]
@@ -334,8 +335,6 @@ module BareRuby
             def terminals(node)
               node.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode)
             end
-
-            def yields(terminal) = descendants(terminal).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
 
             def descendants(terminal)
               found = []

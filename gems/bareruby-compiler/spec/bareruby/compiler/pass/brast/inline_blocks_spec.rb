@@ -602,6 +602,44 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(statements.fetch(4)[:kind]).to eq(:call) }
     end
 
+    context "with a call that passes a block to a method that returns in a default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(x = (return 1)) = yield
+        m { 2 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that yields in a block in a default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def keep(&b) = b
+        def m(x = keep { yield }) = 1
+        m { 2 }
+      RUBY
+
+      it { expect(statements.fetch(4)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that passes it on with & in a default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def g = yield
+        def m(x = g(&), &) = x
+        m { 1 }
+      RUBY
+
+      it { expect(statements.fetch(4)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block and an argument to a method that returns in the default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(x = (return 1)) = yield
+        m(2) { 3 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:statements) }
+    end
+
     context "with a call that passes a block to a method that yields a keyword argument the block does not take" do
       let(:source) { <<~RUBY }
         #{prelude}def m = yield(1, k: 2)
@@ -636,6 +674,77 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       RUBY
 
       it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block with two parameters to a method that yields one in a default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a = yield(1)) = a
+        m { |x, y| 2 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block to a method that yields a keyword it does not take in a default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a = yield(1, k: 2)) = a
+        m { |x| 3 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a block with two parameters and an argument to a method with a default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a = yield(1)) = a
+        m(2) { |x, y| 3 }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:statements) }
+    end
+
+    context "with a call that passes a block to a method that yields in default values" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a, b = yield(a), k: yield(b)) = yield(k)
+        m(1) { |x| x }
+      RUBY
+
+      let(:inlined) { statements.fetch(3) }
+      let(:default_writes) { children(inlined, :body).slice(2, 2) }
+      let(:default_targets) { default_writes.map { children(it, :target).fetch(0) } }
+      let(:default_bodies) { default_writes.map { children(it, :value).fetch(0) } }
+      let(:block_bodies) { [*default_bodies, children(inlined, :body).fetch(4)] }
+      let(:block_writes) { block_bodies.map { children(it, :body).fetch(0) } }
+      let(:block_targets) { block_writes.map { children(it, :target).fetch(0) } }
+      let(:block_arguments) { block_writes.map { children(it, :value).fetch(0) } }
+      let(:block_reads) { block_bodies.map { children(it, :body).fetch(1) } }
+      let(:ids) { variable_definitions.drop(1).map { it.fetch(:id) } }
+
+      it do
+        expect(variable_definitions.drop(1).map { it[:fields].fetch(:name) }).to eq(%i[self a b k x x x])
+        expect(children(inlined, :body).map { it[:kind] }).to eq(%i[write write write write statements])
+        expect(nodes_of_kind(inlined, :yield)).to be_empty
+        expect(default_targets.map { it[:fields].fetch(:variable) }).to eql(ids.values_at(2, 3))
+        expect(block_bodies.map { it[:fields].fetch(:type) }).to all(eq(:Int32))
+        expect(block_targets.map { it[:fields].fetch(:variable) }).to eql(ids.last(3))
+        expect(block_arguments.map { it[:fields].fetch(:variable) }).to eql(ids.values_at(1, 2, 3))
+        expect(block_reads.map { it[:fields].fetch(:variable) }).to eql(ids.last(3))
+      end
+    end
+
+    context "with a call that passes a block to a method that yields in a default value and takes a block with &" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a = yield, &) = a
+        m { 1 }
+      RUBY
+
+      let(:default_write) { children(statements.fetch(3), :body).fetch(1) }
+      let(:block_body) { children(default_write, :value).fetch(0) }
+
+      it do
+        expect(block_body[:kind]).to eq(:statements)
+        expect(children(block_body, :body).map { it[:fields].fetch(:value) }).to eq([1])
+      end
     end
 
     context "with a call that passes a block with parameters to a method that yields as many arguments or more" do
@@ -885,6 +994,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         expect(break_node[:fields].fetch(:target)).to eql(inlined.fetch(:id))
         expect(children(break_node, :value).map { it[:fields].fetch(:value) }).to eq([1])
       end
+    end
+
+    context "with a call that passes a block that breaks to a method that yields in a default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a = yield) = 2
+        m { break 1 }
+      RUBY
+
+      let(:inlined) { statements.fetch(3) }
+      let(:break_node) { nodes_of_kind(inlined, :break).fetch(0) }
+
+      it { expect(break_node[:fields].fetch(:target)).to eql(inlined.fetch(:id)) }
     end
 
     context "with a call that passes a block that breaks with a value of another type than its last value" do
