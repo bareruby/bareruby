@@ -68465,6 +68465,29 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(rescue_clauses.map { it[:fields].fetch(:exception_class) }).to eq([:Boom]) }
     end
 
+    context "with a return from the program through an ensure clause" do
+      let(:source) { <<~RUBY }
+        #{prelude}c = true
+        x = nil
+        begin
+          x = 1
+          return if c
+          x = nil
+        ensure
+          x
+        end
+      RUBY
+
+      let(:clauses) { nodes_of_kind(tree, :ensure) }
+      let(:return_node) { nodes_of_kind(tree, :return).fetch(0) }
+      let(:way) { clauses.find { it[:fields].fetch(:kind) == :return } }
+
+      it { expect(clauses.map { it[:fields].fetch(:kind) }).to contain_exactly(:return, :normal) }
+      it { expect(way[:fields].fetch(:source)).to eql(return_node.fetch(:id)) }
+      it { expect(way[:fields].fetch(:target)).to be_nil }
+      it { expect(children(way, :statements).fetch(0)[:fields].fetch(:type)).to eq(:Int32) }
+    end
+
     context "with a return in ensure replacing the pending return" do
       let(:source) { <<~RUBY }
         #{prelude}def run

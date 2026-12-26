@@ -1027,7 +1027,6 @@ module BareRuby
                 else false
                 end
               raise_failures([:LocalJumpError], source: node) if orphaned
-              return :never if target.nil?
 
               kind = case node
                      in Compiler::ASTIR::BareRubyAST::ReturnNode then :return
