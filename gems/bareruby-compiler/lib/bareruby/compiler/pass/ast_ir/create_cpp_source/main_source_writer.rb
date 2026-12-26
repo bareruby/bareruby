@@ -701,7 +701,7 @@ module BareRuby
               type = literal.return_variable.type
               destination = [:return, type] unless valueless?(type)
               variables = variables(scope.variables) - [*binding.arguments.keys, literal.return_variable]
-              scope_lines(scope, variables, "  ") { body_lines(scope.body, destination, "  ") }
+              scope_lines(scope, variables, "  ") { callable_body_lines(scope.body, binding.omitted, destination) }
             end
 
             def function_lines(method)
@@ -719,8 +719,11 @@ module BareRuby
             end
 
             def method_lines(method, destination)
-              body = method.body.after.body
               omitted = parameters(method).reject { @passed_variables.key?(it.variable) }
+              callable_body_lines(method.body.after.body, omitted, destination)
+            end
+
+            def callable_body_lines(body, omitted, destination)
               return omitted_lines(omitted, body) unless omitted.all? { completes?(it.value) }
 
               area_lines(body, destination, completes?(body), "  ") do |held|
@@ -731,7 +734,9 @@ module BareRuby
             # A default value that does not complete keeps the body and the values after it from running.
             def omitted_lines(omitted, body)
               stop = omitted.index { !completes?(it.value) }
-              area_lines(body, nil, false, "  ") { omitted.take(stop + 1).flat_map { default_lines(it) } }
+              area_lines(body, nil, false, "  ") do
+                [*opening_lines(body, "  "), *omitted.take(stop + 1).flat_map { default_lines(it) }]
+              end
             end
 
             def default_lines(parameter)
@@ -2680,7 +2685,10 @@ module BareRuby
               [name, statement_lines(value, [:assign, name, type], indent)]
             end
 
-            def stepwise_in?(terminal) = chain(terminal).any? { stepwise?(it) }
+            # The body of a block is written in functions of its own.
+            def stepwise_in?(terminal)
+              chain(terminal).any? { !it.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && stepwise?(it) }
+            end
 
             def stepwise?(node)
               return true if any_kind?(node, STEPS) || !@reachable_code.completes?(node) || checked_step?(node)
