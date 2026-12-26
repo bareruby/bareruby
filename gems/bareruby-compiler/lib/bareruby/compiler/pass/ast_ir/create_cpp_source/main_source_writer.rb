@@ -24,7 +24,7 @@ module BareRuby
             STEPS = [
               *LOOPS, *CLASS_DEFINITIONS, Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
               Compiler::ASTIR::BareRubyAST::NextNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode,
-              Compiler::ASTIR::BareRubyAST::BeginNode
+              Compiler::ASTIR::BareRubyAST::BeginNode, Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
             ].freeze
             CALLS = [
               Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
@@ -32,7 +32,14 @@ module BareRuby
             ].freeze
             LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
             CREATIONS = [
-              *LITERALS, Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
+              *LITERALS, Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode,
+              Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
+            ].freeze
+            CONSTANT_NODES = [
+              Compiler::ASTIR::BareRubyAST::IntegerNode, Compiler::ASTIR::BareRubyAST::FloatNode,
+              Compiler::ASTIR::BareRubyAST::TrueNode, Compiler::ASTIR::BareRubyAST::FalseNode,
+              Compiler::ASTIR::BareRubyAST::NilNode, Compiler::ASTIR::BareRubyAST::SymbolNode,
+              Compiler::ASTIR::BareRubyAST::StringNode
             ].freeze
             OPERATIONS = [*CALLS, *LITERALS, Compiler::ASTIR::BareRubyAST::PrimitiveCallNode].freeze
             FUNCTION_KINDS = %i[def attr_reader attr_writer].freeze
@@ -80,6 +87,7 @@ module BareRuby
               @names = {}.compare_by_identity
               @name_count = 0
               @storages = {}
+              @strings = {}
               @destinations = {}.compare_by_identity
               @labels = {}.compare_by_identity
               @areas = []
@@ -91,22 +99,62 @@ module BareRuby
               namespace = namespace_lines
               regions = region_lines(@root.programs, "  ")
               main = ["int main() {", "  ::BareRuby::aot::Object main_object{};", *regions, *program_block_lines, "}"]
-              "#{[*include_lines, "", *namespace, "", *main].join("\n")}\n"
+              "#{[*include_lines, "", *symbol_table_lines, *string_lines, *namespace, "", *main].join("\n")}\n"
             end
 
             def arrays? = capacities.any?
+
+            # The functions written by hand read the names, and the generated code uses the IDs alone.
+            def symbols? = symbol_names.any? || @native_headers.symbols?
+
+            def strings?
+              nodes = [Compiler::ASTIR::BareRubyAST::StringNode, Compiler::ASTIR::BareRubyAST::InterpolatedStringNode]
+              descendants(@root.programs).any? { any_kind?(it, nodes) } || @native_headers.strings?
+            end
 
             # The functions written by hand read and write the data members of these structs.
             def objects_header
               members = instance_variables
               types = definition_order(@native_headers.exposed_types, members)
               definitions = types.flat_map { struct_definition(it, members) }
-              includes = ["#include \"array.hpp\""] if arrays?
+              includes = [*("#include \"array.hpp\"" if arrays?), *("#include \"string.hpp\"" if strings?)]
               lines = ["namespace BareRuby::aot {", *pointed_declarations(types, members), *definitions, "}"]
               header_text([*includes, "", *lines])
             end
 
             private
+
+            def symbol_names
+              @symbol_names ||= begin
+                symbols = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::SymbolNode)
+                symbols.to_h { [it.id, it.value.name] }.sort.map(&:last)
+              end
+            end
+
+            # The ID of a symbol is the index of its name. ID 0 stands for nil and has no name.
+            def symbol_table_lines
+              return [] unless symbols?
+
+              entries = ["", *symbol_names].map { "  {#{string_literal(it)}, #{it.bytesize}}," }
+              ["const ::BareRuby::SymbolName BareRuby::symbol_names[] = {", *entries, "};", ""]
+            end
+
+            # These objects have no writer, so a chip can keep them in its read-only memory.
+            def string_lines
+              return [] if @strings.empty?
+
+              definitions = @strings.map do |(_path, _offset, bytes), name|
+                "const ::BareRuby::String #{name}{#{string_literal(bytes)}, #{bytes.bytesize}};"
+              end
+              ["namespace BareRuby::aot {", *definitions, "}", ""]
+            end
+
+            # Each evaluation of one literal gives the same object, also where a method is written once for each type of
+            # its arguments, and another literal with the same content gives another object.
+            def string_address(node)
+              span = node.span
+              "&::BareRuby::aot::#{@strings[[span.path, span.start_offset, node.value]] ||= numbered("string")}"
+            end
 
             # The region of an array has room for the elements of its literal, which a method may write into a region
             # that its callers pass.
@@ -118,7 +166,8 @@ module BareRuby
             end
 
             def region_arguments
-              passing = [*CALLS, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode]
+              passing = [*CALLS, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode,
+                         Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode]
               nodes = [*descendants(@root.programs), *descendants(@root.failures)]
               nodes.select { any_kind?(it, passing) }.flat_map { chain(it.region_arguments) }
             end
@@ -140,7 +189,8 @@ module BareRuby
 
             def include_lines
               exceptions = raises?
-              provided = ["nilable.hpp", *("exception.hpp" if exceptions), *("array.hpp" if arrays?)]
+              provided = ["nilable.hpp", *("exception.hpp" if exceptions), *("array.hpp" if arrays?),
+                          *("string.hpp" if strings?), *("symbol_table.hpp" if symbols?)]
               names = [*provided, *@native_headers.names]
               standard = ["#include <cstdint>", *("#include <exception>" if @terminates && !exceptions)]
               [*standard, *names.map { "#include \"#{it}\"" }]
@@ -962,14 +1012,23 @@ module BareRuby
             def return_destination?(destination) = destination&.first == :return
 
             def delivery_lines(node, destination, indent)
-              call = any_kind?(node, CALLS) && @reachable_code.completes?(node)
-              if destination.nil? && call
-                lines, code = lowered_call(node, indent, value_used: false)
-                return [*lines, *code_lines(code, indent)]
-              end
+              return discarded_lines(node, indent) if destination.nil? && discardable?(node)
 
               lines, code = destination || stepwise?(node) ? lowered(node, indent) : [[], expression(node)]
               [*lines, *value_lines(code, (expression_type(node) if destination), destination, indent)]
+            end
+
+            # A call or an interpolated string whose value nothing uses does not make that value.
+            def discardable?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::InterpolatedStringNode) ||
+                (any_kind?(node, CALLS) && @reachable_code.completes?(node))
+            end
+
+            def discarded_lines(node, indent)
+              return text_operands(node, indent).first unless any_kind?(node, CALLS)
+
+              lines, code = lowered_call(node, indent, value_used: false)
+              [*lines, *code_lines(code, indent)]
             end
 
             def value_lines(code, type, destination, indent)
@@ -1197,7 +1256,7 @@ module BareRuby
             def truthy_value(value, type)
               return ["true", :Bool] if %i[Bool Bool?].include?(type)
               return [nil, non_nil_type(type)] if class_value?(non_nil_type(type))
-              return [value, non_nil_type(type)] if instance?(type)
+              return [value, non_nil_type(type)] if nil_inside?(type)
               return ["#{operand(value)}.value", non_nil_type(type)] if nilable?(type)
 
               [value, type]
@@ -1242,7 +1301,11 @@ module BareRuby
               code.nil? || pure ? constant : "(#{code}, #{constant})"
             end
 
-            def presence_code(code, type) = "#{operand(code)}#{instance?(type) ? " != nullptr" : ".present"}"
+            def presence_code(code, type)
+              return "#{operand(code)} != 0" if type == :Symbol?
+
+              "#{operand(code)}#{instance?(type) ? " != nullptr" : ".present"}"
+            end
 
             def if_expression(node)
               return one_sided_expression(node) if one_sided?(node)
@@ -1308,6 +1371,7 @@ module BareRuby
 
             def struct_type(type)
               return "::BareRuby::Array<#{element_cpp_type(type)}>" if array?(type)
+              return "::BareRuby::String" if string?(type)
 
               "::BareRuby::aot::#{@structs.fetch(non_nil_type(type))}"
             end
@@ -1318,8 +1382,11 @@ module BareRuby
               valueless?(element) ? "bool" : cpp_type(element)
             end
 
+            # The values of these types include one for nil, so a value has the same C++ type with and without nil.
+            def nil_inside?(type) = instance?(type) || %i[Symbol Symbol?].include?(type)
+
             # An instance is a pointer to its struct, and nil is the null pointer.
-            def instance?(type) = array?(type) || @structs.key?(non_nil_type(type))
+            def instance?(type) = array?(type) || string?(type) || @structs.key?(non_nil_type(type))
 
             def array?(type) = type.start_with?("Array[")
 
@@ -1339,6 +1406,9 @@ module BareRuby
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode then node.value.bit_length < 32 ? :Int32 : :Int64
               in Compiler::ASTIR::BareRubyAST::FloatNode then :Float
+              in Compiler::ASTIR::BareRubyAST::SymbolNode then :Symbol
+              in Compiler::ASTIR::BareRubyAST::StringNode | Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
+                :String
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
               in Compiler::ASTIR::BareRubyAST::NilNode | Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then :nil
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode | Compiler::ASTIR::BareRubyAST::IfNode |
@@ -1362,11 +1432,14 @@ module BareRuby
               end
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case writes every kind of expression
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength, Metrics/PerceivedComplexity -- one case writes every kind of expression
             def expression(node)
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode then node.value.to_s
               in Compiler::ASTIR::BareRubyAST::FloatNode then "#{node.value}f"
+              in Compiler::ASTIR::BareRubyAST::SymbolNode then "#{node.id}u"
+              in Compiler::ASTIR::BareRubyAST::StringNode
+                "const_cast<::BareRuby::String*>(#{string_address(node)})"
               in Compiler::ASTIR::BareRubyAST::TrueNode then "true"
               in Compiler::ASTIR::BareRubyAST::FalseNode then "false"
               in Compiler::ASTIR::BareRubyAST::NilNode | Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then nil
@@ -1395,7 +1468,7 @@ module BareRuby
 
               storage_type = node.variable.type
               name = @names.fetch(node.variable)
-              return name if node.type == storage_type || instance?(storage_type)
+              return name if node.type == storage_type || nil_inside?(storage_type)
               return "(#{name} == 1)" if storage_type == :Bool?
 
               "#{name}.value"
@@ -1939,12 +2012,13 @@ module BareRuby
 
             # A C++ expression cannot hold a jump or a loop, so an expression that has one is written as
             # the statements that run before it and the expression that reads what they left.
-            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case lowers every kind of expression
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case lowers every kind of expression
             def lowered(node, indent)
               return [[], value_code(node)] unless stepwise?(node)
 
               case node
               in _ if compound?(node) then lowered_compound(node, indent)
+              in Compiler::ASTIR::BareRubyAST::InterpolatedStringNode then lowered_string(node, indent)
               in _ unless @reachable_code.completes?(node) then interrupted(node, indent)
               in _ if any_kind?(node, CALLS) then lowered_call(node, indent, value_used: true)
               in _ if any_kind?(node, LITERALS) then lowered_literal(node, indent)
@@ -2037,6 +2111,87 @@ module BareRuby
                 *statements, last = chain(terminal)
                 [*statements.map { [it, it, :nil] }, *([[last, last, type]] if last)]
               end
+            end
+
+            # The bytes are on the stack of the function that is written here, so no function of the header can take
+            # the memory for them.
+            def lowered_string(node, indent)
+              lines, texts = text_operands(node, indent)
+              return [lines, nil] unless @reachable_code.completes?(node)
+
+              region = region_code(node.region)
+              object = region.start_with?("&") ? region.delete_prefix("&") : "*#{region}"
+              parts = numbered("parts")
+              bytes = numbered("bytes")
+              @temporaries.push("std::array<const ::BareRuby::String*, #{texts.size}> #{parts}{};", "void* #{bytes}{};")
+              [[*lines, "#{indent}#{parts} = {#{texts.join(", ")}};",
+                "#{indent}#{bytes} = __builtin_alloca(::BareRuby::joined_length(#{parts}));",
+                "#{indent}#{object} = ::BareRuby::join(#{parts}, #{bytes});"], region]
+            end
+
+            # Ruby makes a string of each part before it evaluates the next one, and joins them after the last one.
+            def text_operands(node, indent)
+              operands = evaluated(node.parts).map { text_operand(it, indent) }
+              [operands.flat_map(&:first), operands.map(&:last)]
+            end
+
+            def text_operand(part, indent)
+              return [[], string_address(part)] if part.is_a?(Compiler::ASTIR::BareRubyAST::StringNode)
+              return [body_lines(part.body, nil, indent), nil] unless completes?(part.body)
+
+              value = temporary(part, part.type, "value") unless valueless?(part.type)
+              lines = body_lines(part.body, ([:assign, value, part.type] if value), indent)
+              part.type == :String ? [lines, value] : converted_operand(part, value, lines, indent)
+            end
+
+            def converted_operand(part, value, lines, indent)
+              text = temporary(part, :String, "text") if @reachable_code.completes?(part)
+              [[*lines, "#{indent}#{"#{text} = " if text}#{text_code(part, value)};"], text]
+            end
+
+            def text_code(part, value)
+              type = part.type
+              return way_code(part, part.callee, value, type) unless nilable?(type)
+
+              value_type = non_nil_type(type)
+              present = failing_text(part.failure_class)
+              present ||= way_code(part, part.callee, convert(value, type, value_type), value_type)
+              absent = failing_text(part.nil_failure_class) || way_code(part, part.nil_callee, nil, :nil)
+              "(#{present_code(value, type)} ? #{present} : #{absent})"
+            end
+
+            def failing_text(class_name) = (failing_value(class_name, :String) if class_name)
+
+            def way_code(part, callee, value, type)
+              return value unless callee
+
+              variable = self_variable(callee.body.after)
+              call = invocation(part, callee, { variable => (argument_code(value, type, variable.type) if value) })
+              returned = callee.return_variable.type
+              returned == :String ? call : named_text(call, returned, value, type)
+            end
+
+            # Ruby uses the class and the address of the object when its to_s gives no string.
+            def named_text(call, returned, value, type)
+              return "(#{call}, nullptr)" if returned == :never
+
+              name = object_class(type)
+              holder = numbered("named")
+              @temporaries << "::BareRuby::NamedText<#{name.bytesize}> #{holder}{};"
+              written = "#{holder}.write(#{string_literal(name)}, #{value || "nullptr"})"
+              return "(#{call}, #{written})" unless returned == :String?
+
+              given = numbered("given")
+              @temporaries << "::BareRuby::String* #{given}{};"
+              "((#{given} = #{call}) != nullptr ? #{given} : #{written})"
+            end
+
+            # A class is an instance of Class, and an integer of any width is an Integer.
+            def object_class(type)
+              return "Class" if class_value?(type)
+              return "NilClass" if type == :nil
+
+              type.match?(/\AU?Int\d+\z/) ? "Integer" : type[/\A[^\[{]+/]
             end
 
             def primitive_type(node)
@@ -2369,9 +2524,7 @@ module BareRuby
 
             def constant?(node)
               case node
-              in Compiler::ASTIR::BareRubyAST::IntegerNode | Compiler::ASTIR::BareRubyAST::FloatNode |
-                 Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode |
-                 Compiler::ASTIR::BareRubyAST::NilNode then true
+              in _ if any_kind?(node, CONSTANT_NODES) then true
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode
                 node.variable.name == :self || valueless?(node.type)
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode
@@ -2397,7 +2550,7 @@ module BareRuby
 
             # Ruby gives the assigned value, so a variable that may be nil gives back the value it was given.
             def stored_value(code, storage_type, value_type)
-              return code if instance?(storage_type)
+              return code if nil_inside?(storage_type)
               return code unless nilable?(storage_type) && !nilable?(value_type) && !valueless?(value_type)
               return "(#{code} == 1)" if storage_type == :Bool?
 
@@ -2414,7 +2567,7 @@ module BareRuby
             end
 
             def convert(code, from_type, to_type)
-              return code if from_type == to_type || valueless?(to_type) || instance?(from_type)
+              return code if from_type == to_type || valueless?(to_type) || nil_inside?(from_type)
               return nilable_value(code, from_type, to_type) if nilable?(to_type)
 
               nilable?(from_type) ? non_nil_value(code, from_type) : code

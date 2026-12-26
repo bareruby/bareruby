@@ -32,13 +32,21 @@ module BareRuby
 
             def names = @rows.map { file_name(it) }.uniq
 
+            def symbols? = types(@rows).include?(:Symbol)
+
+            def strings? = types(@rows).include?(:String)
+
             def function_name(row) = "::#{namespace(row)}::#{row.function}"
 
             private
 
             def collect_exposed_types
-              types = @rows.flat_map { variables(it) }.map(&:type).reject { valueless?(it) }.map { non_nil_type(it) }
-              types.grep_v(FROZEN_TYPES).flat_map { |type| [*enclosing_types(type), type] }.uniq
+              types = types(@rows).reject { CPP_TYPES.key?(it) || it.match?(FROZEN_TYPES) }
+              types.flat_map { |type| [*enclosing_types(type), type] }.uniq
+            end
+
+            def types(rows)
+              rows.flat_map { variables(it) }.map(&:type).reject { valueless?(it) }.map { non_nil_type(it) }
             end
 
             def rows(node)
@@ -69,7 +77,8 @@ module BareRuby
                 ["namespace #{name} {", *functions.map { declaration(it) }.uniq, "}"]
               end
               objects = "#include \"objects.hpp\"" if @exposed_types.any?
-              header_text([*objects, "", *namespaces])
+              strings = "#include \"string.hpp\"" if types(rows).include?(:String)
+              header_text([*strings, *objects, "", *namespaces])
             end
 
             def namespace(row) = row.namespace || "BareRuby::#{class_name(row)}"

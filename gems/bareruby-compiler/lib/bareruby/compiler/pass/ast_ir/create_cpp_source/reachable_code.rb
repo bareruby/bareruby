@@ -357,8 +357,23 @@ module BareRuby
             def reach_embedded_statements(node)
               return false unless reach_chain(node.body)
 
-              [node.callee, node.nil_callee].compact.each { reach_method(it, []) }
-              true
+              methods = text_methods(node)
+              fail_text(node) if methods.empty?
+              methods.compact.each { reach_method(it, []) }
+              methods.any? { !never?([it].compact) }
+            end
+
+            # The method that makes the text of the value and the one that makes the text of nil, without the ones that
+            # fail. A string is its own text, so it has nil in the place of a method.
+            def text_methods(node)
+              ways = [[node.callee, node.failure_class]]
+              ways << [node.nil_callee, node.nil_failure_class] if node.type&.end_with?("?")
+              ways.reject(&:last).map(&:first)
+            end
+
+            def fail_text(node)
+              callee = node.callee || node.nil_callee
+              stop(node, callee ? mismatch(callee, []) : "no definition of 'to_s' accepts this call")
             end
 
             def reach_invocation(node)
