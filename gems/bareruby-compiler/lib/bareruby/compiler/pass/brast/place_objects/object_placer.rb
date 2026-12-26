@@ -78,6 +78,7 @@ module BareRuby
               @holders = {}.compare_by_identity
               @unbounded = {}.compare_by_identity
               @packed = {}.compare_by_identity
+              @containers = {}.compare_by_identity
               @literals = []
               @variables = {}.compare_by_identity
               @captors = {}.compare_by_identity
@@ -965,7 +966,7 @@ module BareRuby
                 repeated = repeated_regions
                 repeated.each { repeat_region(it) }
                 found = find_holders
-                break if found.empty? && repeated.empty?
+                break if found.empty? && repeated.empty? && !containers_added?
               end
             end
 
@@ -982,6 +983,34 @@ module BareRuby
               found = (@calls - @unbounded.keys).to_h { [it, holders(it)] }.compare_by_identity
               found.select! { |call, holders| holders.nil? || holders.size >= region_count(call) }
               found.each { |call, holders| holders ? @holders[call] = holders : @unbounded[call] = true }
+            end
+
+            # A parameter can stop leading to what keeps a moved object, so the moves of a definition also start from
+            # the variables that lead there.
+            def containers_added?
+              size = tables_size(@containers)
+              @calls.each do |call|
+                each_region(call) { add_containers(call, region_flow(call, it)) if moved_region?(call, it) }
+                add_containers(call, received_flow(call)) if receives?(call)
+              end
+              tables_size(@containers) > size
+            end
+
+            def moved_region?(call, parameter) = @unbounded.key?(call) || @repeated.dig(call, parameter)
+
+            def add_containers(call, flow)
+              method = definition(call)
+              _, reached, stored = flow
+              return unless outlives?(method, reached, stored)
+
+              add_keys(@containers, method, aliases(call, stored.keys).select { lasts_until_end?(it, method) })
+            end
+
+            # The variable of a rescue clause ends with the clause, and a captured variable of an expanded block ends
+            # with the environment of the block.
+            def lasts_until_end?(variable, method)
+              home = @environments.find { |environment| environment.variables.any? { it.equal?(variable) } } || variable
+              @keepers.enclosing_frame(variable).equal?(method) && home.parent.equal?(method.body.after)
             end
 
             # The result is nil when no fixed number of regions is enough, or when the node has no list of places.
@@ -1420,9 +1449,15 @@ module BareRuby
               frame = @keepers.enclosing_frame(loop_node)
               variables = reached.keys.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
               variables.select! { @keepers.enclosing_frame(it).equal?(frame) }
-              kept = variables.select { @keepers.order(loop_node).read_after_run?(loop_node, it) }
+              kept = variables.select { used_after_run?(loop_node, frame, it) }
               outside = destinations_in(definition(loop_node), reached, stored)
               add_moved_region(loop_node, region, outside | kept)
+            end
+
+            def used_after_run?(loop_node, frame, variable)
+              return true if @containers.fetch(frame, {}).key?(variable)
+
+              @keepers.order(loop_node).read_after_run?(loop_node, variable)
             end
 
             def declare_region(call, type, flow, crossed = [])
@@ -1444,7 +1479,8 @@ module BareRuby
               _, reached, stored = flow
               region = region_in_frame(call, type, flow)
               insert_region(method.body.after.body, region)
-              add_moved_region(method, region, destinations_in(method, reached, stored))
+              containers = @containers.fetch(method, {}).keys
+              add_moved_region(method, region, destinations_in(method, reached, stored) | containers)
               region
             end
 
