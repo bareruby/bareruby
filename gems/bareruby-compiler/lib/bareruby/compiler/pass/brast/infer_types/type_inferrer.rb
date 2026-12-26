@@ -1883,7 +1883,6 @@ module BareRuby
               end
               parameters = [*positional_parameters, *keyword_parameters]
               passed = []
-              lambda = lambda_literal?(block)
               defaulted = argument_lists.flat_map do |arguments|
                 names = arguments.map(&:first)
                 next [] unless accepts_arguments?(block, names)
@@ -1893,12 +1892,8 @@ module BareRuby
                   passed.concat(positional_parameters.map { [it.variable, array_element_type(array_type)] })
                   passed << [positional_parameters.first.variable, :nil] if array_type.end_with?("?")
                   variables = []
-                elsif lambda
-                  variables = bind_arguments(block, names)
                 else
-                  positional_variables = positional_parameters.map(&:variable).values_at(0...names.count(nil))
-                  bound_keywords = names.compact.map { |name| keyword_parameters.find { it.variable.name == name } }
-                  variables = [*positional_variables, *bound_keywords.map { it&.variable }]
+                  variables = bind_arguments(block, names)
                 end
                 passed.concat(variables.zip(arguments.map(&:last)).select(&:first))
                 missing = parameters.reject { |candidate| variables.any? { it.equal?(candidate.variable) } }

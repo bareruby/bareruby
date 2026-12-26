@@ -824,6 +824,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with a call that passes a block that takes a parameter with a default value before one without" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = (yield(1, 2); yield(3, 4, 5))
+        m { |x, y = 6, z| 7 }
+      RUBY
+
+      let(:block_bodies) { children(statements.fetch(3), :body).drop(1) }
+      let(:writes) { block_bodies.flat_map { children(it, :body).first(3) } }
+      let(:names) { variable_definitions.to_h { [it.fetch(:id), it[:fields].fetch(:name)] } }
+      let(:written_names) { writes.map { names.fetch(children(it, :target).fetch(0)[:fields].fetch(:variable)) } }
+
+      it do
+        expect(written_names).to eq(%i[x z y x y z])
+        expect(writes.map { children(it, :value).fetch(0)[:fields].fetch(:value) }).to eq([1, 2, 6, 3, 4, 5])
+      end
+    end
+
     context "with a call that passes a block with keyword parameters to a method that yields a keyword argument" do
       let(:source) { <<~RUBY }
         #{prelude}def m = yield(1, k: 2)

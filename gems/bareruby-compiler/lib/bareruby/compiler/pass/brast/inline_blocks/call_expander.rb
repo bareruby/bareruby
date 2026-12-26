@@ -181,11 +181,20 @@ module BareRuby
             end
 
             def argument_parameters(yield_node, block)
-              positional = nodes(block.positional_parameters)
+              arguments = nodes(yield_node.arguments)
+              positional = filled_parameters(block, arguments.count { it.name.nil? })
               keywords = nodes(block.keyword_parameters)
-              nodes(yield_node.arguments).map do |argument|
+              arguments.map do |argument|
                 [argument, argument.name ? keywords.find { it.variable.name == argument.name } : positional.shift]
               end
+            end
+
+            # Ruby gives values to the parameters without a default value first.
+            def filled_parameters(block, count)
+              parameters = nodes(block.positional_parameters)
+              optional = parameters.reject { it.value.after.terminal? }
+              omitted = optional.drop([count - (parameters.size - optional.size), 0].max)
+              parameters.reject { |parameter| omitted.any? { it.equal?(parameter) } }
             end
 
             def argument_statements(argument, parameter)

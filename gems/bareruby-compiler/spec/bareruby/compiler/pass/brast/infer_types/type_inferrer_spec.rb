@@ -32797,6 +32797,19 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       end
     end
 
+    context "with a block that takes a parameter with a default value before one without" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = (yield(1); yield(1, true); yield(1, 2, true))
+        m { |a, b = 6, c| a }
+      RUBY
+
+      let(:block_node) { children(statements.fetch(3), :block).fetch(0) }
+      let(:block_definitions) { children(children(block_node, :body).fetch(0), :variables) }
+      let(:named_types) { block_definitions.map { |node| node[:fields].values_at(:name, :type) } }
+
+      it { expect(named_types).to eq([%i[a Int32], %i[b Int32], %i[c Bool?], [nil, :Int32]]) }
+    end
+
     context "with a block that reads and assigns a local variable outside it" do
       let(:source) { <<~RUBY }
         #{prelude}class Integer
