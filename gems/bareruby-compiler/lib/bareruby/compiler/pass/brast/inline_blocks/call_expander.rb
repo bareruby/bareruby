@@ -33,6 +33,15 @@ module BareRuby
 
             def callee_scope = @definition.body.after
 
+            def evaluated_nodes = evaluated_terminals.flat_map { descendants(it) }
+
+            def evaluated_terminals = [*omitted_parameters.map(&:value), callee_scope.body]
+
+            def omitted_parameters
+              passed = nodes(@call.arguments).map { duplicated(it.parameter) }
+              parameters.reject { passed.include?(it.variable) }
+            end
+
             def enclosing_scope
               scope = @call.parent
               until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
@@ -61,9 +70,11 @@ module BareRuby
 
             def entry_writes
               receiver_write = write(callee_scope.variables.after, receiver_values)
+              # A parameter counts as left out once its argument leaves the call, so the defaults come first.
+              defaults = default_writes
               arguments = detach_chain(@call.arguments)
               argument_writes = arguments.map { write(duplicated(it.parameter), detach_chain(it.value)) }
-              [receiver_write, *argument_writes, *nil_writes(locals), *default_writes(argument_writes)]
+              [receiver_write, *argument_writes, *nil_writes(locals), *defaults]
             end
 
             def duplicated(variable)
@@ -71,11 +82,7 @@ module BareRuby
               nodes(callee_scope.variables).fetch(index)
             end
 
-            def default_writes(argument_writes)
-              passed = argument_writes.map { it.target.after.variable }
-              parameters.reject { |parameter| passed.include?(parameter.variable) }
-                        .map { write(it.variable, detach_chain(it.value)) }
-            end
+            def default_writes = omitted_parameters.map { write(it.variable, detach_chain(it.value)) }
 
             def parameters = nodes(@definition.positional_parameters) + nodes(@definition.keyword_parameters)
 
@@ -116,7 +123,7 @@ module BareRuby
             end
 
             def restore_callees
-              descendants(callee_scope.body).grep(Compiler::ASTIR::BareRubyAST::CallNode).each do |call|
+              evaluated_nodes.grep(Compiler::ASTIR::BareRubyAST::CallNode).each do |call|
                 call.callee = @call.callee if call.callee.equal?(@definition)
                 call.nil_callee = @call.callee if call.nil_callee.equal?(@definition)
               end
@@ -124,7 +131,7 @@ module BareRuby
             end
 
             def write_receivers
-              descendants(callee_scope.body).each do |node|
+              evaluated_nodes.each do |node|
                 next unless node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && node.receiver.after.terminal?
 
                 node.receiver.insert_before(read(callee_scope.variables.after))

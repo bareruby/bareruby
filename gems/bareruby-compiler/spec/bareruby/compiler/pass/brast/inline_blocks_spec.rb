@@ -252,6 +252,29 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with a call that leaves out a parameter whose default value calls a method of the receiver" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          def g = 1
+          def m(a = g) = yield(a)
+        end
+        m { |x| x }
+      RUBY
+
+      let(:inlined) { statements.fetch(3) }
+      let(:default_write) { children(inlined, :body).fetch(1) }
+      let(:default_call) { children(default_write, :value).fetch(0) }
+      let(:default_receivers) { children(default_call, :receiver) }
+
+      it do
+        expect(default_call[:fields].fetch(:name)).to eq(:g)
+        expect(default_receivers.map { it[:kind] }).to eq(%i[local_variable_read])
+        expect(default_receivers.map { it[:fields].fetch(:variable) })
+          .to eql([variable_definitions.fetch(1).fetch(:id)])
+        expect(default_receivers.map { it[:fields].fetch(:type) }).to eq(%i[Object])
+      end
+    end
+
     context "with a call that passes a block that calls another method with a block" do
       let(:source) { <<~RUBY }
         #{prelude}def outer = yield
@@ -290,6 +313,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         expect(children(method_scope, :body).map { it[:kind] }).to eq(%i[call yield])
         expect(children(inlined, :body).map { it[:kind] }).to eq(%i[write call statements])
       end
+    end
+
+    context "with a call that leaves out a parameter whose default value calls the same method with a block" do
+      let(:source) { <<~RUBY }
+        #{prelude}def r(x = r { 1 }) = yield
+        r { 2 }
+      RUBY
+
+      let(:method_definition) { statements.fetch(2) }
+      let(:inlined) { statements.fetch(3) }
+      let(:default_write) { children(inlined, :body).fetch(1) }
+      let(:default_call) { children(default_write, :value).fetch(0) }
+
+      it { expect(default_call[:kind]).to eq(:call) }
+      it { expect(default_call[:fields].fetch(:callee)).to eql(method_definition.fetch(:id)) }
     end
 
     context "with a call that passes a block with &" do
@@ -447,6 +485,34 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       RUBY
 
       it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that leaves out a parameter whose default value reads an instance variable" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a = @n) = yield(a)
+        m { |x| x }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that leaves out a keyword parameter whose default value reads an instance variable" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a: @n) = yield(a)
+        m { |x| x }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes an argument to a parameter whose default value reads an instance variable" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(a = @n) = yield(a)
+        m(1) { |x| x }
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:statements) }
+      it { expect(nodes_of_kind(statements.fetch(3), :instance_variable_read)).to be_empty }
     end
 
     context "with a call that passes a block to a method that calls super" do
