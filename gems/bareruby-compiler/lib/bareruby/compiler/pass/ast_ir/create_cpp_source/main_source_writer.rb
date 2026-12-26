@@ -24,7 +24,7 @@ module BareRuby
             STEPS = [
               *LOOPS, *CLASS_DEFINITIONS, Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
               Compiler::ASTIR::BareRubyAST::NextNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode,
-              Compiler::ASTIR::BareRubyAST::BeginNode
+              Compiler::ASTIR::BareRubyAST::BeginNode, Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
             ].freeze
             CALLS = [
               Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
@@ -32,7 +32,8 @@ module BareRuby
             ].freeze
             LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
             CREATIONS = [
-              *LITERALS, Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
+              *LITERALS, Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode,
+              Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
             ].freeze
             CONSTANT_NODES = [
               Compiler::ASTIR::BareRubyAST::IntegerNode, Compiler::ASTIR::BareRubyAST::FloatNode,
@@ -107,7 +108,8 @@ module BareRuby
             def symbols? = symbol_names.any? || @native_headers.symbols?
 
             def strings?
-              descendants(@root.programs).any?(Compiler::ASTIR::BareRubyAST::StringNode) || @native_headers.strings?
+              nodes = [Compiler::ASTIR::BareRubyAST::StringNode, Compiler::ASTIR::BareRubyAST::InterpolatedStringNode]
+              descendants(@root.programs).any? { any_kind?(it, nodes) } || @native_headers.strings?
             end
 
             # The functions written by hand read and write the data members of these structs.
@@ -164,7 +166,8 @@ module BareRuby
             end
 
             def region_arguments
-              passing = [*CALLS, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode]
+              passing = [*CALLS, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode,
+                         Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode]
               nodes = [*descendants(@root.programs), *descendants(@root.failures)]
               nodes.select { any_kind?(it, passing) }.flat_map { chain(it.region_arguments) }
             end
@@ -1009,14 +1012,23 @@ module BareRuby
             def return_destination?(destination) = destination&.first == :return
 
             def delivery_lines(node, destination, indent)
-              call = any_kind?(node, CALLS) && @reachable_code.completes?(node)
-              if destination.nil? && call
-                lines, code = lowered_call(node, indent, value_used: false)
-                return [*lines, *code_lines(code, indent)]
-              end
+              return discarded_lines(node, indent) if destination.nil? && discardable?(node)
 
               lines, code = destination || stepwise?(node) ? lowered(node, indent) : [[], expression(node)]
               [*lines, *value_lines(code, (expression_type(node) if destination), destination, indent)]
+            end
+
+            # A call or an interpolated string whose value nothing uses does not make that value.
+            def discardable?(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::InterpolatedStringNode) ||
+                (any_kind?(node, CALLS) && @reachable_code.completes?(node))
+            end
+
+            def discarded_lines(node, indent)
+              return text_operands(node, indent).first unless any_kind?(node, CALLS)
+
+              lines, code = lowered_call(node, indent, value_used: false)
+              [*lines, *code_lines(code, indent)]
             end
 
             def value_lines(code, type, destination, indent)
@@ -1359,6 +1371,7 @@ module BareRuby
 
             def struct_type(type)
               return "::BareRuby::Array<#{element_cpp_type(type)}>" if array?(type)
+              return "::BareRuby::String" if string?(type)
 
               "::BareRuby::aot::#{@structs.fetch(non_nil_type(type))}"
             end
@@ -1394,7 +1407,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::IntegerNode then node.value.bit_length < 32 ? :Int32 : :Int64
               in Compiler::ASTIR::BareRubyAST::FloatNode then :Float
               in Compiler::ASTIR::BareRubyAST::SymbolNode then :Symbol
-              in Compiler::ASTIR::BareRubyAST::StringNode then :String
+              in Compiler::ASTIR::BareRubyAST::StringNode | Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
+                :String
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
               in Compiler::ASTIR::BareRubyAST::NilNode | Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then :nil
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode | Compiler::ASTIR::BareRubyAST::IfNode |
@@ -1998,12 +2012,13 @@ module BareRuby
 
             # A C++ expression cannot hold a jump or a loop, so an expression that has one is written as
             # the statements that run before it and the expression that reads what they left.
-            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case lowers every kind of expression
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case lowers every kind of expression
             def lowered(node, indent)
               return [[], value_code(node)] unless stepwise?(node)
 
               case node
               in _ if compound?(node) then lowered_compound(node, indent)
+              in Compiler::ASTIR::BareRubyAST::InterpolatedStringNode then lowered_string(node, indent)
               in _ unless @reachable_code.completes?(node) then interrupted(node, indent)
               in _ if any_kind?(node, CALLS) then lowered_call(node, indent, value_used: true)
               in _ if any_kind?(node, LITERALS) then lowered_literal(node, indent)
@@ -2096,6 +2111,57 @@ module BareRuby
                 *statements, last = chain(terminal)
                 [*statements.map { [it, it, :nil] }, *([[last, last, type]] if last)]
               end
+            end
+
+            # The bytes are on the stack of the function that is written here, so no function of the header can take
+            # the memory for them.
+            def lowered_string(node, indent)
+              lines, texts = text_operands(node, indent)
+              return [lines, nil] unless @reachable_code.completes?(node)
+
+              region = region_code(node.region)
+              object = region.start_with?("&") ? region.delete_prefix("&") : "*#{region}"
+              parts = numbered("parts")
+              bytes = numbered("bytes")
+              @temporaries.push("std::array<const ::BareRuby::String*, #{texts.size}> #{parts}{};", "void* #{bytes}{};")
+              [[*lines, "#{indent}#{parts} = {#{texts.join(", ")}};",
+                "#{indent}#{bytes} = __builtin_alloca(::BareRuby::joined_length(#{parts}));",
+                "#{indent}#{object} = ::BareRuby::join(#{parts}, #{bytes});"], region]
+            end
+
+            # Ruby makes a string of each part before it evaluates the next one, and joins them after the last one.
+            def text_operands(node, indent)
+              operands = evaluated(node.parts).map { text_operand(it, indent) }
+              [operands.flat_map(&:first), operands.map(&:last)]
+            end
+
+            def text_operand(part, indent)
+              return [[], string_address(part)] if part.is_a?(Compiler::ASTIR::BareRubyAST::StringNode)
+              return [body_lines(part.body, nil, indent), nil] unless completes?(part.body)
+
+              value = temporary(part, part.type, "value") unless valueless?(part.type)
+              lines = body_lines(part.body, ([:assign, value, part.type] if value), indent)
+              part.type == :String ? [lines, value] : converted_operand(part, value, lines, indent)
+            end
+
+            def converted_operand(part, value, lines, indent)
+              text = temporary(part, :String, "text")
+              [[*lines, "#{indent}#{text} = #{text_code(part, value)};"], text]
+            end
+
+            def text_code(part, value)
+              type = part.type
+              return way_code(part, part.callee, value, type) unless nilable?(type)
+
+              present = way_code(part, part.callee, convert(value, type, non_nil_type(type)), non_nil_type(type))
+              "(#{present_code(value, type)} ? #{present} : #{way_code(part, part.nil_callee, nil, :nil)})"
+            end
+
+            def way_code(part, callee, value, type)
+              return value unless callee
+
+              variable = self_variable(callee.body.after)
+              invocation(part, callee, { variable => (argument_code(value, type, variable.type) if value) })
             end
 
             def primitive_type(node)
