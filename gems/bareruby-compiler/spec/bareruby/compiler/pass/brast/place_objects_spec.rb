@@ -67,6 +67,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     include(id: raise_node.fetch(:fields).fetch(:region), kind: :exception_region, fields: { type: })
   end
 
+  def raised_region_of(raise_node, type)
+    include(id: raise_node.fetch(:fields).fetch(:region), kind: :variable_definition, fields: { name: nil, type: })
+  end
+
   describe "#run" do
     subject(:pass) { described_class.new(bareruby_ast).run }
 
@@ -2700,6 +2704,121 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_declarations(tree, :programs)).to be_empty }
       end
 
+      context "with a raise whose initialize assigns the exception to a global variable" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}class KeepError < StandardError
+            def initialize
+              $kept = self
+            end
+          end
+          begin
+            Primitive.raise_exception(KeepError)
+          rescue KeepError
+            nil
+          end
+          $kept
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([raised_region_of(raises.fetch(0), :KeepError)]) }
+      end
+
+      context "with a raise in a method whose initialize assigns the exception to a global variable" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}class KeepError < StandardError
+            def initialize
+              @rect = Rect.new(1, 2)
+              $kept = self
+            end
+          end
+          def run
+            Primitive.raise_exception(KeepError)
+          end
+          begin
+            run
+          rescue KeepError
+            nil
+          end
+          $kept
+        RUBY
+
+        let(:run_call) { calls.find { it.fetch(:fields).fetch(:name) == :run } }
+        let(:error_region) { raised_region_of(raises.fetch(0), :KeepError) }
+        let(:rect_region) { region_of(raises.fetch(0)) }
+        let(:program_regions) { regions_of(run_call, :KeepError, :Rect) }
+
+        it { expect(children(run, :region_parameters)).to contain_exactly(error_region, rect_region) }
+        it { expect(region_declarations(run_scope, :body)).to be_empty }
+        it { expect(region_declarations(tree, :programs)).to contain_exactly(*program_regions) }
+      end
+
+      context "with a raise whose initialize stores the exception in its message" do
+        let(:source) { <<~RUBY }
+          class String
+            attr_accessor :error
+          end
+          #{error_prelude}class KeepError < StandardError
+            def initialize(message)
+              message.error = self
+            end
+          end
+          def run
+            message = "m"
+            begin
+              Primitive.raise_exception(KeepError, message)
+            rescue KeepError
+              nil
+            end
+            message.error
+            nil
+          end
+          run
+        RUBY
+
+        it { expect(region_declarations(run_scope, :body)).to match([raised_region_of(raises.fetch(0), :KeepError)]) }
+      end
+
+      context "with a raise whose initialize stores the exception in the exception itself" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}class LoopError < StandardError
+            def initialize
+              @me = self
+            end
+          end
+          def run
+            Primitive.raise_exception(LoopError)
+          end
+          begin
+            run
+          rescue LoopError
+            nil
+          end
+        RUBY
+
+        let(:expected_region) { created_exception_region_of(raises.fetch(0), :LoopError) }
+
+        it { expect(region_declarations(run_scope, :body)).to match([expected_region]) }
+      end
+
+      context "with a failure whose initialize assigns the exception to a global variable" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}class NameError < StandardError
+            def initialize
+              $kept = self
+            end
+          end
+          LIMIT = 1
+          def run = LIMIT
+          begin
+            run
+          rescue NameError
+            nil
+          end
+          $kept
+        RUBY
+
+        it { expect(region_declarations(tree, :failures)).to match([raised_region_of(raises.fetch(0), :NameError)]) }
+      end
+
       context "with an exception that leaves the method that creates it" do
         let(:source) { <<~RUBY }
           #{error_prelude}def run(flag)
@@ -4895,6 +5014,275 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_declarations(loop_node, :statements)).to match([region_of(sites.last)]) }
         it { expect(moves_of(loop_node).map(&:last)).to eq([[node_id], [node_id]]) }
       end
+
+      context "with a method that takes the first object of a list out of what keeps it" do
+        let(:taking_prelude) { <<~RUBY }
+          #{list_prelude}class NilClass
+            def link=(link)
+            end
+          end
+          class Box
+            attr_accessor :node
+            def initialize(node)
+              @node = node
+            end
+          end
+        RUBY
+        let(:put) { nodes_of_kind(tree, :method_definition).find { it.fetch(:fields).fetch(:name) == :put } }
+        let(:put_scope) { children(put, :body).fetch(0) }
+        let(:node_id) { variable_id(put_scope, :node) }
+
+        context "with a parameter that the loop reads no more" do
+          let(:source) { <<~RUBY }
+            #{taking_prelude}def put(box, flag)
+              node = box.node
+              box.node = nil
+              while flag
+                node.link = Node.new(node.link)
+              end
+              nil
+            end
+            first = Node.new(nil)
+            put(Box.new(first), flag)
+            first.link
+          RUBY
+
+          let(:box_id) { variable_id(put_scope, :box) }
+
+          it { expect(moves_of(put)).to eq([[received_region, [box_id, node_id]]]) }
+          it { expect(moves_of(loop_node).map(&:last)).to all(contain_exactly(box_id, node_id)) }
+        end
+
+        context "with a variable that every run of the loop assigns" do
+          let(:source) { <<~RUBY }
+            #{taking_prelude}def put(box, flag)
+              while flag
+                node = box.node
+                box.node = nil
+                node.link = Node.new(node.link)
+                box.node = node
+              end
+              nil
+            end
+            first = Node.new(nil)
+            put(Box.new(first), flag)
+            first.link
+          RUBY
+
+          let(:box_id) { variable_id(put_scope, :box) }
+
+          it { expect(moves_of(loop_node).map(&:last)).to all(contain_exactly(box_id, node_id)) }
+        end
+
+        context "with self" do
+          let(:source) { <<~RUBY }
+            #{taking_prelude}class Box
+              def put(flag)
+                node = @node
+                @node = nil
+                while flag
+                  node.link = Node.new(node.link)
+                end
+                nil
+              end
+            end
+            first = Node.new(nil)
+            Box.new(first).put(flag)
+            first.link
+          RUBY
+
+          let(:self_id) { variable_id(put_scope, :self) }
+
+          it { expect(moves_of(put)).to eq([[received_region, [self_id, node_id]]]) }
+        end
+
+        context "with a global variable" do
+          let(:source) { <<~RUBY }
+            #{taking_prelude}def put(flag)
+              node = $node
+              $node = nil
+              while flag
+                node.link = Node.new(node.link)
+              end
+              nil
+            end
+            first = Node.new(nil)
+            $node = first
+            put(flag)
+            first.link
+          RUBY
+
+          it { expect(moves_of(put)).to eq([[received_region, [tree.fetch(:id), node_id]]]) }
+        end
+
+        context "with a method that calls itself" do
+          let(:source) { <<~RUBY }
+            #{taking_prelude}def put(box, flag)
+              node = box.node
+              box.node = nil
+              node.link = Node.new(node.link)
+              box.node = node
+              put(box, false) if flag
+              box.node = nil
+              nil
+            end
+            first = Node.new(nil)
+            put(Box.new(first), flag)
+            first.link
+          RUBY
+
+          let(:box_id) { variable_id(put_scope, :box) }
+
+          it { expect(moves_of(put).map(&:last)).to all(contain_exactly(box_id, node_id)) }
+        end
+
+        context "with a variable that leads to nothing that keeps the object" do
+          let(:source) { <<~RUBY }
+            #{taking_prelude}def put(box, flag)
+              node = box.node
+              other = Node.new(nil)
+              while flag
+                node.link = Node.new(node.link)
+              end
+              other.link
+              nil
+            end
+            first = Node.new(nil)
+            put(Box.new(first), flag)
+            first.link
+          RUBY
+
+          let(:other_id) { variable_id(put_scope, :other) }
+
+          it { expect(moves_of(put).flat_map(&:last)).not_to include(other_id) }
+        end
+
+        context "with the variable of a rescue clause" do
+          let(:source) { <<~RUBY }
+            #{taking_prelude}class Exception
+            end
+            class Fault < Exception
+              attr_accessor :node
+              def initialize(node)
+                @node = node
+              end
+            end
+            class Object
+              def raise(...) = Primitive.raise_exception(...)
+            end
+            def put(box, flag)
+              begin
+                raise(Fault.new(box.node))
+              rescue Fault => fault
+                fault.node.link
+              end
+              node = box.node
+              while flag
+                node.link = Node.new(node.link)
+              end
+              nil
+            end
+            first = Node.new(nil)
+            put(Box.new(first), flag)
+            first.link
+          RUBY
+
+          let(:box_id) { variable_id(put_scope, :box) }
+
+          it { expect(moves_of(put)).to eq([[received_region, [box_id, node_id]]]) }
+        end
+
+        context "with another object that one branch of a loop gives to a variable" do
+          let(:source) { <<~RUBY }
+            #{taking_prelude}def put(box, flag)
+              while flag
+                while flag
+                  first = box.node
+                  first.link = Node.new(first.link)
+                end
+                if flag
+                  node = box.node
+                else
+                  node = Node.new(nil)
+                  node.link
+                end
+              end
+              nil
+            end
+            first = Node.new(nil)
+            put(Box.new(first), flag)
+            first.link
+          RUBY
+
+          let(:put_sites) { nodes_of_kind(put, :call).select { it.fetch(:fields).fetch(:name) == :new } }
+
+          it { expect(region_declarations(put_scope, :body)).to include(region_of(put_sites.last, :Node)) }
+        end
+
+        context "with the objects of a call that an argument gives to a variable" do
+          let(:source) { <<~RUBY }
+            #{taking_prelude}def fill(box, flag)
+              node = box.node
+              while flag
+                node.link = Node.new(node.link)
+              end
+              nil
+            end
+            def put(box, flag)
+              node = flag ? Node.new(nil) : box.node
+              if flag
+                fill(Box.new(node), flag)
+              end
+              first = box.node
+              while flag
+                first.link = Node.new(first.link)
+              end
+              nil
+            end
+            first = Node.new(nil)
+            put(Box.new(first), flag)
+            first.link
+          RUBY
+
+          let(:fill_call) { nodes_of_kind(put, :call).find { it.fetch(:fields).fetch(:name) == :fill } }
+
+          it { expect(region_declarations(put_scope, :body)).to include(received_region_of(fill_call)) }
+        end
+
+        context "with a captured variable of an expanded block" do
+          let(:source) { <<~RUBY }
+            #{taking_prelude}class Object
+              Primitive.builtin_def :proc, returns: Proc, parameters: {}
+              def run = yield
+            end
+            class Proc
+              def call(...) = Primitive.proc_call(...)
+            end
+            def put(box, flag)
+              run do
+                if flag
+                  node = box.node
+                  read = proc { node }
+                  read.call
+                end
+                first = box.node
+                while flag
+                  first.link = Node.new(first.link)
+                end
+              end
+              nil
+            end
+            first = Node.new(nil)
+            put(Box.new(first), flag)
+            first.link
+          RUBY
+
+          let(:first_id) { variable_id(put_scope, :first) }
+
+          it { expect(moves_of(put).map(&:last)).to all(include(first_id)) }
+          it { expect(moves_of(put).flat_map(&:last)).not_to include(node_id) }
+        end
+      end
     end
 
     context "with the environment of a closure" do
@@ -5562,6 +5950,31 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(region_declarations(run_scope, :body)).to match([received_exception_region_of(while_node)]) }
         it { expect(region_declarations(while_node, :statements)).to match(expected_regions) }
+      end
+
+      context "with a raise whose initialize assigns the exception to a global variable" do
+        let(:source) { <<~RUBY }
+          #{raising_prelude}class SavedError < StandardError
+            def initialize
+              $kept = self
+            end
+          end
+          while flag
+            begin
+              Primitive.raise_exception(SavedError)
+            rescue SavedError
+              nil
+            end
+          end
+          $kept
+        RUBY
+
+        let(:while_node) { nodes_of_kind(tree, :while).fetch(0) }
+        let(:raise_node) { nodes_of_kind(while_node, :raise_exception).fetch(0) }
+        let(:created_region) { raise_node.fetch(:fields).fetch(:region) }
+
+        it { expect(region_ids(while_node, :statements)).to eq([created_region]) }
+        it { expect(moves_of(while_node).map(&:first)).to include(created_region) }
       end
 
       context "with an object that a rescue clause stores in an exception that a global variable also keeps" do

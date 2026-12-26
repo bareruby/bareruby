@@ -20,12 +20,12 @@ module BareRuby
             def expand
               restore_callees
               write_receivers
-              yield_nodes = evaluated_yields
+              yield_nodes = evaluated_nodes.grep(Compiler::ASTIR::BareRubyAST::YieldNode)
               writes = entry_writes
               statements = new_statements(@call.type)
               add_environment(statements, move_variables, @definition)
               replacements = replace_yields(yield_nodes, statements)
-              [*writes, *detach_chain(callee_scope.body)].each { statements.body.insert_before(it) }
+              [*writes, *body_statements(@definition)].each { statements.body.insert_before(it) }
               update_references(statements, replacements)
               statements
             end
@@ -33,6 +33,15 @@ module BareRuby
             private
 
             def callee_scope = @definition.body.after
+
+            def evaluated_nodes = evaluated_terminals.flat_map { descendants(it) }
+
+            def evaluated_terminals = [*omitted_parameters.map(&:value), callee_scope.body]
+
+            def omitted_parameters
+              passed = nodes(@call.arguments).map { duplicated(it.parameter) }
+              parameters.reject { passed.include?(it.variable) }
+            end
 
             def enclosing_scope
               scope = @call.parent
@@ -61,11 +70,12 @@ module BareRuby
             end
 
             def entry_writes
-              default_value_writes = default_writes
               receiver_write = write(callee_scope.variables.after, receiver_values)
+              # A parameter counts as left out once its argument leaves the call, so the defaults come first.
+              defaults = default_writes
               arguments = detach_chain(@call.arguments)
               argument_writes = arguments.map { write(duplicated(it.parameter), detach_chain(it.value)) }
-              [receiver_write, *argument_writes, *nil_writes(locals), *default_value_writes]
+              [receiver_write, *argument_writes, *nil_writes(locals), *defaults]
             end
 
             def duplicated(variable)
@@ -74,15 +84,6 @@ module BareRuby
             end
 
             def default_writes = omitted_parameters.map { write(it.variable, detach_chain(it.value)) }
-
-            def omitted_parameters
-              passed = nodes(@call.arguments).map { duplicated(it.parameter) }
-              parameters.reject { passed.include?(it.variable) }
-            end
-
-            def evaluated_terminals = [*omitted_parameters.map(&:value), callee_scope.body]
-
-            def evaluated_yields = evaluated_terminals.flat_map { yields(it) }
 
             def parameters = nodes(@definition.positional_parameters) + nodes(@definition.keyword_parameters)
 
@@ -123,7 +124,7 @@ module BareRuby
             end
 
             def restore_callees
-              descendants(callee_scope.body).grep(Compiler::ASTIR::BareRubyAST::CallNode).each do |call|
+              evaluated_nodes.grep(Compiler::ASTIR::BareRubyAST::CallNode).each do |call|
                 call.callee = @call.callee if call.callee.equal?(@definition)
                 call.nil_callee = @call.callee if call.nil_callee.equal?(@definition)
               end
@@ -131,7 +132,7 @@ module BareRuby
             end
 
             def write_receivers
-              descendants(callee_scope.body).each do |node|
+              evaluated_nodes.each do |node|
                 next unless node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && node.receiver.after.terminal?
 
                 node.receiver.insert_before(read(callee_scope.variables.after))
@@ -152,7 +153,7 @@ module BareRuby
               body = new_statements(block.return_variable.type)
               add_environment(body, block_variables(block), block)
               retarget_jumps(block, body, statements)
-              [*block_writes(yield_node, block), *block_statements(block)].each { body.body.insert_before(it) }
+              [*block_writes(yield_node, block), *body_statements(block)].each { body.body.insert_before(it) }
               move_block_variables(block)
               body
             end
@@ -207,8 +208,8 @@ module BareRuby
               values.empty? ? [nil_node] : values
             end
 
-            def block_statements(block)
-              statements = detach_chain(block.body.after.body)
+            def body_statements(definition)
+              statements = detach_chain(definition.body.after.body)
               statements.empty? ? [nil_node] : statements
             end
 
@@ -334,8 +335,6 @@ module BareRuby
             def terminals(node)
               node.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode)
             end
-
-            def yields(terminal) = descendants(terminal).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
 
             def descendants(terminal)
               found = []

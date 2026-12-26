@@ -710,6 +710,33 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(gxx_errors(files)).to be_empty }
     end
 
+    context "with a default value that calls a method of the receiver before a yield" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Counter
+          def count = 7
+          def each_from(a = count) = yield(a)
+        end
+        Counter.new.each_from { |v| show(v) }
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+      CPP
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("7\n") }
+    end
+
     context "with default values that return from the method" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -3054,6 +3081,75 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             {
               ::BareRuby::aot::j_3 = ::BareRuby::Nilable<int32_t>{};
             }
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with definitions whose bodies end with an include or an extend and whose values are used" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        module M
+        end
+        $a = 6
+        $a = class Foo
+          3
+          include M
+        end
+        $b = 7
+        $b = module Util
+          3
+          extend M
+        end
+        $c = 8
+        $c = class << Foo
+          3
+          include M
+        end
+        d = if class Foo; true; extend M; end then 1 else 2 end
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        ::BareRuby::Nilable<int32_t> a_1{};
+        ::BareRuby::Nilable<int32_t> b_2{};
+        ::BareRuby::Nilable<int32_t> c_3{};
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_4{&main_object};
+            int32_t d_5{};
+            ::BareRuby::aot::a_1 = ::BareRuby::Nilable<int32_t>{true, 6};
+            {
+              3;
+              ::BareRuby::aot::a_1 = ::BareRuby::Nilable<int32_t>{};
+            }
+            ::BareRuby::aot::b_2 = ::BareRuby::Nilable<int32_t>{true, 7};
+            {
+              3;
+              ::BareRuby::aot::b_2 = ::BareRuby::Nilable<int32_t>{};
+            }
+            ::BareRuby::aot::c_3 = ::BareRuby::Nilable<int32_t>{true, 8};
+            {
+              3;
+              ::BareRuby::aot::c_3 = ::BareRuby::Nilable<int32_t>{};
+            }
+            {
+              true;
+            }
+            d_5 = 2;
           }
         }
       CPP
