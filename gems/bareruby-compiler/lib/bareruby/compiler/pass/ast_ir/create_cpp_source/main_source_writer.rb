@@ -2145,17 +2145,22 @@ module BareRuby
             end
 
             def converted_operand(part, value, lines, indent)
-              text = temporary(part, :String, "text")
-              [[*lines, "#{indent}#{text} = #{text_code(part, value)};"], text]
+              text = temporary(part, :String, "text") if @reachable_code.completes?(part)
+              [[*lines, "#{indent}#{"#{text} = " if text}#{text_code(part, value)};"], text]
             end
 
             def text_code(part, value)
               type = part.type
               return way_code(part, part.callee, value, type) unless nilable?(type)
 
-              present = way_code(part, part.callee, convert(value, type, non_nil_type(type)), non_nil_type(type))
-              "(#{present_code(value, type)} ? #{present} : #{way_code(part, part.nil_callee, nil, :nil)})"
+              value_type = non_nil_type(type)
+              present = failing_text(part.failure_class)
+              present ||= way_code(part, part.callee, convert(value, type, value_type), value_type)
+              absent = failing_text(part.nil_failure_class) || way_code(part, part.nil_callee, nil, :nil)
+              "(#{present_code(value, type)} ? #{present} : #{absent})"
             end
+
+            def failing_text(class_name) = (failing_value(class_name, :String) if class_name)
 
             def way_code(part, callee, value, type)
               return value unless callee
@@ -2168,6 +2173,8 @@ module BareRuby
 
             # Ruby uses the class and the address of the object when its to_s gives no string.
             def named_text(call, returned, value, type)
+              return "(#{call}, nullptr)" if returned == :never
+
               name = object_class(type)
               holder = numbered("named")
               @temporaries << "::BareRuby::NamedText<#{name.bytesize}> #{holder}{};"
