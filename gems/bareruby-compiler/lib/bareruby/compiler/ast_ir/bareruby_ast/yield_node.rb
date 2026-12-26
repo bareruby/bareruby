@@ -9,13 +9,14 @@ module BareRuby
       class BareRubyAST
         class YieldNode < NodeBase
           attr_reader :block_parameter
-          attr_accessor :callees, :received_region
+          attr_accessor :callees, :received_region, :type
 
           def initialize(span:, block_parameter:)
             super(span:)
             @block_parameter = block_parameter
             @callees = nil
             @received_region = nil
+            @type = nil
             @sub_code_blocks = {
               arguments: SubCodeBlockTerminalNode.new(self, :arguments),
               region_arguments: SubCodeBlockTerminalNode.new(self, :region_arguments),
@@ -28,7 +29,8 @@ module BareRuby
           def region_holders = @sub_code_blocks[:region_holders]
 
           def deconstruct_keys(_keys)
-            { span:, arguments:, region_arguments:, region_holders:, block_parameter:, callees:, received_region: }
+            { span:, arguments:, region_arguments:, region_holders:, block_parameter:, callees:, received_region:,
+              type: }
           end
 
           def redirect_references(copies)

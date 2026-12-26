@@ -756,10 +756,10 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::CallNode then node.type = infer_call(node)
               in Compiler::ASTIR::BareRubyAST::SuperNode then node.type = infer_super(node)
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then infer_new_instance(node)
-              in Compiler::ASTIR::BareRubyAST::ProcCallNode then infer_proc_call(node)
+              in Compiler::ASTIR::BareRubyAST::ProcCallNode then node.type = infer_proc_call(node)
               in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then infer_raise_exception(node)
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then infer_primitive_call(node)
-              in Compiler::ASTIR::BareRubyAST::YieldNode then infer_yield(node)
+              in Compiler::ASTIR::BareRubyAST::YieldNode then node.type = infer_yield(node)
               in Compiler::ASTIR::BareRubyAST::LambdaNode then infer_lambda(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then node.type = infer_if(node)
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
