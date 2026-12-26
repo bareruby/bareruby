@@ -7,24 +7,57 @@ module BareRuby
         class CreateCppSource
           # Tells which arguments of a yield the parameters of one block take.
           class BlockBinding
-            # The arguments by the variable that takes each one.
-            attr_reader :arguments
+            # The arguments by the variable that takes each one, and the type of the array whose elements the
+            # parameters take instead.
+            attr_reader :arguments, :array_type
 
             def initialize(yield_node, literal)
               @parameters = nodes(literal.positional_parameters)
               @keywords = nodes(literal.keyword_parameters)
-              @arguments = bind(nodes(yield_node.arguments))
+              passed = nodes(yield_node.arguments)
+              @array_type = destructured_type(passed) if @parameters.size >= 2 || literal.trailing_comma
+              @array = passed.first if @array_type
+              @arguments = @array ? {}.compare_by_identity : bind(passed)
             end
 
-            # The parameters whose default values the block takes.
+            # The arguments that the C++ function takes, without the ones that Ruby evaluates and drops.
+            def taken = @array ? [@array] : @arguments.values
+
+            # The parameters whose default values the block always takes. The number of elements of an array decides at
+            # run time for the positional ones.
             def omitted
-              [*@parameters, *@keywords].select { default?(it) }.reject { @arguments.key?(it.variable) }
+              [*(@parameters unless @array), *@keywords].select { default?(it) }.reject { @arguments.key?(it.variable) }
             end
 
             # Yields of the same variant call one C++ function.
-            def variant = @arguments.keys
+            def variant = @array ? [@array_type] : @arguments.keys
 
             private
+
+            def destructured_type(arguments)
+              return unless arguments.size == 1 && arguments.first.name.nil?
+
+              type = value_type(arguments.first.value.before)
+              type if type&.start_with?("Array[")
+            end
+
+            def value_type(node)
+              case node
+              in Compiler::ASTIR::BareRubyAST::WriteNode then value_type(node.value.before)
+              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_store]
+                value_type(node.arguments.before.value.before)
+              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_element] then element_type(node)
+              in { type: } then type
+              else nil
+              end
+            end
+
+            # An index outside the array reads nil.
+            def element_type(node)
+              node = node.parent until node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              type = nodes(node.body.after.variables).find { it.name == :self }.type[/\AArray\[(.*)\]\??\z/, 1]
+              type.end_with?("?") ? type : "#{type}?"
+            end
 
             def bind(arguments)
               names, positional = arguments.partition(&:name)

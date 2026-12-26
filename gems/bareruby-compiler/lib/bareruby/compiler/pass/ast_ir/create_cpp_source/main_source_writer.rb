@@ -2,6 +2,7 @@
 
 require_relative "block_binding"
 require_relative "cpp_types"
+require_relative "element_binding"
 
 module BareRuby
   module Compiler
@@ -653,7 +654,7 @@ module BareRuby
             end
 
             def block_function_declaration(literal, binding)
-              types = [*environment_pointer(literal), *block_parameters(binding).map { parameter_type(it) }]
+              types = [*environment_pointer(literal), *block_parameter_types(binding)]
               "#{function_header(literal, types, block_name(literal, binding))};"
             end
 
@@ -663,20 +664,30 @@ module BareRuby
 
             def block_parameters(binding) = binding.arguments.keys.reject { valueless?(it.type) }
 
+            def block_parameter_types(binding)
+              binding.array_type ? [cpp_type(binding.array_type)] : block_parameters(binding).map { parameter_type(it) }
+            end
+
             def block_name(literal, binding) = @block_names.fetch(literal).fetch(binding.variant)
 
             # Each function of one block writes the same nodes, so the names that it gives them are forgotten after it.
             def block_function_lines(literal, binding)
-              names = @names
-              @names = names.dup
+              outer = @names
+              @names = outer.dup
               @areas = []
               environment = "#{environment_pointer(literal)} #{name_environments(literal)}" if literal.environment
-              parameters = name_variables(block_parameters(binding)).map { "#{parameter_type(it)} #{@names[it]}" }
-              lines = block_body_lines(literal, binding)
-              name = block_name(literal, binding)
-              ["#{function_header(literal, [*environment, *parameters], name)} {", *lines, "}"]
+              names = block_parameter_names(binding)
+              parameters = block_parameter_types(binding).zip(names).map { it.join(" ") }
+              lines = block_body_lines(literal, binding, names.first)
+              ["#{function_header(literal, [*environment, *parameters], block_name(literal, binding))} {", *lines, "}"]
             ensure
-              @names = names
+              @names = outer
+            end
+
+            def block_parameter_names(binding)
+              return [numbered("values")] if binding.array_type
+
+              @names.values_at(*name_variables(block_parameters(binding)))
             end
 
             # A block reaches the variables outside of it through its environment and the ones around that.
@@ -696,12 +707,19 @@ module BareRuby
               variables.each { @names[it] = "#{access}#{@members.fetch(it)}" if @members.key?(it) }
             end
 
-            def block_body_lines(literal, binding)
+            def block_body_lines(literal, binding, array)
               scope = literal.body.after
-              type = literal.return_variable.type
-              destination = [:return, type] unless valueless?(type)
               variables = variables(scope.variables) - [*binding.arguments.keys, literal.return_variable]
-              scope_lines(scope, variables, "  ") { callable_body_lines(scope.body, binding.omitted, destination) }
+              scope_lines(scope, variables, "  ") do
+                callable_body_lines(scope.body, binding.omitted, return_destination(literal)) do
+                  binding.array_type ? element_lines(literal, binding.array_type, array) : []
+                end
+              end
+            end
+
+            def return_destination(literal)
+              type = literal.return_variable.type
+              [:return, type] unless valueless?(type)
             end
 
             def function_lines(method)
@@ -723,24 +741,51 @@ module BareRuby
               callable_body_lines(method.body.after.body, omitted, destination)
             end
 
-            def callable_body_lines(body, omitted, destination)
-              return omitted_lines(omitted, body) unless omitted.all? { completes?(it.value) }
+            # The block gives the lines that set the parameters before the default values run.
+            def callable_body_lines(body, omitted, destination, &)
+              return omitted_lines(omitted, body, &) unless omitted.all? { completes?(it.value) }
 
               area_lines(body, destination, completes?(body), "  ") do |held|
-                body_statement_lines(body, held, "  ") { omitted.flat_map { default_lines(it) } }
+                body_statement_lines(body, held, "  ") { parameter_lines(omitted, &) }
               end
             end
 
+            def parameter_lines(omitted)
+              lines = block_given? ? yield : []
+              [*lines, *omitted.flat_map { default_lines(it) }]
+            end
+
             # A default value that does not complete keeps the body and the values after it from running.
-            def omitted_lines(omitted, body)
+            def omitted_lines(omitted, body, &)
               stop = omitted.index { !completes?(it.value) }
               area_lines(body, nil, false, "  ") do
-                [*opening_lines(body, "  "), *omitted.take(stop + 1).flat_map { default_lines(it) }]
+                [*opening_lines(body, "  "), *parameter_lines(omitted.take(stop + 1), &)]
               end
             end
 
             def default_lines(parameter)
               body_lines(parameter.value, write_destination(variable_storage(parameter.variable)), "  ")
+            end
+
+            def element_lines(literal, type, array)
+              parameters = chain(literal.positional_parameters)
+              binding = ElementBinding.new(parameters, array, nilable?(type)) { numbered(it) }
+              @temporaries.concat(binding.counts.keys.map { "int32_t #{it}{};" })
+              [*binding.counts.map { |name, code| "  #{name} = #{code};" },
+               *parameters.flat_map { element_line(it, binding, element_type(type)) }]
+            end
+
+            def element_line(parameter, binding, type)
+              storage = variable_storage(parameter.variable)
+              write = assignment(storage, binding.element(parameter), type) unless type == :never
+              lines = ["  if (#{binding.condition(parameter)}) {", *("    #{write};" if write)]
+              lines.concat(else_default_lines(parameter, binding)) unless parameter.value.after.terminal?
+              [*lines, "  }"]
+            end
+
+            def else_default_lines(parameter, binding)
+              condition = binding.default_condition(parameter)
+              [condition ? "  } else if (#{condition}) {" : "  } else {", *default_lines(parameter).map { "  #{it}" }]
             end
 
             def write_destination(storage) = ([:assign, storage.name, storage.type] unless valueless?(storage.type))
@@ -2606,18 +2651,22 @@ module BareRuby
 
             # Ruby evaluates the arguments that no parameter takes too.
             def dropped_values(arguments, binding)
-              taken = binding.arguments.each_value.map { it.value.before }
+              taken = binding.taken.map { it.value.before }
               arguments.map(&:first).reject { |value| pure?(value) || taken.any? { it.equal?(value) } }
             end
 
             def block_call_code(node, literal, codes)
               binding = BlockBinding.new(node, literal)
-              arguments = block_parameters(binding).map do |variable|
+              arguments = binding.array_type ? codes.values : parameter_codes(binding, codes)
+              arguments.unshift(environment_argument(node, literal)) if literal.environment
+              "::BareRuby::aot::#{block_name(literal, binding)}(#{arguments.join(", ")})"
+            end
+
+            def parameter_codes(binding, codes)
+              block_parameters(binding).map do |variable|
                 value = binding.arguments.fetch(variable).value.before
                 argument_code(codes.fetch(value), expression_type(value), variable.type)
               end
-              arguments.unshift(environment_argument(node, literal)) if literal.environment
-              "::BareRuby::aot::#{block_name(literal, binding)}(#{arguments.join(", ")})"
             end
 
             def environment_argument(node, literal)

@@ -422,9 +422,11 @@ module BareRuby
               stop(node, "no block given (yield)") if yielding && callees.empty?
               check_arguments(node, callees)
               accepting = callees.select { accepts?(it, names) }
-              accepting.each { invoke(it, names) }
+              accepting.each { invoke(it, (names unless destructures?(node, it))) }
               !never?(accepting)
             end
+
+            def destructures?(node, literal) = loose?(literal) && !BlockBinding.new(node, literal).array_type.nil?
 
             # A block runs only when both the call that passes it and a yield to it are reached, in either order.
             def reach_literal(literal)
@@ -459,7 +461,15 @@ module BareRuby
             end
 
             def reach_body(definition, names)
+              return reach_destructured(definition) unless names
+
               omitted_parameters(definition, names).all? { reach_chain(it.value) } && reach_chain(definition.body)
+            end
+
+            # The number of elements decides at run time whether a default value of a positional parameter runs.
+            def reach_destructured(literal)
+              chain(literal.positional_parameters).each { reach_chain(it.value) }
+              omitted_keywords(literal, []).all? { reach_chain(it.value) } && reach_chain(literal.body)
             end
 
             def omitted_parameters(definition, names)
