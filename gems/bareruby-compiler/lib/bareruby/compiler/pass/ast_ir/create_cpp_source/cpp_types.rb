@@ -19,6 +19,7 @@ module BareRuby
               case type
               in _ if CPP_TYPES.key?(type) then CPP_TYPES.fetch(type)
               in _ if instance?(type) then "#{struct_type(type)}*"
+              in _ if proc?(type) then "::BareRuby::Proc"
               in /\A#<Class:.*\?\z/ then "bool"
               in /\?\z/ then "::BareRuby::Nilable<#{cpp_type(non_nil_type(type))}>"
               in /\AU?Int\d+\z/ then "#{type.downcase}_t"
@@ -45,6 +46,8 @@ module BareRuby
               characters = bytes.each_byte.map { it.chr.match?(/[ -~&&[^"\\]]/) ? it.chr : format("\\%03o", it) }
               "\"#{characters.join}\""
             end
+
+            def proc?(type) = type.start_with?("Proc[")
 
             def nilable?(type) = type.end_with?("?")
 

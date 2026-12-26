@@ -17488,5 +17488,115 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
+
+    context "with calls with a block that are not expanded" do
+      let(:block_prelude) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        module Kernel
+          Primitive.builtin_def :block_given?, returns: Bool, parameters: {}
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Object < BasicObject
+          include Kernel
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Integer
+          Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :<, function: :less, returns: Bool, parameters: { self: Int, other: Int }
+        end
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Kernel::show(int32_t value) { std::printf("%d\\n", value); }
+        int32_t BareRuby::Integer::plus(int32_t self, int32_t other) { return self + other; }
+        bool BareRuby::Integer::less(int32_t self, int32_t other) { return self < other; }
+      CPP
+
+      context "with blocks that capture nothing and yields with more arguments than the block takes" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}def count(v)
+            show(v)
+            v
+          end
+          def twice(n)
+            return 0 unless block_given?
+            a = yield(count(n), count(8))
+            yield(a) + 1
+          end
+          def pass(n)
+            yield n if block_given?
+            nil
+          end
+          show(twice(3) { |x| x + 1 })
+          pass(1) { |x| nil }
+        RUBY
+
+        let(:expected_text) { <<~CPP }
+          #include <cstdint>
+          #include "nilable.hpp"
+          #include "proc.hpp"
+          #include "main.native.hpp"
+
+          namespace BareRuby::aot {
+          struct Object {};
+          int32_t count_1(::BareRuby::aot::Object*, int32_t);
+          int32_t twice_2(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          void pass_3(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t block_4(int32_t);
+          void block_5(int32_t);
+          int32_t count_1(::BareRuby::aot::Object* self_6, int32_t v_7) {
+            ::BareRuby::Kernel::show(v_7);
+            return v_7;
+          }
+          int32_t twice_2(::BareRuby::aot::Object* self_8, int32_t n_9, ::BareRuby::Proc block_10) {
+            int32_t a_11{};
+            int32_t arg_12{};
+            int32_t arg_13{};
+            a_11 = (arg_12 = ::BareRuby::aot::count_1(self_8, n_9), arg_13 = ::BareRuby::aot::count_1(self_8, 8), \
+          ::BareRuby::aot::block_4(arg_12));
+            return ::BareRuby::Integer::plus(::BareRuby::aot::block_4(a_11), 1);
+          }
+          void pass_3(::BareRuby::aot::Object* self_14, int32_t n_15, ::BareRuby::Proc block_16) {
+            ::BareRuby::aot::block_5(n_15);
+          }
+          int32_t block_4(int32_t x_17) {
+            return ::BareRuby::Integer::plus(x_17, 1);
+          }
+          void block_5(int32_t x_18) {
+          }
+          }
+
+          int main() {
+            ::BareRuby::aot::Object main_object{};
+            {
+              ::BareRuby::aot::Object* self_19{&main_object};
+              ::BareRuby::Kernel::show(::BareRuby::aot::twice_2(self_19, 3, ::BareRuby::Proc{1, nullptr}));
+              ::BareRuby::aot::pass_3(self_19, 1, ::BareRuby::Proc{2, nullptr});
+            }
+          }
+        CPP
+
+        let(:proc_text) { <<~CPP }
+          #pragma once
+          #include <cstdint>
+          namespace BareRuby {
+          struct Proc {
+            int32_t literal;
+            void* environment;
+          };
+          }
+        CPP
+
+        it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+        it { expect(files.fetch("proc.hpp")).to eq(proc_text) }
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("3\n8\n6\n") }
+      end
+    end
   end
 end

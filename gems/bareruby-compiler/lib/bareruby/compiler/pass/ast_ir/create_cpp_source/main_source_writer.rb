@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "block_binding"
 require_relative "cpp_types"
 
 module BareRuby
@@ -28,7 +29,7 @@ module BareRuby
             ].freeze
             CALLS = [
               Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
-              Compiler::ASTIR::BareRubyAST::NewInstanceNode
+              Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode
             ].freeze
             LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
             CREATIONS = [
@@ -112,6 +113,8 @@ module BareRuby
               descendants(@root.programs).any? { any_kind?(it, nodes) } || @native_headers.strings?
             end
 
+            def procs? = @literals.any?
+
             # The functions written by hand read and write the data members of these structs.
             def objects_header
               members = instance_variables
@@ -182,16 +185,23 @@ module BareRuby
 
             def collect_nodes
               @structs = struct_names
+              @literals = numbered_literals
               @failures = chain(@root.failures).reject(&:failure_class).to_h { [it.exception_class, it] }
               @used_regions = used_regions.to_h { [it, true] }.compare_by_identity
               @passed_variables = passed_variables(@root).to_h { [it, true] }.compare_by_identity
             end
 
+            # The number 0 is the one of nil.
+            def numbered_literals
+              blocks = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::BlockNode)
+              blocks.select { @reachable_code.visited?(it) }.each.with_index(1).to_h.compare_by_identity
+            end
+
             def include_lines
               exceptions = raises?
-              provided = ["nilable.hpp", *("exception.hpp" if exceptions), *("array.hpp" if arrays?),
-                          *("string.hpp" if strings?), *("symbol_table.hpp" if symbols?)]
-              names = [*provided, *@native_headers.names]
+              provided = { "exception.hpp" => exceptions, "array.hpp" => arrays?, "string.hpp" => strings?,
+                           "symbol_table.hpp" => symbols?, "proc.hpp" => procs? }
+              names = ["nilable.hpp", *provided.select { |_name, used| used }.keys, *@native_headers.names]
               standard = ["#include <cstdint>", *("#include <exception>" if @terminates && !exceptions)]
               [*standard, *names.map { "#include \"#{it}\"" }]
             end
@@ -293,16 +303,19 @@ module BareRuby
             def namespace_lines
               failures = named_failures
               functions = named_functions
+              blocks = named_block_functions
               add_storages
               lines = [*struct_lines, *storage_lines, *region_lines(@root.failures, "")]
-              lines.concat(callable_lines(failures, functions))
+              lines.concat(callable_lines(failures, functions, blocks))
               qualify_storages
               ["namespace BareRuby::aot {", *lines, "}"]
             end
 
-            def callable_lines(failures, functions)
-              declarations = [*failures.map { "#{failure_header(it)};" }, *functions.map { function_declaration(it) }]
-              [*declarations, *failures.flat_map { failure_lines(it) }, *functions.flat_map { function_lines(it) }]
+            def callable_lines(failures, functions, blocks)
+              declarations = [*failures.map { "#{failure_header(it)};" }, *functions.map { function_declaration(it) },
+                              *blocks.map { block_function_declaration(*it) }]
+              [*declarations, *failures.flat_map { failure_lines(it) }, *functions.flat_map { function_lines(it) },
+               *blocks.flat_map { block_function_lines(*it) }]
             end
 
             # Each class whose instances the program creates has its own struct, and so does each pair of types of the
@@ -475,6 +488,27 @@ module BareRuby
               function_definitions.each { @names[it] = numbered(function_name(it.name)) }
             end
 
+            # Each yield passes a block its own number of arguments, so the calls of one block may reach several
+            # C++ functions, one for each set of the parameters that take a value.
+            def named_block_functions
+              @block_names = {}.compare_by_identity
+              block_functions.each do |literal, binding|
+                (@block_names[literal] ||= {})[binding.variant] = numbered("block")
+              end
+            end
+
+            def block_functions
+              yields = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
+              reached = yields.select { @reachable_code.visited?(it) }
+              bindings = reached.flat_map { |node| called_literals(node).map { [it, BlockBinding.new(node, it)] } }
+              bindings.uniq { |literal, binding| [literal, binding.variant] }
+            end
+
+            # InferTypes may leave the blocks of copies that are no longer in the tree among the callees.
+            def called_literals(node) = node.callees.select { @literals.key?(it) && accepts?(it, node) }
+
+            def accepts?(literal, node) = @reachable_code.accepts?(literal, chain(node.arguments).map(&:name))
+
             def add_storages
               nodes = descendants(@root.programs)
               nodes.select { any_kind?(it, NAMED_DEFINITIONS) }.each { add_class(it) }
@@ -576,16 +610,42 @@ module BareRuby
               return [self_variable(method.body.after), *parameters(method).map(&:variable)] if native?(method)
 
               passed = parameters(method).map(&:variable).select { @passed_variables.key?(it) }
-              [self_variable(method.body.after), *variables(method.region_parameters), *passed]
+              [self_variable(method.body.after), *variables(method.region_parameters), *passed, *block_variable(method)]
             end
+
+            def block_variable(method) = chain(method.block_parameter).map(&:variable)
 
             def native?(method) = method.kind == :native_def
 
             def parameter_variables(method) = bound_variables(method).reject { valueless?(it.type) }
 
-            def function_header(method, parameters)
+            def function_header(method, parameters, name = @names.fetch(method))
               attribute = "[[noreturn]] " if method.return_variable.type == :never
-              "#{attribute}#{return_type(method)} #{@names.fetch(method)}(#{parameters.join(", ")})"
+              "#{attribute}#{return_type(method)} #{name}(#{parameters.join(", ")})"
+            end
+
+            def block_function_declaration(literal, binding)
+              types = block_parameters(binding).map { parameter_type(it) }
+              "#{function_header(literal, types, block_name(literal, binding))};"
+            end
+
+            def block_parameters(binding) = binding.arguments.keys.reject { valueless?(it.type) }
+
+            def block_name(literal, binding) = @block_names.fetch(literal).fetch(binding.variant)
+
+            def block_function_lines(literal, binding)
+              @areas = []
+              parameters = name_variables(block_parameters(binding)).map { "#{parameter_type(it)} #{@names[it]}" }
+              lines = block_body_lines(literal, binding)
+              ["#{function_header(literal, parameters, block_name(literal, binding))} {", *lines, "}"]
+            end
+
+            def block_body_lines(literal, binding)
+              scope = literal.body.after
+              type = literal.return_variable.type
+              destination = [:return, type] unless valueless?(type)
+              variables = variables(scope.variables) - [*binding.arguments.keys, literal.return_variable]
+              scope_lines(scope, variables, "  ") { body_lines(scope.body, destination, "  ") }
             end
 
             def function_lines(method)
@@ -1351,7 +1411,10 @@ module BareRuby
             end
 
             def variable_name(variable)
-              variable.name || (variable.sub_code_block_name == :variables ? "forwarded" : "region")
+              return variable.name if variable.name
+              return "region" unless variable.sub_code_block_name == :variables
+
+              proc?(variable.type) ? "block" : "forwarded"
             end
 
             # A variable that only unreachable statements assign may have no type.
@@ -1423,6 +1486,7 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode |
                  Compiler::ASTIR::BareRubyAST::CallNode | Compiler::ASTIR::BareRubyAST::SuperNode |
+                 Compiler::ASTIR::BareRubyAST::YieldNode |
                  Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
                  Compiler::ASTIR::BareRubyAST::SingletonClassNode | Compiler::ASTIR::BareRubyAST::ArrayNode |
                  Compiler::ASTIR::BareRubyAST::RangeNode | Compiler::ASTIR::BareRubyAST::BeginNode
@@ -1434,7 +1498,8 @@ module BareRuby
               end
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength, Metrics/PerceivedComplexity -- one case writes every kind of expression
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case writes every kind of expression
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case writes every kind of expression
             def expression(node)
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode then node.value.to_s
@@ -1452,7 +1517,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then read_instance_variable(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
-              in Compiler::ASTIR::BareRubyAST::SuperNode then lowered_call(node, nil, value_used: true).last
+              in Compiler::ASTIR::BareRubyAST::SuperNode | Compiler::ASTIR::BareRubyAST::YieldNode
+                lowered_call(node, nil, value_used: true).last
               in _ if any_kind?(node, LITERALS) then lowered_literal(node, nil).last
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then lowered_primitive(node, nil).last
               in Compiler::ASTIR::BareRubyAST::IfNode then if_expression(node)
@@ -1755,10 +1821,22 @@ module BareRuby
             end
 
             def invocation(node, callee, codes)
-              codes = codes.merge(chain(node.region_arguments).to_h { [it.parameter, region_code(it.region)] })
+              codes = { **codes, **region_codes(node), **block_codes(node, callee) }
               arguments = parameter_variables(callee).map { codes.fetch(it) { @names.fetch(@self_variable) } }
               function = native?(callee) ? @native_headers.function_name(callee) : "::BareRuby::aot::#{@names.fetch(callee)}"
               "#{function}(#{arguments.join(", ")})"
+            end
+
+            def region_codes(node)
+              chain(node.region_arguments).to_h { [it.parameter, region_code(it.region)] }
+            end
+
+            def block_codes(node, callee)
+              block_variable(callee).reject { valueless?(it.type) }.to_h { [it, block_code(node)] }
+            end
+
+            def block_code(node)
+              "::BareRuby::Proc{#{@literals.fetch(node.block.after)}, nullptr}"
             end
 
             # A chain written inside an expression has no line for the declaration of its region, so the region is
@@ -2420,9 +2498,32 @@ module BareRuby
                 [new_instance_lines(node, indent), (region_code(region) if value_used)]
               in _ if block_query?(node) then [[], block_query_code(node)]
               in Compiler::ASTIR::BareRubyAST::SuperNode then lowered_super(node, indent, value_used:)
+              in Compiler::ASTIR::BareRubyAST::YieldNode then lowered_yield(node, indent)
               in _ if skipped_call?(node) then lowered(node.receiver.before, indent)
               else lowered_method_call(node, indent, value_used:)
               end
+            end
+
+            def lowered_yield(node, indent)
+              arguments = argument_operands(node)
+              literal = called_literals(node).first
+              binding = BlockBinding.new(node, literal)
+              lines, codes, evaluations = lowered_operands(arguments, indent, dropped_values(arguments, binding))
+              [lines, comma_code([*evaluations, block_call_code(literal, binding, codes)])]
+            end
+
+            # Ruby evaluates the arguments that no parameter takes too.
+            def dropped_values(arguments, binding)
+              taken = binding.arguments.each_value.map { it.value.before }
+              arguments.map(&:first).reject { |value| pure?(value) || taken.any? { it.equal?(value) } }
+            end
+
+            def block_call_code(literal, binding, codes)
+              arguments = block_parameters(binding).map do |variable|
+                value = binding.arguments.fetch(variable).value.before
+                argument_code(codes.fetch(value), expression_type(value), variable.type)
+              end
+              "::BareRuby::aot::#{block_name(literal, binding)}(#{arguments.join(", ")})"
             end
 
             def block_query?(node)

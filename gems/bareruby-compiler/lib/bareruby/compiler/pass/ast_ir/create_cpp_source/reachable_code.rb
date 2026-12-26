@@ -35,6 +35,8 @@ module BareRuby
 
             def completes?(node) = !@incomplete.key?(node)
 
+            def accepts?(definition, names) = mismatch(definition, names).nil?
+
             def skipped?(terminal) = terminal.reachable == false || @skipped.key?(terminal)
 
             private
@@ -467,8 +469,6 @@ module BareRuby
             end
 
             def default?(parameter) = !parameter.value.after.terminal?
-
-            def accepts?(definition, names) = mismatch(definition, names).nil?
 
             def mismatch(definition, names)
               range = positional_range(definition)
