@@ -24,8 +24,7 @@ module BareRuby
               statements = new_statements(@call.type)
               add_environment(statements, move_variables, @definition)
               replacements = replace_yields(statements)
-              writes.each { statements.body.insert_before(it) }
-              move_chain(callee_scope.body, statements.body)
+              [*writes, *body_statements(@definition)].each { statements.body.insert_before(it) }
               update_references(statements, replacements)
               statements
             end
@@ -146,7 +145,7 @@ module BareRuby
               body = new_statements(block.return_variable.type)
               add_environment(body, block_variables(block), block)
               retarget_jumps(block, body, statements)
-              [*block_writes(yield_node, block), *block_statements(block)].each { body.body.insert_before(it) }
+              [*block_writes(yield_node, block), *body_statements(block)].each { body.body.insert_before(it) }
               move_block_variables(block)
               body
             end
@@ -201,8 +200,8 @@ module BareRuby
               values.empty? ? [nil_node] : values
             end
 
-            def block_statements(block)
-              statements = detach_chain(block.body.after.body)
+            def body_statements(definition)
+              statements = detach_chain(definition.body.after.body)
               statements.empty? ? [nil_node] : statements
             end
 
@@ -353,11 +352,6 @@ module BareRuby
             end
 
             def detach_chain(terminal) = nodes(terminal).map(&:detach)
-
-            def move_chain(from_terminal, to_terminal)
-              detach_chain(from_terminal).each { to_terminal.insert_before(it) }
-              nil
-            end
           end
         end
       end
