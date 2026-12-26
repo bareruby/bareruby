@@ -1201,9 +1201,8 @@ module BareRuby
               @mismatched_callees << [call, :callee] if callee && !parameters
               @mismatched_callees << [call, :nil_callee] if call.nil_callee && !nil_parameters
               if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
-                deferred = [callee, call.nil_callee].compact.any? do |reached|
-                  (reached in { kind: :builtin_def, name: :proc | :lambda }) || keeps_block?(reached)
-                end
+                deferred = (callee && keeps_block?(value_type, rows.first)) ||
+                           (call.nil_callee && keeps_block?(:nil, nil_rows.first))
                 retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
                 infer_block(block, deferred)
               end
@@ -1284,7 +1283,7 @@ module BareRuby
               mismatched = callee && !parameters
               @mismatched_callees << [super_node, :callee] if mismatched
               if block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
-                deferred = (callee in { kind: :builtin_def, name: :proc | :lambda }) || (callee && keeps_block?(callee))
+                deferred = callee && keeps_block?(self_type, rows.first)
                 retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
                 infer_block(block, deferred)
               end
@@ -1945,7 +1944,7 @@ module BareRuby
               key = instance_key(self_type, arguments)
               receives_block = rows && !rows.first.block_parameter.after.terminal?
               passed_type = block_type || :nil
-              key = [*key, block_key(rows.first, passed_type)] if key && receives_block
+              key = [*key, block_key(self_type, rows.first, passed_type)] if key && receives_block
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               callee =
                 if rows&.first&.kind == :native_def then select_row(rows, self_type, positional_types)
@@ -1963,24 +1962,47 @@ module BareRuby
               [callee, parameters]
             end
 
-            def block_key(method_definition, block_type)
+            def block_key(self_type, method_definition, block_type)
               return [] if block_type == :nil
               return [nil, nil] unless proc_type?(block_type)
 
               base = non_nil_type(block_type)
               strict = proc_members(base).any? { lambda_literal?(it) || !it.keyword_parameters.after.terminal? }
-              return [proc_origins(block_type)] if strict || keeps_block?(method_definition)
+              return [proc_origins(block_type)] if strict || keeps_block?(self_type, method_definition)
 
               parameter_types, _keyword_types, return_type = proc_parts(base)
               [parameter_types.size, proc_signature(return_type)]
             end
 
-            # The name alone does not decide, because a block that & passes on can reach a method that stores it.
-            def keeps_block?(method_definition)
+            # The name alone does not decide, because & and super can pass the block on to a method that stores it.
+            # A super alone does not decide either, because the class of the receiver decides which method it reaches.
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity -- one method checks each way a block outlives the call and follows super to the next method
+            def keeps_block?(self_type, method_definition)
+              return true if method_definition in { kind: :builtin_def, name: :proc | :lambda }
+
               parameter = method_definition.block_parameter.after
               return false if parameter.terminal?
+              return true if parameter.variable.name
+              return true if reads_variable?(method_definition.body.after, parameter.variable)
+              return false unless inherits_block?(method_definition)
 
-              !parameter.variable.name.nil? || reads_variable?(method_definition.body.after, parameter.variable)
+              name = method_definition.name
+              owner, = @definitions.find { |_, entry| entry[:methods][name]&.any? { it.equal?(method_definition) } }
+              rows = lookup_method(self_type, name, after: owner)
+              !rows.nil? && keeps_block?(self_type, rows.first)
+            end
+
+            def inherits_block?(node)
+              return true if node.is_a?(Compiler::ASTIR::BareRubyAST::SuperNode) && node.block.after.terminal?
+
+              node.sub_code_blocks.each_value.any? do |terminal_node|
+                child = terminal_node.after
+                until child.terminal? ||
+                      (!child.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) && inherits_block?(child))
+                  child = child.after
+                end
+                !child.terminal?
+              end
             end
 
             def reads_variable?(node, variable)
