@@ -91,10 +91,13 @@ module BareRuby
               namespace = namespace_lines
               regions = region_lines(@root.programs, "  ")
               main = ["int main() {", "  ::BareRuby::aot::Object main_object{};", *regions, *program_block_lines, "}"]
-              "#{[*include_lines, "", *namespace, "", *main].join("\n")}\n"
+              "#{[*include_lines, "", *symbol_table_lines, *namespace, "", *main].join("\n")}\n"
             end
 
             def arrays? = capacities.any?
+
+            # The functions written by hand read the names, and the generated code uses the IDs alone.
+            def symbols? = symbol_names.any? || @native_headers.symbols?
 
             # The functions written by hand read and write the data members of these structs.
             def objects_header
@@ -107,6 +110,21 @@ module BareRuby
             end
 
             private
+
+            def symbol_names
+              @symbol_names ||= begin
+                symbols = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::SymbolNode)
+                symbols.to_h { [it.id, it.value.name] }.sort.map(&:last)
+              end
+            end
+
+            # The ID of a symbol is the index of its name. ID 0 stands for nil and has no name.
+            def symbol_table_lines
+              return [] unless symbols?
+
+              entries = ["", *symbol_names].map { "  {#{string_literal(it)}, #{it.bytesize}}," }
+              ["const ::BareRuby::SymbolName BareRuby::symbol_names[] = {", *entries, "};", ""]
+            end
 
             # The region of an array has room for the elements of its literal, which a method may write into a region
             # that its callers pass.
@@ -140,7 +158,8 @@ module BareRuby
 
             def include_lines
               exceptions = raises?
-              provided = ["nilable.hpp", *("exception.hpp" if exceptions), *("array.hpp" if arrays?)]
+              provided = ["nilable.hpp", *("exception.hpp" if exceptions), *("array.hpp" if arrays?),
+                          *("symbol_table.hpp" if symbols?)]
               names = [*provided, *@native_headers.names]
               standard = ["#include <cstdint>", *("#include <exception>" if @terminates && !exceptions)]
               [*standard, *names.map { "#include \"#{it}\"" }]
@@ -1339,6 +1358,7 @@ module BareRuby
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode then node.value.bit_length < 32 ? :Int32 : :Int64
               in Compiler::ASTIR::BareRubyAST::FloatNode then :Float
+              in Compiler::ASTIR::BareRubyAST::SymbolNode then :Symbol
               in Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode then :Bool
               in Compiler::ASTIR::BareRubyAST::NilNode | Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then :nil
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode | Compiler::ASTIR::BareRubyAST::IfNode |
@@ -1367,6 +1387,7 @@ module BareRuby
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode then node.value.to_s
               in Compiler::ASTIR::BareRubyAST::FloatNode then "#{node.value}f"
+              in Compiler::ASTIR::BareRubyAST::SymbolNode then "#{node.id}u"
               in Compiler::ASTIR::BareRubyAST::TrueNode then "true"
               in Compiler::ASTIR::BareRubyAST::FalseNode then "false"
               in Compiler::ASTIR::BareRubyAST::NilNode | Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then nil
@@ -2371,7 +2392,7 @@ module BareRuby
               case node
               in Compiler::ASTIR::BareRubyAST::IntegerNode | Compiler::ASTIR::BareRubyAST::FloatNode |
                  Compiler::ASTIR::BareRubyAST::TrueNode | Compiler::ASTIR::BareRubyAST::FalseNode |
-                 Compiler::ASTIR::BareRubyAST::NilNode then true
+                 Compiler::ASTIR::BareRubyAST::NilNode | Compiler::ASTIR::BareRubyAST::SymbolNode then true
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode
                 node.variable.name == :self || valueless?(node.type)
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode

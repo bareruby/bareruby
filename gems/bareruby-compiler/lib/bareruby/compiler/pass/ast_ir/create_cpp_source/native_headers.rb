@@ -32,6 +32,8 @@ module BareRuby
 
             def names = @rows.map { file_name(it) }.uniq
 
+            def symbols? = @rows.any? { |row| variables(row).any? { it.type == :Symbol } }
+
             def function_name(row) = "::#{namespace(row)}::#{row.function}"
 
             private

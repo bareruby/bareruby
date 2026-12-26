@@ -15756,5 +15756,132 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
     end
+
+    context "with symbols whose names a native method reads" do
+      let(:source) { <<~'RUBY' }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { symbol: Symbol }
+          Primitive.native_def :picked, function: :picked, returns: Symbol, parameters: { symbol: Symbol }
+        end
+        def pick(first) = first ? :ready : :"\"a\\\n\0001é"
+        kept = :ready
+        show(kept)
+        show(pick(true))
+        show(pick(false))
+        show(picked(:[]=))
+      RUBY
+
+      let(:expected_text) { <<~'CPP' }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "symbol_table.hpp"
+        #include "main.native.hpp"
+
+        const ::BareRuby::SymbolName BareRuby::symbol_names[] = {
+          {"", 0},
+          {"ready", 5},
+          {"\042a\134\012\0001\303\251", 8},
+          {"[]=", 3},
+        };
+
+        namespace BareRuby::aot {
+        struct Object {};
+        uint32_t pick_1(::BareRuby::aot::Object*, bool);
+        uint32_t pick_1(::BareRuby::aot::Object* self_2, bool first_3) {
+          if (first_3) {
+            return 1u;
+          } else {
+            return 2u;
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_4{&main_object};
+            uint32_t kept_5{};
+            kept_5 = 1u;
+            ::BareRuby::Object::show(kept_5);
+            ::BareRuby::Object::show(::BareRuby::aot::pick_1(self_4, true));
+            ::BareRuby::Object::show(::BareRuby::aot::pick_1(self_4, false));
+            ::BareRuby::Object::show(::BareRuby::Object::picked(3u));
+          }
+        }
+      CPP
+
+      let(:expected_table) { <<~CPP }
+        #pragma once
+        #include <cstdint>
+        namespace BareRuby {
+        struct SymbolName {
+          const char* bytes;
+          uint32_t length;
+        };
+        extern const SymbolName symbol_names[];
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include "symbol_table.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(uint32_t symbol) {
+          const BareRuby::SymbolName& name = BareRuby::symbol_names[symbol];
+          std::printf("%u", symbol);
+          for (uint32_t index = 0; index < name.length; index++) {
+            std::printf(" %d", static_cast<unsigned char>(name.bytes[index]));
+          }
+          std::printf("\\n");
+        }
+        uint32_t BareRuby::Object::picked(uint32_t symbol) { return symbol; }
+      CPP
+
+      let(:expected_output) { <<~TEXT }
+        1 114 101 97 100 121
+        1 114 101 97 100 121
+        2 34 97 92 10 0 49 195 169
+        3 91 93 61
+      TEXT
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(files.fetch("symbol_table.hpp")).to eq(expected_table) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
+    end
+
+    context "with a native method that takes a symbol in a program without symbols" do
+      let(:source) { <<~RUBY }
+        class Symbol
+          Primitive.native_def :==, function: :eq_ovl_symbol, returns: Bool, parameters: { self: Symbol, other: Symbol }
+        end
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "symbol_table.hpp"
+        #include "main.native.hpp"
+
+        const ::BareRuby::SymbolName BareRuby::symbol_names[] = {
+          {"", 0},
+        };
+
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_1{&main_object};
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
   end
 end
