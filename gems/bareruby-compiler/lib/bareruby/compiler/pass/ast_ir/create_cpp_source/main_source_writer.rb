@@ -2021,10 +2021,16 @@ module BareRuby
               return argument_code(codes[value], expression_type(value), type) if value
 
               literal = node.block.after
-              return "::BareRuby::Proc{}" if literal.terminal?
+              return forwarded_block_code(node) if literal.terminal?
 
               environment = literal.environment ? @names.fetch(literal.environment) : "nullptr"
               "::BareRuby::Proc{#{@literals.fetch(literal)}, #{environment}}"
+            end
+
+            # A super without a block of its own hands on the block of the method around it.
+            def forwarded_block_code(node)
+              handed = node.is_a?(Compiler::ASTIR::BareRubyAST::SuperNode) && !valueless?(method_block(node)&.type)
+              handed ? passed_block_code(node) : "::BareRuby::Proc{}"
             end
 
             def block_value(node)
