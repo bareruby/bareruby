@@ -2160,11 +2160,11 @@ module BareRuby
               handled = @handled
               @handled = []
               _, raised = collect_completions do
-                with_current_types([scope.variables.after, *parameters.map(&:variable)]) do
-                  parameters.each do |parameter|
-                    supplied = bound_types.any? { it.first.equal?(parameter.variable) }
-                    next if supplied || parameter.value.after.terminal?
-
+                omitted = parameters.reject do |candidate|
+                  candidate.value.after.terminal? || bound_types.any? { it.first.equal?(candidate.variable) }
+                end
+                with_current_types([scope.variables.after, *(parameters - omitted).map(&:variable)]) do
+                  omitted.each do |parameter|
                     type = infer_statements(parameter.value)
                     value_type = type == :never ? :nil : type
                     @current_types[parameter.variable] = value_type

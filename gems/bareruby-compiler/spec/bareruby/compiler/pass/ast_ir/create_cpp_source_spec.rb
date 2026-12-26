@@ -803,6 +803,48 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(gxx_errors(files)).to be_empty }
     end
 
+    context "with default values that read parameters before their values" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+          Primitive.native_def :show, function: :show_nil, returns: nil, parameters: { value: nil }
+          def pick(a, x = 7, y = 8) = y
+          def unused(x) = x
+        end
+        class Integer
+          def pick(a, x = super, y = 5) = x
+          def unused(x = super(x)) = 6
+        end
+        def own(x = x) = x
+        def keyword(k: k) = k
+        def before(x = (y = x; 3)) = y
+        def after(x = (y = x; 3)) = x
+        def chosen(x = (x || 4)) = x
+        show(own)
+        show(own(1))
+        show(keyword)
+        show(before)
+        show(before(2))
+        show(after)
+        show(chosen)
+        show(5.pick(1))
+        show(5.unused)
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        void BareRuby::Object::show_nil() { std::printf("nil\\n"); }
+      CPP
+
+      let(:expected_text) { "nil\n1\nnil\nnil\nnil\n3\n4\nnil\n6\n" }
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_text) }
+    end
+
     context "with methods that forward positional and keyword arguments" do
       let(:source) { <<~RUBY }
         class BasicObject

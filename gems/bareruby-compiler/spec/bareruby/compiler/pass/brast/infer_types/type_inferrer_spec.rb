@@ -24702,6 +24702,74 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       end
     end
 
+    context "with a default value that is its own parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(x = x) = x
+        m
+      RUBY
+
+      let(:reads) { nodes_of_kind(tree, :local_variable_read) }
+
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[nil nil]) }
+    end
+
+    context "with a default value of a keyword parameter that is its own parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(k: k) = k
+        m
+      RUBY
+
+      let(:reads) { nodes_of_kind(tree, :local_variable_read) }
+
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[nil nil]) }
+    end
+
+    context "with a default value that reads its own parameter before the value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(x = (y = x; 3))
+          x
+          y
+        end
+        m
+      RUBY
+
+      let(:reads) { nodes_of_kind(tree, :local_variable_read) }
+      let(:method_scope) { children(statements.fetch(2), :body).fetch(0) }
+      let(:variables) { children(method_scope, :variables).select { %i[x y].include?(it[:fields].fetch(:name)) } }
+
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[nil Int32 nil]) }
+      it { expect(variables.map { it[:fields].fetch(:type) }).to eq(%i[Int32? nil]) }
+    end
+
+    context "with a default value that assigns its own parameter in a branch before it reads it" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(c, x = (x = 1 if c; y = x; 3)) = y
+        m(true)
+      RUBY
+
+      let(:reads) { nodes_of_kind(tree, :local_variable_read) }
+
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[Bool Int32? Int32?]) }
+    end
+
+    context "with a super in a default value that passes its own parameter and the one after it" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          def m(a, x = 7, y = 8) = 9
+        end
+        class Integer
+          def m(a, x = super, y = 5) = x
+        end
+        5.m(1)
+      RUBY
+
+      let(:super_node) { nodes_of_kind(tree, :super).fetch(0) }
+      let(:reads) { nodes_of_kind(super_node, :local_variable_read) }
+
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[Int32 nil nil]) }
+      it { expect(super_node[:fields].fetch(:type)).to eq(:Int32) }
+    end
+
     context "with a method whose body ends with an if whose branches both return an integer" do
       let(:source) { <<~RUBY }
         #{prelude}def m(t)
