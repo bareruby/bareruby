@@ -506,8 +506,11 @@ module BareRuby
             def failing_value(class_name, type)
               return failure_code(class_name) if valueless?(type)
 
-              "(#{failure_code(class_name)}, #{instance?(type) ? "nullptr" : "#{cpp_type(type)}{}"})"
+              default_after(failure_code(class_name), type)
             end
+
+            # Gives a value to a C++ expression that never completes, since its place needs one.
+            def default_after(code, type) = "(#{code}, #{instance?(type) ? "nullptr" : "#{cpp_type(type)}{}"})"
 
             def check_code(passes, class_name) = "(#{passes} ? static_cast<void>(0) : #{failure_code(class_name)})"
 
@@ -2643,23 +2646,43 @@ module BareRuby
 
             def lowered_yield(node, indent)
               arguments = argument_operands(node)
-              literal = called_literals(node).first
-              binding = BlockBinding.new(node, literal)
-              lines, codes, evaluations = lowered_operands(arguments, indent, dropped_values(arguments, binding))
-              [lines, comma_code([*evaluations, block_call_code(node, literal, codes)])]
+              literals = called_literals(node)
+              lines, codes, evaluations = lowered_operands(arguments, indent, reread_values(node, arguments, literals))
+              calls = literals.map { block_call_code(node, it, codes) }
+              [lines, comma_code([*evaluations, chosen_block_code(node, literals, calls)])]
             end
 
-            # Ruby evaluates the arguments that no parameter takes too.
-            def dropped_values(arguments, binding)
-              taken = binding.taken.map { it.value.before }
-              arguments.map(&:first).reject { |value| pure?(value) || taken.any? { it.equal?(value) } }
+            # Ruby evaluates the arguments that no parameter takes too, and evaluates all of them before it chooses the
+            # block.
+            def reread_values(node, arguments, literals)
+              values = arguments.map(&:first).reject { pure?(it) }
+              return values if literals.size > 1
+
+              taken = BlockBinding.new(node, literals.first).taken.map { it.value.before }
+              values.reject { |value| taken.any? { it.equal?(value) } }
+            end
+
+            def chosen_block_code(node, literals, calls)
+              block = @names.fetch(node.block_parameter)
+              *tested, last = literals.zip(calls)
+              return last.last if tested.empty?
+
+              tests = tested.map { |literal, code| "#{block}.literal == #{@literals.fetch(literal)} ? #{code} : " }
+              "(#{tests.join}#{last.last})"
             end
 
             def block_call_code(node, literal, codes)
               binding = BlockBinding.new(node, literal)
               arguments = binding.array_type ? codes.values : parameter_codes(binding, codes)
               arguments.unshift(environment_argument(node, literal)) if literal.environment
-              "::BareRuby::aot::#{block_name(literal, binding)}(#{arguments.join(", ")})"
+              code = "::BareRuby::aot::#{block_name(literal, binding)}(#{arguments.join(", ")})"
+              block_result_code(code, literal.return_variable.type, node.type)
+            end
+
+            def block_result_code(code, type, yield_type)
+              return code if valueless?(yield_type)
+
+              type == :never ? default_after(code, yield_type) : convert(code, type, yield_type)
             end
 
             def parameter_codes(binding, codes)
