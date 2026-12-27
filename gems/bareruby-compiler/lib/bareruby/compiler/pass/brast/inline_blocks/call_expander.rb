@@ -74,10 +74,17 @@ module BareRuby
               receiver_write = write(callee_scope.variables.after, receiver_values)
               # A parameter counts as left out once its argument leaves the call, so the defaults come first.
               defaults = [*nil_writes(locals), *default_writes]
-              arguments = detach_chain(@call.arguments)
-              argument_writes = arguments.map { write(duplicated(it.parameter), detach_chain(it.value)) }
-              [receiver_write, *argument_writes, *defaults]
+              writes = [receiver_write, *argument_writes]
+              move_failures(writes.last)
+              [*writes, *defaults]
             end
+
+            def argument_writes
+              detach_chain(@call.arguments).map { write(duplicated(it.parameter), detach_chain(it.value)) }
+            end
+
+            # Ruby raises NoMethodError for a nil receiver after it evaluated the arguments.
+            def move_failures(last_write) = detach_chain(@call.failures).each { last_write.failures.insert_before(it) }
 
             def duplicated(variable)
               index = nodes(@call.callee.body.after.variables).index { it.equal?(variable) }

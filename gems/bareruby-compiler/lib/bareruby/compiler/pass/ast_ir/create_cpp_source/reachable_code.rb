@@ -20,8 +20,7 @@ module BareRuby
 
             def trace
               chain(@root.programs).all? { reach(it) }
-              created = chain(@root.failures).select { it.callee && it.failure_class.nil? }
-              created.each { reach_method(it.callee, []) }
+              reach_failures
               # A failure in the method that a call reaches also leaves the type undecided, so that failure comes first.
               stop(@undetermined, "cannot determine the return type of '#{@undetermined.name}'") if @undetermined
 
@@ -51,9 +50,15 @@ module BareRuby
               nodes
             end
 
+            def reach_failures
+              raises = chain(@root.failures).map { it.body.after.body.before }
+              raises.select { it.callee && it.failure_class.nil? }.each { reach_method(it.callee, []) }
+            end
+
             def declaration?(node)
               node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) ||
-                node.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
+                node.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode) ||
+                node.is_a?(Compiler::ASTIR::BareRubyAST::FailureNode)
             end
 
             def reach(node)

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "node_base"
+require_relative "sub_code_block_terminal_node"
 
 module BareRuby
   module Compiler
@@ -15,9 +16,12 @@ module BareRuby
             @name = name
             @type = nil
             @owners = nil
+            @sub_code_blocks = { failures: SubCodeBlockTerminalNode.new(self, :failures) }
           end
 
-          def deconstruct_keys(_keys) = { span:, name:, type:, owners: }
+          def failures = @sub_code_blocks[:failures]
+
+          def deconstruct_keys(_keys) = { span:, failures:, name:, type:, owners: }
         end
       end
     end

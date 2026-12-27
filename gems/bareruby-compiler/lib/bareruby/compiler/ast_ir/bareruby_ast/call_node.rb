@@ -31,7 +31,8 @@ module BareRuby
               block: SubCodeBlockTerminalNode.new(self, :block),
               nil_argument_paths: SubCodeBlockTerminalNode.new(self, :nil_argument_paths),
               region_arguments: SubCodeBlockTerminalNode.new(self, :region_arguments),
-              region_holders: SubCodeBlockTerminalNode.new(self, :region_holders)
+              region_holders: SubCodeBlockTerminalNode.new(self, :region_holders),
+              failures: SubCodeBlockTerminalNode.new(self, :failures)
             }
           end
 
@@ -41,10 +42,12 @@ module BareRuby
           def nil_argument_paths = @sub_code_blocks[:nil_argument_paths]
           def region_arguments = @sub_code_blocks[:region_arguments]
           def region_holders = @sub_code_blocks[:region_holders]
+          def failures = @sub_code_blocks[:failures]
 
+          # rubocop:disable-next Metrics/AbcSize -- one entry gives each field of the node
           def deconstruct_keys(_keys)
             { span:, receiver:, name:, arguments:, block:, nil_argument_paths:, region_arguments:,
-              region_holders:, safe_navigation:, forwarding:, attribute_write:, callee:, nil_callee:,
+              region_holders:, failures:, safe_navigation:, forwarding:, attribute_write:, callee:, nil_callee:,
               failure_class:, nil_failure_class:, type:, received_region: }
           end
 

@@ -469,6 +469,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.received_region).to equal(copied_referenced) }
       end
 
+      context "with the callee of a FailureNode" do
+        let(:referencing) { ast::FailureNode.new(span:, callee: referenced) }
+
+        it { expect(copied_referencing.callee).to equal(copied_referenced) }
+      end
+
+      context "with the region that a FailureNode receives" do
+        let(:referencing) { ast::FailureNode.new(span:, callee: nil).tap { it.received_region = referenced } }
+
+        it { expect(copied_referencing.received_region).to equal(copied_referenced) }
+      end
+
       context "with the region of an InterpolatedStringNode" do
         let(:referencing) { ast::InterpolatedStringNode.new(span:).tap { it.region = referenced } }
 

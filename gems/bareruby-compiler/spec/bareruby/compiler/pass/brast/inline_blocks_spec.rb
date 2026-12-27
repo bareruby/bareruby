@@ -394,6 +394,45 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(statements.fetch(5)[:kind]).to eq(:call) }
     end
 
+    context "with a call that passes an argument and a block to a receiver that may be nil and has no method for nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+        end
+        class NoMethodError < Exception
+        end
+        class Integer
+          def m(a) = yield(a)
+        end
+        def v(t) = t ? 1 : nil
+        v(true).m(2) { |a| a }
+      RUBY
+
+      let(:writes) { children(statements.fetch(6), :body).first(2) }
+      let(:failure_ids) { children(tree, :failures).map { it.fetch(:id) } }
+      let(:callees) { writes.map { |write| children(write, :failures).map { it[:fields].fetch(:callee) } } }
+
+      it { expect(callees).to match([[], failure_ids]) }
+    end
+
+    context "with a call that passes only a block to a receiver that may be nil and has no method for nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+        end
+        class NoMethodError < Exception
+        end
+        class Integer
+          def m = yield
+        end
+        def v(t) = t ? 1 : nil
+        v(true).m { 2 }
+      RUBY
+
+      let(:receiver_write) { children(statements.fetch(6), :body).fetch(0) }
+      let(:failure_ids) { children(tree, :failures).map { it.fetch(:id) } }
+
+      it { expect(children(receiver_write, :failures).map { it[:fields].fetch(:callee) }).to match(failure_ids) }
+    end
+
     context "with a safe navigation call that passes a block" do
       let(:source) { <<~RUBY }
         #{prelude}class Integer

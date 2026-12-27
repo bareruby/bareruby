@@ -54,7 +54,8 @@ module BareRuby
               case node
               when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
                    Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode,
-                   Compiler::ASTIR::BareRubyAST::ProcCallNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+                   Compiler::ASTIR::BareRubyAST::ProcCallNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode,
+                   Compiler::ASTIR::BareRubyAST::FailureNode
                 true
               else false
               end
