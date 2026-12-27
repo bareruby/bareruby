@@ -17,6 +17,12 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
             ].freeze
 
+            RECEIVERS = [
+              Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
+              Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::WhileNode,
+              Compiler::ASTIR::BareRubyAST::UntilNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+            ].freeze
+
             # The type of each instance variable, found by the type of its object and its name.
             attr_reader :member_types
 
@@ -40,7 +46,7 @@ module BareRuby
 
             def moves(owner) = moved(chain(owner.moved_regions))
 
-            # A method or a loop moves its objects into this region. A block does not move the ones that it creates.
+            # The writer moves the objects that these calls and loops receive into this region.
             def room?(region) = @rooms.key?(region)
 
             # A constant, a class variable, a global variable or an instance variable of a class keeps an object that
@@ -71,8 +77,8 @@ module BareRuby
             end
 
             def rooms
-              owners = @nodes.grep_v(Compiler::ASTIR::BareRubyAST::YieldNode)
-              owners.filter_map { it.received_region if it.respond_to?(:received_region) }
+              owners = @nodes.select { |node| RECEIVERS.any? { node.is_a?(it) } }
+              owners.filter_map(&:received_region)
             end
 
             def types_of_members

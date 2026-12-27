@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "create_cpp_source/array_header"
 require_relative "create_cpp_source/main_source_writer"
 require_relative "create_cpp_source/moving_header"
 require_relative "create_cpp_source/native_headers"
@@ -23,35 +24,6 @@ module BareRuby
               explicit operator Nilable<U>() const { return {present, value}; }
             };
             }
-          CPP
-
-          # The parts are empty unless the program moves arrays.
-          ARRAY_HEADER = <<~CPP
-            #pragma once
-            #include <array>
-            #include <cstdint>
-            %<include>snamespace BareRuby {
-            template <typename T>
-            struct Array%<base>s {
-              T* elements;
-              int32_t length;
-              template <typename Index>
-              T* at(Index index) const {
-                const auto position = index < 0 ? index + length : index;
-                return position >= 0 && position < length ? elements + position : nullptr;
-              }
-            };
-            template <typename T, int32_t Capacity>
-            struct ArrayRegion {
-              std::array<T, Capacity> elements;
-              Array<T> array;
-              Array<T>* assign(const std::array<T, Capacity>& values) {
-                elements = values;
-                array = {%<record>selements.data(), Capacity};
-                return &array;
-              }
-            };
-            %<functions>s}
           CPP
 
           SYMBOL_TABLE_HEADER = <<~CPP
@@ -89,6 +61,7 @@ module BareRuby
             alignas(std::max_align_t) inline unsigned char exception_area[256];
             inline std::size_t exception_top = 0;
             inline const void* handled = nullptr;
+            inline const void* current = nullptr;
             template <typename T>
             T* allocate_exception() {
               std::size_t start = (exception_top + alignof(T) - 1) / alignof(T) * alignof(T);
@@ -98,8 +71,14 @@ module BareRuby
             }
             struct Handling {
               const void* outer = handled;
-              explicit Handling(const void* exception) { handled = exception; }
-              ~Handling() { handled = outer; }
+              const void* outer_current = current;
+              explicit Handling(const void* exception) { handled = current = exception; }
+              ~Handling() { handled = outer; current = outer_current; }
+            };
+            struct Rescued {
+              const void* outer = current;
+              Rescued() { current = nullptr; }
+              ~Rescued() { current = outer; }
             };
             }
           CPP

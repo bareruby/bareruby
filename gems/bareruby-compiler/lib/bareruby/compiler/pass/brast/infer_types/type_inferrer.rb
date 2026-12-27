@@ -1027,7 +1027,6 @@ module BareRuby
                 else false
                 end
               raise_failures([:LocalJumpError], source: node) if orphaned
-              return :never if target.nil?
 
               kind = case node
                      in Compiler::ASTIR::BareRubyAST::ReturnNode then :return
@@ -1386,7 +1385,7 @@ module BareRuby
                 retry_exit.table.reject { |variable, _| inside?(variable, node) }
               end
               join_loop_table(node, retry_tables)
-              endings = exits.flat_map { infer_ensure(node, it) }
+              endings = ensured_exits(node, exits).flat_map { |key, completions| infer_ensure(node, key, completions) }
               normal_endings, transfers = endings.partition { it.kind == :normal }
               transfers.each { route_completion(it) }
               end_tables = normal_endings.map(&:table)
@@ -1404,22 +1403,30 @@ module BareRuby
               :never
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- find the rescue that owns the cleanup before updating the pending exit
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- the pending exit and the local types must use the same copy
-            def infer_ensure(node, completion)
-              rescue_clause = completion.source
-              until rescue_clause.nil? || rescue_clause.equal?(node) ||
-                    (rescue_clause.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode) && rescue_clause.parent.equal?(node))
-                rescue_clause = rescue_clause.parent
+            # A C++ catch clause knows the class of an exception but not which call raised it, so the exceptions of one
+            # class that leave the same chain cannot have a copy of the ensure clause for each call.
+            def ensured_exits(node, exits)
+              exits.group_by do |completion|
+                left = completion.source
+                left = left.parent until left.equal?(node) || left.parent.equal?(node)
+                owner = left.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode) ? left : node
+                place = completion.kind == :exception ? left.sub_code_block_name : completion.source
+                [owner, completion.kind, place, completion.target, completion.exception_class]
               end
-              owner = rescue_clause || node
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- the pending exits and the local types must use the same copy
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- the pending exits and the local types must use the same copy
+            def infer_ensure(node, key, completions)
+              owner = key.first
               chain = owner.equal?(node) ? node.ensure_clause : owner.ensure_clauses
-              return [completion] if chain.after.terminal?
+              return completions if chain.after.terminal?
 
               @ensure_templates[owner] ||= [chain.after.detach, chain]
-              copy = ensure_copy(owner, completion)
+              completion = completions.first
+              copy = ensure_copy(owner, key, completion)
               @inferred[copy] = true
-              @current_types = completion.table.dup
+              @current_types = merge_tables(completions.map(&:table))
               handled = @handled
               @handled = completion.handled.dup
               @handled << [completion.exception_class, true] if completion.kind == :exception
@@ -1428,20 +1435,22 @@ module BareRuby
               @handled = handled
               origins = @transfers.fetch(:origins)
               settled = type != :never && outgoing.none? { it.kind == :pending }
-              outgoing << completion.with(table: @current_types) if settled
-              inherited = origins.fetch(completion, [])
+              inherited = completions.flat_map { origins.fetch(it, []) }
               outgoing.each { origins[it] = (origins.fetch(it, []) + inherited).uniq }
-              outgoing
+              return outgoing unless settled
+
+              left = completions.map { it.with(table: @current_types) }
+              left.zip(completions) { |leaving, arrival| origins[leaving] = origins.fetch(arrival, []) }
+              outgoing + left
             end
 
-            def ensure_copy(node, completion)
+            def ensure_copy(node, key, completion)
               copies = @ensure_copies[node] ||= {}
               template, chain = @ensure_templates.fetch(node)
-              key = completion.to_h.values_at(:kind, :source, :target, :exception_class)
-              copies[key] ||= template.duplicate.tap do |copy|
-                copy.kind, copy.source, copy.target, copy.exception_class = key
-                chain.insert_before(copy)
-              end
+              copy = copies[key] ||= template.duplicate.tap { chain.insert_before(it) }
+              copy.kind, copy.source, copy.target, copy.exception_class =
+                completion.to_h.values_at(:kind, :source, :target, :exception_class)
+              copy
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method matches every exception to the first clause that catches it and infers a copy of the clause for each class
