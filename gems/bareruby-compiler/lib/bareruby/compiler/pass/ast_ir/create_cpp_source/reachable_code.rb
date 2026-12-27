@@ -442,7 +442,7 @@ module BareRuby
               !never?(accepting)
             end
 
-            def destructures?(node, literal) = loose?(literal) && !BlockBinding.new(node, literal).array_type.nil?
+            def destructures?(node, literal) = !BlockBinding.new(node, literal).array_type.nil?
 
             # A block runs only when both the call that passes it and a yield to it are reached, in either order.
             def reach_literal(literal)
@@ -506,7 +506,7 @@ module BareRuby
             def mismatch(definition, names)
               range = positional_range(definition)
               given = names.count(nil)
-              return count_mismatch(given, range) unless loose?(definition) || range.cover?(given)
+              return count_mismatch(given, range) unless BlockBinding.loose?(definition) || range.cover?(given)
               return if definition in { forwarding: true }
 
               keyword_mismatch("missing", missing_keywords(definition, names)) ||
@@ -520,13 +520,6 @@ module BareRuby
 
             def keyword_mismatch(problem, names)
               "#{problem} keyword#{"s" if names.size > 1}: #{names.map(&:inspect).join(", ")}" if names.any?
-            end
-
-            # A block takes any number of positional arguments, unless it is the block of a lambda.
-            def loose?(definition)
-              return false unless definition.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
-
-              !(definition.parent in { callee: { kind: :builtin_def, name: :lambda } })
             end
 
             # The parameters that a forwarding method takes for one call have no span, and another call may pass others.

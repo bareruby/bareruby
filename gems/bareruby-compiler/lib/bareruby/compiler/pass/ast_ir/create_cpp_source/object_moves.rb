@@ -23,6 +23,8 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::UntilNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
             ].freeze
 
+            BLOCK_CALLS = [Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode].freeze
+
             # The type of each instance variable, found by the type of its object and its name.
             attr_reader :member_types
 
@@ -59,7 +61,7 @@ module BareRuby
             # The regions of one candidate are passed together, one for each parameter that has a choice.
             def candidates(call)
               arguments = call.sub_code_blocks[:region_arguments]
-              return [] if arguments.nil? || call.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode)
+              return [] if arguments.nil? || BLOCK_CALLS.any? { call.is_a?(it) }
 
               regions = chain(arguments).group_by(&:parameter).values.select { it.size > 1 }
               regions.map { |choices| choices.map(&:region) }.transpose

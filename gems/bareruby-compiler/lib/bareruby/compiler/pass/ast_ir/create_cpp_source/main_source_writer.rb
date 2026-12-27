@@ -35,7 +35,8 @@ module BareRuby
             ].freeze
             CALLS = [
               Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
-              Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode
+              Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode,
+              Compiler::ASTIR::BareRubyAST::ProcCallNode
             ].freeze
             LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
             CREATIONS = [
@@ -49,6 +50,10 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::StringNode
             ].freeze
             OPERATIONS = [*CALLS, *LITERALS, Compiler::ASTIR::BareRubyAST::PrimitiveCallNode].freeze
+            BLOCK_LITERALS = [Compiler::ASTIR::BareRubyAST::BlockNode, Compiler::ASTIR::BareRubyAST::LambdaNode].freeze
+            # The bodies of these nodes are written in functions of their own.
+            CALLABLES = [Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, *BLOCK_LITERALS].freeze
+            BLOCK_CALLS = [Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode].freeze
             FUNCTION_KINDS = %i[def attr_reader attr_writer].freeze
             INSTANCE_VARIABLES = [
               Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
@@ -239,8 +244,8 @@ module BareRuby
 
             # The number 0 is the one of nil.
             def numbered_literals
-              blocks = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::BlockNode)
-              blocks.select { @reachable_code.visited?(it) }.each.with_index(1).to_h.compare_by_identity
+              literals = descendants(@root.programs).select { any_kind?(it, BLOCK_LITERALS) }
+              literals.select { @reachable_code.visited?(it) }.each.with_index(1).to_h.compare_by_identity
             end
 
             def include_lines
@@ -635,7 +640,7 @@ module BareRuby
               function_definitions.each { @names[it] = numbered(function_name(it.name)) }
             end
 
-            # Each yield passes a block its own number of arguments, so the calls of one block may reach several
+            # Each call passes a block its own number of arguments, so the calls of one block may reach several
             # C++ functions, one for each set of the parameters that take a value.
             def named_block_functions
               @block_names = {}.compare_by_identity
@@ -645,8 +650,8 @@ module BareRuby
             end
 
             def block_functions
-              yields = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
-              reached = yields.select { @reachable_code.visited?(it) }
+              calls = descendants(@root.programs).select { any_kind?(it, BLOCK_CALLS) }
+              reached = calls.select { @reachable_code.visited?(it) }
               bindings = reached.flat_map { |node| called_literals(node).map { [it, BlockBinding.new(node, it)] } }
               bindings.uniq { |literal, binding| [literal, binding.variant] }
             end
@@ -2050,7 +2055,7 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode |
                  Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode |
                  Compiler::ASTIR::BareRubyAST::CallNode | Compiler::ASTIR::BareRubyAST::SuperNode |
-                 Compiler::ASTIR::BareRubyAST::YieldNode |
+                 Compiler::ASTIR::BareRubyAST::YieldNode | Compiler::ASTIR::BareRubyAST::ProcCallNode |
                  Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
                  Compiler::ASTIR::BareRubyAST::SingletonClassNode | Compiler::ASTIR::BareRubyAST::ArrayNode |
                  Compiler::ASTIR::BareRubyAST::RangeNode | Compiler::ASTIR::BareRubyAST::BeginNode
@@ -2059,6 +2064,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)
               in Compiler::ASTIR::BareRubyAST::ReturnNode then :never
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then instance_type(node)
+              # Every Proc has the same C++ type, so this type leaves out the parameters and the value.
+              in Compiler::ASTIR::BareRubyAST::LambdaNode then :"Proc[]"
               end
             end
 
@@ -2081,7 +2088,9 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then read_instance_variable(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
-              in Compiler::ASTIR::BareRubyAST::SuperNode | Compiler::ASTIR::BareRubyAST::YieldNode
+              in Compiler::ASTIR::BareRubyAST::LambdaNode then literal_code(node)
+              in Compiler::ASTIR::BareRubyAST::SuperNode | Compiler::ASTIR::BareRubyAST::YieldNode |
+                 Compiler::ASTIR::BareRubyAST::ProcCallNode
                 lowered_call(node, nil, value_used: true).last
               in _ if any_kind?(node, LITERALS) then lowered_literal(node, nil).last
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then lowered_primitive(node, nil).last
@@ -2416,6 +2425,10 @@ module BareRuby
               literal = node.block.after
               return forwarded_block_code(node) if literal.terminal?
 
+              literal_code(literal)
+            end
+
+            def literal_code(literal)
               environment = literal.environment ? @names.fetch(literal.environment) : "nullptr"
               "::BareRuby::Proc{#{@literals.fetch(literal)}, #{environment}}"
             end
@@ -3125,19 +3138,21 @@ module BareRuby
 
             def receiving?(node) = any_kind?(node, CALLS) && @object_moves.room?(node.received_region)
 
+            # rubocop:disable-next Metrics/CyclomaticComplexity -- one case lowers every kind of call
             def lowered_invocation(node, indent, value_used:)
               case node
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode[region:]
                 [new_instance_lines(node, indent), (region_code(region) if value_used)]
               in _ if block_query?(node) then [[], block_query_code(node)]
+              in _ if proc_creation?(node) then lowered_proc(node, indent, value_used:)
               in Compiler::ASTIR::BareRubyAST::SuperNode then lowered_super(node, indent, value_used:)
-              in Compiler::ASTIR::BareRubyAST::YieldNode then lowered_yield(node, indent)
+              in _ if any_kind?(node, BLOCK_CALLS) then lowered_block_call(node, indent)
               in _ if skipped_call?(node) then lowered(node.receiver.before, indent)
               else lowered_method_call(node, indent, value_used:)
               end
             end
 
-            def lowered_yield(node, indent)
+            def lowered_block_call(node, indent)
               arguments = argument_operands(node)
               literals = reached_literals(node)
               lines, codes, evaluations = lowered_operands(arguments, indent, reread_values(node, arguments, literals))
@@ -3145,9 +3160,41 @@ module BareRuby
               [lines, comma_code([*evaluations, *block_checks(node), chosen_block_code(node, literals, calls)])]
             end
 
+            def proc_creation?(node) = (node in { callee: { kind: :builtin_def, name: :proc | :lambda } })
+
+            # The block or the lambda whose Proc this expression always gives.
+            def created_literal(node)
+              return node if node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
+
+              node.block.after if proc_creation?(node) && block_value(node).nil?
+            end
+
+            # The Proc of a block passed with & is that same Proc, so a lambda stays a lambda.
+            def lowered_proc(node, indent, value_used:)
+              value = block_value(node)
+              return [[], (literal_code(node.block.after) if value_used)] unless value
+
+              type = expression_type(value)
+              return lowered(value, indent) unless nilable?(type)
+
+              lines, codes, evaluations = lowered_operands([[value, value, type]], indent, [value])
+              check = check_code(presence_code(codes[value], type), :ArgumentError, node)
+              [lines, comma_code([*evaluations, check, codes[value]])]
+            end
+
+            # Primitive.proc_call calls the Proc that is the self of the method around it.
+            def called_variable(node)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode) ? node.block_parameter : enclosing_self(node)
+            end
+
+            def called_code(node)
+              variable = called_variable(node)
+              @names.fetch(@assigned_blocks.fetch(variable, variable))
+            end
+
             def block_checks(node)
-              type = node.block_parameter.type
-              nilable?(type) ? [check_code(presence_code(passed_block_code(node), type), :LocalJumpError, node)] : []
+              type = called_variable(node).type
+              nilable?(type) ? [check_code(presence_code(called_code(node), type), :LocalJumpError, node)] : []
             end
 
             def passed_block_code(node)
@@ -3159,14 +3206,14 @@ module BareRuby
             # the block.
             def reread_values(node, arguments, literals)
               values = arguments.map(&:first).reject { pure?(it) }
-              return values if literals.size > 1 || nilable?(node.block_parameter.type)
+              return values if literals.size > 1 || nilable?(called_variable(node).type)
 
               taken = BlockBinding.new(node, literals.first).taken.map { it.value.before }
               values - taken
             end
 
             def chosen_block_code(node, literals, calls)
-              block = passed_block_code(node)
+              block = called_code(node)
               *tested, last = literals.zip(calls)
               return last.last if tested.empty?
 
@@ -3203,7 +3250,7 @@ module BareRuby
             end
 
             def environment_argument(node, literal)
-              "static_cast<#{environment_pointer(literal)}>(#{passed_block_code(node)}.environment)"
+              "static_cast<#{environment_pointer(literal)}>(#{called_code(node)}.environment)"
             end
 
             def block_query?(node)
@@ -3340,14 +3387,11 @@ module BareRuby
               [name, statement_lines(value, [:assign, name, type], indent)]
             end
 
-            # The body of a block is written in functions of its own.
-            def stepwise_in?(terminal)
-              chain(terminal).any? { !it.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && stepwise?(it) }
-            end
+            def stepwise_in?(terminal) = chain(terminal).any? { stepwise?(it) }
 
             def stepwise?(node)
               return true if any_kind?(node, STEPS) || !@reachable_code.completes?(node) || separate_step?(node)
-              return false if node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              return false if any_kind?(node, CALLABLES)
 
               node.sub_code_blocks.each_value.any? { !skipped?(it) && (stepwise_in?(it) || takes_region?(it)) }
             end
@@ -3403,7 +3447,7 @@ module BareRuby
 
             def constant?(node)
               case node
-              in _ if any_kind?(node, CONSTANT_NODES) || block_query?(node) then true
+              in _ if any_kind?(node, CONSTANT_NODES) || block_query?(node) || created_literal(node) then true
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode
                 valueless?(node.type) || fixed_variable?(node.variable)
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then fixed_constant?(node)
