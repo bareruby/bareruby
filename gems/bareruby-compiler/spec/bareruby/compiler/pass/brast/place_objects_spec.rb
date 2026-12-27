@@ -5874,6 +5874,24 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(holders_of(site)).to eq([[:$rect]]) }
       end
 
+      context "with a global variable that an uncalled method also assigns" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}$holder = Holder.new
+          while flag
+            rect = $holder.rect
+            $holder.rect = Rect.new(1, 2)
+            rect.w
+          end
+          class Holder
+            def keep = $holder = self
+          end
+        RUBY
+
+        let(:holder) { children(site, :region_holders).find { it.fetch(:fields).fetch(:path) == [:@rect] } }
+
+        it { expect(children(holder, :base)).to match([include(fields: include(name: :$holder, type: :Holder?))]) }
+      end
+
       context "with a class variable" do
         let(:source) { <<~RUBY }
           #{keeping_prelude}class Keeper
