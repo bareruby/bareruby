@@ -73,6 +73,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     include(id: raise_node.fetch(:fields).fetch(:region), kind: :variable_definition, fields: { name: nil, type: })
   end
 
+  def records_holder(node) = node.fetch(:fields).fetch(:records_holder)
+
   def restores_stack_position?(node, name) = node.fetch(:blocks).fetch(name).fetch(:restores_stack_position, false)
 
   def keeps_exception_region?(node, name) = node.fetch(:blocks).fetch(name).fetch(:keeps_exception_region, false)
@@ -2547,6 +2549,98 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_declarations(if_node, :statements)).to match([received_region_of(build_call)]) }
         it { expect(moved_regions).to be_empty }
         it { expect(receive_call.fetch(:fields).fetch(:received_region)).to be_nil }
+      end
+    end
+
+    context "with a node that stores an object" do
+      let(:holding_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Array
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+        end
+        class Node
+          attr_accessor :child
+        end
+        class Holder
+          attr_accessor :kept
+        end
+        def chain(done)
+          node = Node.new
+          node.child = chain(true) unless done
+          node
+        end
+        flag = true
+      RUBY
+      let(:targets) { nodes_of_kind(tree, :instance_variable_target) }
+      let(:target) { targets.find { it.fetch(:fields).fetch(:name) == target_name } }
+      let(:primitive_calls) { nodes_of_kind(tree, :primitive_call) }
+      let(:array_store) { primitive_calls.find { it.fetch(:fields).fetch(:name) == :array_store } }
+
+      context "with an instance variable that takes an object of the recursion" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}holder = Holder.new
+          holder.kept = chain(false)
+          holder.kept
+          nil
+        RUBY
+
+        let(:target_name) { :@child }
+
+        it { expect(records_holder(target)).to be(true) }
+      end
+
+      context "with an instance variable that takes an object in a region of the caller" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}holder = Holder.new
+          holder.kept = Rect.new(1, 2)
+          holder.kept
+          nil
+        RUBY
+
+        let(:target_name) { :@kept }
+
+        it { expect(records_holder(target)).to be(false) }
+      end
+
+      context "with an instance variable that takes an object that only a loop moves" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}head = nil
+          while flag
+            holder = Holder.new
+            holder.kept = head
+            head = holder
+          end
+          head
+          nil
+        RUBY
+
+        let(:target_name) { :@kept }
+
+        it { expect(records_holder(target)).to be(false) }
+      end
+
+      context "with an element of an array that takes an object of the recursion" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}list = [nil]
+          list[0] = chain(false)
+          nil
+        RUBY
+
+        it { expect(records_holder(array_store)).to be(true) }
+      end
+
+      context "with an element of an array that takes an object in a region of the caller" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}list = [nil]
+          list[0] = Rect.new(1, 2)
+          nil
+        RUBY
+
+        it { expect(records_holder(array_store)).to be(false) }
       end
     end
 
