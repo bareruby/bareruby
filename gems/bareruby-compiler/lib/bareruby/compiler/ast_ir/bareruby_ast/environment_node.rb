@@ -9,7 +9,7 @@ module BareRuby
       class BareRubyAST
         class EnvironmentNode < NodeBase
           attr_reader :variables
-          attr_accessor :number, :outer, :regions
+          attr_accessor :number, :outer, :regions, :records_holder
 
           def initialize(span:, variables:)
             super(span:)
@@ -17,12 +17,15 @@ module BareRuby
             @number = nil
             @outer = nil
             @regions = []
+            @records_holder = nil
             @sub_code_blocks = { region_holders: SubCodeBlockTerminalNode.new(self, :region_holders) }
           end
 
           def region_holders = @sub_code_blocks[:region_holders]
 
-          def deconstruct_keys(_keys) = { span:, number:, variables:, outer:, regions:, region_holders: }
+          def deconstruct_keys(_keys)
+            { span:, number:, variables:, outer:, regions:, region_holders:, records_holder: }
+          end
 
           def redirect_references(copies)
             @variables = @variables.map { copies.fetch(it, it) }

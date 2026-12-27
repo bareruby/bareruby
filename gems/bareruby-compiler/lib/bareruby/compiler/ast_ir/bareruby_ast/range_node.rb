@@ -9,13 +9,14 @@ module BareRuby
       class BareRubyAST
         class RangeNode < NodeBase
           attr_reader :exclude_end
-          attr_accessor :type, :region
+          attr_accessor :type, :region, :records_holder
 
           def initialize(span:, exclude_end:)
             super(span:)
             @exclude_end = exclude_end
             @type = nil
             @region = nil
+            @records_holder = nil
             @sub_code_blocks = {
               left: SubCodeBlockTerminalNode.new(self, :left),
               right: SubCodeBlockTerminalNode.new(self, :right),
@@ -27,7 +28,9 @@ module BareRuby
           def right = @sub_code_blocks[:right]
           def failures = @sub_code_blocks[:failures]
 
-          def deconstruct_keys(_keys) = { span:, left:, right:, failures:, exclude_end:, type:, region: }
+          def deconstruct_keys(_keys)
+            { span:, left:, right:, failures:, exclude_end:, type:, region:, records_holder: }
+          end
 
           def redirect_references(copies)
             @region = copies.fetch(@region, @region)

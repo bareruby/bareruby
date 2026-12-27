@@ -2,6 +2,7 @@
 
 require_relative "../../../ast_ir/bareruby_ast"
 require_relative "environment_builder"
+require_relative "holder_records"
 require_relative "holding_places"
 require_relative "loop_keepers"
 require_relative "object_references"
@@ -108,9 +109,9 @@ module BareRuby
               check_exports
               pass_regions
               add_region_parameters
-              @calls.each { place_regions(it) }
-              pack_loops
+              place_all_regions
               StackPositions.new(@root, @calls + @packing).restore
+              HolderRecords.new(@root, @references, moved_objects).mark
             end
 
             private
@@ -118,6 +119,11 @@ module BareRuby
             def find_callees
               @calls.each { (@callees[definition(it)] ||= []).concat(methods_called(it)) }
               @handled = (@raises | @calls).group_by { handling_clause(it) }.compare_by_identity
+            end
+
+            def place_all_regions
+              @calls.each { place_regions(it) }
+              pack_loops
             end
 
             def add_region_parameters
@@ -1156,6 +1162,26 @@ module BareRuby
 
               terminal = reading_chain(call, positions, reached)
               enclosing_chains(loop_node).any? { it.equal?(terminal) }
+            end
+
+            # The nodes that create the objects that a method, a block, or a lambda moves to its caller.
+            def moved_objects
+              moved = {}.compare_by_identity
+              @calls.each do |call|
+                each_region(call) do |parameter|
+                  created_objects(call, parameter).each { moved[it] = true } if moved_out?(call, parameter)
+                end
+              end
+              moved
+            end
+
+            # The caller holds a String itself, but its bytes move.
+            def moved_out?(call, parameter)
+              return false unless moved_region?(call, parameter) || parameter.type == :String
+
+              flow = region_flow(call, parameter)
+              _, reached, stored = flow
+              outlives?(home(call, parameter, flow), reached, stored)
             end
 
             # The calls of new whose objects the call puts in the region that it passes as the parameter.
