@@ -62,6 +62,10 @@ module BareRuby
               @sources = []
               @reaching = {}.compare_by_identity
               @stored = {}.compare_by_identity
+              @source_flows = {}.compare_by_identity
+              @earlier_stores = {}.compare_by_identity
+              @thrown_stores = {}.compare_by_identity
+              @earlier_containers = {}.compare_by_identity
               @permanent = {}.compare_by_identity
               @calls = []
               @clauses = {}.compare_by_identity
@@ -154,7 +158,10 @@ module BareRuby
                 (@reads[self_variable(node)] ||= []) << node if node.name == :array_element
               when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
                 @raises << node
-                add_raised_region(node) if node.exception_class
+                if node.exception_class
+                  @sources << node
+                  add_raised_region(node)
+                end
               when Compiler::ASTIR::BareRubyAST::RescueNode
                 # A clause without a class takes no exception.
                 if node.variable && node.exception_class
@@ -303,7 +310,7 @@ module BareRuby
             # the values of its calls.
             def find_flows
               repeat_flows
-              @closure_flows = [@reaching, @stored].map { |table| table.transform_values(&:dup) }
+              @closure_flows = [@reaching, @stored, @earlier_stores].map { |table| table.transform_values(&:dup) }
               @called = true
               repeat_flows
               find_used_results
@@ -314,8 +321,10 @@ module BareRuby
             def repeat_flows
               loop do
                 size = flows_size
+                @earlier_containers.clear
                 @sources.each { find_flow(it) }
                 @calls.each { @permanent[it] = true if gives_permanent?(it) }
+                find_earlier_stores
                 find_raises_again
                 find_permanent_exceptions
                 break if flows_size == size
@@ -324,8 +333,96 @@ module BareRuby
 
             def find_flow(source)
               _, reached, containers, @raised[source] = flow([source], [])
-              reached.each_key { (@reaching[it] ||= {}.compare_by_identity)[source] = true }
+              @source_flows[source] = [reached, containers]
               @stored[source] = kept_outside(definition(source), reached, containers)
+              carriers = reached.keys + earlier_flow(source).keys
+              carriers.each { (@reaching[it] ||= {}.compare_by_identity)[source] = true }
+            end
+
+            # Where the object of the source goes from what kept it before the source gave it.
+            def earlier_flow(source)
+              earlier = @earlier_stores.fetch(source, {}).keys.map(&:last)
+              _, reached, stored = flow([], earlier)
+              kept_outside(definition(source), reached, stored)
+              reached
+            end
+
+            # A method can store an object before it gives the object to its caller as a value or as an exception. The
+            # caller does not see that store, so what the caller stores in the object also goes to the keepers here.
+            def find_earlier_stores
+              @raised.each { |source, exceptions| add_thrown_stores(source, exceptions.keys) }
+              @calls.each do |call|
+                methods_called(call).reject { it.equal?(call) }.each do |method|
+                  add_given_stores(call, method)
+                  add_rescued_stores(call, method)
+                end
+              end
+            end
+
+            def add_thrown_stores(source, exceptions)
+              method = definition(source)
+              return if method.nil? || exceptions.empty?
+
+              stores = stores_of(source, method)
+              add_stores(@thrown_stores, method, exceptions.product(stores).map(&:flatten))
+            end
+
+            def add_given_stores(call, method)
+              return if creates_receiver?(call)
+
+              @reaching.fetch(result(method), {}).each_key do |source|
+                stores_of(source, method).each do |created, keeper|
+                  add_earlier_stores(call, created, passed_values(call, method, keeper))
+                end
+              end
+            end
+
+            def add_rescued_stores(call, method)
+              @thrown_stores.fetch(method, {}).to_a.each do |(exception, created, keeper), _|
+                containers = passed_values(call, method, keeper)
+                next if containers.empty?
+
+                clauses, _, exceptions = throw_from(call, exception)
+                _, reached, _, raised = flow(clauses, [])
+                reached.each_key { add_earlier_stores(it, created, containers) if @clauses.key?(it) }
+                add_passed_stores(call, exceptions | raised.keys, created, containers)
+              end
+            end
+
+            def add_passed_stores(call, exceptions, created, containers)
+              method = definition(call)
+              return if method.nil?
+
+              stores = exceptions.product([created], keepers_of(method, containers))
+              add_stores(@thrown_stores, method, stores)
+            end
+
+            def add_earlier_stores(source, created, containers)
+              add_stores(@earlier_stores, source, containers.map { [created, it] })
+            end
+
+            def add_stores(table, node, stores)
+              (table[node] ||= {}).merge!(stores.to_h { [it, true] })
+            end
+
+            def stores_of(source, method)
+              return [] if given_by_caller?(source)
+
+              stores = kept_outside(method, *@source_flows.fetch(source)).keys.map { [source, it] }
+              @earlier_stores.fetch(source, {}).keys.group_by(&:first).each do |created, earlier|
+                stores.concat([created].product(keepers_of(method, earlier.map(&:last))))
+              end
+              stores
+            end
+
+            # The caller follows self and the arguments itself.
+            def given_by_caller?(source)
+              source.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) && !@clauses.key?(source)
+            end
+
+            def keepers_of(definition, containers)
+              _, reached, stored = flow([], containers)
+              kept_outside(definition, reached, stored).keys
             end
 
             def escapes_size = tables_size(@escapes, @escaped_stores)
@@ -372,7 +469,8 @@ module BareRuby
             end
 
             def flows_size
-              [@permanent, @raising_again].sum(&:size) + tables_size(@reaching, @stored, @raised) + escapes_size
+              tables = [@reaching, @stored, @raised, @earlier_stores, @thrown_stores]
+              [@permanent, @raising_again].sum(&:size) + tables_size(*tables) + escapes_size
             end
 
             def gives_permanent?(call)
@@ -448,7 +546,7 @@ module BareRuby
 
             # Records what keeps a value stored in the containers, and gives what the containers can come from.
             def store(containers, stored)
-              containers.flat_map do |container|
+              with_earlier_containers(containers).flat_map do |container|
                 sources = [container, *container_sources(container)]
                 literals = sources.select { literal?(it) }
                 sources += literals.flat_map { @escaped_stores.fetch(it, {}).keys }
@@ -456,6 +554,26 @@ module BareRuby
                 keepers.each { stored[it] = true }
                 values + literals.flat_map { @escapes.fetch(it, {}).keys }
               end
+            end
+
+            # The containers and what kept them before their sources gave them.
+            def with_earlier_containers(containers)
+              found = {}.compare_by_identity
+              until containers.empty?
+                container, *containers = containers
+                next if found.key?(container)
+
+                found[container] = true
+                containers += @earlier_containers[container] ||= earlier_containers(container)
+              end
+              found.keys
+            end
+
+            # A call can give an object that only keeps the stored one, so only a stored object that leads to the
+            # container counts.
+            def earlier_containers(container)
+              stores = [container, *container_sources(container)].flat_map { @earlier_stores.fetch(it, {}).keys }
+              stores.uniq.select { |created, _| @references.keeps?(created, container) }.map(&:last)
             end
 
             def kept_values(sources)
@@ -593,12 +711,13 @@ module BareRuby
             end
 
             def closure_flow(literal, clause)
-              tables = [@reaching, @stored]
-              @reaching, @stored = @closure_flows
+              tables = [@reaching, @stored, @earlier_stores, @earlier_containers]
+              @reaching, @stored, @earlier_stores = @closure_flows
+              @earlier_containers = {}.compare_by_identity
               @called = false
               flow([literal], [], [], clause)
             ensure
-              @reaching, @stored = tables
+              @reaching, @stored, @earlier_stores, @earlier_containers = tables
               @called = true
             end
 

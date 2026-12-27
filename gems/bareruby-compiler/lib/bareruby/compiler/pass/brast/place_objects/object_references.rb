@@ -35,6 +35,7 @@ module BareRuby
               @classes = {}
               @variable_nodes = {}.compare_by_identity
               @led = {}.compare_by_identity
+              @keeping = {}.compare_by_identity
               @kept = {}.compare_by_identity
               collect(root)
               loop do
@@ -69,9 +70,8 @@ module BareRuby
             # Whether an object that the source refers to can be, or can keep, an object that the container refers to. A
             # method that nothing calls has no objects, so there every source can.
             def keeps?(source, container)
-              objects = referred_objects(source)
-              kept = referred_objects(container)
-              objects.empty? || kept.empty? || kept.any? { led_objects(source).key?(it) }
+              keeping = (@keeping[source] ||= {}.compare_by_identity)
+              keeping.fetch(container) { keeping[container] = leads_to?(source, container) }
             end
 
             # Whether the variable can lead to something that one of the holders keeps, whatever way the object took.
@@ -128,6 +128,12 @@ module BareRuby
             end
 
             private
+
+            def leads_to?(source, container)
+              objects = referred_objects(source)
+              kept = referred_objects(container)
+              objects.empty? || kept.empty? || kept.any? { led_objects(source).key?(it) }
+            end
 
             def referred_objects(node)
               node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) ? objects_of(node) : value(node)
