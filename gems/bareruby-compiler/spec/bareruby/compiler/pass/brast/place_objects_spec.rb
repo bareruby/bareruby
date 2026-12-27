@@ -2890,6 +2890,51 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           it { expect(region_ids(tree, :programs).size).to eq(2) }
           it { expect(holders_of(failures.fetch(0))).to eq([[:$last]]) }
         end
+
+        context "when a loop runs the read again and each object refers to the one before it" do
+          let(:created) { "Node.new($last)" }
+          let(:source) { <<~RUBY }
+            #{failing_prelude}def run(flag)
+              while flag
+                begin
+                  LIMIT
+                rescue NameError
+                  nil
+                end
+              end
+            end
+            run(true)
+            LIMIT = 1
+          RUBY
+
+          let(:while_node) { nodes_of_kind(run, :while).fetch(0) }
+
+          it { expect(moves_of(while_node).map(&:first)).to include(*failure_regions.flatten) }
+          it { expect(moves_of(run).map(&:first)).to eq([while_node.fetch(:fields).fetch(:received_region)]) }
+        end
+
+        context "when a recursive method runs the read in each call" do
+          let(:created) { "Rect.new(1, 2)" }
+          let(:source) { <<~RUBY }
+            #{failing_prelude}def run(flag)
+              begin
+                LIMIT
+              rescue NameError
+                nil
+              end
+              run(false) if flag
+              nil
+            end
+            run(true)
+            LIMIT = 1
+          RUBY
+
+          let(:recursive_call) { nodes_of_kind(run, :call).fetch(0) }
+          let(:moved_ids) { [*failure_regions.flatten, recursive_call.fetch(:fields).fetch(:received_region)] }
+
+          it { expect(moves_of(run).map(&:first)).to match(moved_ids) }
+          it { expect(children(run, :region_parameters)).to be_empty }
+        end
       end
 
       context "with an exception that leaves the method that creates it" do
