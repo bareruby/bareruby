@@ -7,16 +7,19 @@ module BareRuby
     module Pass
       module BRAST
         class PlaceObjects
-          # Finds what a node can write in the objects that exist before it, itself or through what it calls.
-          # AssignedNames cannot tell those writes from the ones that initialize does in a new object, because it keeps
-          # only the names.
+          # Finds the variables and the instance variables of existing objects that a node can write, itself or through
+          # what it calls. AssignedNames cannot tell those writes from the ones that initialize does in a new object,
+          # because it keeps only the names.
           class PossibleWrites
             def initialize(references, node)
               @references = references
+              @variables = {}.compare_by_identity
               @fields = {}
               @visited = { true => {}.compare_by_identity, false => {}.compare_by_identity }
               collect(node, false)
             end
+
+            def variable?(variable) = @variables.key?(variable)
 
             def field?(objects, name) = replaces?(objects, name) || written?(objects, name, false)
 
@@ -32,7 +35,7 @@ module BareRuby
 
             # The self of the node is an object that new just created when created is true.
             def collect(node, created)
-              add(node) unless created
+              write(node, created)
               called(node).each { enter(it, creates?(node, created)) }
               node.sub_code_blocks.each_value do |terminal|
                 child = terminal.after
@@ -51,9 +54,14 @@ module BareRuby
               collect(definition, created)
             end
 
-            def add(target)
-              return unless target.is_a?(Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode)
+            def write(node, created)
+              case node
+              when Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode then @variables[node.variable] = true
+              when Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode then add(node) unless created
+              end
+            end
 
+            def add(target)
               objects = (@fields[[target.name, !fills?(target)]] ||= {}.compare_by_identity)
               @references.keepers(target).each { objects[it] = true }
             end

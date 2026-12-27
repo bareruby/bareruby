@@ -6388,6 +6388,24 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(draw_call)) }
       end
 
+      context "with a local variable that takes the keeper from a parameter" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}def draw(frame, flag)
+            kept = frame.holder
+            frame.holder = Holder.new
+            while flag
+              kept.rect = Rect.new(1, 2)
+              kept = Holder.new
+            end
+            nil
+          end
+          draw(frame, flag)
+          holder.rect
+        RUBY
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
       context "with an outer loop that replaces the keeper" do
         let(:source) { <<~RUBY }
           #{replacing_prelude}def draw(frame, flag)

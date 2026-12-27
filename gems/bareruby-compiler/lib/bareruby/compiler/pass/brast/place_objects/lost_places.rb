@@ -9,8 +9,8 @@ module BareRuby
       module BRAST
         class PlaceObjects
           # Finds the places that can stop leading to an object while a caller can still refer to what keeps it. The
-          # path of a.b.c leads to another object after an assignment to b of a, and the caller can have the object that
-          # b was before in a variable.
+          # path of a.b.c leads to another object after an assignment to a or to b of a, and the caller can have the
+          # object that kept c before in a variable.
           class LostPlaces
             def initialize(references, keepers)
               @references = references
@@ -35,7 +35,7 @@ module BareRuby
 
             def lost?(frame, writes, base, path)
               objects = @references.objects_of(base)
-              replaced = false
+              replaced = writes.variable?(base)
               path.any? do |name|
                 next true if replaced && writes.field?(objects.select { given_objects(frame).key?(it) }, name)
 
