@@ -4180,6 +4180,38 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         it { expect(variable_definitions.map { it[:fields].fetch(:type) }).to eq(%i[Object Foo?]) }
       end
 
+      context "with a block that always breaks out of new" do
+        let(:source) { <<~RUBY }
+          #{class_new_prelude}class Foo
+            def initialize
+              @v = yield
+            end
+          end
+          x = Foo.new { break 2 }
+        RUBY
+
+        let(:new_method) { nodes_of_kind(tree, :method_definition).find { it[:fields][:name] == :new } }
+        let(:result) { children(children(new_method, :body).fetch(0), :variables).fetch(1) }
+
+        it { expect(variable_definitions.map { it[:fields].fetch(:type) }).to eq(%i[Object Int32]) }
+        it { expect(result[:fields].fetch(:type)).to eq(:never) }
+      end
+
+      context "with an initialize that creates another object of its class" do
+        let(:source) { <<~RUBY }
+          #{class_new_prelude}class Foo
+            def initialize(flag)
+              @next = flag ? Foo.new(false) : nil
+            end
+            def next = @next
+          end
+          x = Foo.new(true)
+          y = x.next
+        RUBY
+
+        it { expect(variable_definitions.map { it[:fields].fetch(:type) }).to eq(%i[Object Foo Foo?]) }
+      end
+
       context "with a class that does not define initialize" do
         let(:source) { <<~RUBY }
           #{class_new_prelude}class Bar

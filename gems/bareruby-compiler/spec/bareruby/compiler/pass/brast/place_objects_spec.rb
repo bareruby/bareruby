@@ -156,6 +156,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       it { expect(region_parameters.fetch(0).fetch(:id)).to eq(new_instance_region) }
     end
 
+    context "with a call to new whose initialize always raises" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+        end
+        class Broken
+          def initialize = Primitive.raise_exception(Exception)
+        end
+        Broken.new
+      RUBY
+
+      let(:new_method) { nodes_of_kind(tree, :method_definition).find { it.fetch(:fields).fetch(:name) == :new } }
+
+      it { expect(children(new_method, :region_parameters)).to match([include(fields: { name: nil, type: :Broken })]) }
+    end
+
     context "with two objects read in the same chain" do
       let(:source) { <<~RUBY }
         #{prelude}r = Rect.new(2, 3)

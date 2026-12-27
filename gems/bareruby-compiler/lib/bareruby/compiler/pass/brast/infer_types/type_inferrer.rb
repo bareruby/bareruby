@@ -1349,7 +1349,11 @@ module BareRuby
                 raise_classes(@raised.fetch(callee, []), source: new_instance)
                 propagate_transfers(new_instance, callee)
               end
-              mismatched ? :never : instance_type
+              return :never if mismatched
+              return instance_type unless callee
+
+              type = callee.return_variable.type
+              [nil, :never].include?(type) ? type : instance_type
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type

@@ -2760,7 +2760,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(return_value7[:kind]).to eq(:variable_definition)
         expect(return_value7[:line]).to be_nil
         expect(return_value7[:fields].compact.size).to eq(1)
-        expect(return_value7[:fields].fetch(:type)).to eq(:Maker)
+        expect(return_value7[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(return_value7)).to be_empty
 
         expect(new_method2_block_definition[:kind]).to eq(:variable_definition)
@@ -3545,14 +3545,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(begin_node[:kind]).to eq(:begin)
         expect(begin_node[:line]).to eql(41)
         expect(begin_node[:fields].compact.size).to eq(1)
-        expect(begin_node[:fields].fetch(:type)).to eq(:Maker?)
+        expect(begin_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(begin_node).keys).to contain_exactly(:statements, :rescue_clauses)
         expect(children(begin_node, :statements).size).to eq(1)
 
         expect(conditional[:kind]).to eq(:if)
         expect(conditional[:line]).to eql(42)
         expect(conditional[:fields].compact.size).to eq(1)
-        expect(conditional[:fields].fetch(:type)).to eq(:Maker)
+        expect(conditional[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(conditional).keys).to contain_exactly(:predicate, :subsequent, :statements)
         expect(conditional[:blocks][:predicate][:reachable]).to be_nil
         expect(children(conditional, :predicate).size).to eq(1)
@@ -3569,7 +3569,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(conditional2[:kind]).to eq(:if)
         expect(conditional2[:line]).to eql(44)
         expect(conditional2[:fields].compact.size).to eq(1)
-        expect(conditional2[:fields].fetch(:type)).to eq(:Maker)
+        expect(conditional2[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(conditional2).keys).to contain_exactly(:predicate, :subsequent, :statements)
         expect(conditional2[:blocks][:predicate][:reachable]).to be_nil
         expect(children(conditional2, :predicate).size).to eq(1)
@@ -3586,7 +3586,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(conditional3[:kind]).to eq(:if)
         expect(conditional3[:line]).to eql(46)
         expect(conditional3[:fields].compact.size).to eq(1)
-        expect(conditional3[:fields].fetch(:type)).to eq(:Maker)
+        expect(conditional3[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(conditional3).keys).to contain_exactly(:predicate, :subsequent, :statements)
         expect(conditional3[:blocks][:predicate][:reachable]).to be_nil
         expect(children(conditional3, :predicate).size).to eq(1)
@@ -3603,7 +3603,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(conditional4[:kind]).to eq(:if)
         expect(conditional4[:line]).to eql(48)
         expect(conditional4[:fields].compact.size).to eq(1)
-        expect(conditional4[:fields].fetch(:type)).to eq(:Maker)
+        expect(conditional4[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(conditional4).keys).to contain_exactly(:predicate, :subsequent, :statements)
         expect(conditional4[:blocks][:predicate][:reachable]).to be_nil
         expect(children(conditional4, :predicate).size).to eq(1)
@@ -3653,7 +3653,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(call_node[:fields].fetch(:forwarding)).to be(false)
         expect(call_node[:fields].fetch(:attribute_write)).to be(false)
         expect(call_node[:fields].fetch(:callee)).to eql(new_method2.fetch(:id))
-        expect(call_node[:fields].fetch(:type)).to eq(:Maker)
+        expect(call_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(call_node).keys).to contain_exactly(:receiver)
         expect(call_node[:blocks][:receiver][:reachable]).to be_nil
         expect(children(call_node, :receiver).size).to eq(1)

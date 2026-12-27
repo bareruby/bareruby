@@ -1083,7 +1083,9 @@ module BareRuby
               new_instance = method.body.after.body.before
               return if new_instance.region
 
-              new_instance.region = make_region(new_instance.span, method.return_variable.type)
+              # Not the type of the value of new, which is never when initialize never returns.
+              type = self_variable(new_instance).type[/\A#<Class:(.+)>\z/, 1].to_sym
+              new_instance.region = make_region(new_instance.span, type)
               @created[new_instance.region] = new_instance
               @takers[new_instance.region] = method
             end

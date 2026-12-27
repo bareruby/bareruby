@@ -1663,6 +1663,44 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4 8\n5 0\n") }
     end
 
+    context "with a rescue clause that takes the exception that initialize always raises" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Exception
+        end
+        class Broken
+          def initialize(n)
+            show(n)
+            Primitive.raise_exception(Exception)
+          end
+          def value = 4
+        end
+        def try(n)
+          broken = Broken.new(n)
+          broken.value
+        rescue Exception
+          2
+        end
+        show(try(1))
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+      CPP
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n2\n") }
+    end
+
     context "with rescue clauses that return nil" do
       let(:source) { <<~RUBY }
         class BasicObject
