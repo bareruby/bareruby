@@ -329,6 +329,40 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("2\n11\n7\n3\n") }
       end
+
+      context "with Procs called after the call that made them returns" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}class Counter
+            attr_reader :count
+            def initialize(count) = @count = count
+            def adder = ->(x) { @count = @count + x }
+          end
+          def add(n) = ->(x) { x + n }
+          def pair = ->(x) { ->(y) { x + y } }
+          def counting
+            c = Counter.new(0)
+            -> { c.adder.call(1) }
+          end
+          a = add(3)
+          b = add(10)
+          show(a.call(1))
+          show(b.call(1))
+          p = pair.call(1)
+          q = pair.call(5)
+          show(p.call(1))
+          show(q.call(1))
+          c = Counter.new(20)
+          c.adder.call(2)
+          show(c.count)
+          d = counting
+          e = counting
+          d.call
+          show(d.call)
+          show(e.call)
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4\n11\n2\n6\n22\n2\n1\n") }
+      end
     end
   end
 end
