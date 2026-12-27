@@ -6716,6 +6716,190 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
+    context "with an object kept by an object that a loop does not take from a caller" do
+      let(:keeping_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Holder
+          attr_accessor :rect
+        end
+        flag = true
+      RUBY
+      let(:rect_sites) { sites.select { it.fetch(:fields).fetch(:type) == :Rect } }
+      let(:site) { rect_sites.fetch(0) }
+      let(:loop_node) { nodes_of_kind(tree, :while).fetch(0) }
+      let(:loop_scope) { children(definitions.fetch(0), :body).fetch(0) }
+      let(:definitions) { nodes_of_kind(tree, :method_definition).select { nodes_of_kind(it, :while).any? } }
+
+      context "with initialize that stores an object in the object that it creates" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Reading
+            attr_reader :rect
+            def initialize
+              @rect = Rect.new(1, 2)
+            end
+          end
+          class Sensor
+            attr_reader :last
+            def read(flag)
+              while flag
+                @last = Reading.new
+              end
+              nil
+            end
+          end
+          sensor = Sensor.new
+          sensor.read(flag)
+          sensor.last
+        RUBY
+
+        let(:site) { sites.find { it.fetch(:fields).fetch(:type) == :Reading } }
+        let(:self_id) { variable_id(loop_scope, :self) }
+
+        it { expect(holders_of(site)).to contain_exactly([self_id, :@last], [self_id, :@last, :@rect]) }
+      end
+
+      context "with initialize that stores an object through another method and super" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Reading
+            attr_reader :rect
+            def initialize
+              @rect = Rect.new(1, 2)
+            end
+          end
+          class Sample < Reading
+            attr_reader :size
+            def initialize
+              super
+              measure
+            end
+            def measure
+              @size = Rect.new(3, 4)
+              nil
+            end
+          end
+          class Sensor
+            attr_reader :last
+            def read(flag)
+              while flag
+                @last = Sample.new
+              end
+              nil
+            end
+          end
+          sensor = Sensor.new
+          sensor.read(flag)
+          sensor.last
+        RUBY
+
+        let(:site) { sites.find { it.fetch(:fields).fetch(:type) == :Sample } }
+        let(:last) { [variable_id(loop_scope, :self), :@last] }
+
+        it { expect(holders_of(site)).to contain_exactly(last, [*last, :@rect], [*last, :@size]) }
+      end
+
+      context "with an assignment by ||=" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Log
+            attr_reader :holder
+            def write(flag)
+              while flag
+                @holder ||= Holder.new
+                @holder.rect = Rect.new(1, 2)
+              end
+              nil
+            end
+          end
+          log = Log.new
+          log.write(flag)
+          log.holder.rect
+        RUBY
+
+        it { expect(holders_of(site)).to eq([[variable_id(loop_scope, :self), :@holder, :@rect]]) }
+      end
+
+      context "with an object that the method creates" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Frame
+            attr_accessor :holder
+          end
+          def draw(flag)
+            frame = Frame.new
+            frame.holder = Holder.new
+            while flag
+              frame.holder.rect = Rect.new(1, 2)
+              frame.holder = Holder.new
+            end
+            frame.holder.rect
+          end
+          draw(flag)
+        RUBY
+
+        it { expect(holders_of(site)).to eq([[variable_id(loop_scope, :frame), :@holder, :@rect]]) }
+      end
+
+      context "with a method that creates the object that keeps it" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}def build = Holder.new
+          def draw(flag)
+            kept = build
+            while flag
+              kept.rect = Rect.new(1, 2)
+              kept = build
+            end
+            kept.rect
+          end
+          draw(flag)
+        RUBY
+
+        it { expect(holders_of(site)).to eq([[variable_id(loop_scope, :kept), :@rect]]) }
+      end
+
+      context "with an assignment before the loop" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Frame
+            attr_accessor :holder
+          end
+          def draw(frame, flag)
+            frame.holder = Holder.new
+            while flag
+              frame.holder.rect = Rect.new(1, 2)
+            end
+            nil
+          end
+          frame = Frame.new
+          draw(frame, flag)
+          frame.holder.rect
+        RUBY
+
+        it { expect(holders_of(site)).to eq([[variable_id(loop_scope, :frame), :@holder, :@rect]]) }
+      end
+
+      context "with a block of the program" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Runner
+            def run(flag)
+              @running = true
+              while flag
+                yield 1
+              end
+              nil
+            end
+          end
+          @holder = Holder.new
+          Runner.new.run(flag) do |v|
+            @holder.rect = Rect.new(v, 2)
+            @holder = Holder.new
+            nil
+          end
+          @holder.rect
+        RUBY
+
+        it { expect(holders_of(site)).to eq([[variable_id(program_scope, :self), :@holder, :@rect]]) }
+      end
+    end
+
     context "with an object that the body of a closure creates" do
       let(:body_prelude) { <<~RUBY }
         #{prelude}class Object
