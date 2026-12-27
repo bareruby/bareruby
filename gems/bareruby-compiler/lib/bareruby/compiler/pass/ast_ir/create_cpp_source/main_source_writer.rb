@@ -94,11 +94,12 @@ module BareRuby
             Storage = Data.define(:name, :type, :initialized)
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one line makes each state that the writer reads
-            def initialize(root, reachable_code, native_headers, object_moves)
+            def initialize(root, reachable_code, native_headers, object_moves, raising_code)
               @root = root
               @reachable_code = reachable_code
               @native_headers = native_headers
               @object_moves = object_moves
+              @raising_code = raising_code
               @program = nil
               @names = {}.compare_by_identity
               @members = {}.compare_by_identity
@@ -112,6 +113,7 @@ module BareRuby
               @method = nil
               @rooms = []
               @contents = {}.compare_by_identity
+              @declared = {}.compare_by_identity
               @frame_regions = nil
               @loops = []
               @areas = []
@@ -950,7 +952,9 @@ module BareRuby
               return omitted_lines(omitted, body, &) unless omitted.all? { completes?(it.value) }
 
               area_lines(body, destination, completes?(body), "  ") do |held|
-                body_statement_lines(body, held, "  ") { parameter_lines(omitted, &) }
+                run_lines(@method, body, "  ") do
+                  body_statement_lines(body, held, "  ") { parameter_lines(omitted, &) }
+                end
               end
             end
 
@@ -963,7 +967,9 @@ module BareRuby
             def omitted_lines(omitted, body, &)
               stop = omitted.index { !completes?(it.value) }
               area_lines(body, nil, false, "  ") do
-                [*opening_lines(body, "  "), *parameter_lines(omitted.take(stop + 1), &)]
+                run_lines(@method, body, "  ") do
+                  [*opening_lines(body, "  "), *parameter_lines(omitted.take(stop + 1), &)]
+                end
               end
             end
 
@@ -1147,6 +1153,21 @@ module BareRuby
               end
             end
 
+            # An exception that leaves the lines of the block first moves the objects that the owner still keeps.
+            def run_lines(owner, terminal, indent)
+              return yield unless owner && @object_moves.moves(owner).any? && @raising_code.raises?(owner)
+
+              regions = region_lines(terminal, indent)
+              variables(terminal).each { @declared[it] = true }
+              [*regions, *caught_lines(yield, returned_move_lines(nil, indent), indent)]
+            end
+
+            # The lines for the exception run before it goes on to the caller.
+            def caught_lines(lines, leaving, indent)
+              lines, leaving = [lines, leaving].map { |all| all.map { "  #{it}" } }
+              ["#{indent}try {", *lines, "#{indent}} catch (...) {", *leaving, "#{indent}  throw;", "#{indent}}"]
+            end
+
             def held_root(held) = (held[1] if held && visited?(held.last))
 
             def leaving_code(places, roots)
@@ -1157,6 +1178,14 @@ module BareRuby
               name = node.received_region ? region_code(node.received_region) : content_room(node)
               ["#{indent}if (#{name}.small()) #{name}.start = __builtin_alloca(#{name}.grow());",
                "#{indent}::BareRuby::moving::receive(#{[name, *roots].join(", ")});"]
+            end
+
+            # The callee moves its objects also when an exception leaves it.
+            def received_lines(node, call, roots, indent)
+              receiving = receiving_lines(node, roots, indent)
+              return [*call, *receiving] unless @raising_code.calls_raising?(node)
+
+              [*caught_lines(call, receiving_lines(node, [], indent), indent), *receiving]
             end
 
             def top_line(area, indent) = "#{indent}::BareRuby::exception_top = #{top_name(area)};"
@@ -1237,7 +1266,7 @@ module BareRuby
             def unchanging?(variable) = variable.name == :self
 
             def region_lines(terminal, indent)
-              regions = variables(terminal).reject { @object_moves.room?(it) || hoisted?(it) }
+              regions = variables(terminal).reject { @object_moves.room?(it) || @declared.key?(it) || hoisted?(it) }
               regions.map { "#{indent}#{region_declaration(it)}" }
             end
 
@@ -2962,9 +2991,9 @@ module BareRuby
 
             def converted_operand(part, value, lines, indent)
               text = temporary(part, :String, "text") if @reachable_code.completes?(part)
-              roots = [*(text if visited?(:String))]
-              receiving = receiving_lines(part, roots, indent) if text && @object_moves.receives?(part)
-              [[*lines, "#{indent}#{"#{text} = " if text}#{text_code(part, value)};", *receiving], text]
+              call = ["#{indent}#{"#{text} = " if text}#{text_code(part, value)};"]
+              call = received_lines(part, call, [*(text if visited?(:String))], indent) if @object_moves.receives?(part)
+              [[*lines, *call], text]
             end
 
             def text_code(part, value)
@@ -3254,11 +3283,11 @@ module BareRuby
             # runs between the call and that.
             def received(node, type, (lines, code), indent)
               created = node.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
-              return [[*lines, *receiving_lines(node, [], indent)], code] if created
+              return [[*lines[...-1], *received_lines(node, lines.last(1), [], indent)], code] if created
 
               name = temporary([], type, "received") unless valueless?(type)
               call = code_lines([name, code].compact.join(" = "), indent)
-              [[*lines, *call, *receiving_lines(node, [*(name if visited?(type))], indent)], name]
+              [[*lines, *received_lines(node, call, [*(name if visited?(type))], indent)], name]
             end
 
             def receiving?(node) = any_kind?(node, CALLS) && @object_moves.receives?(node)

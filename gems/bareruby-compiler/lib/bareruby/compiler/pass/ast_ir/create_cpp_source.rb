@@ -5,6 +5,7 @@ require_relative "create_cpp_source/main_source_writer"
 require_relative "create_cpp_source/moving_header"
 require_relative "create_cpp_source/native_headers"
 require_relative "create_cpp_source/object_moves"
+require_relative "create_cpp_source/raising_code"
 require_relative "create_cpp_source/reachable_code"
 require_relative "create_cpp_source/string_header"
 
@@ -93,7 +94,9 @@ module BareRuby
             root = @bareruby_ast.root
             native_headers = NativeHeaders.new(root)
             object_moves = ObjectMoves.new(root)
-            writer = MainSourceWriter.new(root, ReachableCode.new(root).trace, native_headers, object_moves)
+            reachable_code = ReachableCode.new(root).trace
+            raising_code = RaisingCode.new(root, reachable_code)
+            writer = MainSourceWriter.new(root, reachable_code, native_headers, object_moves, raising_code)
             @result = { "main.cpp" => writer.source, **headers(writer, object_moves), **native_headers.files }
             @result["objects.hpp"] = writer.objects_header if native_headers.exposed_types.any?
 
