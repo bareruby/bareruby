@@ -1667,6 +1667,195 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
+    context "with objects that the called method stores before it gives them" do
+      let(:storing_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Item
+          attr_accessor :rect
+        end
+        class Box
+          attr_accessor :item, :rect
+          def initialize(item)
+            @item = item
+          end
+        end
+        class GlobalItem < Item
+          def initialize
+            $kept = self
+          end
+        end
+        class BoxedItem < Item
+          def initialize(box)
+            box.item = self
+          end
+        end
+      RUBY
+      let(:definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:run) { definitions.find { it.fetch(:fields).fetch(:name) == :run } }
+      let(:run_scope) { children(run, :body).fetch(0) }
+      let(:run_calls) { nodes_of_kind(run, :call) }
+      let(:rect_site) { run_calls.select { it.fetch(:fields).fetch(:name) == :new }.last }
+
+      context "with an object that initialize assigns to a global variable" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def run
+            item = GlobalItem.new
+            item.rect = Rect.new(1, 2)
+            nil
+          end
+          run
+        RUBY
+
+        let(:run_call) { calls.find { it.fetch(:fields).fetch(:name) == :run } }
+        let(:program_regions) { regions_of(run_call, :GlobalItem, :Rect) }
+
+        it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+        it { expect(region_declarations(run_scope, :body)).to be_empty }
+        it { expect(region_declarations(tree, :programs)).to match(program_regions) }
+      end
+
+      context "with an object that initialize stores in an argument" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def run(box)
+            item = BoxedItem.new(box)
+            item.rect = Rect.new(1, 2)
+            nil
+          end
+          run(Box.new(nil))
+        RUBY
+
+        it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+      end
+
+      context "with an object that a method assigns to a global variable and returns" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def make
+            item = Item.new
+            $kept = item
+            item
+          end
+          def run
+            item = make
+            item.rect = Rect.new(1, 2)
+            nil
+          end
+          run
+        RUBY
+
+        it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+      end
+
+      context "with a stored object that another method passes on" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def make = GlobalItem.new
+          def pass_on = make
+          def run
+            item = pass_on
+            item.rect = Rect.new(1, 2)
+            nil
+          end
+          run
+        RUBY
+
+        it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+      end
+
+      context "with a stored object read out of the object that a method returns" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def make = Box.new(GlobalItem.new)
+          def run
+            box = make
+            box.item.rect = Rect.new(1, 2)
+            nil
+          end
+          run
+        RUBY
+
+        it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+      end
+
+      context "with a store in the object that only refers to a stored object" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def make = Box.new(GlobalItem.new)
+          def run
+            box = make
+            box.rect = Rect.new(1, 2)
+            nil
+          end
+          run
+        RUBY
+
+        it { expect(region_declarations(run_scope, :body)).to include(region_of(rect_site)) }
+      end
+
+      context "with a stored object passed to a method that stores in it" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def put(item)
+            item.rect = Rect.new(1, 2)
+            nil
+          end
+          def run
+            put(GlobalItem.new)
+            nil
+          end
+          run
+        RUBY
+
+        let(:put_call) { run_calls.find { it.fetch(:fields).fetch(:name) == :put } }
+
+        it { expect(children(run, :region_parameters)).to include(region_of(put_call)) }
+      end
+
+      context "with a stored object that a method yields" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def give
+            yield GlobalItem.new
+            nil
+          end
+          def run
+            give { |item| item.rect = Rect.new(1, 2) }
+            nil
+          end
+          run
+        RUBY
+
+        it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+      end
+
+      context "with a stored object that a Proc returns" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}class Proc
+            def call(...) = Primitive.proc_call(...)
+          end
+          def run
+            maker = -> { GlobalItem.new }
+            item = maker.call
+            item.rect = Rect.new(1, 2)
+            nil
+          end
+          run
+        RUBY
+
+        it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+      end
+
+      context "with a stored object returned after a store through what keeps it" do
+        let(:source) { <<~RUBY }
+          #{storing_prelude}def run
+            box = Box.new(nil)
+            item = BoxedItem.new(box)
+            box.item.rect = Rect.new(1, 2)
+            item
+          end
+          run.rect
+        RUBY
+
+        it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+      end
+    end
+
     context "with objects that a called method returns" do
       let(:returning_prelude) { <<~RUBY }
         #{prelude}class Object
@@ -3813,6 +4002,28 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           RUBY
 
           let(:message) { "main.rb:56: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an exception stored in an object that initialize assigns to a global variable" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}class GlobalHolder < Holder
+              def initialize
+                $kept = self
+              end
+            end
+            def run
+              fail_with_rect
+            rescue RectError => e
+              holder = GlobalHolder.new
+              holder.error = e
+              nil
+            end
+            run
+          RUBY
+
+          let(:message) { "main.rb:61: the exception rescued at line 59 is used after its rescue clause" }
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
