@@ -3,6 +3,7 @@
 require_relative "block_binding"
 require_relative "cpp_types"
 require_relative "element_binding"
+require_relative "ensure_paths"
 
 module BareRuby
   module Compiler
@@ -99,6 +100,8 @@ module BareRuby
               @destinations = {}.compare_by_identity
               @labels = {}.compare_by_identity
               @areas = []
+              @ensures = []
+              @retries = {}.compare_by_identity
               collect_nodes
             end
 
@@ -861,7 +864,7 @@ module BareRuby
               @program = program
               scope = program.scope.after
               lines = scope_lines(scope, variables(scope.variables), "    ") { body_lines(scope.body, nil, "    ") }
-              ["  {", *lines, "  }", *("  #{@labels.fetch(program)}:;" if @labels.key?(program))]
+              ["  {", *lines, "  }", *label_lines(program, "  ")]
             end
 
             # The body of a class is written inside the scope around it, which goes on using its own self
@@ -895,15 +898,26 @@ module BareRuby
             end
 
             # The regions of a chain are taken when the chain starts and given back on every way out of it other than an
-            # exception, which still needs them.
+            # exception, which still needs them. A chain that also puts a part of an outer object there keeps them.
             def area_lines(terminal, destination, completed, indent)
               regions = name_regions(exception_regions(terminal))
               return yield(destination) if regions.empty?
 
-              @areas.push(terminal)
-              lines = leaving_lines(terminal, destination, completed, indent) { yield it }
-              @areas.pop
+              area = terminal unless terminal.keeps_exception_region
+              lines = within_area(area) { leaving_lines(area, destination, completed, indent) { yield it } }
               [*top_lines(terminal, indent), *regions.map { "#{indent}#{allocation(it)}" }, *lines]
+            end
+
+            def within_area(area)
+              @areas.push(area) if area
+              yield
+            ensure
+              @areas.pop if area
+            end
+
+            # The place where a begin starts, which the end of an exception that the begin takes gives back.
+            def handling_area(begin_node)
+              begin_node.rescue_clauses if begin_node.sub_code_blocks.each_value.none?(&:keeps_exception_region)
             end
 
             def top_lines(area, indent)
@@ -1021,6 +1035,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::ReturnNode then return_lines(node, indent)
               in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode
                 jump_lines(node, indent)
+              in Compiler::ASTIR::BareRubyAST::RetryNode then leave_lines(node, nil, indent)
               in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then raise_lines(node, indent)
               else delivery_lines(node, destination, indent)
               end
@@ -1030,13 +1045,17 @@ module BareRuby
             def return_lines(node, indent)
               return program_return_lines(node, indent) unless node.target
 
-              destination = [:return, node.target.return_variable.type]
+              destination = jump_destination(node)
+              return ensured_jump_lines(node, destination, indent) if crossing(node)
+
               leaving_lines(@areas.first, destination, completes?(node.value), indent) do |held|
                 body_lines(node.value, held, indent)
               end
             end
 
             def program_return_lines(node, indent)
+              return ensured_jump_lines(node, nil, indent) if crossing(node)
+
               completed = completes?(node.value)
               lines = leaving_lines(@areas.first, nil, completed, indent) { effect_lines(node.value, indent) }
               completed ? [*lines, "#{indent}#{leave_code(@program)};"] : lines
@@ -1049,7 +1068,7 @@ module BareRuby
               return existing_raise_lines(node, indent) if values.any?
 
               # The exception that a caller handles has no name here, and throw without an operand raises it again.
-              checks = [check_line("::BareRuby::handled == nullptr", :RuntimeError, indent, node)] unless handler?(node)
+              checks = [check_line("::BareRuby::current == nullptr", :RuntimeError, indent, node)] unless handler?(node)
               [*checks, "#{indent}throw;"]
             end
 
@@ -1107,8 +1126,7 @@ module BareRuby
               in _ if loop?(node) then loop_lines(node, destination, indent)
               in _ if class_definition?(node) then class_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::StatementsNode then block_lines(node, destination, indent)
-              in Compiler::ASTIR::BareRubyAST::BeginNode[ensure_clause:] if chain(ensure_clause).empty?
-                begin_lines(node, destination, indent)
+              in Compiler::ASTIR::BareRubyAST::BeginNode then begin_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode
@@ -1123,40 +1141,132 @@ module BareRuby
             def block_lines(node, destination, indent)
               @destinations[node] = destination
               lines = ["#{indent}{", *body_lines(node.body, destination, "#{indent}  "), "#{indent}}"]
-              lines << "#{indent}#{@labels.fetch(node)}:;" if @labels.key?(node)
-              lines
+              [*lines, *label_lines(node, indent)]
             end
 
             def begin_lines(node, destination, indent)
-              clauses = chain(node.rescue_clauses).reject { skipped?(it.statements) }
               inner = "#{indent}  "
-              lines = if clauses.empty? then protected_lines(node, destination, inner)
-                      else rescued_lines(node, clauses, destination, inner)
-                      end
-              ["#{indent}{", *lines, "#{indent}}"]
+              lines = ensured_lines(node, node.ensure_clause, destination, inner) do |held, paths|
+                tried_lines(node, paths, [held, destination], inner)
+              end
+              retried = ["#{inner}#{@retries.fetch(node)}:;"] if @retries.key?(node)
+              ["#{indent}{", *top_lines(node.rescue_clauses, inner), *retried, *lines, "#{indent}}"]
             end
+
+            # The value is held while the ensure clause runs, since the clause may read the variable that takes it.
+            def ensured_lines(owner, terminal, destination, indent)
+              paths = EnsurePaths.new(owner, chain(terminal).select { @reachable_code.visited?(it) })
+              normal = paths.normal
+              held = normal ? held_destination(destination, normal.statements) : destination
+              @ensures.push(paths)
+              lines = yield(held, paths)
+              @ensures.pop
+              lines += normal_lines(paths, held, destination, indent) if normal
+              [*lines, *paths.exits.flat_map { exit_lines(it, indent) }, *label_lines(owner, indent)]
+            end
+
+            def label_lines(node, indent) = @labels.key?(node) ? ["#{indent}#{@labels.fetch(node)}:;"] : []
+
+            # Nothing takes the value of a way that ends in the statements of the terminal.
+            def held_destination(destination, terminal)
+              return if destination.nil? || valueless?(destination.last) || !completes?(terminal)
+
+              [:assign, temporary([], destination.last, "value"), destination.last]
+            end
+
+            def normal_lines(paths, held, destination, indent)
+              lines = settled_clause_lines(paths.normal, "#{indent}  ")
+              lines = ["#{indent}{", *lines, "#{indent}}"] if lines.any?
+              return lines unless completes?(paths.normal.statements)
+
+              lines += held_value_lines(held, destination, indent)
+              return lines if paths.exits.empty? || return_destination?(destination)
+
+              [*lines, "#{indent}#{leave_code(paths.owner)};"]
+            end
+
+            def exit_lines((clause, label, jump, held), indent)
+              lines = settled_clause_lines(clause, "#{indent}  ")
+              lines += leave_lines(jump, held, "#{indent}  ") if completes?(clause.statements)
+              ["#{indent}#{label}: {", *lines, "#{indent}}"]
+            end
+
+            # In Ruby, $! is nil in an ensure clause after its rescue clause ends without an exception, so a raise
+            # without arguments does not raise the rescued exception, whose handling ends after the ensure clause.
+            def settled_clause_lines(clause, indent)
+              lines = clause_lines(clause, indent)
+              return lines if lines.empty? || !rescue_clause?(clause.parent)
+
+              ["#{indent}::BareRuby::Rescued #{numbered("rescued")}{};", *lines]
+            end
+
+            def clause_lines(clause, indent)
+              [*declaration_lines(variables(clause.variables), indent), *body_lines(clause.statements, nil, indent)]
+            end
+
+            # The catch clause runs the ensure clause for the exceptions of one class and raises them again. No
+            # exception has a class that the program does not define.
+            def raised_lines(clause, indent)
+              type = clause.exception_class
+              return [] unless type == :current || @structs.key?(type)
+
+              inner = "#{indent}  "
+              lines = ending_clause_lines(clause, inner)
+              return [] if lines.empty?
+
+              lines << "#{inner}throw;" if completes?(clause.statements)
+              [*catch_lines(clause, indent), *lines]
+            end
+
+            # A jump out of the ensure clause ends the exception. A rescue clause is already in the area to give back.
+            def ending_clause_lines(clause, indent)
+              return clause_lines(clause, indent) if rescue_clause?(clause.parent)
+
+              within_area(handling_area(clause.parent)) { clause_lines(clause, indent) }
+            end
+
+            # The exception that a rescue clause raises again is already the one being handled.
+            def catch_lines(clause, indent)
+              return ["#{indent}} catch (...) {"] if clause.exception_class == :current
+
+              type = struct_type(clause.exception_class)
+              return ["#{indent}} catch (#{type}*) {"] if rescue_clause?(clause.parent)
+
+              caught = numbered("exception")
+              ["#{indent}} catch (#{type}* #{caught}) {",
+               "#{indent}  ::BareRuby::Handling #{numbered("handling")}{#{caught}};"]
+            end
+
+            def rescue_clause?(node) = node.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode)
 
             # The else clause is outside of the C++ try, since the rescue clauses do not take its exceptions.
-            def rescued_lines(node, clauses, destination, indent)
-              inner = "#{indent}  "
+            # rubocop:disable-next Metrics/AbcSize -- the else clause depends on what the lines before it can go past
+            def tried_lines(node, paths, (held, destination), indent)
+              clauses = chain(node.rescue_clauses).reject { skipped?(it.statements) }
               continued = node.else_clause && completes?(node.statements)
-              body = body_lines(node.statements, continued ? nil : destination, inner)
-              handlers = clauses.flat_map { rescue_lines(it, destination, continued, indent) }
-              lines = [*top_lines(node.rescue_clauses, indent), "#{indent}try {", *body, *handlers, "#{indent}}"]
-              return lines unless continued
-
-              lines.push("#{indent}{", *body_lines(node.else_clause, destination, inner), "#{indent}}")
-              @labels.key?(node) ? [*lines, "#{indent}#{@labels.fetch(node)}:;"] : lines
+              body = body_lines(node.statements, continued ? nil : held, "#{indent}  ")
+              followed = continued || paths.normal || paths.exits.any?
+              handlers = clauses.flat_map { rescue_lines(it, destination, followed, indent) }
+              handlers += paths.raised(:statements).flat_map { raised_lines(it, indent) }
+              lines = protected_lines(body, handlers, paths.exits.any?, indent)
+              continued ? [*lines, *part_lines(node.else_clause, paths, held, clauses.any?, indent)] : lines
             end
 
-            def rescue_lines(clause, destination, continued, indent)
+            # A C++ goto cannot enter the scope of a declaration, so the lines that one may go past have a block.
+            def protected_lines(lines, handlers, passed, indent)
+              return ["#{indent}try {", *lines, *handlers, "#{indent}}"] if handlers.any?
+
+              passed ? ["#{indent}{", *lines, "#{indent}}"] : lines.map { it.delete_prefix("  ") }
+            end
+
+            def rescue_lines(clause, destination, followed, indent)
               inner = "#{indent}  "
               caught = caught_name(clause)
               handling = numbered("handling")
               lines = ["#{indent}} catch (#{struct_type(clause.exception_class)}* #{caught}) {",
                        "#{inner}::BareRuby::Handling #{handling}{#{caught}};",
                        *exception_lines(clause, caught, inner), *handler_lines(clause, destination, inner)]
-              leaves = continued && completes?(clause.statements) && !return_destination?(destination)
+              leaves = followed && @reachable_code.completes?(clause) && !return_destination?(destination)
               leaves ? [*lines, "#{inner}#{leave_code(clause.parent)};"] : lines
             end
 
@@ -1177,20 +1287,21 @@ module BareRuby
             end
 
             def handler_lines(clause, destination, indent)
-              area = clause.parent.rescue_clauses
-              @areas.push(area)
-              leaving_lines(area, destination, completes?(clause.statements), indent) do |held|
-                body_lines(clause.statements, held, indent)
+              area = handling_area(clause.parent)
+              within_area(area) do
+                leaving_lines(area, destination, @reachable_code.completes?(clause), indent) do |held|
+                  ensured_lines(clause, clause.ensure_clauses, held, indent) do |value, paths|
+                    part_lines(clause.statements, paths, value, false, indent)
+                  end
+                end
               end
-            ensure
-              @areas.pop
             end
 
-            def protected_lines(node, destination, indent)
-              return body_lines(node.statements, destination, indent) unless node.else_clause
-
-              lines = body_lines(node.statements, nil, indent)
-              completes?(node.statements) ? [*lines, *body_lines(node.else_clause, destination, indent)] : lines
+            # One of the chains whose exceptions run the ensure clause and no rescue clause.
+            def part_lines(terminal, paths, destination, passed, indent)
+              lines = body_lines(terminal, destination, "#{indent}  ")
+              handlers = paths.raised(terminal.sub_code_block_name).flat_map { raised_lines(it, indent) }
+              protected_lines(lines, handlers, passed || paths.exits.any?, indent)
             end
 
             def compound?(node) = any_kind?(node, COMPOUNDS) || branching_call?(node)
@@ -1244,13 +1355,74 @@ module BareRuby
             end
 
             def jump_lines(node, indent)
-              target = node.target
-              repeats = node.is_a?(Compiler::ASTIR::BareRubyAST::NextNode) && loop?(target)
-              destination = @destinations.fetch(target) unless repeats
+              destination = jump_destination(node)
+              return ensured_jump_lines(node, destination, indent) if crossing(node)
+
               lines = jump_value_lines(node, destination, indent)
               return lines if return_destination?(destination) || !completes?(node.value)
 
-              [*lines, "#{indent}#{repeats ? "continue" : leave_code(target)};"]
+              [*lines, "#{indent}#{jump_code(node)};"]
+            end
+
+            def jump_destination(jump)
+              target = jump.target
+              return if target.nil? || repeats?(jump)
+              return @destinations.fetch(target) unless jump.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode)
+
+              [:return, target.return_variable.type]
+            end
+
+            def repeats?(jump) = jump.is_a?(Compiler::ASTIR::BareRubyAST::NextNode) && loop?(jump.target)
+
+            def jump_code(jump) = repeats?(jump) ? "continue" : leave_code(jump.target || @program)
+
+            # The ensure clauses that a jump runs are written after the C++ try, whose catch clauses would otherwise
+            # take the exceptions of the ensure clauses. The jump goes to them with its value held.
+            def ensured_jump_lines(jump, destination, indent)
+              held = held_destination(destination, jump.value)
+              lines = held ? body_lines(jump.value, held, indent) : effect_lines(jump.value, indent)
+              completes?(jump.value) ? [*lines, *leave_lines(jump, held, indent)] : lines
+            end
+
+            def crossing(jump)
+              @ensures.reverse_each do |paths|
+                clause = paths.crossed_by(jump)
+                return [paths, clause] if clause
+              end
+              nil
+            end
+
+            def leave_lines(jump, held, indent)
+              paths, clause = crossing(jump)
+              return arrival_lines(jump, held, indent) unless paths
+
+              _, label, _, destination =
+                paths.exits.assoc(clause) || paths.add_exit(clause, numbered("leave"), jump, held)
+              lines = held_value_lines(held, destination, indent) unless destination.equal?(held)
+              [*lines, *area_exit_lines(paths.owner, indent), "#{indent}goto #{label};"]
+            end
+
+            def arrival_lines(jump, held, indent)
+              return retry_lines(jump, indent) if jump.is_a?(Compiler::ASTIR::BareRubyAST::RetryNode)
+
+              destination = jump_destination(jump)
+              lines = [*area_exit_lines(jump.target, indent), *held_value_lines(held, destination, indent)]
+              return_destination?(destination) ? lines : [*lines, "#{indent}#{jump_code(jump)};"]
+            end
+
+            def retry_lines(node, indent)
+              @retries[node.target] ||= numbered("retry")
+              [*area_exit_lines(node.target, indent), "#{indent}goto #{@retries.fetch(node.target)};"]
+            end
+
+            # A return of the program has no target and leaves every area.
+            def area_exit_lines(target, indent)
+              area = @areas.find { target.nil? || inside?(it, target) }
+              area ? [top_line(area, indent)] : []
+            end
+
+            def held_value_lines(held, destination, indent)
+              value_lines(held&.fetch(1), held ? held.last : :nil, destination, indent)
             end
 
             def jump_value_lines(node, destination, indent)

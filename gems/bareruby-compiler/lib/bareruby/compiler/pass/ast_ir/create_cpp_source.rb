@@ -86,6 +86,7 @@ module BareRuby
             alignas(std::max_align_t) inline unsigned char exception_area[256];
             inline std::size_t exception_top = 0;
             inline const void* handled = nullptr;
+            inline const void* current = nullptr;
             template <typename T>
             T* allocate_exception() {
               std::size_t start = (exception_top + alignof(T) - 1) / alignof(T) * alignof(T);
@@ -95,8 +96,14 @@ module BareRuby
             }
             struct Handling {
               const void* outer = handled;
-              explicit Handling(const void* exception) { handled = exception; }
-              ~Handling() { handled = outer; }
+              const void* outer_current = current;
+              explicit Handling(const void* exception) { handled = current = exception; }
+              ~Handling() { handled = outer; current = outer_current; }
+            };
+            struct Rescued {
+              const void* outer = current;
+              Rescued() { current = nullptr; }
+              ~Rescued() { current = outer; }
             };
             }
           CPP

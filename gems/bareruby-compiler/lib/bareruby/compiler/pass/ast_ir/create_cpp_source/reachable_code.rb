@@ -268,14 +268,21 @@ module BareRuby
               return false if skipped?(clause.statements)
 
               @visited[clause] = true
-              reach_ensures(clause, clause.ensure_clauses, reach_chain(clause.statements))
+              completed = reach_ensures(clause, clause.ensure_clauses, reach_chain(clause.statements))
+              @incomplete[clause] = true unless completed
+              completed
             end
 
             # InferTypes makes one copy of an ensure for every way that leaves the body and leaves the original,
-            # whose kind is nil, when no way does.
+            # whose kind is nil, when no way does. The source of the copy for an exception is only one of the nodes
+            # that raise it.
             def reach_ensures(owner, terminal, completed)
               ways = chain(terminal).select(&:kind)
-              ways.select! { it.source.equal?(owner) ? completed : @visited.key?(it.source) }
+              ways.select! do |way|
+                next completed if way.source.equal?(owner)
+
+                way.kind == :exception || @visited.key?(way.source)
+              end
               ways.each { reach(it) }
               completed && ways.all? { !it.source.equal?(owner) || completes?(it) }
             end

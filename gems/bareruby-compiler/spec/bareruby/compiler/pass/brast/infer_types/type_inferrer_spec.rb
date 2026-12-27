@@ -68381,6 +68381,113 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       end
     end
 
+    context "with two calls that raise the same class before and after an assignment that ensure reads" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class NoMethodError < Exception
+        end
+        class Boom < Exception
+        end
+        class Integer
+          def one = 1
+        end
+        def fail_with(a)
+          Primitive.raise_exception(Boom) if a
+          1
+        end
+        def run(a)
+          x = nil
+          fail_with(a)
+          x = 1
+          fail_with(a)
+        ensure
+          x.one
+        end
+        c = true
+        run(c)
+      RUBY
+
+      let(:clauses) { nodes_of_kind(tree, :ensure) }
+      let(:ways) { clauses.map { it[:fields].values_at(:kind, :exception_class) } }
+      let(:calls) { clauses.map { children(it, :statements).fetch(0) } }
+      let(:receivers) { calls.map { children(it, :receiver).fetch(0) } }
+
+      it { expect(ways).to match([%i[exception Boom], [:normal, nil]]) }
+      it { expect(receivers.map { it[:fields].fetch(:type) }).to eq(%i[Int32? Int32]) }
+      it { expect(calls.map { it[:fields].fetch(:failure_class) }).to eq([nil, nil]) }
+      it { expect(calls.map { it[:fields].fetch(:nil_failure_class) }).to eq([:NoMethodError, nil]) }
+    end
+
+    context "with two calls that raise the same class in the body, in a rescue clause and in the else clause" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class Boom < Exception
+        end
+        class Other < Exception
+        end
+        def boom(a)
+          Primitive.raise_exception(Boom) if a
+          1
+        end
+        def other(a)
+          Primitive.raise_exception(Other) if a
+          1
+        end
+        def run(a)
+          boom(a)
+          other(a)
+          other(a)
+        rescue Boom => e
+          Primitive.raise_exception(e) if a
+          Primitive.raise_exception(e)
+        else
+          other(a)
+          other(a)
+        ensure
+          2
+        end
+        c = true
+        run(c)
+      RUBY
+
+      let(:raises) { nodes_of_kind(tree, :call) + nodes_of_kind(tree, :raise_exception) }
+      let(:lines) { raises.to_h { [it.fetch(:id), it.fetch(:line)] } }
+      let(:clauses) { nodes_of_kind(tree, :ensure).select { it[:fields].fetch(:kind) == :exception } }
+      let(:ways) { clauses.map { [it[:fields].fetch(:exception_class), lines.fetch(it[:fields].fetch(:source))] } }
+      let(:rescue_node) { nodes_of_kind(tree, :rescue).fetch(0) }
+      let(:rescue_clauses) { children(rescue_node, :ensure_clauses) }
+
+      it { expect(ways).to contain_exactly([:Other, 22], [:Other, 28], [:Boom, 25]) }
+      it { expect(rescue_clauses.map { it[:fields].fetch(:exception_class) }).to eq([:Boom]) }
+    end
+
+    context "with a return from the program through an ensure clause" do
+      let(:source) { <<~RUBY }
+        #{prelude}c = true
+        x = nil
+        begin
+          x = 1
+          return if c
+          x = nil
+        ensure
+          x
+        end
+      RUBY
+
+      let(:clauses) { nodes_of_kind(tree, :ensure) }
+      let(:return_node) { nodes_of_kind(tree, :return).fetch(0) }
+      let(:way) { clauses.find { it[:fields].fetch(:kind) == :return } }
+
+      it { expect(clauses.map { it[:fields].fetch(:kind) }).to contain_exactly(:return, :normal) }
+      it { expect(way[:fields].fetch(:source)).to eql(return_node.fetch(:id)) }
+      it { expect(way[:fields].fetch(:target)).to be_nil }
+      it { expect(children(way, :statements).fetch(0)[:fields].fetch(:type)).to eq(:Int32) }
+    end
+
     context "with a return in ensure replacing the pending return" do
       let(:source) { <<~RUBY }
         #{prelude}def run
