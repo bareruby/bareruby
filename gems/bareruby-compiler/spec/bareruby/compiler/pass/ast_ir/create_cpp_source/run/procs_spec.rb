@@ -173,6 +173,38 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n2\n3\n1\n9\n") }
       end
+
+      context "with a call that reaches one of several literals" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}module Kernel
+            def raise(c, m) = Primitive.raise_exception(c, m)
+          end
+          class Exception
+            def initialize(message = nil) = nil
+          end
+          class StandardError < Exception
+          end
+          class ArgumentError < StandardError
+          end
+          def count(v)
+            show(v)
+            v
+          end
+          def try(f)
+            f.call(count(1))
+          rescue ArgumentError
+            7
+          end
+          f = proc { |a, b = 5| a + b }
+          show(try(f))
+          f = ->(a, b) { a } if 0 < 1
+          show(try(f))
+          f = ->(a, b = nil) { b ? 4 : nil } if 1 < 0
+          show(f.call(3, 4) ? 8 : 9)
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n6\n1\n7\n8\n") }
+      end
     end
   end
 end
