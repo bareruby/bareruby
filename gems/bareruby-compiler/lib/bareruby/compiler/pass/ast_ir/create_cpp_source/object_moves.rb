@@ -91,8 +91,10 @@ module BareRuby
               scope = parent.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) ? parent.body.after : parent
               return self_type(parent) unless scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
 
-              variable = chain(scope.variables).find { it.name == :self }
-              variable ? variable.type : self_type(parent)
+              case scope.variables.after
+              in { name: :self, type: } then type
+              else self_type(parent)
+              end
             end
 
             def holding_types(types)
