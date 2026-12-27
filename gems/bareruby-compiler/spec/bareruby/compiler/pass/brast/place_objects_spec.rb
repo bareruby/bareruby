@@ -2872,6 +2872,24 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           it { expect(run_calls.flat_map { passed_regions(it) }).to match(region_ids(tree, :programs)) }
           it { expect(region_ids(tree, :programs).size).to eq(4) }
         end
+
+        context "when a loop runs the read again" do
+          let(:created) { "Rect.new(1, 2)" }
+          let(:source) { <<~RUBY }
+            #{failing_prelude}while flag
+              begin
+                LIMIT
+              rescue NameError
+                nil
+              end
+            end
+            LIMIT = 1
+          RUBY
+
+          it { expect(failure_regions).to match([region_ids(tree, :programs)]) }
+          it { expect(region_ids(tree, :programs).size).to eq(2) }
+          it { expect(holders_of(failures.fetch(0))).to eq([[:$last]]) }
+        end
       end
 
       context "with an exception that leaves the method that creates it" do
