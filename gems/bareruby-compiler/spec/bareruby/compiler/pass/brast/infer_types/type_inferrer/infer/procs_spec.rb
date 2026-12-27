@@ -7326,5 +7326,27 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(types).to match([:"Proc[(never) -> never]", :"Proc[(never) -> never]"]) }
     end
+
+    context "with a Proc that no call runs and that assigns arrays of its parameter to variables outside it" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Array
+          def []=(i, v)
+            Primitive.array_store(i, v)
+          end
+        end
+        a = nil
+        b = [nil]
+        f = ->(x) do
+          a = [x]
+          b[0] = [[x]]
+          [x]
+        end
+      RUBY
+
+      let(:types) { variable_definitions.drop(1).map { it[:fields].fetch(:type) } }
+      let(:array_types) { [:"Array[never]?", :"Array[Array[Array[never]]?]"] }
+
+      it { expect(types).to match([*array_types, :"Proc[(never) -> Array[never]]"]) }
+    end
   end
 end

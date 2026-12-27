@@ -435,17 +435,15 @@ module BareRuby
               base = non_nil_type(type_name)
               raise Compiler::Error, "a type includes itself: #{base}" if visiting.include?(base)
 
+              # An undecided part does not leave the whole type undecided, because a program can keep and test a Proc
+              # that no call runs and the variables that it assigns. No value of that part exists, like the elements
+              # of an empty array.
               if array_type?(base)
-                element_type = array_element_type(base)
-                element_name = element_type && final_type_name(element_type, [*visiting, base])
-                return :"Array[#{element_name}]#{"?" if type_name.end_with?("?")}" if element_name
-
-                return
+                element_name = final_type_name(array_element_type(base), [*visiting, base]) || :never
+                return :"Array[#{element_name}]#{"?" if type_name.end_with?("?")}"
               end
 
               parameter_types, keyword_types, return_type = proc_parts(base)
-              # An undecided part does not leave the whole type undecided, because a program can keep and test a Proc
-              # that no call runs. No value of that part exists, like the elements of an empty array.
               names = [*parameter_types, return_type].map { final_type_name(it, [*visiting, base]) || :never }
               keywords = keyword_types.map { |name, type| [name, final_type_name(type, [*visiting, base]) || :never] }
 
