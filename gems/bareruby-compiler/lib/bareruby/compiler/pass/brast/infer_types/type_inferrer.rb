@@ -33,6 +33,7 @@ module BareRuby
               @proc_numbers = {}.compare_by_identity
               @invocations = {}.compare_by_identity
               @block_types = {}.compare_by_identity
+              @passed_procs = Hash.new { |procs, method_definition| procs[method_definition] = [] }.compare_by_identity
               @rewritten = {}.compare_by_identity
               @deferred_blocks = []
               @mismatched_callees = []
@@ -1787,10 +1788,15 @@ module BareRuby
               block_key = @block_keys.fetch(method_definition, [])
               return [] if block_key.empty? || !proc_type?(block_type)
 
-              members = proc_members(non_nil_type(block_type))
-              return members unless block_key.size == 2
+              return proc_members(non_nil_type(block_type)) unless block_key.size == 2
 
-              members.select { proc_signature(it.return_variable.type) == block_key.last }
+              passed_members(method_definition, block_key.last)
+            end
+
+            def passed_members(method_definition, return_signature)
+              procs = @passed_procs[method_definition]
+              procs = procs.select { proc_signature(proc_parts(it).last) == return_signature }
+              procs.flat_map { proc_members(it) }.uniq
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- block exit tables need the same parameter bindings as the body
@@ -2033,12 +2039,20 @@ module BareRuby
             end
 
             def widen_block_type(method_definition, type_name)
+              record_passed_proc(method_definition, non_nil_type(type_name)) if proc_type?(type_name)
               type = least_upper_bound(@block_types[method_definition], type_name)
               return if @block_types.key?(method_definition) && type == @block_types[method_definition]
 
               @block_types[method_definition] = type
               @changed = true
               nil
+            end
+
+            def record_passed_proc(method_definition, type_name)
+              return if @passed_procs[method_definition].include?(type_name)
+
+              @passed_procs[method_definition] << type_name
+              @changed = true
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method builds the receiver, positional and keyword parts of a tuple

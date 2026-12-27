@@ -85070,5 +85070,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(exceptions.map { it[:reachable] }).to eq([true, true, false, false]) }
     end
+
+    context "with a yield to a variable that holds blocks returning different types" do
+      let(:source) { <<~RUBY }
+        #{prelude}def keep(&b) = b
+        def give = yield
+        k = keep { 1 }
+        k = keep { nil } if true
+        k = keep { Primitive.raise_exception(Exception) } if true
+        a = give(&k)
+        b = give { 2 }
+      RUBY
+
+      let(:yields) { nodes_of_kind(tree, :yield).map { it[:fields] } }
+
+      it { expect(yields.map { it.fetch(:callees).size }).to contain_exactly(3, 1) }
+      it { expect(yields.map { it.fetch(:type) }).to contain_exactly(:Int32?, :Int32) }
+    end
   end
 end
