@@ -50,6 +50,9 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::StringNode
             ].freeze
             OPERATIONS = [*CALLS, *LITERALS, Compiler::ASTIR::BareRubyAST::PrimitiveCallNode].freeze
+            BLOCK_LITERALS = [Compiler::ASTIR::BareRubyAST::BlockNode, Compiler::ASTIR::BareRubyAST::LambdaNode].freeze
+            # The bodies of these nodes are written in functions of their own.
+            CALLABLES = [Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, *BLOCK_LITERALS].freeze
             BLOCK_CALLS = [Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode].freeze
             FUNCTION_KINDS = %i[def attr_reader attr_writer].freeze
             INSTANCE_VARIABLES = [
@@ -241,8 +244,8 @@ module BareRuby
 
             # The number 0 is the one of nil.
             def numbered_literals
-              blocks = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::BlockNode)
-              blocks.select { @reachable_code.visited?(it) }.each.with_index(1).to_h.compare_by_identity
+              literals = descendants(@root.programs).select { any_kind?(it, BLOCK_LITERALS) }
+              literals.select { @reachable_code.visited?(it) }.each.with_index(1).to_h.compare_by_identity
             end
 
             def include_lines
@@ -2061,6 +2064,8 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::WriteNode then chain_type(node.value)
               in Compiler::ASTIR::BareRubyAST::ReturnNode then :never
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then instance_type(node)
+              # Every Proc has the same C++ type, so this type leaves out the parameters and the value.
+              in Compiler::ASTIR::BareRubyAST::LambdaNode then :"Proc[]"
               end
             end
 
@@ -2083,6 +2088,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode then read_instance_variable(node)
               in Compiler::ASTIR::BareRubyAST::WriteNode then write(node)
               in Compiler::ASTIR::BareRubyAST::CallNode then call(node)
+              in Compiler::ASTIR::BareRubyAST::LambdaNode then literal_code(node)
               in Compiler::ASTIR::BareRubyAST::SuperNode | Compiler::ASTIR::BareRubyAST::YieldNode |
                  Compiler::ASTIR::BareRubyAST::ProcCallNode
                 lowered_call(node, nil, value_used: true).last
@@ -3156,6 +3162,13 @@ module BareRuby
 
             def proc_creation?(node) = (node in { callee: { kind: :builtin_def, name: :proc | :lambda } })
 
+            # The block or the lambda whose Proc this expression always gives.
+            def created_literal(node)
+              return node if node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
+
+              node.block.after if proc_creation?(node)
+            end
+
             # Primitive.proc_call calls the Proc that is the self of the method around it.
             def called_variable(node)
               node.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode) ? node.block_parameter : enclosing_self(node)
@@ -3361,14 +3374,11 @@ module BareRuby
               [name, statement_lines(value, [:assign, name, type], indent)]
             end
 
-            # The body of a block is written in functions of its own.
-            def stepwise_in?(terminal)
-              chain(terminal).any? { !it.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && stepwise?(it) }
-            end
+            def stepwise_in?(terminal) = chain(terminal).any? { stepwise?(it) }
 
             def stepwise?(node)
               return true if any_kind?(node, STEPS) || !@reachable_code.completes?(node) || separate_step?(node)
-              return false if node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              return false if any_kind?(node, CALLABLES)
 
               node.sub_code_blocks.each_value.any? { !skipped?(it) && (stepwise_in?(it) || takes_region?(it)) }
             end
@@ -3424,7 +3434,7 @@ module BareRuby
 
             def constant?(node)
               case node
-              in _ if any_kind?(node, CONSTANT_NODES) || block_query?(node) || proc_creation?(node) then true
+              in _ if any_kind?(node, CONSTANT_NODES) || block_query?(node) || created_literal(node) then true
               in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode
                 valueless?(node.type) || fixed_variable?(node.variable)
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode then fixed_constant?(node)

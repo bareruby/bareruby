@@ -11,11 +11,18 @@ module BareRuby
             # parameters take instead.
             attr_reader :arguments, :array_type
 
+            # A block takes any number of positional arguments, unless it is the block of a lambda.
+            def self.loose?(definition)
+              definition.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) &&
+                !(definition.parent in { callee: { kind: :builtin_def, name: :lambda } })
+            end
+
             def initialize(call, literal)
               @parameters = nodes(literal.positional_parameters)
               @keywords = nodes(literal.keyword_parameters)
               passed = nodes(call.arguments)
-              @array_type = destructured_type(passed) if @parameters.size >= 2 || literal.trailing_comma
+              destructuring = BlockBinding.loose?(literal) && (@parameters.size >= 2 || literal.trailing_comma)
+              @array_type = destructured_type(passed) if destructuring
               @array = passed.first if @array_type
               @arguments = @array ? {}.compare_by_identity : bind(passed)
             end

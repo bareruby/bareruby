@@ -127,6 +127,52 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         it { expect(files.fetch("main.cpp")).to eq(expected_text) }
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("6\n6\n11\n") }
       end
+
+      context "with lambdas that take default values and keywords" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}n = 1
+          f = -> { n }
+          g = ->(a, b = a + 8) { a + b }
+          h = lambda { |a, k: (a + n)| a + k }
+          show(f.call)
+          show(g.call(1))
+          show(g.call(1, 2))
+          show(h.call(5))
+          show(h.call(5, k: 7))
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n10\n3\n11\n12\n") }
+      end
+
+      context "with an array passed to lambdas and to a proc that take two parameters" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}class Array
+            def [](i) = Primitive.array_element(i)
+          end
+          f = ->(a, b = 9) { a[1] + b }
+          g = lambda { |a, b = 9| a[1] + b }
+          h = proc { |a, b = 9| a + b }
+          show(f.call([1, 2]))
+          show(g.call([1, 2]))
+          show(h.call([1, 2]))
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("11\n11\n3\n") }
+      end
+
+      context "with calls of a proc that pass more and fewer arguments than it takes" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}def count(v)
+            show(v)
+            v
+          end
+          f = proc { |a, b| b ? a : 9 }
+          show(f.call(count(1), count(2), count(3)))
+          show(f.call(4))
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n2\n3\n1\n9\n") }
+      end
     end
   end
 end
