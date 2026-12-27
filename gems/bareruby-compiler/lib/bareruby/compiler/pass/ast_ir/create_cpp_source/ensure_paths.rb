@@ -10,7 +10,7 @@ module BareRuby
           class EnsurePaths
             JUMPS = {
               Compiler::ASTIR::BareRubyAST::ReturnNode => :return, Compiler::ASTIR::BareRubyAST::BreakNode => :break,
-              Compiler::ASTIR::BareRubyAST::NextNode => :next
+              Compiler::ASTIR::BareRubyAST::NextNode => :next, Compiler::ASTIR::BareRubyAST::RetryNode => :retry
             }.freeze
 
             # Each exit has the copy that a jump runs, the label before the copy, the jump and the place of its value.

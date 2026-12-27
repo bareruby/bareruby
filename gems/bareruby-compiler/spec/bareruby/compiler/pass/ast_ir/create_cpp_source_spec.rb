@@ -13781,6 +13781,118 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
     end
 
+    context "with retries of a begin with else and ensure clauses, through an ensure clause and in a value" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class Boom < StandardError
+          def initialize
+            @code = 4
+          end
+          def code = @code || 0
+        end
+        def fail_with(a)
+          Primitive.raise_exception(Boom) if a
+          1
+        end
+        def tried
+          first = true
+          begin
+            show(1)
+            fail_with(first)
+            show(2)
+          rescue Boom
+            first = false
+            retry
+          else
+            show(3)
+          ensure
+            show(4)
+          end
+          5
+        end
+        show(tried)
+        def nested
+          first = true
+          x = begin
+            fail_with(first)
+            6
+          rescue Boom
+            begin
+              first = false
+              retry
+            ensure
+              show(7)
+            end
+          end
+          x || 0
+        end
+        show(nested)
+        def chosen
+          first = true
+          begin
+            fail_with(true)
+          rescue Boom => e
+            if first
+              first = false
+              first || retry
+            end
+            e.code
+          end
+        end
+        show(chosen)
+        def many
+          while true
+            a = true
+            b = true
+            begin
+              fail_with(a)
+              fail_with(b)
+              return 8
+            rescue Boom
+              b = false unless a
+              a = false
+              retry
+            end
+          end
+        end
+        show(many)
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include "exception.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) {
+          std::printf("%d %zu\\n", value, BareRuby::exception_top);
+          std::fflush(stdout);
+        }
+      CPP
+
+      let(:expected_output) { <<~TEXT }
+        1 0
+        1 0
+        2 0
+        3 0
+        4 0
+        5 0
+        7 8
+        6 0
+        4 0
+        8 0
+      TEXT
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
+    end
+
     context "with begins that raise in arguments, conditions and operands" do
       let(:source) { <<~RUBY }
         class BasicObject

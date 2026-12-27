@@ -101,6 +101,7 @@ module BareRuby
               @labels = {}.compare_by_identity
               @areas = []
               @ensures = []
+              @retries = {}.compare_by_identity
               collect_nodes
             end
 
@@ -1023,6 +1024,7 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::ReturnNode then return_lines(node, indent)
               in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode
                 jump_lines(node, indent)
+              in Compiler::ASTIR::BareRubyAST::RetryNode then leave_lines(node, nil, indent)
               in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then raise_lines(node, indent)
               else delivery_lines(node, destination, indent)
               end
@@ -1136,7 +1138,8 @@ module BareRuby
               lines = ensured_lines(node, node.ensure_clause, destination, inner) do |held, paths|
                 tried_lines(node, paths, [held, destination], inner)
               end
-              ["#{indent}{", *top_lines(node.rescue_clauses, inner), *lines, "#{indent}}"]
+              retried = ["#{inner}#{@retries.fetch(node)}:;"] if @retries.key?(node)
+              ["#{indent}{", *top_lines(node.rescue_clauses, inner), *retried, *lines, "#{indent}}"]
             end
 
             # The value is held while the ensure clause runs, since the clause may read the variable that takes it.
@@ -1384,9 +1387,16 @@ module BareRuby
             end
 
             def arrival_lines(jump, held, indent)
+              return retry_lines(jump, indent) if jump.is_a?(Compiler::ASTIR::BareRubyAST::RetryNode)
+
               destination = jump_destination(jump)
               lines = [*area_exit_lines(jump.target, indent), *held_value_lines(held, destination, indent)]
               return_destination?(destination) ? lines : [*lines, "#{indent}#{jump_code(jump)};"]
+            end
+
+            def retry_lines(node, indent)
+              @retries[node.target] ||= numbered("retry")
+              [*area_exit_lines(node.target, indent), "#{indent}goto #{@retries.fetch(node.target)};"]
             end
 
             # A return of the program has no target and leaves every area.
