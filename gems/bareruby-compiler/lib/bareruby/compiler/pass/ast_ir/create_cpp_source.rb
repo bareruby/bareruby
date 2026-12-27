@@ -105,13 +105,19 @@ module BareRuby
           def headers(writer, object_moves)
             { "nilable.hpp" => NILABLE_HEADER, "exception.hpp" => EXCEPTION_HEADER,
               "array.hpp" => (format(ARRAY_HEADER, array_parts(object_moves)) if writer.arrays?),
-              "string.hpp" => (STRING_HEADER if writer.strings?),
+              "string.hpp" => (format(STRING_HEADER, string_parts(object_moves)) if writer.strings?),
               "symbol_table.hpp" => (SYMBOL_TABLE_HEADER if writer.symbols?),
               "proc.hpp" => (PROC_HEADER if writer.procs?),
               "moving.hpp" => (format(MOVING_HEADER, holder_parts(object_moves)) if object_moves.any?) }.compact
           end
 
           def holder_parts(object_moves) = object_moves.holders.any? ? MOVING_HOLDERS : { holders: "", detaching: "" }
+
+          def string_parts(object_moves)
+            return MOVABLE_STRING if object_moves.movable?(:String)
+
+            { include: "", base: "", constructors: "", functions: "" }
+          end
 
           def array_parts(object_moves)
             return MOVABLE_ARRAY if object_moves.movable_arrays?

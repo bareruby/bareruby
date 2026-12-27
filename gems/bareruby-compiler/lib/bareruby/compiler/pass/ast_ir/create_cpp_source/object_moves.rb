@@ -9,7 +9,7 @@ module BareRuby
         class CreateCppSource
           # ObjectMoves tells which calls choose one of several regions for the objects that they create, and which
           # objects a method or a loop moves out of its regions.
-          class ObjectMoves
+          class ObjectMoves # rubocop:disable Metrics/ClassLength -- one class tells everything about the moves
             include CppTypes
 
             INSTANCE_VARIABLES = [
@@ -19,8 +19,14 @@ module BareRuby
 
             RECEIVERS = [
               Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
-              Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::WhileNode,
-              Compiler::ASTIR::BareRubyAST::UntilNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+              Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+            ].freeze
+
+            LOOPS = [Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode].freeze
+
+            FRAMES = [
+              Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
+              Compiler::ASTIR::BareRubyAST::LambdaNode
             ].freeze
 
             HOLDERS = [
@@ -41,7 +47,7 @@ module BareRuby
             def initialize(root)
               @nodes = descendants(root)
               @member_types = types_of_members
-              @moves = moved(@nodes.grep(Compiler::ASTIR::BareRubyAST::MovedRegionNode))
+              @moves = all_moves
               @rooms = rooms.to_h { [it, true] }.compare_by_identity
               @types = holding_types(@moves.filter_map { it.region.type }.map { non_nil_type(it) }.uniq)
               @holders = holder_types
@@ -57,7 +63,10 @@ module BareRuby
               types.any? { array?(it) && movable?(it) }
             end
 
-            def moves(owner) = moved(chain(owner.moved_regions))
+            def moves(owner)
+              moves = chain(owner.moved_regions)
+              FRAMES.any? { owner.is_a?(it) } ? moves : moves.reject { it.region.type == :String }
+            end
 
             # The writer moves the objects that these calls and loops receive into this region.
             def room?(region) = @rooms.key?(region)
@@ -67,6 +76,21 @@ module BareRuby
             def stored? = destinations.any?(Compiler::ASTIR::BareRubyAST::RootNode)
 
             def holder?(type) = !type.nil? && @holders.include?(non_nil_type(type))
+
+            # The callee moves the bytes of a string that it makes in a region of the caller.
+            def receives?(node)
+              return false unless RECEIVERS.any? { node.is_a?(it) }
+
+              !node.received_region.nil? || passed_strings(node).any?
+            end
+
+            # The nodes in a method that put the bytes of the strings that it moves into a room.
+            def string_makers(owner)
+              strings = moves(owner).map(&:region).select { string_region?(it) }.to_h { [it, true] }.compare_by_identity
+              return [] if strings.empty?
+
+              nodes_in_frame(owner).select { |node| made_strings(node).any? { strings.key?(it) } }
+            end
 
             # The regions of one candidate are passed together, one for each parameter that has a choice.
             def candidates(call)
@@ -79,13 +103,31 @@ module BareRuby
 
             private
 
-            # The bytes of a string have no region, so a String that moves without them would lead to freed memory.
-            def moved(nodes) = nodes.reject { it.region.type == :String }
+            def all_moves = @nodes.select { it.sub_code_blocks[:moved_regions] }.flat_map { moves(it) }
+
+            def string_region?(region) = !region.nil? && region.type == :String
+
+            def passed_strings(node)
+              arguments = node.sub_code_blocks[:region_arguments]
+              arguments ? chain(arguments).map(&:region).select { string_region?(it) } : []
+            end
+
+            def made_strings(node)
+              return [node.region] if node.is_a?(Compiler::ASTIR::BareRubyAST::InterpolatedStringNode)
+
+              RECEIVERS.any? { node.is_a?(it) } ? passed_strings(node) : []
+            end
+
+            def nodes_in_frame(node)
+              node.sub_code_blocks.each_value.flat_map { chain(it) }.flat_map do |child|
+                FRAMES.any? { child.is_a?(it) } ? [] : [child, *nodes_in_frame(child)]
+              end
+            end
 
             def destinations = @destinations ||= @moves.flat_map(&:destinations)
 
             def rooms
-              owners = @nodes.select { |node| RECEIVERS.any? { node.is_a?(it) } }
+              owners = @nodes.select { |node| [*RECEIVERS, *LOOPS].any? { node.is_a?(it) } }
               owners.filter_map(&:received_region)
             end
 

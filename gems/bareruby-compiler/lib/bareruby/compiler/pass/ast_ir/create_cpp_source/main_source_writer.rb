@@ -111,6 +111,7 @@ module BareRuby
               @choices = {}.compare_by_identity
               @method = nil
               @rooms = []
+              @contents = {}.compare_by_identity
               @frame_regions = nil
               @loops = []
               @areas = []
@@ -212,9 +213,17 @@ module BareRuby
               collect_blocks
               @structs = struct_names
               @failures = chain(@root.failures).reject { it.body.after.body.before.failure_class }
-              @used_regions = used_regions.to_h { [it, true] }.compare_by_identity
-              @passed_variables = passed_variables(@root).to_h { [it, true] }.compare_by_identity
+              @used_regions = identities(used_regions)
+              @moved_strings = identities(moved_strings)
+              @passed_variables = identities(passed_variables(@root))
             end
+
+            def moved_strings
+              owners = descendants(@root.programs).select { it.sub_code_blocks[:moved_regions] }
+              owners.flat_map { moved_regions(it) }.select { it.type == :String }
+            end
+
+            def identities(nodes) = nodes.to_h { [it, true] }.compare_by_identity
 
             def collect_blocks
               @environments = program_environments
@@ -808,8 +817,8 @@ module BareRuby
 
             # Each function of one block writes the same nodes, so the names that it gives them are forgotten after it.
             def block_function_lines(literal, binding)
-              outer = [@names, @region_pointers]
-              @names, @region_pointers = outer.map(&:dup)
+              outer = [@names, @region_pointers, @contents]
+              @names, @region_pointers, @contents = outer.map(&:dup)
               @areas = []
               @method = nil
               names = block_parameter_names(literal, binding)
@@ -817,7 +826,7 @@ module BareRuby
               lines = block_body_lines(literal, binding, names.last)
               ["#{function_header(literal, parameters, block_name(literal, binding))} {", *lines, "}"]
             ensure
-              @names, @region_pointers = outer
+              @names, @region_pointers, @contents = outer
             end
 
             def block_parameter_names(literal, binding)
@@ -886,7 +895,7 @@ module BareRuby
               outer = @rooms
               @rooms = []
               lines = yield
-              [*@rooms.map { "#{indent}::BareRuby::moving::Room #{@names.fetch(it)}{};" }, *lines]
+              [*@rooms.map { "#{indent}::BareRuby::moving::Room #{it}{};" }, *lines]
             ensure
               @rooms = outer
             end
@@ -908,16 +917,20 @@ module BareRuby
             def frame_lines(definition)
               return [] unless framed?(definition)
 
-              names = [@frame_regions, @rooms].map { |regions| regions.map { "&#{@names.fetch(it)}" }.join(", ") }
-              ["  ::BareRuby::moving::Frame #{numbered("frame")}{{#{names.first}}, {#{names.last}}};"]
+              parts = [@frame_regions.map { @names.fetch(it) }, object_rooms]
+              codes = parts.map { |names| "{#{names.map { "&#{it}" }.join(", ")}}" }
+              ["  ::BareRuby::moving::Frame #{numbered("frame")}{#{codes.join(", ")}};"]
             end
 
             def framed?(definition)
               return false if @object_moves.holders.empty?
-              return true if @frame_regions.any? || @rooms.any?
+              return true if @frame_regions.any? || object_rooms.any?
 
               !definition.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && @object_moves.moves(definition).any?
             end
+
+            # The bytes of strings keep no object.
+            def object_rooms = @rooms - @contents.values
 
             def local_variables(method)
               variables(method.body.after.variables) - [*bound_variables(method), method.return_variable]
@@ -1074,10 +1087,30 @@ module BareRuby
             def returned_move_lines(held, indent)
               return [] unless moving_method?
 
-              regions = [*@loops.flat_map(&:last), *moved_regions(@method)].uniq(&:object_id)
-              roots = [*held_root(held), *root_codes(@object_moves.moves(@method))]
-              ["#{indent}#{leaving_code(regions, roots)};"]
+              regions = [*@loops.flat_map(&:last), *(moved_regions(@method) - passed_strings)]
+              roots = [*held_root(held), *root_codes(@object_moves.moves(@method)), *place_codes(passed_strings)]
+              ["#{indent}#{leaving_code([*place_codes(regions), *string_rooms(@method)].uniq, roots)};"]
             end
+
+            def place_codes(regions) = regions.map { region_code(it) }
+
+            # The caller gave the place of these strings, so only their bytes leave the method.
+            def passed_strings = moved_regions(@method).select { it.sub_code_block_name == :region_parameters }
+
+            def string_rooms(owner)
+              @object_moves.string_makers(owner).select { @reachable_code.visited?(it) }.map { string_room(it) }
+            end
+
+            # The room for the bytes that a node makes or receives.
+            def string_room(node)
+              return content_room(node) if node.is_a?(Compiler::ASTIR::BareRubyAST::InterpolatedStringNode)
+
+              node.received_region ? region_code(node.received_region) : content_room(node)
+            end
+
+            def content_room(node) = @contents[node] ||= new_room("contents")
+
+            def new_room(prefix) = numbered(prefix).tap { @rooms << it }
 
             def root_codes(moves)
               moves.flat_map(&:destinations).uniq(&:object_id).flat_map { destination_codes(it) }
@@ -1095,13 +1128,12 @@ module BareRuby
 
             def held_root(held) = (held[1] if held && visited?(held.last))
 
-            def leaving_code(regions, roots)
-              codes = ["{#{regions.map { region_code(it) }.join(", ")}}", *roots]
-              "::BareRuby::moving::leave(#{codes.join(", ")})"
+            def leaving_code(places, roots)
+              "::BareRuby::moving::leave(#{["{#{places.join(", ")}}", *roots].join(", ")})"
             end
 
-            def receiving_lines(room, roots, indent)
-              name = region_code(room)
+            def receiving_lines(node, roots, indent)
+              name = node.received_region ? region_code(node.received_region) : content_room(node)
               ["#{indent}if (#{name}.small()) #{name}.start = __builtin_alloca(#{name}.grow());",
                "#{indent}::BareRuby::moving::receive(#{[name, *roots].join(", ")});"]
             end
@@ -1560,7 +1592,8 @@ module BareRuby
               return [] if regions.all? { it.equal?(room) }
 
               roots = [*held_root(held), *root_codes(@object_moves.moves(node))]
-              ["#{indent}#{leaving_code(regions, roots)};", *receiving_lines(room, roots, indent),
+              leaving = leaving_code(place_codes(regions), roots)
+              ["#{indent}#{leaving};", *receiving_lines(node, roots, indent),
                *forgetting_lines(node, regions, indent)]
             end
 
@@ -2506,12 +2539,7 @@ module BareRuby
               "#{"&" unless pointer}#{@names.fetch(region)}"
             end
 
-            def room_name(region)
-              return @names[region] if @names.key?(region)
-
-              @rooms << region
-              @names[region] = numbered("region")
-            end
+            def room_name(region) = @names[region] ||= new_room("region")
 
             # A call whose receiver may be nil takes one of two ways, each with its own method. A way without
             # a method that takes the arguments fails, so it has no path and the other way is written alone.
@@ -2874,11 +2902,22 @@ module BareRuby
               region = region_code(node.region)
               object = region.start_with?("&") ? region.delete_prefix("&") : "*#{region}"
               parts = numbered("parts")
-              bytes = numbered("bytes")
-              @temporaries.push("std::array<const ::BareRuby::String*, #{texts.size}> #{parts}{};", "void* #{bytes}{};")
-              [[*lines, "#{indent}#{parts} = {#{texts.join(", ")}};",
-                "#{indent}#{bytes} = __builtin_alloca(::BareRuby::joined_length(#{parts}));",
+              @temporaries << "std::array<const ::BareRuby::String*, #{texts.size}> #{parts}{};"
+              allocation, bytes = joined_bytes(node, "::BareRuby::joined_length(#{parts})")
+              [[*lines, "#{indent}#{parts} = {#{texts.join(", ")}};", "#{indent}#{allocation};",
                 "#{indent}#{object} = ::BareRuby::join(#{parts}, #{bytes});"], region]
+            end
+
+            def joined_bytes(node, length)
+              if @moved_strings.key?(node.region)
+                room = content_room(node)
+                start = "#{room}.start"
+                return ["if (#{room}.small(#{length})) #{start} = __builtin_alloca(#{room}.grow())", start]
+              end
+
+              bytes = numbered("bytes")
+              @temporaries << "void* #{bytes}{};"
+              ["#{bytes} = __builtin_alloca(#{length})", bytes]
             end
 
             # Ruby makes a string of each part before it evaluates the next one, and joins them after the last one.
@@ -2898,7 +2937,8 @@ module BareRuby
 
             def converted_operand(part, value, lines, indent)
               text = temporary(part, :String, "text") if @reachable_code.completes?(part)
-              receiving = receiving_lines(part.received_region, [], indent) if text && part.received_region
+              roots = [*(text if visited?(:String))]
+              receiving = receiving_lines(part, roots, indent) if text && @object_moves.receives?(part)
               [[*lines, "#{indent}#{"#{text} = " if text}#{text_code(part, value)};", *receiving], text]
             end
 
@@ -3189,14 +3229,14 @@ module BareRuby
             # runs between the call and that.
             def received(node, type, (lines, code), indent)
               created = node.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
-              return [[*lines, *receiving_lines(node.received_region, [], indent)], code] if created
+              return [[*lines, *receiving_lines(node, [], indent)], code] if created
 
               name = temporary([], type, "received") unless valueless?(type)
               call = code_lines([name, code].compact.join(" = "), indent)
-              [[*lines, *call, *receiving_lines(node.received_region, [*(name if visited?(type))], indent)], name]
+              [[*lines, *call, *receiving_lines(node, [*(name if visited?(type))], indent)], name]
             end
 
-            def receiving?(node) = any_kind?(node, CALLS) && @object_moves.room?(node.received_region)
+            def receiving?(node) = any_kind?(node, CALLS) && @object_moves.receives?(node)
 
             # rubocop:disable-next Metrics/CyclomaticComplexity -- one case lowers every kind of call
             def lowered_invocation(node, indent, value_used:)

@@ -79,10 +79,10 @@ module BareRuby
               void* start{};
               std::size_t size{};
               std::size_t capacity{};
-              bool small() const { return current.size > capacity; }
+              bool small(std::size_t needed = current.size) { return (size = needed) > capacity; }
               // The stack grows toward the objects that wait in the unused memory.
               std::size_t grow() {
-                capacity = current.size > 2 * capacity ? current.size : 2 * capacity;
+                capacity = size > 2 * capacity ? size : 2 * capacity;
                 if (capacity > static_cast<std::size_t>(unused_end() - unused_start()) - reverse_top) std::terminate();
                 return capacity;
               }
@@ -114,27 +114,35 @@ module BareRuby
               static_cast<Movable&>(object).record = nullptr;
               if (record.hold != nullptr) record.hold(&object);
             }
-            template <typename T>
-            Record* add_record(T* object) {
-              std::size_t size = used(current.regions, {object}) ? object_size(*object) : 0;
+            inline void run_bytes(Record& record, Step step) {
+              if (step == Step::copy) record.object = std::memcpy(record.place, record.object, record.size);
+            }
+            inline Record* append(void* object, std::size_t size, void (*run)(Record&, Step)) {
               auto* record = static_cast<Record*>(reserve(sizeof(Record)));
-              *record = {nullptr, object, object, size, run<T>, nullptr};
+              *record = {nullptr, object, object, size, run, nullptr};
               (current.last != nullptr ? current.last->next : current.first) = record;
               return current.last = record;
+            }
+            inline bool leaves(const void* object) { return used(current.regions, {object}); }
+            template <typename T>
+            Record* add_record(T* object) {
+              return append(object, leaves(object) ? object_size(*object) : 0, run<T>);
             }
             template <typename T>
             void visit(T&) {}
             template <typename T>
-            void visit(T*& reference) {
-              if constexpr (std::is_base_of_v<Movable, T>) {
-                if (reference == nullptr) return;
-                Record*& record = static_cast<Movable&>(*reference).record;
-                if (!current.collecting) {
-                  if (record != nullptr) reference = static_cast<T*>(record->place);
-                } else if (record == nullptr) {
-                  record = add_record(reference);
-                }
+            void visit_reference(T*& reference) {
+              Record*& record = static_cast<Movable&>(*reference).record;
+              if (!current.collecting) {
+                if (record != nullptr) reference = static_cast<T*>(record->place);
+              } else if (record == nullptr) {
+                record = add_record(reference);
               }
+            }
+            template <typename T>
+            void visit(T*& reference) {
+              if constexpr (std::is_base_of_v<Movable, T>)
+                if (reference != nullptr) visit_reference(reference);
             }
             inline void run_all(Step step) {
               for (Record* record = current.first; record != nullptr; record = record->next)
@@ -169,7 +177,6 @@ module BareRuby
               }
               copy_all(roots...);
               run_all(Step::finish);
-              room.size = current.size;
               reverse_top = current.start;
               current = {};
             }
@@ -235,6 +242,35 @@ module BareRuby
               }
             CPP
             detaching: "detach_holders();\n  "
+          }.freeze
+
+          # The bytes of a string move with it, and move alone when the string itself stays. The bytes of a literal are
+          # in no region that ends, so nothing writes to a literal, which a chip may keep in its read-only memory.
+          MOVABLE_STRING = {
+            include: "#include \"moving.hpp\"\n",
+            base: " : moving::Movable",
+            constructors: <<-CPP,
+  String() = default;
+  constexpr String(const char* first, int32_t count) : bytes{first}, length{count} {}
+            CPP
+            functions: <<~CPP
+              inline void visit_reference(String*& reference) {
+                if (!moving::current.collecting) {
+                  if (reference->record != nullptr) reference = static_cast<String*>(reference->record->place);
+                } else if (reference->record == nullptr) {
+                  const bool moves = reference->length > 0 && moving::leaves(reference->bytes);
+                  if (!moves && !moving::leaves(reference)) return;
+                  reference->record = moving::add_record(reference);
+                  if (!moves) return;
+                  moving::append(const_cast<char*>(reference->bytes), reference->length, moving::run_bytes);
+                }
+              }
+              inline void visit_references(String& string) {
+                const moving::Record* bytes = string.record->next;
+                if (moving::current.collecting || bytes == nullptr || bytes->run != moving::run_bytes) return;
+                string.bytes = static_cast<const char*>(bytes->place);
+              }
+            CPP
           }.freeze
 
           # An array moves with its elements, which follow it in the new place.

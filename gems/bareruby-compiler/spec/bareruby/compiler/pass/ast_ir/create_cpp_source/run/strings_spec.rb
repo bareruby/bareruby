@@ -172,7 +172,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           char* bytes = static_cast<char*>(region);
           int32_t length = 0;
           for (const String* part : parts) {
-            std::memcpy(bytes + length, part->bytes, part->length);
+            if (part->length > 0) std::memcpy(bytes + length, part->bytes, part->length);
             length += part->length;
           }
           return {bytes, length};
