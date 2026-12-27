@@ -1867,6 +1867,73 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
       end
+
+      context "with an object that initialize stores in an object that its argument only leads to" do
+        let(:framing_prelude) { <<~RUBY }
+          #{storing_prelude}class Frame
+            attr_accessor :box
+          end
+          class FramedItem < Item
+            def initialize(frame)
+              frame.box.item = self
+            end
+          end
+        RUBY
+
+        context "with a store in the object that new returns" do
+          let(:source) { <<~RUBY }
+            #{framing_prelude}def run(kept)
+              frame = Frame.new
+              frame.box = kept.box
+              item = FramedItem.new(frame)
+              item.rect = Rect.new(1, 2)
+              nil
+            end
+            kept = Frame.new
+            kept.box = Box.new(nil)
+            run(kept)
+          RUBY
+
+          it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+        end
+
+        context "with a store in the object that another method passes on" do
+          let(:source) { <<~RUBY }
+            #{framing_prelude}def make(kept)
+              frame = Frame.new
+              frame.box = kept.box
+              FramedItem.new(frame)
+            end
+            def run(kept)
+              item = make(kept)
+              item.rect = Rect.new(1, 2)
+              nil
+            end
+            kept = Frame.new
+            kept.box = Box.new(nil)
+            run(kept)
+          RUBY
+
+          it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+        end
+
+        context "with a store through a variable before the method returns the object" do
+          let(:source) { <<~RUBY }
+            #{framing_prelude}def run
+              kept = Frame.new
+              kept.box = Box.new(nil)
+              frame = Frame.new
+              frame.box = kept.box
+              item = FramedItem.new(frame)
+              kept.box.item.rect = Rect.new(1, 2)
+              item
+            end
+            run.rect
+          RUBY
+
+          it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+        end
+      end
     end
 
     context "with a method that stores in an object that its argument only leads to" do
@@ -3597,6 +3664,61 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           RUBY
 
           it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+        end
+
+        context "with an exception that initialize stores in an object that its argument only leads to" do
+          let(:framing_prelude) { <<~RUBY }
+            #{storing_prelude}class Frame
+              attr_accessor :box
+            end
+            class FramedError < ItemError
+              def initialize(frame)
+                frame.box.error = self
+              end
+            end
+            def fail_with(frame)
+              Primitive.raise_exception(FramedError.new(frame))
+            end
+          RUBY
+
+          context "with the argument that the method of the rescue clause gives" do
+            let(:source) { <<~RUBY }
+              #{framing_prelude}def run(kept)
+                frame = Frame.new
+                frame.box = kept.box
+                fail_with(frame)
+              rescue FramedError => e
+                e.rect = Rect.new(1, 2)
+                nil
+              end
+              kept = Frame.new
+              kept.box = Box.new
+              run(kept)
+            RUBY
+
+            it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+          end
+
+          context "with the argument that a method between the two gives" do
+            let(:source) { <<~RUBY }
+              #{framing_prelude}def pass_on(kept)
+                frame = Frame.new
+                frame.box = kept.box
+                fail_with(frame)
+              end
+              def run(kept)
+                pass_on(kept)
+              rescue FramedError => e
+                e.rect = Rect.new(1, 2)
+                nil
+              end
+              kept = Frame.new
+              kept.box = Box.new
+              run(kept)
+            RUBY
+
+            it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+          end
         end
 
         context "with an exception that another method assigns to a global variable before it raises the exception" do

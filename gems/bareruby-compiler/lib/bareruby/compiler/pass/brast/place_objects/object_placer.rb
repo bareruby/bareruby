@@ -340,8 +340,8 @@ module BareRuby
 
             # Where the object of the source goes from what kept it before the source gave it.
             def earlier_flow(source)
-              earlier = @earlier_stores.fetch(source, {}).keys.map(&:last)
-              _, reached, stored = flow([], earlier.map { whole_container(it) })
+              earlier = @earlier_stores.fetch(source, {}).keys
+              _, reached, stored = flow([], earlier.map { |created, keeper| keeping_container(keeper, created) })
               kept_outside(definition(source), reached, stored)
               reached
             end
@@ -392,7 +392,7 @@ module BareRuby
               method = definition(call)
               return if method.nil?
 
-              stores = exceptions.product([created], keepers_of(method, containers))
+              stores = exceptions.product([created], keepers_of(method, created, containers))
               add_stores(@thrown_stores, method, stores)
             end
 
@@ -409,7 +409,7 @@ module BareRuby
 
               stores = kept_outside(method, *@source_flows.fetch(source)).keys.map { [source, it] }
               @earlier_stores.fetch(source, {}).keys.group_by(&:first).each do |created, earlier|
-                stores.concat([created].product(keepers_of(method, earlier.map(&:last))))
+                stores.concat([created].product(keepers_of(method, created, earlier.map(&:last))))
               end
               stores
             end
@@ -419,8 +419,8 @@ module BareRuby
               source.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) && !@clauses.key?(source)
             end
 
-            def keepers_of(definition, containers)
-              _, reached, stored = flow([], containers.map { whole_container(it) })
+            def keepers_of(definition, created, containers)
+              _, reached, stored = flow([], containers.map { keeping_container(it, created) })
               kept_outside(definition, reached, stored).keys
             end
 
@@ -430,6 +430,9 @@ module BareRuby
             def container(node, objects) = [node, @references.objects_among(node, objects)]
 
             def whole_container(node) = [node, @references.referred_objects(node)]
+
+            # What kept the created object before a method gave it.
+            def keeping_container(keeper, created) = container(keeper, @references.referred_objects(created))
 
             def escapes_size = tables_size(@escapes) + stores_size(@escaped_stores)
 
@@ -589,7 +592,7 @@ module BareRuby
             def earlier_containers(node, objects)
               stores = container_sources(node, objects).flat_map { @earlier_stores.fetch(it, {}).keys }
               stores.uniq.select { |created, _| @references.leads_to?(created, objects) }
-                    .map { |_, keeper| whole_container(keeper) }
+                    .map { |_, keeper| container(keeper, objects) }
             end
 
             def kept_values(stores)
