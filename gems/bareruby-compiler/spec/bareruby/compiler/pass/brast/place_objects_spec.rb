@@ -6406,6 +6406,87 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
       end
 
+      context "with a global variable" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}$holder = holder
+          def draw(flag)
+            while flag
+              $holder.rect = Rect.new(1, 2)
+              $holder = Holder.new
+            end
+            nil
+          end
+          draw(flag)
+          holder.rect
+        RUBY
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
+      context "with a class variable" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}class Keeper
+            @@holder = nil
+            def keep(holder) = @@holder = holder
+            def draw(flag)
+              while flag
+                @@holder.rect = Rect.new(1, 2)
+                @@holder = Holder.new
+              end
+              nil
+            end
+          end
+          keeper = Keeper.new
+          keeper.keep(holder)
+          keeper.draw(flag)
+          holder.rect
+        RUBY
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
+      context "with an instance variable of a class" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}class Keeper
+            def self.keep(holder) = @holder = holder
+            def self.draw(flag)
+              while flag
+                @holder.rect = Rect.new(1, 2)
+                @holder = Holder.new
+              end
+              nil
+            end
+          end
+          Keeper.keep(holder)
+          Keeper.draw(flag)
+          holder.rect
+        RUBY
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
+      context "with an element of an array" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}class Array
+            def [](index) = Primitive.array_element(index)
+            def []=(index, value)
+              Primitive.array_store(index, value)
+            end
+          end
+          def draw(holders, flag)
+            while flag
+              holders[0].rect = Rect.new(1, 2)
+              holders[0] = Holder.new
+            end
+            nil
+          end
+          draw([holder], flag)
+          holder.rect
+        RUBY
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
       context "with an outer loop that replaces the keeper" do
         let(:source) { <<~RUBY }
           #{replacing_prelude}def draw(frame, flag)
@@ -6422,6 +6503,34 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         RUBY
 
         it { expect(holders_of(site)).to be_empty }
+      end
+
+      context "with a method of nil that replaces the keeper" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}class NilClass
+            def replace
+              $holder = Holder.new
+              nil
+            end
+          end
+          class Rect
+            def replace = nil
+          end
+          $holder = holder
+          def draw(rect, flag)
+            while flag
+              $holder.rect = Rect.new(1, 2)
+              rect.replace
+            end
+            nil
+          end
+          draw(flag ? nil : Rect.new(3, 4), flag)
+          holder.rect
+        RUBY
+
+        let(:site) { rect_sites.fetch(-2) }
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
       end
 
       context "with a keeper that an earlier call of the method created" do
@@ -6477,6 +6586,25 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             frame.draw(flag)
             kept = frame.holder
             frame.draw(flag)
+            kept.rect
+          RUBY
+
+          it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+        end
+
+        context "with a global variable that keeps it" do
+          let(:source) { <<~RUBY }
+            #{nil_prelude}$holder = nil
+            def draw(flag)
+              while flag
+                $holder.rect = Rect.new(1, 2)
+                $holder = Holder.new
+              end
+              nil
+            end
+            draw(flag)
+            kept = $holder
+            draw(flag)
             kept.rect
           RUBY
 

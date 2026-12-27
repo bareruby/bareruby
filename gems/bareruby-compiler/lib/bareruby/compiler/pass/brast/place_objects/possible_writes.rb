@@ -7,9 +7,9 @@ module BareRuby
     module Pass
       module BRAST
         class PlaceObjects
-          # Finds the variables and the instance variables of existing objects that a node can write, itself or through
-          # what it calls. AssignedNames cannot tell those writes from the ones that initialize does in a new object,
-          # because it keeps only the names.
+          # Finds the variables that a node can write and the objects whose variables and elements it can write, itself
+          # or through what it calls. AssignedNames cannot tell those writes from the ones that initialize does in a new
+          # object, because it keeps only the names.
           class PossibleWrites
             def initialize(references, node)
               @references = references
@@ -57,22 +57,38 @@ module BareRuby
             def write(node, created)
               case node
               when Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode then @variables[node.variable] = true
-              when Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode then add(node) unless created
+              when Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode,
+                   Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode
+                add(node, node.name)
+              else write_self(node) unless created
               end
             end
 
-            def add(target)
-              objects = (@fields[[target.name, !fills?(target)]] ||= {}.compare_by_identity)
-              @references.keepers(target).each { objects[it] = true }
+            def write_self(node)
+              case node
+              when Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode then add(node, node.name)
+              when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then add(node, :element) if node.name == :array_store
+              end
+            end
+
+            def add(node, name)
+              objects = (@fields[[name, !fills?(node, name)]] ||= {}.compare_by_identity)
+              keepers(node).each { objects[it] = true }
+            end
+
+            def keepers(node)
+              return @references.keepers(node) unless node.is_a?(Compiler::ASTIR::BareRubyAST::PrimitiveCallNode)
+
+              @references.objects_of(@references.self_variable(node))
             end
 
             # DesugarBareRubyAST turns @a ||= b into @a || (@a = b).
-            def fills?(target)
-              write = target.parent
+            def fills?(node, name)
+              write = node.parent
               return false unless write.sub_code_block_name == :right
 
               junction = write.parent
-              junction.is_a?(Compiler::ASTIR::BareRubyAST::OrNode) && (junction.left.before in { name: ^(target.name) })
+              junction.is_a?(Compiler::ASTIR::BareRubyAST::OrNode) && (junction.left.before in { name: ^name })
             end
 
             # Whether the self of what the node calls is an object that new just created.

@@ -34,15 +34,20 @@ module BareRuby
             def writes_in(node) = @writes[node] ||= PossibleWrites.new(@references, node)
 
             def lost?(frame, writes, base, path)
-              objects = @references.objects_of(base)
+              objects = referred_objects(base)
               replaced = writes.variable?(base)
-              path.any? do |name|
+              path.any? do |step|
+                name = step.is_a?(Integer) ? :element : step
                 next true if replaced && writes.field?(objects.select { given_objects(frame).key?(it) }, name)
 
                 replaced ||= writes.replaces?(objects, name)
                 objects = objects.flat_map { @references.contents(it, name) }.uniq
                 false
               end
+            end
+
+            def referred_objects(base)
+              base.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) ? @references.objects_of(base) : [base]
             end
 
             # The objects that a caller of the frame can refer to.
