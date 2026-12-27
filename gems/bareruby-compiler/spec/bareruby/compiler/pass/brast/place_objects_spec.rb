@@ -6367,6 +6367,620 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
+    context "with an object kept by an object that a loop replaces" do
+      let(:replacing_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Holder
+          attr_accessor :rect
+        end
+        class Frame
+          attr_accessor :holder
+          def initialize(holder)
+            @holder = holder
+          end
+        end
+        flag = true
+        holder = Holder.new
+        frame = Frame.new(holder)
+      RUBY
+      let(:rect_sites) { sites.select { it.fetch(:fields).fetch(:type) == :Rect } }
+      let(:site) { rect_sites.fetch(0) }
+      let(:loop_node) { nodes_of_kind(tree, :while).fetch(0) }
+
+      context "with an instance variable of a parameter" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}def draw(frame, flag)
+            while flag
+              frame.holder.rect = Rect.new(1, 2)
+              frame.holder = Holder.new
+            end
+            nil
+          end
+          draw(frame, flag)
+          holder.rect
+        RUBY
+
+        let(:moved_regions) { moves_of(loop_node).map(&:first) }
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+        it { expect(moved_regions).to eq([loop_node.fetch(:fields).fetch(:received_region), *passed_regions(site)]) }
+        it { expect(holders_of(site)).to be_empty }
+      end
+
+      context "with an instance variable of self" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}class Frame
+            def draw(flag)
+              while flag
+                @holder.rect = Rect.new(1, 2)
+                @holder = Holder.new
+              end
+              nil
+            end
+          end
+          frame.draw(flag)
+          holder.rect
+        RUBY
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
+      context "with a method that replaces the keeper" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}def replace(frame)
+            frame.holder = Holder.new
+            nil
+          end
+          def draw(frame, flag)
+            while flag
+              frame.holder.rect = Rect.new(1, 2)
+              replace(frame)
+            end
+            nil
+          end
+          draw(frame, flag)
+          holder.rect
+        RUBY
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
+      context "with a loop around the call of the method that creates the object" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}def draw(frame)
+            frame.holder.rect = Rect.new(1, 2)
+            nil
+          end
+          def repeat(frame, flag)
+            while flag
+              draw(frame)
+              frame.holder = Holder.new
+            end
+            nil
+          end
+          repeat(frame, flag)
+          holder.rect
+        RUBY
+
+        let(:draw_call) { calls.find { it.fetch(:fields).fetch(:name) == :draw } }
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(draw_call)) }
+      end
+
+      context "with a local variable that takes the keeper from a parameter" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}def draw(frame, flag)
+            kept = frame.holder
+            frame.holder = Holder.new
+            while flag
+              kept.rect = Rect.new(1, 2)
+              kept = Holder.new
+            end
+            nil
+          end
+          draw(frame, flag)
+          holder.rect
+        RUBY
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
+      context "with a global variable" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}$holder = holder
+          def draw(flag)
+            while flag
+              $holder.rect = Rect.new(1, 2)
+              $holder = Holder.new
+            end
+            nil
+          end
+          draw(flag)
+          holder.rect
+        RUBY
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
+      context "with a class variable" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}class Keeper
+            @@holder = nil
+            def keep(holder) = @@holder = holder
+            def draw(flag)
+              while flag
+                @@holder.rect = Rect.new(1, 2)
+                @@holder = Holder.new
+              end
+              nil
+            end
+          end
+          keeper = Keeper.new
+          keeper.keep(holder)
+          keeper.draw(flag)
+          holder.rect
+        RUBY
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
+      context "with an instance variable of a class" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}class Keeper
+            def self.keep(holder) = @holder = holder
+            def self.draw(flag)
+              while flag
+                @holder.rect = Rect.new(1, 2)
+                @holder = Holder.new
+              end
+              nil
+            end
+          end
+          Keeper.keep(holder)
+          Keeper.draw(flag)
+          holder.rect
+        RUBY
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
+      context "with an element of an array" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}class Array
+            def [](index) = Primitive.array_element(index)
+            def []=(index, value)
+              Primitive.array_store(index, value)
+            end
+          end
+          def draw(holders, flag)
+            while flag
+              holders[0].rect = Rect.new(1, 2)
+              holders[0] = Holder.new
+            end
+            nil
+          end
+          draw([holder], flag)
+          holder.rect
+        RUBY
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
+      context "with the statements that retry runs again" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}class Exception
+          end
+          class StandardError < Exception
+          end
+          class Object
+            def raise(...) = Primitive.raise_exception(...)
+          end
+          def check(value) = raise(StandardError)
+          def draw(frame)
+            begin
+              frame.holder.rect = Rect.new(1, 2)
+              frame.holder = Holder.new
+              check(1)
+            rescue StandardError
+              retry
+            end
+            nil
+          end
+          draw(frame)
+          holder.rect
+        RUBY
+
+        let(:loop_node) { nodes_of_kind(tree, :begin).fetch(0) }
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
+      context "with an outer loop that replaces the keeper" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}def draw(frame, flag)
+            while flag
+              while flag
+                frame.holder.rect = Rect.new(1, 2)
+              end
+              frame.holder = Holder.new
+            end
+            nil
+          end
+          draw(frame, flag)
+          holder.rect
+        RUBY
+
+        it { expect(holders_of(site)).to be_empty }
+      end
+
+      context "with a method of nil that replaces the keeper" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}class NilClass
+            def replace
+              $holder = Holder.new
+              nil
+            end
+          end
+          class Rect
+            def replace = nil
+          end
+          $holder = holder
+          def draw(rect, flag)
+            while flag
+              $holder.rect = Rect.new(1, 2)
+              rect.replace
+            end
+            nil
+          end
+          draw(flag ? nil : Rect.new(3, 4), flag)
+          holder.rect
+        RUBY
+
+        let(:site) { rect_sites.fetch(-2) }
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
+      context "with a keeper that an earlier call of the method created" do
+        let(:nil_prelude) { <<~RUBY }
+          #{prelude}class Object
+            def initialize = nil
+          end
+          class NilClass
+            def rect = nil
+            def rect=(rect)
+              nil
+            end
+          end
+          class Holder
+            attr_accessor :rect
+          end
+          class Frame
+            attr_accessor :holder
+          end
+          flag = true
+          frame = Frame.new
+        RUBY
+
+        context "with an instance variable of a parameter that keeps it" do
+          let(:source) { <<~RUBY }
+            #{nil_prelude}def draw(frame, flag)
+              while flag
+                frame.holder.rect = Rect.new(1, 2)
+                frame.holder = Holder.new
+              end
+              nil
+            end
+            draw(frame, flag)
+            kept = frame.holder
+            draw(frame, flag)
+            kept.rect
+          RUBY
+
+          it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+        end
+
+        context "with an instance variable of self that keeps it" do
+          let(:source) { <<~RUBY }
+            #{nil_prelude}class Frame
+              def draw(flag)
+                while flag
+                  @holder.rect = Rect.new(1, 2)
+                  @holder = Holder.new
+                end
+                nil
+              end
+            end
+            frame.draw(flag)
+            kept = frame.holder
+            frame.draw(flag)
+            kept.rect
+          RUBY
+
+          it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+        end
+
+        context "with a global variable that keeps it" do
+          let(:source) { <<~RUBY }
+            #{nil_prelude}$holder = nil
+            def draw(flag)
+              while flag
+                $holder.rect = Rect.new(1, 2)
+                $holder = Holder.new
+              end
+              nil
+            end
+            draw(flag)
+            kept = $holder
+            draw(flag)
+            kept.rect
+          RUBY
+
+          it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+        end
+      end
+
+      context "with a block" do
+        let(:block_prelude) { <<~RUBY }
+          #{replacing_prelude}class Runner
+            def run(flag)
+              @running = true
+              while flag
+                yield 1
+              end
+              nil
+            end
+          end
+        RUBY
+        let(:block) { nodes_of_kind(tree, :block).last }
+        let(:block_scope) { children(block, :body).fetch(0) }
+
+        context "with a block that creates the object" do
+          let(:source) { <<~RUBY }
+            #{block_prelude}class Frame
+              def draw(runner, flag)
+                runner.run(flag) do |v|
+                  @holder.rect = Rect.new(v, 2)
+                  @holder = Holder.new
+                end
+                nil
+              end
+            end
+            frame.draw(Runner.new, flag)
+            holder.rect
+          RUBY
+
+          it { expect(region_ids(block_scope, :body)).to include(*passed_regions(site)) }
+          it { expect(holders_of(site)).to be_empty }
+        end
+
+        context "with a loop that yields to a block that creates the object" do
+          let(:source) { <<~RUBY }
+            #{block_prelude}$holder = holder
+            Runner.new.run(flag) do |v|
+              $holder.rect = Rect.new(v, 2)
+              $holder = Holder.new
+            end
+            holder.rect
+          RUBY
+
+          let(:yield_node) { nodes_of_kind(loop_node, :yield).fetch(0) }
+
+          it { expect(region_ids(loop_node, :statements)).to include(*passed_regions(yield_node)) }
+          it { expect(holders_of(yield_node)).to be_empty }
+        end
+
+        context "with a loop in a block that takes the object that keeps the keeper" do
+          let(:source) { <<~RUBY }
+            #{block_prelude}class Runner
+              def give(frame)
+                @running = true
+                yield frame
+                nil
+              end
+            end
+            Runner.new.give(frame) do |given|
+              while flag
+                given.holder.rect = Rect.new(1, 2)
+                given.holder = Holder.new
+              end
+            end
+            holder.rect
+          RUBY
+
+          let(:loop_node) { nodes_of_kind(block, :while).fetch(0) }
+
+          it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+        end
+      end
+    end
+
+    context "with an object kept by an object that a loop does not take from a caller" do
+      let(:keeping_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Holder
+          attr_accessor :rect
+        end
+        flag = true
+      RUBY
+      let(:rect_sites) { sites.select { it.fetch(:fields).fetch(:type) == :Rect } }
+      let(:site) { rect_sites.fetch(0) }
+      let(:loop_node) { nodes_of_kind(tree, :while).fetch(0) }
+      let(:loop_scope) { children(definitions.fetch(0), :body).fetch(0) }
+      let(:definitions) { nodes_of_kind(tree, :method_definition).select { nodes_of_kind(it, :while).any? } }
+
+      context "with initialize that stores an object in the object that it creates" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Reading
+            attr_reader :rect
+            def initialize
+              @rect = Rect.new(1, 2)
+            end
+          end
+          class Sensor
+            attr_reader :last
+            def read(flag)
+              while flag
+                @last = Reading.new
+              end
+              nil
+            end
+          end
+          sensor = Sensor.new
+          sensor.read(flag)
+          sensor.last
+        RUBY
+
+        let(:site) { sites.find { it.fetch(:fields).fetch(:type) == :Reading } }
+        let(:self_id) { variable_id(loop_scope, :self) }
+
+        it { expect(holders_of(site)).to contain_exactly([self_id, :@last], [self_id, :@last, :@rect]) }
+      end
+
+      context "with initialize that stores an object through another method and super" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Reading
+            attr_reader :rect
+            def initialize
+              @rect = Rect.new(1, 2)
+            end
+          end
+          class Sample < Reading
+            attr_reader :size
+            def initialize
+              super
+              measure
+            end
+            def measure
+              @size = Rect.new(3, 4)
+              nil
+            end
+          end
+          class Sensor
+            attr_reader :last
+            def read(flag)
+              while flag
+                @last = Sample.new
+              end
+              nil
+            end
+          end
+          sensor = Sensor.new
+          sensor.read(flag)
+          sensor.last
+        RUBY
+
+        let(:site) { sites.find { it.fetch(:fields).fetch(:type) == :Sample } }
+        let(:last) { [variable_id(loop_scope, :self), :@last] }
+
+        it { expect(holders_of(site)).to contain_exactly(last, [*last, :@rect], [*last, :@size]) }
+      end
+
+      context "with an assignment by ||=" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Log
+            attr_reader :holder
+            def write(flag)
+              while flag
+                @holder ||= Holder.new
+                @holder.rect = Rect.new(1, 2)
+              end
+              nil
+            end
+          end
+          log = Log.new
+          log.write(flag)
+          log.holder.rect
+        RUBY
+
+        it { expect(holders_of(site)).to eq([[variable_id(loop_scope, :self), :@holder, :@rect]]) }
+      end
+
+      context "with an object that the method creates" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Frame
+            attr_accessor :holder
+          end
+          def draw(flag)
+            frame = Frame.new
+            frame.holder = Holder.new
+            while flag
+              frame.holder.rect = Rect.new(1, 2)
+              frame.holder = Holder.new
+            end
+            frame.holder.rect
+          end
+          draw(flag)
+        RUBY
+
+        it { expect(holders_of(site)).to eq([[variable_id(loop_scope, :frame), :@holder, :@rect]]) }
+      end
+
+      context "with a method that creates the object that keeps it" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}def build = Holder.new
+          def draw(flag)
+            kept = build
+            while flag
+              kept.rect = Rect.new(1, 2)
+              kept = build
+            end
+            kept.rect
+          end
+          draw(flag)
+        RUBY
+
+        it { expect(holders_of(site)).to eq([[variable_id(loop_scope, :kept), :@rect]]) }
+      end
+
+      context "with an assignment before the loop" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Frame
+            attr_accessor :holder
+          end
+          def draw(frame, flag)
+            frame.holder = Holder.new
+            while flag
+              frame.holder.rect = Rect.new(1, 2)
+            end
+            nil
+          end
+          frame = Frame.new
+          draw(frame, flag)
+          frame.holder.rect
+        RUBY
+
+        it { expect(holders_of(site)).to eq([[variable_id(loop_scope, :frame), :@holder, :@rect]]) }
+      end
+
+      context "with a block of the program" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Runner
+            def run(flag)
+              @running = true
+              while flag
+                yield 1
+              end
+              nil
+            end
+          end
+          @holder = Holder.new
+          Runner.new.run(flag) do |v|
+            @holder.rect = Rect.new(v, 2)
+            @holder = Holder.new
+            nil
+          end
+          @holder.rect
+        RUBY
+
+        it { expect(holders_of(site)).to eq([[variable_id(program_scope, :self), :@holder, :@rect]]) }
+      end
+    end
+
     context "with an object that the body of a closure creates" do
       let(:body_prelude) { <<~RUBY }
         #{prelude}class Object

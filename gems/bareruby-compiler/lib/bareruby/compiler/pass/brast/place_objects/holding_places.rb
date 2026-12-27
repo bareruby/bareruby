@@ -2,6 +2,7 @@
 
 require_relative "../../../ast_ir/bareruby_ast"
 require_relative "assigned_names"
+require_relative "lost_places"
 require_relative "object_references"
 require_relative "reference_paths"
 require_relative "suspended_frames"
@@ -29,6 +30,7 @@ module BareRuby
               @keepers = keepers
               @frames = SuspendedFrames.new(root)
               @assigned = AssignedNames.new
+              @lost = LostPlaces.new(references, keepers)
             end
 
             # The places that can refer to one of the objects when the call creates the next one. A place is a base and
@@ -41,7 +43,9 @@ module BareRuby
 
               waiting = waiting_values(call).select { |value, _| waits?(value, reached, stored, paths) }
               places = keeping_places(call, reached.keys | stored.keys, waiting, crossed, paths)
-              places if places && waiting.all? { |value, owner| found_again?(call, value, owner, places) }
+              return unless places && waiting.all? { |value, owner| found_again?(call, value, owner, places) }
+
+              places unless @lost.any?(call, crossed, places)
             end
 
             private

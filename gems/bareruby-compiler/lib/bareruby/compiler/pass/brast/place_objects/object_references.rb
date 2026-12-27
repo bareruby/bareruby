@@ -127,6 +127,37 @@ module BareRuby
               scope.variables.after
             end
 
+            # The objects that keep the variable that the node reads or writes.
+            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of variable
+            def keepers(node)
+              case node
+              when Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
+                   Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
+                objects_of(self_variable(node))
+              when Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode,
+                   Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode
+                [GLOBALS]
+              when Compiler::ASTIR::BareRubyAST::ClassVariableReadNode,
+                   Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode,
+                   Compiler::ASTIR::BareRubyAST::ConstantReadNode, Compiler::ASTIR::BareRubyAST::ConstantTargetNode
+                (node.owners || []).map { :"#<Class:#{it}>" }
+              else []
+              end
+            end
+
+            # The objects and everything that they lead to.
+            def kept_objects(objects)
+              visited = {}.compare_by_identity
+              until objects.empty?
+                object, *objects = objects
+                next if visited.key?(object)
+
+                visited[object] = true
+                objects += fields(object).flat_map { contents(object, it) }
+              end
+              visited.keys
+            end
+
             private
 
             def leads_to?(source, container)
@@ -149,18 +180,6 @@ module BareRuby
 
             def led_objects(source)
               @led[source] ||= kept_objects(referred_objects(source)).to_h { [it, true] }.compare_by_identity
-            end
-
-            def kept_objects(objects)
-              visited = {}.compare_by_identity
-              until objects.empty?
-                object, *objects = objects
-                next if visited.key?(object)
-
-                visited[object] = true
-                objects += fields(object).flat_map { contents(object, it) }
-              end
-              visited.keys
             end
 
             def collect(node)
@@ -284,24 +303,6 @@ module BareRuby
             end
 
             def local?(target) = target.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode)
-
-            # The objects that keep the variable that the node reads or writes.
-            # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of variable
-            def keepers(node)
-              case node
-              when Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
-                   Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
-                objects_of(self_variable(node))
-              when Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode,
-                   Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode
-                [GLOBALS]
-              when Compiler::ASTIR::BareRubyAST::ClassVariableReadNode,
-                   Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode,
-                   Compiler::ASTIR::BareRubyAST::ConstantReadNode, Compiler::ASTIR::BareRubyAST::ConstantTargetNode
-                (node.owners || []).map { :"#<Class:#{it}>" }
-              else []
-              end
-            end
 
             def kept_value(node)
               return [node.type] if class_constant?(node)
