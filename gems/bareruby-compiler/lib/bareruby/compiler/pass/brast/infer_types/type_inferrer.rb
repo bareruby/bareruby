@@ -73,12 +73,12 @@ module BareRuby
                   program = program.after
                 end
                 infer_failures
+                finalize_types unless @changed
                 break unless @changed
               end
               place_failures
               remove_unused_instances
               redirect_mismatched_callees
-              finalize_types
             end
 
             private
@@ -389,12 +389,22 @@ module BareRuby
               nil
             end
 
-            # rubocop:disable-next Metrics/MethodLength -- one loop walks every node of the tree and rewrites the Proc and Array types in its type
+            # The name of a Proc type merges the types of its literals. A name written during the walk would be merged
+            # with a type that is not rewritten yet. A merge that makes two Array types share their elements changes
+            # types that the inference has already used, so the inference runs again before any name is written.
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one loop walks every node of the tree and rewrites the Proc and Array types in its type
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one loop walks every node of the tree and rewrites the Proc and Array types in its type
             def finalize_types
+              copies = [@instances, @rescue_copies, @ensure_copies].flat_map(&:values).flat_map(&:values)
+              unused = copies.reject { @inferred.key?(it) }.to_h { [it, true] }.compare_by_identity
+              type_names = {}.compare_by_identity
               nodes = [@root]
               until nodes.empty?
                 node = nodes.pop
-                finalize_fields(node)
+                next if unused.key?(node)
+
+                type_names[node] = final_type_name(node.type) if node.respond_to?(:type=)
+                node.ancestors = ancestors(opened_class(node)) if node.is_a?(Compiler::ASTIR::BareRubyAST::ClassNode)
                 node.sub_code_blocks.each_value do |terminal_node|
                   child = terminal_node.after
                   until child.terminal?
@@ -403,12 +413,7 @@ module BareRuby
                   end
                 end
               end
-              nil
-            end
-
-            def finalize_fields(node)
-              node.type = final_type_name(node.type) if node.respond_to?(:type=)
-              node.ancestors = ancestors(opened_class(node)) if node.is_a?(Compiler::ASTIR::BareRubyAST::ClassNode)
+              type_names.each { |node, type_name| node.type = type_name } unless @changed
               nil
             end
 
