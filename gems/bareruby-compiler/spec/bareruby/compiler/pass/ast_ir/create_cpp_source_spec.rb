@@ -20419,5 +20419,84 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("14\n7\n") }
     end
+
+    context "with methods that return the objects they receive from a recursive method or a super" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Integer
+          Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :-, function: :minus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :==, function: :same, returns: Bool, parameters: { self: Int, other: Int }
+        end
+        class Node
+          attr_reader :number
+          attr_accessor :following
+          def initialize(number)
+            @number = number
+            @following = nil
+          end
+        end
+        class Builder
+          def build(count)
+            return if count == 0
+            node = Node.new(count)
+            node.following = build(count - 1)
+            node
+          end
+        end
+        class Doubler < Builder
+          def build(count)
+            first = super(count)
+            second = super
+            node = Node.new(100)
+            node.following = first
+            last = first
+            while last
+              following = last.following
+              break unless following
+              last = following
+            end
+            last.following = second if last
+            node
+          end
+        end
+        def wrapped(builder, count)
+          list = builder&.build(count)
+          list ? list : Node.new(7)
+        end
+        def total(node)
+          sum = 0
+          while node
+            sum += node.number
+            node = node.following
+          end
+          sum
+        end
+        show(total(wrapped(Builder.new, 3)))
+        doubled = wrapped(Doubler.new, 1)
+        other = wrapped(Builder.new, 0)
+        show(total(doubled))
+        show(total(other))
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        int32_t BareRuby::Integer::plus(int32_t value, int32_t other) { return value + other; }
+        int32_t BareRuby::Integer::minus(int32_t value, int32_t other) { return value - other; }
+        bool BareRuby::Integer::same(int32_t value, int32_t other) { return value == other; }
+      CPP
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("6\n302\n7\n") }
+    end
   end
 end
