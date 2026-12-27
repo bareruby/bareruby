@@ -1175,8 +1175,9 @@ module BareRuby
               moved
             end
 
+            # The caller holds a String itself, but its bytes move.
             def moved_out?(call, parameter)
-              return false unless moved_region?(call, parameter)
+              return false unless moved_region?(call, parameter) || parameter.type == :String
 
               flow = region_flow(call, parameter)
               _, reached, stored = flow

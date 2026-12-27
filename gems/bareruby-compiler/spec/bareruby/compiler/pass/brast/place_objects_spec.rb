@@ -2775,6 +2775,47 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           it { expect(records_holder(inner)).to be(true) }
         end
       end
+
+      context "with interpolated strings" do
+        let(:string_prelude) { <<~RUBY }
+          #{holding_prelude}class String
+            def size = 1
+          end
+          class Holder
+            def rename(name)
+              @name = "label \#{name}"
+              nil
+            end
+            def name = @name
+          end
+        RUBY
+
+        context "with a string that a method makes and stores in self" do
+          let(:source) { <<~RUBY }
+            #{string_prelude}holder = Holder.new
+            holder.rename("a")
+            holder.name
+            nil
+          RUBY
+
+          let(:target_name) { :@name }
+
+          it { expect(records_holder(target)).to be(true) }
+        end
+
+        context "with a string that stays in the frame that makes it" do
+          let(:source) { <<~RUBY }
+            #{string_prelude}holder = Holder.new
+            holder.kept = "label \#{"a".size}"
+            holder.kept
+            nil
+          RUBY
+
+          let(:target_name) { :@kept }
+
+          it { expect(records_holder(target)).to be(false) }
+        end
+      end
     end
 
     context "with exceptions" do
