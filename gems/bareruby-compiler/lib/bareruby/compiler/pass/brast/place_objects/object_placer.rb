@@ -173,7 +173,8 @@ module BareRuby
                 (@reads[self_variable(node)] ||= []) << node unless receiver(node)
                 @calls << node
                 add_created_region(node.callee) if creates?(node)
-              when Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode then @calls << node
+              when Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode, Compiler::ASTIR::BareRubyAST::FailureNode
+                @calls << node
               when Compiler::ASTIR::BareRubyAST::EnvironmentNode
                 @calls << node
                 add_environment_region(node)
@@ -804,6 +805,7 @@ module BareRuby
                 in Compiler::ASTIR::BareRubyAST::CallNode | Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
                   [call.callee, call.nil_callee]
                 in Compiler::ASTIR::BareRubyAST::SuperNode | Compiler::ASTIR::BareRubyAST::NewInstanceNode |
+                   Compiler::ASTIR::BareRubyAST::FailureNode |
                    Compiler::ASTIR::BareRubyAST::RaiseExceptionNode[exception_class: Symbol]
                   [call.callee]
                 in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_store]
@@ -860,8 +862,8 @@ module BareRuby
                 return [receiver(call) || self_variable(call)]
               end
               return block_values(call) if block_variables(method).any? { it.equal?(variable) }
-              # An interpolated string calls to_s without arguments.
-              return [] if call.is_a?(Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode)
+              # An interpolated string calls to_s without arguments, and a FailureNode takes none.
+              return [] unless call.sub_code_blocks.key?(:arguments)
 
               values = []
               argument = call.arguments.after
@@ -889,16 +891,12 @@ module BareRuby
                 clauses.concat(taking)
                 return [clauses, [], []] if type && taking.any?
 
-                return [clauses, [], [exception]] if failure?(node) || leaves_frame?(node.parent)
+                return [clauses, [], [exception]] if leaves_frame?(node.parent)
 
                 node = node.parent
               end
               [clauses, [], [@root]]
             end
-
-            # The operations that fail with this exception are anywhere in the program, so its raise is outside of
-            # every begin.
-            def failure?(node) = node.sub_code_block_name == :failures
 
             def throw_each(call, exceptions) = join(exceptions.map { throw_from(call, it) })
 
@@ -1331,7 +1329,7 @@ module BareRuby
             def gives_return_value?(call)
               case call
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode |
-                 Compiler::ASTIR::BareRubyAST::RaiseExceptionNode |
+                 Compiler::ASTIR::BareRubyAST::RaiseExceptionNode | Compiler::ASTIR::BareRubyAST::FailureNode |
                  Compiler::ASTIR::BareRubyAST::CallNode[attribute_write: true]
                 false
               else true
@@ -1556,7 +1554,7 @@ module BareRuby
 
             def region_chain(call, flow, crossed)
               _, _, stored, raised = flow
-              permanent?(stored, raised) && !failure?(call) ? @root.programs : crossed_chain(call, flow, crossed)
+              permanent?(stored, raised) ? @root.programs : crossed_chain(call, flow, crossed)
             end
 
             def declare_in_method(method, call, type, flow)

@@ -18,14 +18,16 @@ module BareRuby
             @region = nil
             @sub_code_blocks = {
               left: SubCodeBlockTerminalNode.new(self, :left),
-              right: SubCodeBlockTerminalNode.new(self, :right)
+              right: SubCodeBlockTerminalNode.new(self, :right),
+              failures: SubCodeBlockTerminalNode.new(self, :failures)
             }
           end
 
           def left = @sub_code_blocks[:left]
           def right = @sub_code_blocks[:right]
+          def failures = @sub_code_blocks[:failures]
 
-          def deconstruct_keys(_keys) = { span:, left:, right:, exclude_end:, type:, region: }
+          def deconstruct_keys(_keys) = { span:, left:, right:, failures:, exclude_end:, type:, region: }
 
           def redirect_references(copies)
             @region = copies.fetch(@region, @region)

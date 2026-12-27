@@ -43,6 +43,7 @@ module BareRuby
               @array_element_types = {}
               @raised = {}.compare_by_identity
               @failures = {}
+              @failing_nodes = {}.compare_by_identity
               @failed_classes = []
               @completions = []
               @ensure_templates = {}.compare_by_identity
@@ -65,6 +66,7 @@ module BareRuby
                 @mismatched_callees.clear
                 @transfers.fetch(:origins).clear
                 @failed_classes.clear
+                @failing_nodes.clear
                 program = @root.programs.after
                 until program.terminal?
                   infer_program(program)
@@ -1569,13 +1571,15 @@ module BareRuby
             end
 
             def raise_failures(class_names, source:)
-              fail_with(class_names)
+              fail_with(class_names, node: source)
               callees = class_names.filter_map { @failures[it]&.callee }
               raise_classes([*callees.flat_map { @raised.fetch(it, []) }, *class_names], source:)
             end
 
-            def fail_with(class_names)
+            def fail_with(class_names, node:)
               @failed_classes.concat(class_names - @failed_classes)
+              node_classes = @failing_nodes[node] ||= []
+              node_classes.concat(class_names - node_classes)
               nil
             end
 
@@ -1598,8 +1602,33 @@ module BareRuby
             end
 
             def place_failures
-              @failures.values_at(*@failed_classes).compact.each { @root.failures.insert_before(it) }
+              definitions = @failures.slice(*@failed_classes).transform_values { failure_definition(it) }
+              definitions.each_value { @root.failures.insert_before(it) }
+              @failing_nodes.each do |node, class_names|
+                definitions.values_at(*class_names).compact.each do |callee|
+                  node.failures.insert_before(Compiler::ASTIR::BareRubyAST::FailureNode.new(span: node.span, callee:))
+                end
+              end
               nil
+            end
+
+            # An expression that raises an exception such as NameError without a raise calls this definition. Its only
+            # statement raises the exception.
+            # rubocop:disable-next Metrics/MethodLength -- one method builds the whole definition
+            def failure_definition(raise_node)
+              scope = Compiler::ASTIR::BareRubyAST::ScopeNode.new(span: nil)
+              self_variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: :self)
+              self_variable.type = :Object
+              scope.variables.insert_before(self_variable)
+              return_variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: nil)
+              return_variable.type = :never
+              scope.variables.insert_before(return_variable)
+              scope.body.insert_before(raise_node)
+              name = raise_node.exception_class
+              attributes = { span: nil, name:, kind: :failure, function: nil, namespace: nil, forwarding: false }
+              definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(**attributes, return_variable:)
+              definition.body.insert_before(scope)
+              definition
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- an exception cannot be routed until panic and re-raise are distinguished
@@ -1683,7 +1712,7 @@ module BareRuby
                                    end
               node.nil_failure_class = (:TypeError if nilable)
               raise_failures([:TypeError], source: node) if nilable && classes.any?
-              fail_with([:RuntimeError]) if types.empty? && @handled.rassoc(true).nil?
+              fail_with([:RuntimeError], node:) if types.empty? && @handled.rassoc(true).nil?
               :never
             end
 

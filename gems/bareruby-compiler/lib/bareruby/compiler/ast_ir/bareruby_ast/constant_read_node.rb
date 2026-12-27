@@ -17,12 +17,16 @@ module BareRuby
             @qualified = qualified
             @type = nil
             @owners = nil
-            @sub_code_blocks = { receiver: SubCodeBlockTerminalNode.new(self, :receiver) }
+            @sub_code_blocks = {
+              receiver: SubCodeBlockTerminalNode.new(self, :receiver),
+              failures: SubCodeBlockTerminalNode.new(self, :failures)
+            }
           end
 
           def receiver = @sub_code_blocks[:receiver]
+          def failures = @sub_code_blocks[:failures]
 
-          def deconstruct_keys(_keys) = { span:, receiver:, name:, qualified:, type:, owners: }
+          def deconstruct_keys(_keys) = { span:, receiver:, failures:, name:, qualified:, type:, owners: }
         end
       end
     end

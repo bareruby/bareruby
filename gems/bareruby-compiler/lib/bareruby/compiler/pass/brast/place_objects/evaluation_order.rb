@@ -175,6 +175,7 @@ module BareRuby
 
             def assign(node)
               chain(node.value)
+              chain(node.failures)
               target = node.target.after
               return chain(node.target) unless target.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode)
 

@@ -10,7 +10,7 @@ module BareRuby
           class ReachableCode # rubocop:disable Metrics/ClassLength -- one class follows every kind of node
             DECLARATIONS = [
               Compiler::ASTIR::BareRubyAST::VariableDefinitionNode, Compiler::ASTIR::BareRubyAST::ExceptionRegionNode,
-              Compiler::ASTIR::BareRubyAST::EnvironmentNode
+              Compiler::ASTIR::BareRubyAST::EnvironmentNode, Compiler::ASTIR::BareRubyAST::FailureNode
             ].freeze
 
             def initialize(root)
@@ -26,8 +26,7 @@ module BareRuby
 
             def trace
               chain(@root.programs).all? { reach(it) }
-              created = chain(@root.failures).select { it.callee && it.failure_class.nil? }
-              created.each { reach_method(it.callee, []) }
+              reach_failures
               # A failure in the method that a call reaches also leaves the type undecided, so that failure comes first.
               stop(@undetermined, "cannot determine the return type of '#{@undetermined.name}'") if @undetermined
 
@@ -59,6 +58,11 @@ module BareRuby
                 node = node.after
               end
               nodes
+            end
+
+            def reach_failures
+              raises = chain(@root.failures).map { it.body.after.body.before }
+              raises.select { it.callee && it.failure_class.nil? }.each { reach_method(it.callee, []) }
             end
 
             def declaration?(node)
