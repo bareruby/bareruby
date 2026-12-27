@@ -45,6 +45,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
   def region_ids(node, name) = region_declarations(node, name).map { it.fetch(:id) }
 
+  def passed_regions(call) = children(call, :region_arguments).map { it.fetch(:fields).fetch(:region) }
+
   def region_ids_of_parameters(definition) = children(definition, :region_parameters).map { it.fetch(:id) }
 
   def variable_id(scope, name)
@@ -2700,13 +2702,16 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           end
         RUBY
 
-        let(:failure) { nodes_of_kind(tree, :raise_exception).fetch(0) }
+        let(:definition) { children(tree, :failures).fetch(0) }
+        let(:definition_scope) { children(definition, :body).fetch(0) }
+        let(:failure) { nodes_of_kind(definition, :raise_exception).fetch(0) }
         let(:held_region) { exception_regions_of(failure, :Rect).fetch(0) }
-        let(:kept_region) { regions_of(failure, :Rect, :Rect).fetch(1) }
-        let(:expected_regions) { [created_exception_region_of(failure, :NameError), held_region, kept_region] }
+        let(:kept_region) { passed_regions(failure).fetch(1) }
+        let(:expected_regions) { [created_exception_region_of(failure, :NameError), held_region] }
 
-        it { expect(region_declarations(tree, :failures)).to match(expected_regions) }
-        it { expect(region_declarations(tree, :programs)).to be_empty }
+        it { expect(region_declarations(definition_scope, :body)).to match(expected_regions) }
+        it { expect(region_ids_of_parameters(definition)).to match([kept_region]) }
+        it { expect(region_declarations(tree, :programs).size).to eq(1) }
       end
 
       context "with a raise whose initialize assigns the exception to a global variable" do
@@ -2821,7 +2826,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           $kept
         RUBY
 
-        it { expect(region_declarations(tree, :failures)).to match([raised_region_of(raises.fetch(0), :NameError)]) }
+        let(:definition) { children(tree, :failures).fetch(0) }
+        let(:raised_region) { raises.fetch(0).fetch(:fields).fetch(:region) }
+
+        it { expect(region_ids_of_parameters(definition)).to match([raised_region]) }
       end
 
       context "with an exception that leaves the method that creates it" do

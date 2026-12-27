@@ -13,12 +13,16 @@ module BareRuby
           def initialize(span:, name:)
             super(span:)
             @name = name
-            @sub_code_blocks = { arguments: SubCodeBlockTerminalNode.new(self, :arguments) }
+            @sub_code_blocks = {
+              arguments: SubCodeBlockTerminalNode.new(self, :arguments),
+              failures: SubCodeBlockTerminalNode.new(self, :failures)
+            }
           end
 
           def arguments = @sub_code_blocks[:arguments]
+          def failures = @sub_code_blocks[:failures]
 
-          def deconstruct_keys(_keys) = { span:, name:, arguments: }
+          def deconstruct_keys(_keys) = { span:, name:, arguments:, failures: }
         end
       end
     end

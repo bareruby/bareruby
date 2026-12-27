@@ -48,8 +48,11 @@ module BareRuby
             def optional(terminal, count) = [count, chain(terminal, count)].compact.max
 
             def evaluate(node, count)
-              count = use(node, paths(node, count))
-              [count, @exits.delete(node)].compact.max
+              used = use(node, paths(node, count))
+              # The path that goes on after the expression did not raise the exception.
+              return count if node.is_a?(Compiler::ASTIR::BareRubyAST::FailureNode)
+
+              [used, @exits.delete(node)].compact.max
             end
 
             def use(node, count)

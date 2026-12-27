@@ -15,14 +15,16 @@ module BareRuby
             @type = nil
             @sub_code_blocks = {
               target: SubCodeBlockTerminalNode.new(self, :target),
-              value: SubCodeBlockTerminalNode.new(self, :value)
+              value: SubCodeBlockTerminalNode.new(self, :value),
+              failures: SubCodeBlockTerminalNode.new(self, :failures)
             }
           end
 
           def target = @sub_code_blocks[:target]
           def value = @sub_code_blocks[:value]
+          def failures = @sub_code_blocks[:failures]
 
-          def deconstruct_keys(_keys) = { span:, target:, value:, type: }
+          def deconstruct_keys(_keys) = { span:, target:, value:, failures:, type: }
         end
       end
     end
