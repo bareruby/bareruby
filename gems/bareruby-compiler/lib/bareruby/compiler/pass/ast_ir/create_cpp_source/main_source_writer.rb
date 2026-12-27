@@ -92,6 +92,7 @@ module BareRuby
               @program = nil
               @names = {}.compare_by_identity
               @members = {}.compare_by_identity
+              @region_pointers = {}.compare_by_identity
               @name_count = 0
               @storages = {}
               @strings = {}
@@ -422,7 +423,7 @@ module BareRuby
             # The variables of the scopes that one environment serves may have the same name. A key is a variable, or
             # the parameter of a block variable that is assigned, which stands for the block that the call passed.
             def environment_fields(environment)
-              fields = named_members(environment).map { "  #{declaration(@members.fetch(it), key_type(it))}" }
+              fields = named_members(environment).map { "  #{member_declaration(it)}" }
               fields << "  #{struct_type(environment_type(environment.outer))}* outer{};" if environment.outer
               fields
             end
@@ -430,6 +431,17 @@ module BareRuby
             def named_members(environment)
               keys = environment_keys(environment).reject { valueless?(key_type(it)) }
               keys.each { @members[it] = numbered(it == key_variable(it) ? variable_name(it) : "block") }
+            end
+
+            # The objects that a block stores in the variables outside of it live in regions outside of it.
+            def member_declaration(key)
+              return "#{region_type(key)}* #{@members.fetch(key)}{};" if region?(key)
+
+              declaration(@members.fetch(key), key_type(key))
+            end
+
+            def region?(key)
+              key.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) && key.sub_code_block_name != :variables
             end
 
             def environment_keys(environment) = environment.variables.flat_map { [it, *@assigned_blocks[it]] }
@@ -684,8 +696,7 @@ module BareRuby
             end
 
             def block_function_declaration(literal, binding)
-              types = [*environment_pointer(literal), *block_parameter_types(binding)]
-              "#{function_header(literal, types, block_name(literal, binding))};"
+              "#{function_header(literal, block_parameter_types(literal, binding), block_name(literal, binding))};"
             end
 
             def environment_pointer(literal)
@@ -694,30 +705,31 @@ module BareRuby
 
             def block_parameters(binding) = binding.arguments.keys.reject { valueless?(it.type) }
 
-            def block_parameter_types(binding)
-              binding.array_type ? [cpp_type(binding.array_type)] : block_parameters(binding).map { parameter_type(it) }
+            def block_parameter_types(literal, binding)
+              values = binding.array_type ? [cpp_type(binding.array_type)] : []
+              variables = [*variables(literal.region_parameters), *block_parameters(binding)]
+              [*environment_pointer(literal), *variables.map { parameter_type(it) }, *values]
             end
 
             def block_name(literal, binding) = @block_names.fetch(literal).fetch(binding.variant)
 
             # Each function of one block writes the same nodes, so the names that it gives them are forgotten after it.
             def block_function_lines(literal, binding)
-              outer = @names
-              @names = outer.dup
+              outer = [@names, @region_pointers]
+              @names, @region_pointers = outer.map(&:dup)
               @areas = []
-              environment = "#{environment_pointer(literal)} #{name_environments(literal)}" if literal.environment
-              names = block_parameter_names(binding)
-              parameters = block_parameter_types(binding).zip(names).map { it.join(" ") }
-              lines = block_body_lines(literal, binding, names.first)
-              ["#{function_header(literal, [*environment, *parameters], block_name(literal, binding))} {", *lines, "}"]
+              names = block_parameter_names(literal, binding)
+              parameters = block_parameter_types(literal, binding).zip(names).map { it.join(" ") }
+              lines = block_body_lines(literal, binding, names.last)
+              ["#{function_header(literal, parameters, block_name(literal, binding))} {", *lines, "}"]
             ensure
-              @names = outer
+              @names, @region_pointers = outer
             end
 
-            def block_parameter_names(binding)
-              return [numbered("values")] if binding.array_type
-
-              @names.values_at(*name_variables(block_parameters(binding)))
+            def block_parameter_names(literal, binding)
+              environment = name_environments(literal) if literal.environment
+              variables = name_variables([*variables(literal.region_parameters), *block_parameters(binding)])
+              [*environment, *@names.values_at(*variables), *(numbered("values") if binding.array_type)]
             end
 
             # A block reaches the variables outside of it through its environment and the ones around that.
@@ -726,6 +738,7 @@ module BareRuby
               environment = literal.environment
               while environment
                 name_environment(environment, pointer, "#{pointer}->", environment_keys(environment))
+                environment_keys(environment).select { region?(it) }.each { @region_pointers[it] = true }
                 environment = environment.outer
                 pointer = "#{pointer}->outer"
               end
@@ -960,13 +973,15 @@ module BareRuby
               name = region.delete_prefix("&")
               object, access = region == name ? ["*#{name}", "#{name}->"] : [name, "#{name}."]
               values = kept_values(environment).map { |member, value| "#{access}#{member} = #{value}" }
-              name_environment(environment, region, access, environment.variables.reject { unchanging?(it) })
+              variables = environment.variables.reject { unchanging?(it) || region?(it) }
+              name_environment(environment, region, access, variables)
               ["#{object} = #{struct_type(environment_type(environment))}{}", *values].map { "#{indent}#{it};" }
             end
 
             def kept_values(environment)
-              held = environment_keys(environment).select { @names.key?(it) && @members.key?(it) }
-              values = held.map { [@members.fetch(it), @names.fetch(it)] }
+              keys = environment_keys(environment).select { @members.key?(it) }
+              held = keys.select { region?(it) || @names.key?(it) }
+              values = held.map { [@members.fetch(it), region?(it) ? region_code(it) : @names.fetch(it)] }
               environment.outer ? [*values, ["outer", @names.fetch(environment.outer)]] : values
             end
 
@@ -2053,8 +2068,8 @@ module BareRuby
               return @names.fetch(region) if region.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
 
               @temporaries << region_declaration(region) unless @names.key?(region)
-              parameter = region.parent.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-              "#{"&" unless parameter}#{@names.fetch(region)}"
+              pointer = @region_pointers.key?(region) || region.sub_code_block_name == :region_parameters
+              "#{"&" unless pointer}#{@names.fetch(region)}"
             end
 
             # A call whose receiver may be nil takes one of two ways, each with its own method. A way without
@@ -2755,10 +2770,15 @@ module BareRuby
               return failing_value(:ArgumentError, node.type) unless accepts?(literal, node)
 
               binding = BlockBinding.new(node, literal)
-              arguments = binding.array_type ? codes.values : parameter_codes(binding, codes)
-              arguments.unshift(environment_argument(node, literal)) if literal.environment
+              values = binding.array_type ? codes.values : parameter_codes(binding, codes)
+              arguments = [*outer_arguments(node, literal), *values]
               code = "::BareRuby::aot::#{block_name(literal, binding)}(#{arguments.join(", ")})"
               block_result_code(code, literal.return_variable.type, node.type)
+            end
+
+            def outer_arguments(node, literal)
+              regions = region_codes(node).values_at(*variables(literal.region_parameters))
+              literal.environment ? [environment_argument(node, literal), *regions] : regions
             end
 
             def block_result_code(code, type, yield_type)
