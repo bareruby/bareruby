@@ -890,7 +890,11 @@ module BareRuby
             end
 
             def method_lines(method, destination)
-              omitted = parameters(method).reject { @passed_variables.key?(it.variable) }
+              # Ruby sets the keywords whose default values are literals before it evaluates any default value.
+              literals = chain(method.keyword_parameters).select do |parameter|
+                chain(parameter.value) in [node] and ReachableCode::LITERALS.include?(node.class)
+              end
+              omitted = (literals | parameters(method)).reject { @passed_variables.key?(it.variable) }
               callable_body_lines(method.body.after.body, omitted, destination)
             end
 
