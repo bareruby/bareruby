@@ -3289,6 +3289,134 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_ids_of_parameters(definition)).to match([raised_region]) }
       end
 
+      context "with a store in a rescued exception that the raising method stored" do
+        let(:storing_prelude) { <<~RUBY }
+          #{error_prelude}class Box
+            attr_accessor :error
+          end
+          class ItemError < StandardError
+            attr_accessor :rect
+          end
+          class GlobalError < ItemError
+            def initialize
+              $kept = self
+            end
+          end
+          class BoxedError < ItemError
+            def initialize(box)
+              box.error = self
+            end
+          end
+        RUBY
+        let(:rect_site) { run_sites.last }
+
+        context "with a raise of a class whose initialize assigns the exception to a global variable" do
+          let(:source) { <<~RUBY }
+            #{storing_prelude}def run
+              Primitive.raise_exception(GlobalError)
+            rescue GlobalError => e
+              e.rect = Rect.new(1, 2)
+              nil
+            end
+            run
+          RUBY
+
+          let(:run_call) { calls.find { it.fetch(:fields).fetch(:name) == :run } }
+          let(:program_regions) { regions_of(run_call, :GlobalError, :Rect) }
+
+          it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+          it { expect(region_declarations(tree, :programs)).to match(program_regions) }
+        end
+
+        context "with an exception that initialize stores in an argument of another method" do
+          let(:source) { <<~RUBY }
+            #{storing_prelude}def fail_with(box)
+              Primitive.raise_exception(BoxedError.new(box))
+            end
+            def run(box)
+              fail_with(box)
+            rescue BoxedError => e
+              e.rect = Rect.new(1, 2)
+              nil
+            end
+            run(Box.new)
+          RUBY
+
+          it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+        end
+
+        context "with an exception that another method assigns to a global variable before it raises the exception" do
+          let(:source) { <<~RUBY }
+            #{storing_prelude}def fail_after_store
+              error = ItemError.new
+              $kept = error
+              Primitive.raise_exception(error)
+            end
+            def run
+              fail_after_store
+            rescue ItemError => e
+              e.rect = Rect.new(1, 2)
+              nil
+            end
+            run
+          RUBY
+
+          it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+        end
+
+        context "with a stored exception that another clause raises again" do
+          let(:source) { <<~RUBY }
+            #{storing_prelude}def pass_on(box)
+              Primitive.raise_exception(BoxedError.new(box))
+            rescue BoxedError
+              Primitive.raise_exception
+            end
+            def run(box)
+              pass_on(box)
+            rescue BoxedError => e
+              e.rect = Rect.new(1, 2)
+              nil
+            end
+            run(Box.new)
+          RUBY
+
+          it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+        end
+
+        context "with a failure whose initialize assigns the exception to a global variable" do
+          let(:source) { <<~RUBY }
+            #{storing_prelude}class NameError < GlobalError
+            end
+            LIMIT = 1
+            def run
+              LIMIT
+            rescue NameError => e
+              e.rect = Rect.new(1, 2)
+              nil
+            end
+            run
+          RUBY
+
+          it { expect(children(run, :region_parameters)).to include(region_of(rect_site)) }
+        end
+
+        context "with a clause that rescues an exception that nothing stored" do
+          let(:source) { <<~RUBY }
+            #{storing_prelude}def run
+              Primitive.raise_exception(ItemError)
+            rescue GlobalError
+              nil
+            rescue ItemError => e
+              e.rect = Rect.new(1, 2)
+              nil
+            end
+            run
+          RUBY
+
+          it { expect(children(run, :region_parameters)).not_to include(region_of(rect_site)) }
+        end
+      end
+
       context "with a constant read that raises a NameError whose initialize stores an object in a global variable" do
         let(:failing_prelude) { <<~RUBY }
           #{error_prelude}class Node

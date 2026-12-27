@@ -64,6 +64,7 @@ module BareRuby
               @stored = {}.compare_by_identity
               @source_flows = {}.compare_by_identity
               @earlier_stores = {}.compare_by_identity
+              @thrown_stores = {}.compare_by_identity
               @earlier_containers = {}.compare_by_identity
               @permanent = {}.compare_by_identity
               @calls = []
@@ -157,7 +158,10 @@ module BareRuby
                 (@reads[self_variable(node)] ||= []) << node if node.name == :array_element
               when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
                 @raises << node
-                add_raised_region(node) if node.exception_class
+                if node.exception_class
+                  @sources << node
+                  add_raised_region(node)
+                end
               when Compiler::ASTIR::BareRubyAST::RescueNode
                 # A clause without a class takes no exception.
                 if node.variable && node.exception_class
@@ -343,12 +347,24 @@ module BareRuby
               reached
             end
 
-            # A method can store an object before it gives the object to its caller. The caller does not see that store,
-            # so what the caller stores in the object also goes to the keepers here.
+            # A method can store an object before it gives the object to its caller as a value or as an exception. The
+            # caller does not see that store, so what the caller stores in the object also goes to the keepers here.
             def find_earlier_stores
+              @raised.each { |source, exceptions| add_thrown_stores(source, exceptions.keys) }
               @calls.each do |call|
-                methods_called(call).reject { it.equal?(call) }.each { |method| add_given_stores(call, method) }
+                methods_called(call).reject { it.equal?(call) }.each do |method|
+                  add_given_stores(call, method)
+                  add_rescued_stores(call, method)
+                end
               end
+            end
+
+            def add_thrown_stores(source, exceptions)
+              method = definition(source)
+              return if method.nil? || exceptions.empty?
+
+              stores = stores_of(source, method)
+              add_stores(@thrown_stores, method, exceptions.product(stores).map(&:flatten))
             end
 
             def add_given_stores(call, method)
@@ -359,6 +375,26 @@ module BareRuby
                   add_earlier_stores(call, created, passed_values(call, method, keeper))
                 end
               end
+            end
+
+            def add_rescued_stores(call, method)
+              @thrown_stores.fetch(method, {}).to_a.each do |(exception, created, keeper), _|
+                containers = passed_values(call, method, keeper)
+                next if containers.empty?
+
+                clauses, _, exceptions = throw_from(call, exception)
+                _, reached, _, raised = flow(clauses, [])
+                reached.each_key { add_earlier_stores(it, created, containers) if @clauses.key?(it) }
+                add_passed_stores(call, exceptions | raised.keys, created, containers)
+              end
+            end
+
+            def add_passed_stores(call, exceptions, created, containers)
+              method = definition(call)
+              return if method.nil?
+
+              stores = exceptions.product([created], keepers_of(method, containers))
+              add_stores(@thrown_stores, method, stores)
             end
 
             def add_earlier_stores(source, created, containers)
@@ -433,7 +469,7 @@ module BareRuby
             end
 
             def flows_size
-              tables = [@reaching, @stored, @raised, @earlier_stores]
+              tables = [@reaching, @stored, @raised, @earlier_stores, @thrown_stores]
               [@permanent, @raising_again].sum(&:size) + tables_size(*tables) + escapes_size
             end
 
