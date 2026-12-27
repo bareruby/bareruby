@@ -116,22 +116,29 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           std::size_t start{};
         };
         inline Moving current{};
-        alignas(std::max_align_t) inline unsigned char reverse_stack[65536];
+        // The machine gives the memory that nothing uses between the static data and the stack.
+        unsigned char* unused_start();
+        unsigned char* unused_end();
         inline std::size_t reverse_top = 0;
         struct Room {
           void* start{};
           std::size_t size{};
           std::size_t capacity{};
           bool small() const { return current.size > capacity; }
-          std::size_t grow() { return capacity = current.size > 2 * capacity ? current.size : 2 * capacity; }
+          // The stack grows toward the objects that wait in the unused memory.
+          std::size_t grow() {
+            capacity = current.size > 2 * capacity ? current.size : 2 * capacity;
+            if (capacity > static_cast<std::size_t>(unused_end() - unused_start()) - reverse_top) std::terminate();
+            return capacity;
+          }
         };
         inline Region::Region(const Room& room) : start{room.start}, size{room.size} {}
         inline std::size_t aligned(std::size_t size) {
           return (size + alignof(std::max_align_t) - 1) / alignof(std::max_align_t) * alignof(std::max_align_t);
         }
         inline void* reserve(std::size_t size) {
-          if (aligned(size) > sizeof(reverse_stack) - reverse_top) std::terminate();
-          void* start = &reverse_stack[reverse_top];
+          unsigned char* start = unused_start() + reverse_top;
+          if (aligned(size) > static_cast<std::size_t>(unused_end() - start)) std::terminate();
           reverse_top += aligned(size);
           return start;
         }
@@ -938,6 +945,57 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("10\n") }
+    end
+
+    context "with a machine that has no memory left for the objects that a recursive method returns" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Integer
+          Primitive.native_def :-, function: :minus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :<, function: :less, returns: Bool, parameters: { self: Int, other: Int }
+        end
+        class Node
+          attr_reader :value, :rest
+          def initialize(value, rest)
+            @value = value
+            @rest = rest
+          end
+        end
+        def build(count)
+          return if count < 1
+          Node.new(count, build(count - 1))
+        end
+        show(1)
+        list = build(3)
+        show(2)
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); std::fflush(stdout); }
+        int32_t BareRuby::Integer::minus(int32_t value, int32_t other) { return value - other; }
+        bool BareRuby::Integer::less(int32_t value, int32_t other) { return value < other; }
+      CPP
+      let(:unused_memory_text) { <<~CPP }
+        #include "moving.hpp"
+        alignas(std::max_align_t) static unsigned char memory[64];
+        unsigned char* BareRuby::moving::unused_start() { return memory; }
+        unsigned char* BareRuby::moving::unused_end() { return memory + sizeof(memory); }
+      CPP
+      let(:native_files) { { "native.cpp" => native_text, "unused_memory.cpp" => unused_memory_text } }
+
+      let(:expected_output) { "1\nterminate called without an active exception\n" }
+
+      it { expect(program_output({ **files, **native_files })).to eq(expected_output) }
     end
 
     context "with recursive methods that return objects that refer to one another" do

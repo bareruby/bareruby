@@ -65,22 +65,29 @@ module BareRuby
               std::size_t start{};
             };
             inline Moving current{};
-            alignas(std::max_align_t) inline unsigned char reverse_stack[65536];
+            // The machine gives the memory that nothing uses between the static data and the stack.
+            unsigned char* unused_start();
+            unsigned char* unused_end();
             inline std::size_t reverse_top = 0;
             struct Room {
               void* start{};
               std::size_t size{};
               std::size_t capacity{};
               bool small() const { return current.size > capacity; }
-              std::size_t grow() { return capacity = current.size > 2 * capacity ? current.size : 2 * capacity; }
+              // The stack grows toward the objects that wait in the unused memory.
+              std::size_t grow() {
+                capacity = current.size > 2 * capacity ? current.size : 2 * capacity;
+                if (capacity > static_cast<std::size_t>(unused_end() - unused_start()) - reverse_top) std::terminate();
+                return capacity;
+              }
             };
             inline Region::Region(const Room& room) : start{room.start}, size{room.size} {}
             inline std::size_t aligned(std::size_t size) {
               return (size + alignof(std::max_align_t) - 1) / alignof(std::max_align_t) * alignof(std::max_align_t);
             }
             inline void* reserve(std::size_t size) {
-              if (aligned(size) > sizeof(reverse_stack) - reverse_top) std::terminate();
-              void* start = &reverse_stack[reverse_top];
+              unsigned char* start = unused_start() + reverse_top;
+              if (aligned(size) > static_cast<std::size_t>(unused_end() - start)) std::terminate();
               reverse_top += aligned(size);
               return start;
             }
