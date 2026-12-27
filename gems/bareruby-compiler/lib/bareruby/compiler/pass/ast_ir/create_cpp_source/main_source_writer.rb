@@ -1193,7 +1193,7 @@ module BareRuby
               lines = leaving_lines(@areas.first, nil, completed, indent) { effect_lines(node.value, indent) }
               return lines unless completed
 
-              [*lines, *crossed_loop_lines(@loops, nil, indent), "#{indent}#{leave_code(@program)};"]
+              [*lines, *crossed_loop_lines(nil, nil, indent), "#{indent}#{leave_code(@program)};"]
             end
 
             def raise_lines(node, indent)
@@ -1499,8 +1499,10 @@ module BareRuby
               moved_regions(node).reject { |region| body.any? { it.equal?(region) } }
             end
 
-            def crossed_loop_lines(loops, held, indent)
-              loops.reverse.flat_map { |node, regions| packing_lines(node, regions, held, indent) }
+            # A return of the program has no target and leaves every loop.
+            def crossed_loop_lines(target, held, indent)
+              crossed = @loops.select { |node, _regions| target.nil? || inside?(node, target) }
+              crossed.reverse.flat_map { |node, regions| packing_lines(node, regions, held, indent) }
             end
 
             # The next run writes new objects into the regions of the loop, so the objects that are still read move to a
@@ -1541,9 +1543,7 @@ module BareRuby
               lines = jump_value_lines(node, destination, indent)
               return lines if return_destination?(destination) || !completes?(node.value)
 
-              crossed = @loops.select { |loop_node, _regions| inside?(loop_node, node.target) }
-              lines += crossed_loop_lines(crossed, destination, indent)
-              [*lines, "#{indent}#{jump_code(node)};"]
+              [*lines, *crossed_loop_lines(node.target, destination, indent), "#{indent}#{jump_code(node)};"]
             end
 
             def jump_destination(jump)
@@ -1581,6 +1581,7 @@ module BareRuby
               _, label, _, destination =
                 paths.exits.assoc(clause) || paths.add_exit(clause, numbered("leave"), jump, held)
               lines = held_value_lines(held, destination, indent) unless destination.equal?(held)
+              lines = [*lines, *crossed_loop_lines(paths.owner, destination, indent)]
               [*lines, *area_exit_lines(paths.owner, indent), "#{indent}goto #{label};"]
             end
 
@@ -1589,12 +1590,15 @@ module BareRuby
 
               destination = jump_destination(jump)
               lines = [*area_exit_lines(jump.target, indent), *held_value_lines(held, destination, indent)]
-              return_destination?(destination) ? lines : [*lines, "#{indent}#{jump_code(jump)};"]
+              return [*returned_move_lines(held, indent), *lines] if return_destination?(destination)
+
+              [*lines, *crossed_loop_lines(jump.target, destination, indent), "#{indent}#{jump_code(jump)};"]
             end
 
             def retry_lines(node, indent)
               @retries[node.target] ||= numbered("retry")
-              [*area_exit_lines(node.target, indent), "#{indent}goto #{@retries.fetch(node.target)};"]
+              lines = [*crossed_loop_lines(node.target, nil, indent), *area_exit_lines(node.target, indent)]
+              [*lines, "#{indent}goto #{@retries.fetch(node.target)};"]
             end
 
             # A return of the program has no target and leaves every area.
