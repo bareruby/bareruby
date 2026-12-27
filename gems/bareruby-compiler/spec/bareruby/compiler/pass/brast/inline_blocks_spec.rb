@@ -206,6 +206,35 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with a call that passes a block to a method that may read its parameter before the default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(c, x = (x = 1 if c; y = x; 5)) = yield(y)
+        m(true) { |a| a }
+      RUBY
+
+      let(:writes) { children(statements.fetch(3), :body).select { it[:kind] == :write } }
+      let(:targets) { writes.map { children(it, :target).fetch(0) } }
+      let(:inlined_definitions) { variable_definitions.drop(1) }
+
+      it do
+        expect(inlined_definitions.map { it[:fields].fetch(:name) }).to eq(%i[self c x y a])
+        expect(targets.map { it[:fields].fetch(:variable) })
+          .to eql(inlined_definitions.values_at(0, 1, 2, 3, 2).map { it.fetch(:id) })
+        expect(writes.values_at(2, 3).map { children(it, :value).fetch(0)[:kind] }).to eq(%i[nil nil])
+      end
+    end
+
+    context "with a call that passes a block and an argument to a method whose default value may be nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m(c, x = nil) = yield(x)
+        m(true, true ? 1 : nil) { |a| a }
+      RUBY
+
+      let(:writes) { children(statements.fetch(3), :body).select { it[:kind] == :write } }
+
+      it { expect(writes.map { children(it, :value).fetch(0)[:kind] }).to eq(%i[local_variable_read true if]) }
+    end
+
     context "with a method and a block that assign the value of a call without a callee" do
       let(:source) { <<~RUBY }
         #{prelude}def m
@@ -976,6 +1005,25 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         expect(targets.map { it[:fields].fetch(:variable) })
           .to eql(inlined_definitions.values_at(2, 1).map { it.fetch(:id) })
         expect(children(writes.fetch(0), :value).map { it[:kind] }).to eq(%i[nil])
+      end
+    end
+
+    context "with a call that passes a block that may read its parameter before the default value" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield(true, 2)
+        m { |c, b, x = (x = 1 if c; y = x; 5), &d| y }
+      RUBY
+
+      let(:block_statements) { children(children(statements.fetch(3), :body).fetch(1), :body) }
+      let(:writes) { block_statements.select { it[:kind] == :write } }
+      let(:targets) { writes.map { children(it, :target).fetch(0) } }
+      let(:inlined_definitions) { variable_definitions.drop(1) }
+
+      it do
+        expect(inlined_definitions.map { it[:fields].fetch(:name) }).to eq(%i[self c b x y d])
+        expect(targets.map { it[:fields].fetch(:variable) })
+          .to eql(inlined_definitions.values_at(1, 2, 3, 4, 3, 5).map { it.fetch(:id) })
+        expect(writes.values_at(2, 3).map { children(it, :value).fetch(0)[:kind] }).to eq(%i[nil nil])
       end
     end
 

@@ -1808,7 +1808,6 @@ module BareRuby
               @current_types = merge_tables([entry, @loop_tables[block]].compact)
               variables.each { @current_types[it] = it.type }
               bind_block_parameters(block, @invocations.fetch(block, []))
-              variables.each { @current_types[it] = it.type }
               @deferred_blocks << block if deferred
               handled = @handled
               @handled = []
@@ -1883,6 +1882,7 @@ module BareRuby
                 parameter = parameter.after
               end
               parameters = [*positional_parameters, *keyword_parameters]
+              passed = []
               lambda = lambda_literal?(block)
               defaulted = argument_lists.flat_map do |arguments|
                 names = arguments.map(&:first)
@@ -1890,8 +1890,8 @@ module BareRuby
 
                 if splats?(block, arguments)
                   array_type = arguments.first.last
-                  positional_parameters.each { widen(it.variable, array_element_type(array_type)) }
-                  widen(positional_parameters.first.variable, :nil) if array_type.end_with?("?")
+                  passed.concat(positional_parameters.map { [it.variable, array_element_type(array_type)] })
+                  passed << [positional_parameters.first.variable, :nil] if array_type.end_with?("?")
                   variables = []
                 elsif lambda
                   variables = bind_arguments(block, names)
@@ -1900,14 +1900,28 @@ module BareRuby
                   bound_keywords = names.compact.map { |name| keyword_parameters.find { it.variable.name == name } }
                   variables = [*positional_variables, *bound_keywords.map { it&.variable }]
                 end
-                variables.zip(arguments) { |variable, argument| widen(variable, argument.last) if variable }
+                passed.concat(variables.zip(arguments.map(&:last)).select(&:first))
                 missing = parameters.reject { |candidate| variables.any? { it.equal?(candidate.variable) } }
                 missing.each { widen(it.variable, :nil) if it.value.after.terminal? }
                 missing.reject { it.value.after.terminal? }
               end
-              parameters.select { |candidate| defaulted.any? { it.equal?(candidate) } }.each do |candidate|
+              passed_types = {}.compare_by_identity
+              passed.each do |variable, type|
+                passed_types[variable] = least_upper_bound(passed_types[variable], type)
+                widen(variable, type)
+              end
+              parameters.each { @current_types[it.variable] = it.variable.type }
+              omitted = parameters.select { |candidate| defaulted.any? { it.equal?(candidate) } }
+              omitted.each do |candidate|
+                variable = candidate.variable
+                passed_table = @current_types.dup
+                passed_table[variable] = passed_types[variable]
+                @current_types[variable] = :nil
                 type = infer_statements(candidate.value)
-                widen(candidate.variable, type == :never ? :nil : type)
+                value_type = type == :never ? :nil : type
+                widen(variable, value_type)
+                @current_types[variable] = value_type
+                @current_types = merge_tables([@current_types, passed_table]) if passed_types.key?(variable)
               end
               nil
             end
@@ -2160,11 +2174,11 @@ module BareRuby
               handled = @handled
               @handled = []
               _, raised = collect_completions do
-                with_current_types([scope.variables.after, *parameters.map(&:variable)]) do
-                  parameters.each do |parameter|
-                    supplied = bound_types.any? { it.first.equal?(parameter.variable) }
-                    next if supplied || parameter.value.after.terminal?
-
+                omitted = parameters.reject do |candidate|
+                  candidate.value.after.terminal? || bound_types.any? { it.first.equal?(candidate.variable) }
+                end
+                with_current_types([scope.variables.after, *(parameters - omitted).map(&:variable)]) do
+                  omitted.each do |parameter|
                     type = infer_statements(parameter.value)
                     value_type = type == :never ? :nil : type
                     @current_types[parameter.variable] = value_type
