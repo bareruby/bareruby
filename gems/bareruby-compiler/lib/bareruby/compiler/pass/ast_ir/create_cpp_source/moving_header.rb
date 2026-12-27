@@ -5,6 +5,7 @@ module BareRuby
     module Pass
       module ASTIR
         class CreateCppSource # rubocop:disable Metrics/ClassLength -- the text of one header is in one place
+          # The parts are empty unless the program lists the objects that keep a moved one.
           MOVING_HEADER = <<~CPP
             #pragma once
             #include <cstddef>
@@ -13,6 +14,7 @@ module BareRuby
             #include <exception>
             #include <initializer_list>
             #include <type_traits>
+            #include <utility>
             namespace BareRuby::moving {
             struct Room;
             struct Region {
@@ -47,7 +49,10 @@ module BareRuby
             struct Record;
             struct Movable {
               Record* record{};
+              // A new object in the place of a listed one stays in the list.
+              Movable& operator=(const Movable&) { return *this; }
             };
+            inline void forget(Movable* object) { object->record = nullptr; }
             enum class Step { visit, copy, finish };
             struct Record {
               Record* next;
@@ -55,6 +60,7 @@ module BareRuby
               void* place;
               std::size_t size;
               void (*run)(Record& record, Step step);
+              void (*hold)(void* object);
             };
             struct Moving {
               std::initializer_list<Region> regions{};
@@ -104,13 +110,15 @@ module BareRuby
               T& object = *static_cast<T*>(record.object);
               if (step == Step::visit) visit_references(object);
               if (step == Step::copy) record.object = copy_object(object, record.place);
-              if (step == Step::finish) static_cast<Movable&>(object).record = nullptr;
+              if (step != Step::finish) return;
+              static_cast<Movable&>(object).record = nullptr;
+              if (record.hold != nullptr) record.hold(&object);
             }
             template <typename T>
             Record* add_record(T* object) {
               std::size_t size = used(current.regions, {object}) ? object_size(*object) : 0;
               auto* record = static_cast<Record*>(reserve(sizeof(Record)));
-              *record = {nullptr, object, object, size, run<T>};
+              *record = {nullptr, object, object, size, run<T>, nullptr};
               (current.last != nullptr ? current.last->next : current.first) = record;
               return current.last = record;
             }
@@ -132,7 +140,7 @@ module BareRuby
               for (Record* record = current.first; record != nullptr; record = record->next)
                 if (step != Step::copy || record->size != 0) record->run(*record, step);
             }
-            template <typename... Roots>
+            %<holders>stemplate <typename... Roots>
             void copy_all(Roots&... roots) {
               run_all(Step::copy);
               run_all(Step::visit);
@@ -141,7 +149,7 @@ module BareRuby
             template <typename... Roots>
             void leave(std::initializer_list<Region> regions, Roots&&... roots) {
               current = {regions, true, nullptr, nullptr, 0, reverse_top};
-              (visit(roots), ...);
+              %<detaching>s(visit(roots), ...);
               run_all(Step::visit);
               current.collecting = false;
               for (Record* record = current.first; record != nullptr; record = record->next) {
@@ -167,6 +175,67 @@ module BareRuby
             }
             }
           CPP
+
+          # The objects outside the running functions that keep a moved object. The pointer that a move uses links them
+          # while nothing moves, so the list takes no other memory.
+          MOVING_HOLDERS = {
+            holders: <<~CPP,
+              void drop_holders();
+              void detach_holders();
+              struct Frame;
+              inline const Frame* frame = nullptr;
+              struct Frame {
+                std::initializer_list<Region> regions{};
+                std::initializer_list<const Room*> rooms{};
+                const Frame* outer = std::exchange(frame, this);
+                bool owns(const void* object) const {
+                  for (const Room* room : rooms)
+                    if (Region{*room}.contains(object)) return true;
+                  return used(regions, {object});
+                }
+                ~Frame() {
+                  frame = outer;
+                  drop_holders();
+                }
+              };
+              inline Record last_holder{};
+              template <typename T>
+              inline T* first_holder = nullptr;
+              template <typename T>
+              T* hold(T* object) {
+                Record*& record = static_cast<Movable&>(*object).record;
+                if (frame == nullptr || record != nullptr || frame->owns(object)) return object;
+                record = first_holder<T> != nullptr ? reinterpret_cast<Record*>(first_holder<T>) : &last_holder;
+                return first_holder<T> = object;
+              }
+              template <typename T>
+              T* next_holder(T* object) {
+                Record* next = std::exchange(static_cast<Movable&>(*object).record, nullptr);
+                return next != &last_holder ? reinterpret_cast<T*>(next) : nullptr;
+              }
+              template <typename T>
+              void drop() {
+                T* object = std::exchange(first_holder<T>, nullptr);
+                while (object != nullptr) hold(std::exchange(object, next_holder(object)));
+              }
+              template <typename T>
+              void hold_again(void* object) {
+                hold(static_cast<T*>(object));
+              }
+              template <typename T>
+              void detach() {
+                T* object = std::exchange(first_holder<T>, nullptr);
+                while (object != nullptr) {
+                  T* next = next_holder(object);
+                  Record* record = add_record(object);
+                  record->hold = hold_again<T>;
+                  static_cast<Movable&>(*object).record = record;
+                  object = next;
+                }
+              }
+            CPP
+            detaching: "detach_holders();\n  "
+          }.freeze
 
           # An array moves with its elements, which follow it in the new place.
           MOVABLE_ARRAY = {

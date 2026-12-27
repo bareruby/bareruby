@@ -23,10 +23,20 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::UntilNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
             ].freeze
 
+            HOLDERS = [
+              Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode, Compiler::ASTIR::BareRubyAST::PrimitiveCallNode,
+              Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode
+            ].freeze
+
+            LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
+
             BLOCK_CALLS = [Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode].freeze
 
             # The type of each instance variable, found by the type of its object and its name.
             attr_reader :member_types
+
+            # The types of the objects that the program lists while it runs, since they take an object that moves.
+            attr_reader :holders
 
             def initialize(root)
               @nodes = descendants(root)
@@ -34,6 +44,7 @@ module BareRuby
               @moves = moved(@nodes.grep(Compiler::ASTIR::BareRubyAST::MovedRegionNode))
               @rooms = rooms.to_h { [it, true] }.compare_by_identity
               @types = holding_types(@moves.filter_map { it.region.type }.map { non_nil_type(it) }.uniq)
+              @holders = holder_types
             end
 
             def any? = @types.any? || @nodes.any? { candidates(it).any? }
@@ -54,6 +65,8 @@ module BareRuby
             # A constant, a class variable, a global variable or an instance variable of a class keeps an object that
             # moves.
             def stored? = destinations.any?(Compiler::ASTIR::BareRubyAST::RootNode)
+
+            def holder?(type) = !type.nil? && @holders.include?(non_nil_type(type))
 
             # The object that a method took as this parameter keeps an object that moves, whatever the parameter is now.
             def keeps_argument?(parameter) = destinations.any? { it.equal?(parameter) } && assigned?(parameter)
@@ -81,6 +94,12 @@ module BareRuby
             def rooms
               owners = @nodes.select { |node| RECEIVERS.any? { node.is_a?(it) } }
               owners.filter_map(&:received_region)
+            end
+
+            def holder_types
+              stores = @nodes.select { |node| HOLDERS.any? { node.is_a?(it) } && node.records_holder }
+              types = stores.map { |node| LITERALS.any? { node.is_a?(it) } ? node.type : self_type(node) }
+              types.map { non_nil_type(it) }.uniq.reject { class_value?(it) }.select { movable?(it) }
             end
 
             def types_of_members

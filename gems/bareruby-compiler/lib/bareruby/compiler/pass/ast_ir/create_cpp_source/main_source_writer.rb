@@ -112,6 +112,7 @@ module BareRuby
               @method = nil
               @arguments = {}.compare_by_identity
               @rooms = []
+              @frame_regions = nil
               @loops = []
               @areas = []
               @ensures = []
@@ -367,7 +368,17 @@ module BareRuby
               lines = [*struct_lines, *storage_lines, *visit_lines]
               lines.concat(callable_lines(failures, functions, blocks))
               qualify_storages
-              ["namespace BareRuby::aot {", *lines, "}"]
+              ["namespace BareRuby::aot {", *lines, "}", *holder_lines]
+            end
+
+            def holder_lines
+              types = @object_moves.holders.map { struct_type(it) }
+              return [] if types.empty?
+
+              steps = %w[drop detach].map do |step|
+                "void #{step}_holders() { #{types.map { "#{step}<#{it}>();" }.join(" ")} }"
+              end
+              ["namespace BareRuby::moving {", *steps, "}"]
             end
 
             # A move follows the references in every object that it reaches.
@@ -375,7 +386,7 @@ module BareRuby
               members = instance_variables
               types = @structs.keys.select { @object_moves.movable?(it) }
               functions = types.flat_map { visit_function(@structs.fetch(it), visited_members(it, members), "object.") }
-              @object_moves.stored? ? [*functions, *stored_visit_lines] : functions
+              [*functions, *(stored_visit_lines if @object_moves.stored?)]
             end
 
             # One object stands for every variable that lasts until the program ends.
@@ -804,7 +815,7 @@ module BareRuby
               @method = nil
               names = block_parameter_names(literal, binding)
               parameters = block_parameter_types(literal, binding).zip(names).map { it.join(" ") }
-              lines = roomed_lines("  ") { block_body_lines(literal, binding, names.last) }
+              lines = block_body_lines(literal, binding, names.last)
               ["#{function_header(literal, parameters, block_name(literal, binding))} {", *lines, "}"]
             ensure
               @names, @region_pointers = outer
@@ -837,8 +848,8 @@ module BareRuby
             def block_body_lines(literal, binding, array)
               scope = literal.body.after
               variables = variables(scope.variables) - [*binding.arguments.keys, literal.return_variable]
-              scope_lines(scope, variables, "  ") do
-                callable_body_lines(scope.body, binding.omitted, return_destination(literal)) do
+              framed_lines(literal, variables) do |destination|
+                callable_body_lines(scope.body, binding.omitted, destination) do
                   binding.array_type ? element_lines(literal, binding.array_type, array) : []
                 end
               end
@@ -855,11 +866,7 @@ module BareRuby
               @method = method
               parameters = name_variables(parameter_variables(method)).map { "#{parameter_type(it)} #{@names[it]}" }
               declarations = [*argument_lines(method), *passed_block_lines(method)]
-              lines = roomed_lines("  ") do
-                scope_lines(method.body.after, local_variables(method), "  ") do
-                  method_lines(method, return_destination(method))
-                end
-              end
+              lines = framed_lines(method, local_variables(method)) { method_lines(method, it) }
               ["#{function_header(method, parameters)} {", *declarations, *lines, "}"]
             end
 
@@ -892,6 +899,34 @@ module BareRuby
               [*@rooms.map { "#{indent}::BareRuby::moving::Room #{@names.fetch(it)}{};" }, *lines]
             ensure
               @rooms = outer
+            end
+
+            def framed_lines(definition, variables)
+              outer = @frame_regions
+              @frame_regions = []
+              roomed_lines("  ") do
+                scope_lines(definition.body.after, variables, "  ") do
+                  lines = yield return_destination(definition)
+                  [*frame_lines(definition), *lines]
+                end
+              end
+            ensure
+              @frame_regions = outer
+            end
+
+            # The objects of the function end with it, so the list of the objects that keep a moved one leaves them out.
+            def frame_lines(definition)
+              return [] unless framed?(definition)
+
+              names = [@frame_regions, @rooms].map { |regions| regions.map { "&#{@names.fetch(it)}" }.join(", ") }
+              ["  ::BareRuby::moving::Frame #{numbered("frame")}{{#{names.first}}, {#{names.last}}};"]
+            end
+
+            def framed?(definition)
+              return false if @object_moves.holders.empty?
+              return true if @frame_regions.any? || @rooms.any?
+
+              !definition.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && @object_moves.moves(definition).any?
             end
 
             def local_variables(method)
@@ -1159,11 +1194,21 @@ module BareRuby
             def unchanging?(variable) = variable.name == :self
 
             def region_lines(terminal, indent)
-              variables(terminal).reject { @object_moves.room?(it) }.map { "#{indent}#{region_declaration(it)}" }
+              regions = variables(terminal).reject { @object_moves.room?(it) || hoisted?(it) }
+              regions.map { "#{indent}#{region_declaration(it)}" }
+            end
+
+            # An object that is still in the list of a function has to stay in its place until the function returns.
+            def hoisted?(region)
+              return false unless @frame_regions && @object_moves.holder?(region.type)
+
+              @temporaries << region_declaration(region) unless @names.key?(region)
+              true
             end
 
             def region_declaration(region)
               name_variables([region])
+              @frame_regions << region if @frame_regions && @object_moves.holder?(region.type)
               "#{region_type(region)} #{@names[region]}{};"
             end
 
@@ -1525,7 +1570,14 @@ module BareRuby
               return [] if regions.all? { it.equal?(room) }
 
               roots = [*held_root(held), *root_codes(@object_moves.moves(node))]
-              ["#{indent}#{leaving_code(regions, roots)};", *receiving_lines(room, roots, indent)]
+              ["#{indent}#{leaving_code(regions, roots)};", *receiving_lines(room, roots, indent),
+               *forgetting_lines(node, regions, indent)]
+            end
+
+            # The next run makes a new object in the same place, which is not in the list.
+            def forgetting_lines(node, regions, indent)
+              left = regions.select { it.type && inside?(it, node) && @object_moves.holder?(it.type) }
+              left.map { "#{indent}::BareRuby::moving::forget(#{region_code(it)}#{".array" if array?(it.type)});" }
             end
 
             # A break in the condition still needs the C++ loop to leave.
@@ -2203,7 +2255,7 @@ module BareRuby
               type = storage.type
               value = chain_code(node.value)
               value = "#{storage.name} = #{convert(value, chain_type(node.value), type)}" unless valueless?(type)
-              [value, initialization(storage)].compact
+              [holding_code(target), value, initialization(storage)].compact
             end
 
             def receiver_code(target)
@@ -2769,8 +2821,10 @@ module BareRuby
             def array_code(node, codes)
               region = region_code(node.region)
               object = region.start_with?("&") ? "#{region.delete_prefix("&")}." : "#{region}->"
-              "#{object}assign({#{codes.map { it || "false" }.join(", ")}})"
+              held_literal_code(node, "#{object}assign({#{codes.map { it || "false" }.join(", ")}})")
             end
+
+            def held_literal_code(node, code) = (listing_code(code, node.type) if node.records_holder) || code
 
             def lowered_range(node, indent)
               ends = checked_ends(node)
@@ -2809,7 +2863,8 @@ module BareRuby
               record = "{}" if @object_moves.movable?(node.type)
               value = "#{struct_type(node.type)}{#{[*record, *codes.compact, node.exclude_end].join(", ")}}"
               region = region_code(node.region)
-              "&(#{region.start_with?("&") ? region.delete_prefix("&") : "*#{region}"} = #{value})"
+              object = region.start_with?("&") ? region.delete_prefix("&") : "*#{region}"
+              held_literal_code(node, "&(#{object} = #{value})")
             end
 
             # An end is written in parentheses, so statements may run before the one that gives its value.
@@ -2965,7 +3020,8 @@ module BareRuby
               value = valueless?(element) ? "false" : convert(code, type, element)
               name = numbered("element")
               @temporaries << "#{element_cpp_type(@self_variable.type)}* #{name}{};"
-              ["#{name} = #{array}->at(#{index_code(*index)})", element_check(node, name, index), "*#{name} = #{value}",
+              ["#{name} = #{array}->at(#{index_code(*index)})", element_check(node, name, index),
+               *(listing_code(array, @self_variable.type) if node.records_holder), "*#{name} = #{value}",
                code || "static_cast<void>(0)"]
             end
 
@@ -3045,7 +3101,21 @@ module BareRuby
             def storage_write_lines(node, indent)
               storage = storage(node.target.after)
               lines = body_lines(node.value, write_destination(storage), indent)
-              [*lines, *code_lines(initialization(storage), indent)]
+              codes = [holding_code(node.target.after), initialization(storage)]
+              [*lines, *codes.flat_map { code_lines(it, indent) }]
+            end
+
+            # The object of a class has no address, and every move starts from its variables.
+            def holding_code(target)
+              return unless target.is_a?(Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode)
+              return if valueless?(@self_variable.type) || !target.records_holder
+
+              listing_code(@names.fetch(@self_variable), @self_variable.type)
+            end
+
+            # The program itself never ends, so it has no function that lists the objects.
+            def listing_code(object, type)
+              "::BareRuby::moving::hold(#{object})" if @frame_regions && @object_moves.holder?(type)
             end
 
             # An expanded call writes its receiver to the self of the method, and fails after its arguments when the
