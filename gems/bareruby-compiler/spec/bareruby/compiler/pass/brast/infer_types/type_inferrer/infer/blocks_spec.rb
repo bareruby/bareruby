@@ -1162,6 +1162,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(yield_node[:fields].fetch(:type)).to eq(:Int32?) }
     end
 
+    context "with a method that forwards blocks returning different types with ..." do
+      let(:source) { <<~RUBY }
+        #{prelude}def go(n) = yield(n)
+        def forward(...) = go(...)
+        x = forward(1) { |a| a }
+        y = forward(1) { |a| 2.5 }
+      RUBY
+
+      let(:blocks) { nodes_of_kind(tree, :block) }
+      let(:block_parameters) { blocks.map { nodes_of_kind(it, :local_variable_read) }.fetch(0) }
+
+      it { expect(variable_definitions.map { it[:fields].fetch(:type) }).to eq(%i[Object Int32 Float]) }
+      it { expect(block_parameters.map { it[:fields].fetch(:type) }).to eq(%i[Int32]) }
+    end
+
     context "with a method that yields without a block" do
       let(:source) { <<~RUBY }
         #{prelude}def z = yield

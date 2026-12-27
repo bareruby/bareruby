@@ -989,6 +989,33 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("6\n26\n10\n-1\n") }
       end
 
+      context "with methods that forward their block to a call with ..." do
+        let(:source) { <<~RUBY }
+          #{block_prelude}def go(n) = yield(n)
+          def maybe(n, by: 1) = block_given? ? yield(n + by) : -1
+          def forward(...) = go(...)
+          def again(...) = forward(...)
+          def after(n, ...) = maybe(n, ...)
+          def nested(...) = go(5) { |x| x + maybe(...) }
+          def keep(&b) = b
+          v = 10
+          show(forward(1) { |x| x + 1 })
+          show(again(2) { |x| x + v })
+          show(after(3, by: 4) { |x| x + 20 })
+          show(after(3) { |x| x + 30 })
+          show(after(3))
+          show(after(3, &nil))
+          show(after(3, &keep { |x| x + 40 }))
+          show(nested(6) { |x| x + 50 })
+          forward(7) { |x| v = x }
+          show(v)
+        RUBY
+
+        let(:expected_text) { "2\n12\n27\n34\n-1\n-1\n44\n62\n7\n" }
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_text) }
+      end
+
       context "with yields to a block that may be nil or require a keyword" do
         let(:source) { <<~RUBY }
           #{block_prelude}module Kernel

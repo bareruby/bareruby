@@ -393,6 +393,7 @@ module BareRuby
                   statements(receiver).each { call.receiver.insert_before(it) }
                   arguments(arguments).each { call.arguments.insert_before(it) }
                   statements(block).each { call.block.insert_before(it) }
+                  call.block.insert_before(node(arguments.arguments.last)) if forwarding
                   call
                 in Prism::BlockNode[parameters:, body:, locals:]
                   trailing_comma = (parameters&.parameters&.rest in Prism::ImplicitRestNode)
@@ -427,7 +428,7 @@ module BareRuby
                   @scopes.pop
                   lambda_node.body.insert_before(scope)
                   lambda_node
-                in Prism::BlockArgumentNode[expression: nil]
+                in Prism::BlockArgumentNode[expression: nil] | Prism::ForwardingArgumentsNode
                   block_argument = Compiler::ASTIR::BareRubyAST::BlockArgumentNode.new(span:)
                   read = Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:, variable: block_parameter)
                   block_argument.expression.insert_before(read)
