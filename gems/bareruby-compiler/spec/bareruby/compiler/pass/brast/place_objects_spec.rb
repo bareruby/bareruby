@@ -2578,6 +2578,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       let(:targets) { nodes_of_kind(tree, :instance_variable_target) }
       let(:target) { targets.find { it.fetch(:fields).fetch(:name) == target_name } }
       let(:primitive_calls) { nodes_of_kind(tree, :primitive_call) }
+      let(:range) { nodes_of_kind(tree, :range).fetch(0) }
       let(:array_store) { primitive_calls.find { it.fetch(:fields).fetch(:name) == :array_store } }
 
       context "with an instance variable that takes an object of the recursion" do
@@ -2641,6 +2642,42 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         RUBY
 
         it { expect(records_holder(array_store)).to be(false) }
+      end
+
+      context "with an array literal that takes an object of the recursion" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}[chain(false)]
+          nil
+        RUBY
+
+        it { expect(records_holder(arrays.fetch(0))).to be(true) }
+      end
+
+      context "with an array literal that takes an object in a region of the caller" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}[Rect.new(1, 2)]
+          nil
+        RUBY
+
+        it { expect(records_holder(arrays.fetch(0))).to be(false) }
+      end
+
+      context "with a range literal that takes an object of the recursion as its end" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}(nil..chain(false))
+          nil
+        RUBY
+
+        it { expect(records_holder(range)).to be(true) }
+      end
+
+      context "with a range literal that takes an object in a region of the caller as its end" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}(nil..Rect.new(1, 2))
+          nil
+        RUBY
+
+        it { expect(records_holder(range)).to be(false) }
       end
     end
 

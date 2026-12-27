@@ -8,18 +8,19 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class ArrayNode < NodeBase
-          attr_accessor :type, :region
+          attr_accessor :type, :region, :records_holder
 
           def initialize(span:)
             super
             @type = nil
             @region = nil
+            @records_holder = nil
             @sub_code_blocks = { elements: SubCodeBlockTerminalNode.new(self, :elements) }
           end
 
           def elements = @sub_code_blocks[:elements]
 
-          def deconstruct_keys(_keys) = { span:, elements:, type:, region: }
+          def deconstruct_keys(_keys) = { span:, elements:, type:, region:, records_holder: }
 
           def redirect_references(copies)
             @region = copies.fetch(@region, @region)
