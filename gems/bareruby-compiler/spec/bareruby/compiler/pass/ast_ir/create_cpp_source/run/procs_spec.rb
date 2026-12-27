@@ -363,6 +363,43 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4\n11\n2\n6\n22\n2\n1\n") }
       end
+
+      context "with Procs that raise and rescue exceptions" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}module Kernel
+            def raise(c) = Primitive.raise_exception(c)
+          end
+          class Exception
+            def initialize = nil
+          end
+          class Low < Exception
+          end
+          class High < Exception
+          end
+          def guard(f, n)
+            f.call(n)
+          rescue Low
+            100
+          end
+          f = ->(x) { x < 3 ? raise(Low) : x }
+          show(guard(f, 5))
+          show(guard(f, 1))
+          g = proc do |x|
+            raise(High) if x < 1
+            f.call(x)
+          rescue Low
+            200
+          end
+          show(g.call(2))
+          begin
+            guard(g, 0)
+          rescue High
+            show(300)
+          end
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("5\n100\n200\n300\n") }
+      end
     end
   end
 end
