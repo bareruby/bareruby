@@ -7200,6 +7200,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       let(:expected_text) { <<~CPP }
         #include <cstdint>
         #include "nilable.hpp"
+        #include "moving.hpp"
 
         namespace BareRuby::aot {
         struct Pin_1;
@@ -7259,6 +7260,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             bool b_23{};
             ::BareRuby::Nilable<int32_t> c_24{};
             int32_t d_25{};
+            ::BareRuby::aot::Pin_1* arg_29{};
+            std::size_t choice_30{};
             ::BareRuby::aot::Pin_1 region_26{};
             ::BareRuby::aot::Pin_1 region_27{};
             ::BareRuby::aot::Pin_1 region_28{};
@@ -7268,7 +7271,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             while (a_22) {
               a_22 = b_23;
               b_23 = false;
-              pin_21 = ::BareRuby::aot::make_3(&region_28, pin_21);
+              arg_29 = pin_21;
+              choice_30 = ::BareRuby::moving::unused({{&region_27}, {&region_28}}, {pin_21});
+              pin_21 = ::BareRuby::aot::make_3(::BareRuby::moving::chosen({&region_27, &region_28}, choice_30), arg_29);
               c_24 = ::BareRuby::aot::mark_4(pin_21);
               ::BareRuby::aot::mark_set_5(pin_21, 1);
             }
@@ -18634,6 +18639,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           #include "nilable.hpp"
           #include "array.hpp"
           #include "proc.hpp"
+          #include "moving.hpp"
           #include "main.native.hpp"
 
           namespace BareRuby::aot {
@@ -18713,41 +18719,46 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           void block_14(::BareRuby::aot::Environment_3* environment_49, int32_t y_50) {
             int32_t arg_51{};
             int32_t arg_52{};
-            environment_49->outer->q_16 = ::BareRuby::aot::new_4(environment_49->outer->region_18, (arg_51 = \
-          environment_49->x_19, arg_52 = y_50, ::BareRuby::Integer::plus(arg_51, arg_52)));
+            int32_t arg_53{};
+            std::size_t choice_54{};
+            arg_53 = (arg_51 = environment_49->x_19, arg_52 = y_50, ::BareRuby::Integer::plus(arg_51, arg_52));
+            choice_54 = ::BareRuby::moving::unused({{environment_49->outer->region_17}, \
+          {environment_49->outer->region_18}}, {environment_49->outer->q_16});
+            environment_49->outer->q_16 = \
+          ::BareRuby::aot::new_4(::BareRuby::moving::chosen({environment_49->outer->region_17, \
+          environment_49->outer->region_18}, choice_54), arg_53);
           }
           }
 
           int main() {
             ::BareRuby::aot::Object main_object{};
             {
-              ::BareRuby::aot::Object* self_53{&main_object};
-              ::BareRuby::Array<int32_t>* a_54{};
-              ::BareRuby::aot::P_1 region_60{};
-              ::BareRuby::aot::P_1 region_61{};
-              ::BareRuby::Nilable<int32_t> arg_62{};
-              ::BareRuby::aot::P_1* arg_63{};
+              ::BareRuby::aot::Object* self_55{&main_object};
+              ::BareRuby::Array<int32_t>* a_56{};
+              ::BareRuby::aot::P_1 region_62{};
+              ::BareRuby::aot::P_1 region_63{};
               ::BareRuby::Nilable<int32_t> arg_64{};
-              ::BareRuby::aot::Environment_2 region_55{};
-              ::BareRuby::aot::P_1 region_56{};
-              ::BareRuby::aot::P_1 region_57{};
-              ::BareRuby::ArrayRegion<int32_t, 1> region_58{};
-              ::BareRuby::ArrayRegion<int32_t, 3> region_59{};
-              region_55 = ::BareRuby::aot::Environment_2{};
-              region_55.self_15 = self_53;
-              region_55.region_17 = &region_56;
-              region_55.region_18 = &region_57;
-              (arg_62 = ::BareRuby::aot::n_7(::BareRuby::aot::make_8(self_53, &region_60, &region_61, 5, \
-          ::BareRuby::Proc{1, nullptr})), (arg_62.present ? static_cast<void>(::BareRuby::Kernel::show(arg_62.value)) \
+              ::BareRuby::aot::P_1* arg_65{};
+              ::BareRuby::Nilable<int32_t> arg_66{};
+              ::BareRuby::aot::Environment_2 region_57{};
+              ::BareRuby::aot::P_1 region_58{};
+              ::BareRuby::aot::P_1 region_59{};
+              ::BareRuby::ArrayRegion<int32_t, 1> region_60{};
+              ::BareRuby::ArrayRegion<int32_t, 3> region_61{};
+              region_57 = ::BareRuby::aot::Environment_2{};
+              region_57.self_15 = self_55;
+              region_57.region_17 = &region_58;
+              region_57.region_18 = &region_59;
+              (arg_64 = ::BareRuby::aot::n_7(::BareRuby::aot::make_8(self_55, &region_62, &region_63, 5, \
+          ::BareRuby::Proc{1, nullptr})), (arg_64.present ? static_cast<void>(::BareRuby::Kernel::show(arg_64.value)) \
           : std::terminate()));
-              region_55.q_16 = nullptr;
-              ::BareRuby::aot::again_10(self_53, 3, ::BareRuby::Proc{2, &region_55});
-              (arg_64 = (region_55.q_16 != nullptr ? (arg_63 = region_55.q_16, (arg_63 != nullptr ? \
-          static_cast<void>(0) : std::terminate()), ::BareRuby::aot::n_7(arg_63)) : \
-          ::BareRuby::Nilable<int32_t>{true, 0}), (arg_64.present ? \
-          static_cast<void>(::BareRuby::Kernel::show(arg_64.value)) : std::terminate()));
-              a_54 = ::BareRuby::aot::list_9(self_53, &region_58, &region_59, 8, ::BareRuby::Proc{4, nullptr});
-              ::BareRuby::Kernel::show(::BareRuby::aot::length_5(a_54));
+              region_57.q_16 = nullptr;
+              ::BareRuby::aot::again_10(self_55, 3, ::BareRuby::Proc{2, &region_57});
+              (arg_66 = (region_57.q_16 != nullptr ? (arg_65 = region_57.q_16, (arg_65 != nullptr ? \
+          static_cast<void>(0) : std::terminate()), ::BareRuby::aot::n_7(arg_65)) : ::BareRuby::Nilable<int32_t>{true, \
+          0}), (arg_66.present ? static_cast<void>(::BareRuby::Kernel::show(arg_66.value)) : std::terminate()));
+              a_56 = ::BareRuby::aot::list_9(self_55, &region_60, &region_61, 8, ::BareRuby::Proc{4, nullptr});
+              ::BareRuby::Kernel::show(::BareRuby::aot::length_5(a_56));
             }
           }
         CPP
@@ -18947,6 +18958,175 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         it { expect(files.fetch("main.cpp")).to eq(expected_text) }
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("101\n105\n50\n58\n103\n") }
       end
+    end
+
+    context "with a loop that keeps one of the objects it creates" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Integer
+          Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :-, function: :minus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :<, function: :less, returns: Bool, parameters: { self: Int, other: Int }
+        end
+        class Reading
+          attr_reader :value
+          def initialize(value)
+            @value = value
+          end
+        end
+        def at(i) = i < 2 ? i : 11 - i
+        i = 0
+        max = nil
+        while i < 5
+          reading = Reading.new(at(i))
+          if max
+            max = reading if max.value < reading.value
+          else
+            max = reading
+          end
+          i += 1
+        end
+        show(max.value) if max
+      RUBY
+
+      let(:moving_text) { <<~CPP }
+        #pragma once
+        #include <cstddef>
+        #include <cstdint>
+        #include <exception>
+        #include <initializer_list>
+        namespace BareRuby::moving {
+        struct Region {
+          const void* start;
+          std::size_t size;
+          template <typename T>
+          Region(const T* region) : start{region}, size{sizeof(T)} {}
+          bool contains(const void* object) const {
+            return reinterpret_cast<std::uintptr_t>(object) - reinterpret_cast<std::uintptr_t>(start) < size;
+          }
+        };
+        inline bool used(std::initializer_list<Region> regions, std::initializer_list<const void*> objects) {
+          for (const Region& region : regions)
+            for (const void* object : objects)
+              if (region.contains(object)) return true;
+          return false;
+        }
+        inline std::size_t unused(std::initializer_list<std::initializer_list<Region>> candidates,
+                                  std::initializer_list<const void*> objects) {
+          std::size_t choice = 0;
+          for (const std::initializer_list<Region>& regions : candidates) {
+            if (!used(regions, objects)) return choice;
+            choice++;
+          }
+          std::terminate();
+        }
+        template <typename T>
+        T* chosen(std::initializer_list<T*> regions, std::size_t choice) {
+          return regions.begin()[choice];
+        }
+        }
+      CPP
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include <exception>
+        #include "nilable.hpp"
+        #include "moving.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Reading_1;
+        struct Object {};
+        struct Reading_1 {
+          ::BareRuby::Nilable<int32_t> value{};
+        };
+        ::BareRuby::aot::Reading_1* new_2(::BareRuby::aot::Reading_1*, int32_t);
+        ::BareRuby::Nilable<int32_t> value_3(::BareRuby::aot::Reading_1*);
+        int32_t initialize_4(::BareRuby::aot::Reading_1*, int32_t);
+        int32_t at_5(::BareRuby::aot::Object*, int32_t);
+        ::BareRuby::aot::Reading_1* new_2(::BareRuby::aot::Reading_1* region_6, int32_t forwarded_7) {
+          *region_6 = ::BareRuby::aot::Reading_1{};
+          ::BareRuby::aot::initialize_4(region_6, forwarded_7);
+          return region_6;
+        }
+        ::BareRuby::Nilable<int32_t> value_3(::BareRuby::aot::Reading_1* self_8) {
+          return self_8->value;
+        }
+        int32_t initialize_4(::BareRuby::aot::Reading_1* self_9, int32_t value_10) {
+          return (self_9->value = ::BareRuby::Nilable<int32_t>{true, value_10}).value;
+        }
+        int32_t at_5(::BareRuby::aot::Object* self_11, int32_t i_12) {
+          if (::BareRuby::Integer::less(i_12, 2)) {
+            return i_12;
+          } else {
+            return ::BareRuby::Integer::minus(11, i_12);
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_13{&main_object};
+            int32_t i_14{};
+            ::BareRuby::aot::Reading_1* max_15{};
+            ::BareRuby::aot::Reading_1* reading_16{};
+            int32_t arg_19{};
+            std::size_t choice_20{};
+            ::BareRuby::aot::Reading_1* arg_21{};
+            ::BareRuby::Nilable<int32_t> arg_22{};
+            ::BareRuby::Nilable<int32_t> arg_23{};
+            ::BareRuby::aot::Reading_1* arg_24{};
+            ::BareRuby::Nilable<int32_t> arg_25{};
+            ::BareRuby::aot::Reading_1 region_17{};
+            ::BareRuby::aot::Reading_1 region_18{};
+            i_14 = 0;
+            max_15 = nullptr;
+            while (::BareRuby::Integer::less(i_14, 5)) {
+              arg_19 = ::BareRuby::aot::at_5(self_13, i_14);
+              choice_20 = ::BareRuby::moving::unused({{&region_17}, {&region_18}}, {max_15});
+              reading_16 = ::BareRuby::aot::new_2(::BareRuby::moving::chosen({&region_17, &region_18}, choice_20), \
+        arg_19);
+              if (max_15 != nullptr) {
+                if ((arg_22 = (arg_21 = max_15, (arg_21 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::value_3(arg_21)), arg_23 = ::BareRuby::aot::value_3(reading_16), (arg_22.present ? \
+        static_cast<void>(0) : std::terminate()), (arg_23.present ? ::BareRuby::Integer::less(arg_22.value, \
+        arg_23.value) : (std::terminate(), bool{})))) {
+                  max_15 = reading_16;
+                }
+              } else {
+                max_15 = reading_16;
+              }
+              i_14 = ::BareRuby::Integer::plus(i_14, 1);
+            }
+            if (max_15 != nullptr) {
+              (arg_25 = (arg_24 = max_15, (arg_24 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::value_3(arg_24)), (arg_25.present ? static_cast<void>(::BareRuby::Object::show(arg_25.value)) \
+        : std::terminate()));
+            }
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        int32_t BareRuby::Integer::plus(int32_t value, int32_t other) { return value + other; }
+        int32_t BareRuby::Integer::minus(int32_t value, int32_t other) { return value - other; }
+        bool BareRuby::Integer::less(int32_t value, int32_t other) { return value < other; }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(files.fetch("moving.hpp")).to eq(moving_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("9\n") }
     end
   end
 end

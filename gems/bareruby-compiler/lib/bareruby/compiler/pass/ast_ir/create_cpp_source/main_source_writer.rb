@@ -58,6 +58,9 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode,
               Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
             ].freeze
+            OWNED_READS = [
+              Compiler::ASTIR::BareRubyAST::ConstantReadNode, Compiler::ASTIR::BareRubyAST::ClassVariableReadNode
+            ].freeze
             STATEFUL_TARGETS = [
               Compiler::ASTIR::BareRubyAST::ConstantTargetNode, Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode
             ].freeze
@@ -85,10 +88,11 @@ module BareRuby
             Storage = Data.define(:name, :type, :initialized)
 
             # rubocop:disable-next Metrics/MethodLength -- one line makes each state that the writer reads
-            def initialize(root, reachable_code, native_headers)
+            def initialize(root, reachable_code, native_headers, object_moves)
               @root = root
               @reachable_code = reachable_code
               @native_headers = native_headers
+              @object_moves = object_moves
               @program = nil
               @names = {}.compare_by_identity
               @members = {}.compare_by_identity
@@ -98,6 +102,7 @@ module BareRuby
               @strings = {}
               @destinations = {}.compare_by_identity
               @labels = {}.compare_by_identity
+              @choices = {}.compare_by_identity
               @areas = []
               collect_nodes
             end
@@ -232,11 +237,16 @@ module BareRuby
 
             def include_lines
               exceptions = raises?
-              provided = { "exception.hpp" => exceptions, "array.hpp" => arrays?, "string.hpp" => strings?,
-                           "symbol_table.hpp" => symbols?, "proc.hpp" => procs? }
-              names = ["nilable.hpp", *provided.select { |_name, used| used }.keys, *@native_headers.names]
+              provided = ["nilable.hpp", *("exception.hpp" if exceptions), *optional_headers]
+              names = [*provided, *@native_headers.names]
               standard = ["#include <cstdint>", *("#include <exception>" if @terminates && !exceptions)]
               [*standard, *names.map { "#include \"#{it}\"" }]
+            end
+
+            def optional_headers
+              headers = { "array.hpp" => arrays?, "string.hpp" => strings?, "symbol_table.hpp" => symbols?,
+                          "proc.hpp" => procs?, "moving.hpp" => @object_moves.any? }
+              headers.select { |_name, used| used }.keys
             end
 
             # C++ may stop the program without leaving the functions an exception goes through, so main takes every
@@ -2038,7 +2048,12 @@ module BareRuby
             end
 
             def region_codes(node)
-              chain(node.region_arguments).to_h { [it.parameter, region_code(it.region)] }
+              choice = @choices[node]
+              regions = chain(node.region_arguments).group_by(&:parameter)
+              regions.transform_values do |arguments|
+                codes = arguments.map { region_code(it.region) }
+                codes.one? || choice.nil? ? codes.last : "::BareRuby::moving::chosen({#{codes.join(", ")}}, #{choice})"
+              end
             end
 
             def block_codes(node, callee, codes)
@@ -2235,12 +2250,12 @@ module BareRuby
             def lowered_path(node, path, held, indent, value_used:)
               failure = missing_way_failure(node, path) if held.empty?
               written = assigned_value(node) if value_used
-              reread = [nilable_argument(node, path) || written, *(receiver(node) if failure)]
+              reread = [nilable_argument(node, path) || written, *(receiver(node) if failure), *chosen_after(node)]
               operands = path_operands(node, path, held, failure)
               lines, codes, evaluations = lowered_operands(operands, indent, reread)
               codes = held.merge(codes)
               evaluations += [missing_way_check(node, path, codes, failure)] if failure
-              [lines, comma_code([*evaluations, *path_value_codes(node, path, codes, written)])]
+              choosing_call(node, lines, evaluations, indent) { path_value_codes(node, path, codes, written) }
             end
 
             def path_operands(node, path, held, checked)
@@ -2835,8 +2850,8 @@ module BareRuby
               path = value_path(node)
               return lowered_path(node, path, {}, indent, value_used:) if nil_rows?(node, path)
 
-              lines, codes, evaluations = lowered_operands(argument_pairs(node), indent)
-              [lines, comma_code([*evaluations, invocation(node, node.callee, codes)])]
+              lines, codes, evaluations = lowered_operands(argument_pairs(node), indent, chosen_after(node))
+              choosing_call(node, lines, evaluations, indent) { [invocation(node, node.callee, codes)] }
             end
 
             def lowered_method_call(node, indent, value_used:)
@@ -2845,8 +2860,39 @@ module BareRuby
                 return lowered_path(node, path, {}, indent, value_used:)
               end
 
-              lines, codes, evaluations = lowered_operands(call_operands(node), indent)
-              [lines, comma_code([*evaluations, invocation(node, node.callee, codes)])]
+              lines, codes, evaluations = lowered_operands(call_operands(node), indent, chosen_after(node))
+              choosing_call(node, lines, evaluations, indent) { [invocation(node, node.callee, codes)] }
+            end
+
+            # The evaluation of an argument may store an object that then takes one of the regions, so the choice
+            # follows all the arguments.
+            def choosing_call(node, lines, evaluations, indent)
+              return [lines, comma_code([*evaluations, *yield])] unless choosing?(node)
+
+              choice = choice_line(node, indent)
+              [[*lines, *evaluations.map { "#{indent}#{it};" }, choice], comma_code(yield)]
+            end
+
+            def choosing?(node) = any_kind?(node, CALLS) && @object_moves.candidates(node).any?
+
+            def chosen_after(node)
+              return [] unless choosing?(node)
+
+              [*receiver(node), *chain(node.arguments).map { it.value.before }, *block_value(node)]
+            end
+
+            def choice_line(node, indent)
+              name = @choices[node] = numbered("choice")
+              @temporaries << "std::size_t #{name}{};"
+              candidates = @object_moves.candidates(node).map { |set| "{#{set.map { region_code(it) }.join(", ")}}" }
+              objects = chain(node.region_holders).flat_map { holder_codes(it) }.uniq
+              "#{indent}#{name} = ::BareRuby::moving::unused({#{candidates.join(", ")}}, {#{objects.join(", ")}});"
+            end
+
+            # A constant or a class variable has a storage in each class that Ruby may find it in.
+            def holder_codes(holder)
+              base = holder.base.after
+              any_kind?(base, OWNED_READS) ? storages(base).map(&:name) : [expression(base)]
             end
 
             # The operands before the last one that jumps or loops are held in temporaries, so a branch that writes
@@ -2884,14 +2930,15 @@ module BareRuby
             end
 
             def stepwise?(node)
-              return true if any_kind?(node, STEPS) || !@reachable_code.completes?(node) || checked_step?(node)
+              return true if any_kind?(node, STEPS) || !@reachable_code.completes?(node) || separate_step?(node)
               return false if node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
 
               node.sub_code_blocks.each_value.any? { !skipped?(it) && (stepwise_in?(it) || takes_region?(it)) }
             end
 
-            # The call that is skipped for nil and the receiver of an expanded call are checked in a statement.
-            def checked_step?(node) = rejected_call?(node) || receiver_write?(node)
+            # The call that is skipped for nil and the receiver of an expanded call are checked in a statement, and the
+            # choice of the regions for a call is a statement before the call.
+            def separate_step?(node) = rejected_call?(node) || receiver_write?(node) || choosing?(node)
 
             def takes_region?(terminal)
               nodes(terminal).any? { exception_region?(it) || it.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode) }
