@@ -17455,5 +17455,1498 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("none\nno text\n") }
     end
+
+    context "with methods that ask for a block that no call passes" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        module Kernel
+          Primitive.builtin_def :block_given?, returns: Bool, parameters: {}
+        end
+        class Object < BasicObject
+          include Kernel
+        end
+        def ternary(n) = block_given? ? yield(n) : n
+        def both(n) = block_given? && yield(n)
+        def either(c) = block_given? || c
+        def guard(n)
+          return n unless block_given?
+          yield n
+        end
+        def repeat(n)
+          yield n while block_given?
+          n
+        end
+        a = ternary(1)
+        b = both(2)
+        c = either(true)
+        d = guard(3)
+        e = repeat(4)
+        f = block_given?
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+
+        namespace BareRuby::aot {
+        struct Object {};
+        int32_t ternary_1(::BareRuby::aot::Object*, int32_t);
+        bool both_2(::BareRuby::aot::Object*, int32_t);
+        bool either_3(::BareRuby::aot::Object*, bool);
+        int32_t guard_4(::BareRuby::aot::Object*, int32_t);
+        int32_t repeat_5(::BareRuby::aot::Object*, int32_t);
+        int32_t ternary_1(::BareRuby::aot::Object* self_6, int32_t n_7) {
+          return n_7;
+        }
+        bool both_2(::BareRuby::aot::Object* self_8, int32_t n_9) {
+          return false;
+        }
+        bool either_3(::BareRuby::aot::Object* self_10, bool c_11) {
+          if (false) {
+            return true;
+          } else {
+            return c_11;
+          }
+        }
+        int32_t guard_4(::BareRuby::aot::Object* self_12, int32_t n_13) {
+          return n_13;
+        }
+        int32_t repeat_5(::BareRuby::aot::Object* self_14, int32_t n_15) {
+          return n_15;
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_16{&main_object};
+            int32_t a_17{};
+            bool b_18{};
+            bool c_19{};
+            int32_t d_20{};
+            int32_t e_21{};
+            bool f_22{};
+            a_17 = ::BareRuby::aot::ternary_1(self_16, 1);
+            b_18 = ::BareRuby::aot::both_2(self_16, 2);
+            c_19 = ::BareRuby::aot::either_3(self_16, true);
+            d_20 = ::BareRuby::aot::guard_4(self_16, 3);
+            e_21 = ::BareRuby::aot::repeat_5(self_16, 4);
+            f_22 = false;
+          }
+        }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(gxx_errors(files)).to be_empty }
+    end
+
+    context "with calls with a block that are not expanded" do
+      let(:block_prelude) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        module Kernel
+          Primitive.builtin_def :block_given?, returns: Bool, parameters: {}
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Object < BasicObject
+          include Kernel
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Integer
+          Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :<, function: :less, returns: Bool, parameters: { self: Int, other: Int }
+        end
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Kernel::show(int32_t value) { std::printf("%d\\n", value); }
+        int32_t BareRuby::Integer::plus(int32_t self, int32_t other) { return self + other; }
+        bool BareRuby::Integer::less(int32_t self, int32_t other) { return self < other; }
+      CPP
+
+      context "with blocks that capture nothing and yields with more arguments than the block takes" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}def count(v)
+            show(v)
+            v
+          end
+          def twice(n)
+            return 0 unless block_given?
+            a = yield(count(n), count(8))
+            yield(a) + 1
+          end
+          def pass(n)
+            yield n if block_given?
+            nil
+          end
+          show(twice(3) { |x| x + 1 })
+          pass(1) { |x| nil }
+        RUBY
+
+        let(:expected_text) { <<~CPP }
+          #include <cstdint>
+          #include "nilable.hpp"
+          #include "proc.hpp"
+          #include "main.native.hpp"
+
+          namespace BareRuby::aot {
+          struct Object {};
+          int32_t count_1(::BareRuby::aot::Object*, int32_t);
+          int32_t twice_2(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          void pass_3(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t block_4(int32_t);
+          void block_5(int32_t);
+          int32_t count_1(::BareRuby::aot::Object* self_6, int32_t v_7) {
+            ::BareRuby::Kernel::show(v_7);
+            return v_7;
+          }
+          int32_t twice_2(::BareRuby::aot::Object* self_8, int32_t n_9, ::BareRuby::Proc block_10) {
+            int32_t a_11{};
+            int32_t arg_12{};
+            int32_t arg_13{};
+            a_11 = (arg_12 = ::BareRuby::aot::count_1(self_8, n_9), arg_13 = ::BareRuby::aot::count_1(self_8, 8), \
+          ::BareRuby::aot::block_4(arg_12));
+            return ::BareRuby::Integer::plus(::BareRuby::aot::block_4(a_11), 1);
+          }
+          void pass_3(::BareRuby::aot::Object* self_14, int32_t n_15, ::BareRuby::Proc block_16) {
+            ::BareRuby::aot::block_5(n_15);
+          }
+          int32_t block_4(int32_t x_17) {
+            return ::BareRuby::Integer::plus(x_17, 1);
+          }
+          void block_5(int32_t x_18) {
+          }
+          }
+
+          int main() {
+            ::BareRuby::aot::Object main_object{};
+            {
+              ::BareRuby::aot::Object* self_19{&main_object};
+              ::BareRuby::Kernel::show(::BareRuby::aot::twice_2(self_19, 3, ::BareRuby::Proc{1, nullptr}));
+              ::BareRuby::aot::pass_3(self_19, 1, ::BareRuby::Proc{2, nullptr});
+            }
+          }
+        CPP
+
+        let(:proc_text) { <<~CPP }
+          #pragma once
+          #include <cstdint>
+          namespace BareRuby {
+          struct Proc {
+            int32_t literal;
+            void* environment;
+          };
+          }
+        CPP
+
+        it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+        it { expect(files.fetch("proc.hpp")).to eq(proc_text) }
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("3\n8\n6\n") }
+      end
+
+      context "with blocks that share the variables of the program, a method and a block around them and self" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}def one(n) = block_given? ? yield(n) : 0
+          def two(n) = block_given? ? yield(n) : 0
+          def three(n) = block_given? ? yield(n) : 0
+          class Counter
+            def scaled(v) = v + 10
+            def add(m)
+              one(1) do |x|
+                m = m + x
+                two(2) do |y|
+                  m = m + scaled(x + y)
+                  m
+                end
+              end
+              m
+            end
+          end
+          t = 5
+          i = 0
+          while i < 2
+            show(three(i) { |x| t = t + x; t })
+            i = i + 1
+          end
+          show(t)
+          show(Counter.new.add(4))
+        RUBY
+
+        let(:expected_text) { <<~CPP }
+          #include <cstdint>
+          #include "nilable.hpp"
+          #include "proc.hpp"
+          #include "main.native.hpp"
+
+          namespace BareRuby::aot {
+          struct Counter_1;
+          struct Environment_2;
+          struct Environment_3;
+          struct Environment_4;
+          struct Object {};
+          struct Counter_1 {};
+          struct Environment_2 {
+            int32_t t_15{};
+          };
+          struct Environment_3 {
+            ::BareRuby::aot::Counter_1* self_16{};
+            int32_t m_17{};
+          };
+          struct Environment_4 {
+            int32_t x_18{};
+            ::BareRuby::aot::Environment_3* outer{};
+          };
+          void initialize_5(::BareRuby::aot::Counter_1*);
+          ::BareRuby::aot::Counter_1* new_6(::BareRuby::aot::Counter_1*);
+          int32_t one_7(::BareRuby::aot::Counter_1*, int32_t, ::BareRuby::Proc);
+          int32_t two_8(::BareRuby::aot::Counter_1*, int32_t, ::BareRuby::Proc);
+          int32_t three_9(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t scaled_10(::BareRuby::aot::Counter_1*, int32_t);
+          int32_t add_11(::BareRuby::aot::Counter_1*, int32_t);
+          int32_t block_12(::BareRuby::aot::Environment_3*, int32_t);
+          int32_t block_13(::BareRuby::aot::Environment_4*, int32_t);
+          int32_t block_14(::BareRuby::aot::Environment_2*, int32_t);
+          void initialize_5(::BareRuby::aot::Counter_1* self_19) {
+          }
+          ::BareRuby::aot::Counter_1* new_6(::BareRuby::aot::Counter_1* region_20) {
+            *region_20 = ::BareRuby::aot::Counter_1{};
+            ::BareRuby::aot::initialize_5(region_20);
+            return region_20;
+          }
+          int32_t one_7(::BareRuby::aot::Counter_1* self_21, int32_t n_22, ::BareRuby::Proc block_23) {
+            return ::BareRuby::aot::block_12(static_cast<::BareRuby::aot::Environment_3*>(block_23.environment), n_22);
+          }
+          int32_t two_8(::BareRuby::aot::Counter_1* self_24, int32_t n_25, ::BareRuby::Proc block_26) {
+            return ::BareRuby::aot::block_13(static_cast<::BareRuby::aot::Environment_4*>(block_26.environment), n_25);
+          }
+          int32_t three_9(::BareRuby::aot::Object* self_27, int32_t n_28, ::BareRuby::Proc block_29) {
+            return ::BareRuby::aot::block_14(static_cast<::BareRuby::aot::Environment_2*>(block_29.environment), n_28);
+          }
+          int32_t scaled_10(::BareRuby::aot::Counter_1* self_30, int32_t v_31) {
+            return ::BareRuby::Integer::plus(v_31, 10);
+          }
+          int32_t add_11(::BareRuby::aot::Counter_1* self_32, int32_t m_33) {
+            ::BareRuby::aot::Environment_3 region_34{};
+            region_34 = ::BareRuby::aot::Environment_3{};
+            region_34.self_16 = self_32;
+            region_34.m_17 = m_33;
+            ::BareRuby::aot::one_7(self_32, 1, ::BareRuby::Proc{1, &region_34});
+            return region_34.m_17;
+          }
+          int32_t block_12(::BareRuby::aot::Environment_3* environment_35, int32_t x_36) {
+            int32_t arg_38{};
+            int32_t arg_39{};
+            ::BareRuby::aot::Environment_4 region_37{};
+            region_37 = ::BareRuby::aot::Environment_4{};
+            region_37.x_18 = x_36;
+            region_37.outer = environment_35;
+            environment_35->m_17 = (arg_38 = environment_35->m_17, arg_39 = region_37.x_18, \
+          ::BareRuby::Integer::plus(arg_38, arg_39));
+            return ::BareRuby::aot::two_8(environment_35->self_16, 2, ::BareRuby::Proc{2, &region_37});
+          }
+          int32_t block_13(::BareRuby::aot::Environment_4* environment_40, int32_t y_41) {
+            int32_t arg_42{};
+            int32_t arg_43{};
+            int32_t arg_44{};
+            int32_t arg_45{};
+            environment_40->outer->m_17 = (arg_42 = environment_40->outer->m_17, arg_45 = \
+          ::BareRuby::aot::scaled_10(environment_40->outer->self_16, (arg_43 = environment_40->x_18, arg_44 = y_41, \
+          ::BareRuby::Integer::plus(arg_43, arg_44))), ::BareRuby::Integer::plus(arg_42, arg_45));
+            return environment_40->outer->m_17;
+          }
+          int32_t block_14(::BareRuby::aot::Environment_2* environment_46, int32_t x_47) {
+            int32_t arg_48{};
+            int32_t arg_49{};
+            environment_46->t_15 = (arg_48 = environment_46->t_15, arg_49 = x_47, \
+          ::BareRuby::Integer::plus(arg_48, arg_49));
+            return environment_46->t_15;
+          }
+          }
+
+          int main() {
+            ::BareRuby::aot::Object main_object{};
+            {
+              ::BareRuby::aot::Object* self_50{&main_object};
+              int32_t i_51{};
+              ::BareRuby::aot::Counter_1 region_53{};
+              ::BareRuby::aot::Environment_2 region_52{};
+              region_52 = ::BareRuby::aot::Environment_2{};
+              region_52.t_15 = 5;
+              i_51 = 0;
+              while (::BareRuby::Integer::less(i_51, 2)) {
+                ::BareRuby::Kernel::show(::BareRuby::aot::three_9(self_50, i_51, ::BareRuby::Proc{3, &region_52}));
+                i_51 = ::BareRuby::Integer::plus(i_51, 1);
+              }
+              ::BareRuby::Kernel::show(region_52.t_15);
+              ::BareRuby::Kernel::show(::BareRuby::aot::add_11(::BareRuby::aot::new_6(&region_53), 4));
+            }
+          }
+        CPP
+
+        it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("5\n6\n6\n18\n") }
+      end
+
+      context "with yields that pass fewer arguments than the block takes and keywords" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}def one(n) = block_given? ? yield(n) + yield(n, 2, 3) : 0
+          def two(n) = block_given? ? yield(n) : 0
+          def three(n) = block_given? ? yield(n) : 0
+          def pair(n) = block_given? ? yield(n, n + 1) : 0
+          def keys(n) = block_given? ? yield(n, k: n + 1) : 0
+          show(one(1) { |a, b = (a + 10), c| c ? 100 : a + b })
+          show(two(2) { |a, b = 5| three(a) { |x| b = b + x }; b })
+          show(pair(1) { |a, b = 100, c| a + b + c })
+          show(keys(3) { |a, j: 20, k: 30| a + j + k })
+        RUBY
+
+        let(:expected_text) { <<~CPP }
+          #include <cstdint>
+          #include "nilable.hpp"
+          #include "proc.hpp"
+          #include "main.native.hpp"
+
+          namespace BareRuby::aot {
+          struct Environment_1;
+          struct Environment_2;
+          struct Object {};
+          struct Environment_1 {
+            ::BareRuby::aot::Object* self_14{};
+          };
+          struct Environment_2 {
+            int32_t b_15{};
+          };
+          int32_t one_3(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t two_4(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t three_5(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t pair_6(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t keys_7(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t block_8(int32_t);
+          int32_t block_9(int32_t, int32_t, ::BareRuby::Nilable<int32_t>);
+          int32_t block_10(::BareRuby::aot::Environment_1*, int32_t);
+          int32_t block_11(::BareRuby::aot::Environment_2*, int32_t);
+          int32_t block_12(int32_t, int32_t);
+          int32_t block_13(int32_t, int32_t);
+          int32_t one_3(::BareRuby::aot::Object* self_16, int32_t n_17, ::BareRuby::Proc block_18) {
+            int32_t arg_19{};
+            int32_t arg_20{};
+            return (arg_19 = ::BareRuby::aot::block_8(n_17), arg_20 = ::BareRuby::aot::block_9(n_17, 2, \
+          ::BareRuby::Nilable<int32_t>{true, 3}), ::BareRuby::Integer::plus(arg_19, arg_20));
+          }
+          int32_t two_4(::BareRuby::aot::Object* self_21, int32_t n_22, ::BareRuby::Proc block_23) {
+            return ::BareRuby::aot::block_10(static_cast<::BareRuby::aot::Environment_1*>(block_23.environment), n_22);
+          }
+          int32_t three_5(::BareRuby::aot::Object* self_24, int32_t n_25, ::BareRuby::Proc block_26) {
+            return ::BareRuby::aot::block_11(static_cast<::BareRuby::aot::Environment_2*>(block_26.environment), n_25);
+          }
+          int32_t pair_6(::BareRuby::aot::Object* self_27, int32_t n_28, ::BareRuby::Proc block_29) {
+            int32_t arg_30{};
+            int32_t arg_31{};
+            return (arg_30 = n_28, arg_31 = ::BareRuby::Integer::plus(n_28, 1), ::BareRuby::aot::block_12(arg_30, arg_31));
+          }
+          int32_t keys_7(::BareRuby::aot::Object* self_32, int32_t n_33, ::BareRuby::Proc block_34) {
+            int32_t arg_35{};
+            int32_t arg_36{};
+            return (arg_35 = n_33, arg_36 = ::BareRuby::Integer::plus(n_33, 1), ::BareRuby::aot::block_13(arg_35, arg_36));
+          }
+          int32_t block_8(int32_t a_37) {
+            int32_t b_38{};
+            ::BareRuby::Nilable<int32_t> c_39{};
+            int32_t arg_40{};
+            int32_t arg_41{};
+            b_38 = ::BareRuby::Integer::plus(a_37, 10);
+            if (c_39.present) {
+              return 100;
+            } else {
+              return (arg_40 = a_37, arg_41 = b_38, ::BareRuby::Integer::plus(arg_40, arg_41));
+            }
+          }
+          int32_t block_9(int32_t a_42, int32_t b_43, ::BareRuby::Nilable<int32_t> c_44) {
+            int32_t arg_45{};
+            int32_t arg_46{};
+            if (c_44.present) {
+              return 100;
+            } else {
+              return (arg_45 = a_42, arg_46 = b_43, ::BareRuby::Integer::plus(arg_45, arg_46));
+            }
+          }
+          int32_t block_10(::BareRuby::aot::Environment_1* environment_47, int32_t a_48) {
+            ::BareRuby::aot::Environment_2 region_49{};
+            region_49 = ::BareRuby::aot::Environment_2{};
+            region_49.b_15 = 5;
+            ::BareRuby::aot::three_5(environment_47->self_14, a_48, ::BareRuby::Proc{3, &region_49});
+            return region_49.b_15;
+          }
+          int32_t block_11(::BareRuby::aot::Environment_2* environment_50, int32_t x_51) {
+            int32_t arg_52{};
+            int32_t arg_53{};
+            return (environment_50->b_15 = (arg_52 = environment_50->b_15, arg_53 = x_51, \
+          ::BareRuby::Integer::plus(arg_52, arg_53)));
+          }
+          int32_t block_12(int32_t a_54, int32_t c_55) {
+            int32_t b_56{};
+            int32_t arg_57{};
+            int32_t arg_58{};
+            int32_t arg_59{};
+            int32_t arg_60{};
+            b_56 = 100;
+            return (arg_59 = (arg_57 = a_54, arg_58 = b_56, ::BareRuby::Integer::plus(arg_57, arg_58)), arg_60 = c_55, \
+          ::BareRuby::Integer::plus(arg_59, arg_60));
+          }
+          int32_t block_13(int32_t a_61, int32_t k_62) {
+            int32_t j_63{};
+            int32_t arg_64{};
+            int32_t arg_65{};
+            int32_t arg_66{};
+            int32_t arg_67{};
+            j_63 = 20;
+            return (arg_66 = (arg_64 = a_61, arg_65 = j_63, ::BareRuby::Integer::plus(arg_64, arg_65)), arg_67 = k_62, \
+          ::BareRuby::Integer::plus(arg_66, arg_67));
+          }
+          }
+
+          int main() {
+            ::BareRuby::aot::Object main_object{};
+            {
+              ::BareRuby::aot::Object* self_68{&main_object};
+              ::BareRuby::aot::Environment_1 region_69{};
+              region_69 = ::BareRuby::aot::Environment_1{};
+              region_69.self_14 = self_68;
+              ::BareRuby::Kernel::show(::BareRuby::aot::one_3(self_68, 1, ::BareRuby::Proc{1, nullptr}));
+              ::BareRuby::Kernel::show(::BareRuby::aot::two_4(self_68, 2, ::BareRuby::Proc{2, &region_69}));
+              ::BareRuby::Kernel::show(::BareRuby::aot::pair_6(self_68, 1, ::BareRuby::Proc{4, nullptr}));
+              ::BareRuby::Kernel::show(::BareRuby::aot::keys_7(self_68, 3, ::BareRuby::Proc{5, nullptr}));
+            }
+          }
+        CPP
+
+        it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("112\n7\n103\n27\n") }
+      end
+
+      context "with yields of an array to blocks that take its elements" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}class Array
+            def [](i) = Primitive.array_element(i)
+          end
+          def pair(v) = block_given? ? yield(v) : 0
+          def maybe(v) = block_given? ? yield(v) : 0
+          def rest(v) = block_given? ? yield(v) : 0
+          def comma(v) = block_given? ? yield(v) : 0
+          def whole(v) = block_given? ? yield(v) : 0
+          show(pair([1, 2]) { |a, b, c| c ? 0 : (a || 0) + (b || 0) })
+          show(maybe([5]) { |a = 7, b = 8| (a || 0) + (b || 0) })
+          show(maybe(nil) { |a = 7, b = 8| (a || 0) + (b || 0) })
+          show(maybe([]) { |a = 7, b = 8| (a || 0) + (b || 0) })
+          show(rest([10, 20]) { |a, b = 5, c| (a || 0) + (b || 0) + (c || 0) })
+          show(rest([10, 20, 30, 40]) { |a, b = 5, c| (a || 0) + (b || 0) + (c || 0) })
+          show(comma([6, 7]) { |a,| a || 0 })
+          show(whole([8, 9]) { |a| a[1] || 0 })
+          v = nil
+          v = [5] if rest([1]) { |a, b| 0 } < 0
+          show(maybe(v) { |a = 7, b = 8| a ? 1 : b })
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("3\n13\n8\n15\n35\n60\n6\n9\n8\n") }
+      end
+
+      context "with yields of an array that may be nil to a block with default values and one without at its end" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}def one(v) = block_given? ? yield(v) : 0
+          def two(v) = block_given? ? yield(v) : 0
+          v = nil
+          show(one(v) { |a = 7, b = 8| a ? a + b : b })
+          v = [5] if two([1, 2]) { |a, b = 5, c| c ? c + b : 0 } < 8
+          show(one(v) { |a = 7, b = 8| a ? a + b : b })
+        RUBY
+
+        let(:expected_text) { <<~CPP }
+          #include <cstdint>
+          #include <exception>
+          #include "nilable.hpp"
+          #include "array.hpp"
+          #include "proc.hpp"
+          #include "main.native.hpp"
+
+          namespace BareRuby::aot {
+          struct Object {};
+          int32_t one_1(::BareRuby::aot::Object*, ::BareRuby::Proc);
+          int32_t one_2(::BareRuby::aot::Object*, ::BareRuby::Array<int32_t>*, ::BareRuby::Proc);
+          int32_t two_3(::BareRuby::aot::Object*, ::BareRuby::Array<int32_t>*, ::BareRuby::Proc);
+          int32_t block_4();
+          int32_t block_5(::BareRuby::Array<int32_t>*);
+          int32_t block_6(::BareRuby::Array<int32_t>*);
+          int32_t one_1(::BareRuby::aot::Object* self_7, ::BareRuby::Proc block_8) {
+            return ::BareRuby::aot::block_4();
+          }
+          int32_t one_2(::BareRuby::aot::Object* self_9, ::BareRuby::Array<int32_t>* v_10, ::BareRuby::Proc block_11) {
+            return ::BareRuby::aot::block_5(v_10);
+          }
+          int32_t two_3(::BareRuby::aot::Object* self_12, ::BareRuby::Array<int32_t>* v_13, ::BareRuby::Proc block_14) {
+            return ::BareRuby::aot::block_6(v_13);
+          }
+          int32_t block_4() {
+            int32_t b_15{};
+            b_15 = 8;
+            return b_15;
+          }
+          int32_t block_5(::BareRuby::Array<int32_t>* values_16) {
+            ::BareRuby::Nilable<int32_t> a_17{};
+            int32_t b_18{};
+            int32_t length_19{};
+            ::BareRuby::Nilable<int32_t> arg_20{};
+            int32_t arg_21{};
+            length_19 = values_16 == nullptr ? 0 : values_16->length;
+            if (length_19 > 0) {
+              a_17 = ::BareRuby::Nilable<int32_t>{true, values_16->elements[0]};
+            } else if (values_16 != nullptr) {
+              a_17 = ::BareRuby::Nilable<int32_t>{true, 7};
+            }
+            if (length_19 > 1) {
+              b_18 = values_16->elements[1];
+            } else {
+              b_18 = 8;
+            }
+            if (a_17.present) {
+              return (arg_20 = a_17, arg_21 = b_18, (arg_20.present ? static_cast<void>(0) : std::terminate()), \
+          ::BareRuby::Integer::plus(arg_20.value, arg_21));
+            } else {
+              return b_18;
+            }
+          }
+          int32_t block_6(::BareRuby::Array<int32_t>* values_22) {
+            ::BareRuby::Nilable<int32_t> a_23{};
+            int32_t b_24{};
+            ::BareRuby::Nilable<int32_t> c_25{};
+            int32_t length_26{};
+            int32_t taken_27{};
+            ::BareRuby::Nilable<int32_t> arg_28{};
+            int32_t arg_29{};
+            length_26 = values_22->length;
+            taken_27 = length_26 < 2 ? 0 : length_26 < 3 ? length_26 - 2 : 1;
+            if (length_26 > 0) {
+              a_23 = ::BareRuby::Nilable<int32_t>{true, values_22->elements[0]};
+            }
+            if (taken_27 > 0) {
+              b_24 = values_22->elements[1];
+            } else {
+              b_24 = 5;
+            }
+            if (length_26 > 1 + taken_27) {
+              c_25 = ::BareRuby::Nilable<int32_t>{true, values_22->elements[1 + taken_27]};
+            }
+            if (c_25.present) {
+              return (arg_28 = c_25, arg_29 = b_24, (arg_28.present ? static_cast<void>(0) : std::terminate()), \
+          ::BareRuby::Integer::plus(arg_28.value, arg_29));
+            } else {
+              return 0;
+            }
+          }
+          }
+
+          int main() {
+            ::BareRuby::aot::Object main_object{};
+            {
+              ::BareRuby::aot::Object* self_30{&main_object};
+              ::BareRuby::Array<int32_t>* v_31{};
+              ::BareRuby::ArrayRegion<int32_t, 2> region_33{};
+              ::BareRuby::ArrayRegion<int32_t, 1> region_32{};
+              v_31 = nullptr;
+              ::BareRuby::Kernel::show(::BareRuby::aot::one_1(self_30, ::BareRuby::Proc{1, nullptr}));
+              if (::BareRuby::Integer::less(::BareRuby::aot::two_3(self_30, region_33.assign({1, 2}), \
+          ::BareRuby::Proc{2, nullptr}), 8)) {
+                v_31 = region_32.assign({5});
+              }
+              ::BareRuby::Kernel::show(::BareRuby::aot::one_2(self_30, v_31, ::BareRuby::Proc{3, nullptr}));
+            }
+          }
+        CPP
+
+        it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("8\n13\n") }
+      end
+
+      context "with yields that call one of several blocks" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}def count(n)
+            show(n)
+            n + 1
+          end
+          def pick(n) = block_given? ? yield(n, count(n)) : 0
+          def once(n)
+            yield n if block_given?
+            nil
+          end
+          t = 1
+          show(pick(1) { |a, b| b + t })
+          show(pick(2) { |a, b| 7 })
+          show(pick(3) { |a, b| b = nil if a < 9; b ? 1 : a })
+          once(4) { |a| t = a; nil }
+          once(5) { |a| nil }
+          show(t)
+        RUBY
+
+        let(:expected_text) { <<~CPP }
+          #include <cstdint>
+          #include "nilable.hpp"
+          #include "proc.hpp"
+          #include "main.native.hpp"
+
+          namespace BareRuby::aot {
+          struct Environment_1;
+          struct Object {};
+          struct Environment_1 {
+            int32_t t_10{};
+          };
+          int32_t count_2(::BareRuby::aot::Object*, int32_t);
+          int32_t pick_3(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          void once_4(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t block_5(::BareRuby::aot::Environment_1*, int32_t, int32_t);
+          int32_t block_6(int32_t, int32_t);
+          int32_t block_7(int32_t, ::BareRuby::Nilable<int32_t>);
+          void block_8(::BareRuby::aot::Environment_1*, int32_t);
+          void block_9(int32_t);
+          int32_t count_2(::BareRuby::aot::Object* self_11, int32_t n_12) {
+            ::BareRuby::Kernel::show(n_12);
+            return ::BareRuby::Integer::plus(n_12, 1);
+          }
+          int32_t pick_3(::BareRuby::aot::Object* self_13, int32_t n_14, ::BareRuby::Proc block_15) {
+            int32_t arg_16{};
+            int32_t arg_17{};
+            return (arg_16 = n_14, arg_17 = ::BareRuby::aot::count_2(self_13, n_14), (block_15.literal == 1 ? \
+          ::BareRuby::aot::block_5(static_cast<::BareRuby::aot::Environment_1*>(block_15.environment), arg_16, arg_17) : \
+          block_15.literal == 2 ? ::BareRuby::aot::block_6(arg_16, arg_17) : \
+          ::BareRuby::aot::block_7(arg_16, ::BareRuby::Nilable<int32_t>{true, arg_17})));
+          }
+          void once_4(::BareRuby::aot::Object* self_18, int32_t n_19, ::BareRuby::Proc block_20) {
+            (block_20.literal == 4 ? \
+          ::BareRuby::aot::block_8(static_cast<::BareRuby::aot::Environment_1*>(block_20.environment), n_19) : \
+          ::BareRuby::aot::block_9(n_19));
+          }
+          int32_t block_5(::BareRuby::aot::Environment_1* environment_21, int32_t a_22, int32_t b_23) {
+            int32_t arg_24{};
+            int32_t arg_25{};
+            return (arg_24 = b_23, arg_25 = environment_21->t_10, ::BareRuby::Integer::plus(arg_24, arg_25));
+          }
+          int32_t block_6(int32_t a_26, int32_t b_27) {
+            return 7;
+          }
+          int32_t block_7(int32_t a_28, ::BareRuby::Nilable<int32_t> b_29) {
+            if (::BareRuby::Integer::less(a_28, 9)) {
+              b_29 = ::BareRuby::Nilable<int32_t>{};
+            }
+            if (b_29.present) {
+              return 1;
+            } else {
+              return a_28;
+            }
+          }
+          void block_8(::BareRuby::aot::Environment_1* environment_30, int32_t a_31) {
+            environment_30->t_10 = a_31;
+          }
+          void block_9(int32_t a_32) {
+          }
+          }
+
+          int main() {
+            ::BareRuby::aot::Object main_object{};
+            {
+              ::BareRuby::aot::Object* self_33{&main_object};
+              ::BareRuby::aot::Environment_1 region_34{};
+              region_34 = ::BareRuby::aot::Environment_1{};
+              region_34.t_10 = 1;
+              ::BareRuby::Kernel::show(::BareRuby::aot::pick_3(self_33, 1, ::BareRuby::Proc{1, &region_34}));
+              ::BareRuby::Kernel::show(::BareRuby::aot::pick_3(self_33, 2, ::BareRuby::Proc{2, nullptr}));
+              ::BareRuby::Kernel::show(::BareRuby::aot::pick_3(self_33, 3, ::BareRuby::Proc{3, nullptr}));
+              ::BareRuby::aot::once_4(self_33, 4, ::BareRuby::Proc{4, &region_34});
+              ::BareRuby::aot::once_4(self_33, 5, ::BareRuby::Proc{5, nullptr});
+              ::BareRuby::Kernel::show(region_34.t_10);
+            }
+          }
+        CPP
+
+        it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n3\n2\n7\n3\n3\n4\n") }
+      end
+
+      context "with methods that pass on, reassign and return their blocks" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}def call(n, &b) = b ? yield(n) : -1
+          def through(n, &) = call(n, &)
+          def swap(n, &b)
+            b = nil if n < 1
+            m = yield(n)
+            b ? m : m + 20
+          end
+          def keep(&b) = b
+          show(through(1) { |x| x + 5 })
+          show(swap(0) { |x| x + 6 })
+          k = keep { |x| x + 7 }
+          show(call(1 + 2, &k))
+          k = nil if 0 < 1
+          show(call(1, &k))
+        RUBY
+
+        let(:expected_text) { <<~CPP }
+          #include <cstdint>
+          #include <exception>
+          #include "nilable.hpp"
+          #include "proc.hpp"
+          #include "main.native.hpp"
+
+          namespace BareRuby::aot {
+          struct Object {};
+          int32_t call_1(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t call_2(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t through_3(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t swap_4(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          ::BareRuby::Proc keep_5(::BareRuby::aot::Object*, ::BareRuby::Proc);
+          int32_t block_6(int32_t);
+          int32_t block_7(int32_t);
+          int32_t block_8(int32_t);
+          int32_t call_1(::BareRuby::aot::Object* self_9, int32_t n_10, ::BareRuby::Proc b_11) {
+            return ::BareRuby::aot::block_6(n_10);
+          }
+          int32_t call_2(::BareRuby::aot::Object* self_12, int32_t n_13, ::BareRuby::Proc b_14) {
+            if (b_14.literal != 0) {
+              return ((b_14.literal != 0 ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::block_7(n_13));
+            } else {
+              return -1;
+            }
+          }
+          int32_t through_3(::BareRuby::aot::Object* self_15, int32_t n_16, ::BareRuby::Proc block_17) {
+            return ::BareRuby::aot::call_1(self_15, n_16, block_17);
+          }
+          int32_t swap_4(::BareRuby::aot::Object* self_18, int32_t n_19, ::BareRuby::Proc b_20) {
+            ::BareRuby::Proc b_21{b_20};
+            int32_t m_22{};
+            if (::BareRuby::Integer::less(n_19, 1)) {
+              b_21 = ::BareRuby::Proc{};
+            }
+            m_22 = ((b_20.literal != 0 ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::block_8(n_19));
+            if (b_21.literal != 0) {
+              return m_22;
+            } else {
+              return ::BareRuby::Integer::plus(m_22, 20);
+            }
+          }
+          ::BareRuby::Proc keep_5(::BareRuby::aot::Object* self_23, ::BareRuby::Proc b_24) {
+            return b_24;
+          }
+          int32_t block_6(int32_t x_25) {
+            return ::BareRuby::Integer::plus(x_25, 5);
+          }
+          int32_t block_7(int32_t x_26) {
+            return ::BareRuby::Integer::plus(x_26, 7);
+          }
+          int32_t block_8(int32_t x_27) {
+            return ::BareRuby::Integer::plus(x_27, 6);
+          }
+          }
+
+          int main() {
+            ::BareRuby::aot::Object main_object{};
+            {
+              ::BareRuby::aot::Object* self_28{&main_object};
+              ::BareRuby::Proc k_29{};
+              int32_t arg_30{};
+              ::BareRuby::Proc arg_31{};
+              ::BareRuby::Kernel::show(::BareRuby::aot::through_3(self_28, 1, ::BareRuby::Proc{1, nullptr}));
+              ::BareRuby::Kernel::show(::BareRuby::aot::swap_4(self_28, 0, ::BareRuby::Proc{2, nullptr}));
+              k_29 = ::BareRuby::aot::keep_5(self_28, ::BareRuby::Proc{3, nullptr});
+              ::BareRuby::Kernel::show((arg_30 = ::BareRuby::Integer::plus(1, 2), arg_31 = k_29, \
+          ::BareRuby::aot::call_2(self_28, arg_30, arg_31)));
+              if (::BareRuby::Integer::less(0, 1)) {
+                k_29 = ::BareRuby::Proc{};
+              }
+              ::BareRuby::Kernel::show(::BareRuby::aot::call_2(self_28, 1, k_29));
+            }
+          }
+        CPP
+
+        it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("6\n26\n10\n-1\n") }
+      end
+
+      context "with yields to a block that may be nil or require a keyword" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}module Kernel
+            def raise(c, m) = Primitive.raise_exception(c, m)
+          end
+          class Exception
+            def initialize(message = nil) = nil
+          end
+          class StandardError < Exception
+          end
+          class ArgumentError < StandardError
+          end
+          class LocalJumpError < StandardError
+          end
+          def keep(&b) = b
+          def named(&b) = yield(1, y: 2)
+          def given(&b)
+            b = nil if 0 < 1
+            block_given? ? 1 : 2
+          end
+          def later(n, &b)
+            m = 0
+            again(n) do |x|
+              b = nil if x < 9
+              m = (b ? 100 : 200) + yield(x)
+              nil
+            end
+            m
+          end
+          def again(n)
+            yield n if block_given?
+            nil
+          end
+          def run(n, &b)
+            yield(show(n))
+          rescue LocalJumpError
+            3
+          rescue ArgumentError
+            4
+          end
+          k = keep { |x, y: 1| x ? 5 : y }
+          k = nil if 0 < 1
+          show(run(6, &k))
+          show(given(&k))
+          k = keep { |x, y:| 7 } if 0 < 1
+          show(run(8, &k))
+          show(given(&k))
+          show(named(&k))
+          show(later(9) { |x| x + 1 })
+          show(later(1) { |x| x + 1 })
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("6\n3\n2\n8\n4\n1\n7\n110\n202\n") }
+      end
+
+      context "with supers that hand on the block of the method or give another one" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}class A
+            def m(n) = block_given? ? yield(n) : -1
+          end
+          class B < A
+            def m(n)
+              show(super)
+              super(n + 1) { |x| x + 100 }
+            end
+          end
+          class C < A
+            def m(n, &b)
+              b = nil
+              again(5) { |x| show(super(n + x)) }
+              super(n, &b)
+            end
+            def again(n)
+              yield n if block_given?
+              nil
+            end
+          end
+          show(B.new.m(1) { |x| x + 10 })
+          show(C.new.m(3) { |x| x + 20 })
+        RUBY
+
+        let(:expected_text) { <<~CPP }
+          #include <cstdint>
+          #include "nilable.hpp"
+          #include "proc.hpp"
+          #include "main.native.hpp"
+
+          namespace BareRuby::aot {
+          struct B_1;
+          struct C_2;
+          struct Environment_3;
+          struct Object {};
+          struct B_1 {};
+          struct C_2 {};
+          struct Environment_3 {
+            ::BareRuby::aot::C_2* self_18{};
+            int32_t n_19{};
+            ::BareRuby::Proc b_20{};
+            ::BareRuby::Proc block_21{};
+          };
+          void initialize_4(::BareRuby::aot::B_1*);
+          void initialize_5(::BareRuby::aot::C_2*);
+          ::BareRuby::aot::B_1* new_6(::BareRuby::aot::B_1*);
+          ::BareRuby::aot::C_2* new_7(::BareRuby::aot::C_2*);
+          int32_t m_8(::BareRuby::aot::C_2*, int32_t);
+          int32_t m_9(::BareRuby::aot::B_1*, int32_t, ::BareRuby::Proc);
+          int32_t m_10(::BareRuby::aot::C_2*, int32_t, ::BareRuby::Proc);
+          int32_t m_11(::BareRuby::aot::B_1*, int32_t, ::BareRuby::Proc);
+          int32_t m_12(::BareRuby::aot::C_2*, int32_t, ::BareRuby::Proc);
+          void again_13(::BareRuby::aot::C_2*, int32_t, ::BareRuby::Proc);
+          int32_t block_14(int32_t);
+          int32_t block_15(int32_t);
+          int32_t block_16(int32_t);
+          void block_17(::BareRuby::aot::Environment_3*, int32_t);
+          void initialize_4(::BareRuby::aot::B_1* self_22) {
+          }
+          void initialize_5(::BareRuby::aot::C_2* self_23) {
+          }
+          ::BareRuby::aot::B_1* new_6(::BareRuby::aot::B_1* region_24) {
+            *region_24 = ::BareRuby::aot::B_1{};
+            ::BareRuby::aot::initialize_4(region_24);
+            return region_24;
+          }
+          ::BareRuby::aot::C_2* new_7(::BareRuby::aot::C_2* region_25) {
+            *region_25 = ::BareRuby::aot::C_2{};
+            ::BareRuby::aot::initialize_5(region_25);
+            return region_25;
+          }
+          int32_t m_8(::BareRuby::aot::C_2* self_26, int32_t n_27) {
+            return -1;
+          }
+          int32_t m_9(::BareRuby::aot::B_1* self_28, int32_t n_29, ::BareRuby::Proc block_30) {
+            return (block_30.literal == 1 ? ::BareRuby::aot::block_14(n_29) : ::BareRuby::aot::block_15(n_29));
+          }
+          int32_t m_10(::BareRuby::aot::C_2* self_31, int32_t n_32, ::BareRuby::Proc block_33) {
+            return ::BareRuby::aot::block_16(n_32);
+          }
+          int32_t m_11(::BareRuby::aot::B_1* self_34, int32_t n_35, ::BareRuby::Proc block_36) {
+            ::BareRuby::Kernel::show(::BareRuby::aot::m_9(self_34, n_35, block_36));
+            return ::BareRuby::aot::m_9(self_34, ::BareRuby::Integer::plus(n_35, 1), ::BareRuby::Proc{1, nullptr});
+          }
+          int32_t m_12(::BareRuby::aot::C_2* self_37, int32_t n_38, ::BareRuby::Proc b_39) {
+            ::BareRuby::aot::Environment_3 region_40{};
+            region_40 = ::BareRuby::aot::Environment_3{};
+            region_40.self_18 = self_37;
+            region_40.n_19 = n_38;
+            region_40.b_20 = b_39;
+            region_40.block_21 = b_39;
+            region_40.b_20 = ::BareRuby::Proc{};
+            ::BareRuby::aot::again_13(self_37, 5, ::BareRuby::Proc{2, &region_40});
+            return ::BareRuby::aot::m_8(self_37, region_40.n_19);
+          }
+          void again_13(::BareRuby::aot::C_2* self_41, int32_t n_42, ::BareRuby::Proc block_43) {
+            ::BareRuby::aot::block_17(static_cast<::BareRuby::aot::Environment_3*>(block_43.environment), n_42);
+          }
+          int32_t block_14(int32_t x_44) {
+            return ::BareRuby::Integer::plus(x_44, 100);
+          }
+          int32_t block_15(int32_t x_45) {
+            return ::BareRuby::Integer::plus(x_45, 10);
+          }
+          int32_t block_16(int32_t x_46) {
+            return ::BareRuby::Integer::plus(x_46, 20);
+          }
+          void block_17(::BareRuby::aot::Environment_3* environment_47, int32_t x_48) {
+            int32_t arg_49{};
+            int32_t arg_50{};
+            ::BareRuby::Kernel::show(::BareRuby::aot::m_10(environment_47->self_18, (arg_49 = environment_47->n_19, \
+          arg_50 = x_48, ::BareRuby::Integer::plus(arg_49, arg_50)), environment_47->block_21));
+          }
+          }
+
+          int main() {
+            ::BareRuby::aot::Object main_object{};
+            {
+              ::BareRuby::aot::Object* self_51{&main_object};
+              ::BareRuby::aot::B_1 region_52{};
+              ::BareRuby::aot::C_2 region_53{};
+              ::BareRuby::Kernel::show(::BareRuby::aot::m_11(::BareRuby::aot::new_6(&region_52), 1, \
+          ::BareRuby::Proc{3, nullptr}));
+              ::BareRuby::Kernel::show(::BareRuby::aot::m_12(::BareRuby::aot::new_7(&region_53), 3, \
+          ::BareRuby::Proc{4, nullptr}));
+            }
+          }
+        CPP
+
+        it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("11\n102\n28\n-1\n") }
+      end
+
+      context "with blocks passed to receivers that may be nil" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}class A
+            def m(n) = block_given? ? yield(n) : -1
+          end
+          class NilClass
+            def m(n) = block_given? ? yield(n) + 100 : -2
+          end
+          def keep(&b) = b
+          t = 1
+          i = 0
+          while i < 2
+            a = A.new
+            a = nil if 0 < i
+            k = keep { |x| x + 5 }
+            k = nil if i < 1
+            show(a.m(i + 1) { |x| t = t + x; t })
+            show(a.m(3, &k))
+            i = i + 1
+          end
+          show(a&.m(4) { |x| 0 } || 9)
+        RUBY
+
+        let(:expected_text) { <<~CPP }
+          #include <cstdint>
+          #include <exception>
+          #include "nilable.hpp"
+          #include "proc.hpp"
+          #include "main.native.hpp"
+
+          namespace BareRuby::aot {
+          struct A_1;
+          struct Environment_2;
+          struct Object {};
+          struct A_1 {};
+          struct Environment_2 {
+            int32_t t_11{};
+          };
+          void initialize_3(::BareRuby::aot::A_1*);
+          ::BareRuby::aot::A_1* new_4(::BareRuby::aot::A_1*);
+          int32_t m_5(::BareRuby::aot::A_1*, int32_t, ::BareRuby::Proc);
+          int32_t m_6(int32_t, ::BareRuby::Proc);
+          ::BareRuby::Proc keep_7(::BareRuby::aot::Object*, ::BareRuby::Proc);
+          int32_t block_8(int32_t);
+          int32_t block_9(::BareRuby::aot::Environment_2*, int32_t);
+          int32_t block_10(int32_t);
+          void initialize_3(::BareRuby::aot::A_1* self_12) {
+          }
+          ::BareRuby::aot::A_1* new_4(::BareRuby::aot::A_1* region_13) {
+            *region_13 = ::BareRuby::aot::A_1{};
+            ::BareRuby::aot::initialize_3(region_13);
+            return region_13;
+          }
+          int32_t m_5(::BareRuby::aot::A_1* self_14, int32_t n_15, ::BareRuby::Proc block_16) {
+            if (block_16.literal != 0) {
+              return ((block_16.literal != 0 ? static_cast<void>(0) : std::terminate()), (block_16.literal == 1 ? \
+          ::BareRuby::aot::block_8(n_15) : block_16.literal == 2 ? \
+          ::BareRuby::aot::block_9(static_cast<::BareRuby::aot::Environment_2*>(block_16.environment), n_15) : \
+          ::BareRuby::aot::block_10(n_15)));
+            } else {
+              return -1;
+            }
+          }
+          int32_t m_6(int32_t n_17, ::BareRuby::Proc block_18) {
+            if (block_18.literal != 0) {
+              return ::BareRuby::Integer::plus(((block_18.literal != 0 ? static_cast<void>(0) : std::terminate()), \
+          (block_18.literal == 1 ? ::BareRuby::aot::block_8(n_17) : \
+          ::BareRuby::aot::block_9(static_cast<::BareRuby::aot::Environment_2*>(block_18.environment), n_17))), 100);
+            } else {
+              return -2;
+            }
+          }
+          ::BareRuby::Proc keep_7(::BareRuby::aot::Object* self_19, ::BareRuby::Proc b_20) {
+            return b_20;
+          }
+          int32_t block_8(int32_t x_21) {
+            return ::BareRuby::Integer::plus(x_21, 5);
+          }
+          int32_t block_9(::BareRuby::aot::Environment_2* environment_22, int32_t x_23) {
+            int32_t arg_24{};
+            int32_t arg_25{};
+            environment_22->t_11 = (arg_24 = environment_22->t_11, arg_25 = x_23, ::BareRuby::Integer::plus(arg_24, \
+          arg_25));
+            return environment_22->t_11;
+          }
+          int32_t block_10(int32_t x_26) {
+            return 0;
+          }
+          }
+
+          int main() {
+            ::BareRuby::aot::Object main_object{};
+            {
+              ::BareRuby::aot::Object* self_27{&main_object};
+              int32_t i_28{};
+              ::BareRuby::aot::A_1* a_29{};
+              ::BareRuby::Proc k_30{};
+              ::BareRuby::aot::A_1* arg_33{};
+              int32_t arg_34{};
+              ::BareRuby::aot::A_1* arg_35{};
+              ::BareRuby::Proc arg_36{};
+              ::BareRuby::Nilable<int32_t> left_37{};
+              ::BareRuby::aot::Environment_2 region_31{};
+              ::BareRuby::aot::A_1 region_32{};
+              region_31 = ::BareRuby::aot::Environment_2{};
+              region_31.t_11 = 1;
+              i_28 = 0;
+              while (::BareRuby::Integer::less(i_28, 2)) {
+                a_29 = ::BareRuby::aot::new_4(&region_32);
+                if (::BareRuby::Integer::less(0, i_28)) {
+                  a_29 = nullptr;
+                }
+                k_30 = ::BareRuby::aot::keep_7(self_27, ::BareRuby::Proc{1, nullptr});
+                if (::BareRuby::Integer::less(i_28, 1)) {
+                  k_30 = ::BareRuby::Proc{};
+                }
+                ::BareRuby::Kernel::show((arg_33 = a_29, arg_34 = ::BareRuby::Integer::plus(i_28, 1), (arg_33 != \
+          nullptr ? ::BareRuby::aot::m_5(arg_33, arg_34, ::BareRuby::Proc{2, &region_31}) : \
+          ::BareRuby::aot::m_6(arg_34, ::BareRuby::Proc{2, &region_31}))));
+                ::BareRuby::Kernel::show((arg_35 = a_29, arg_36 = k_30, (arg_35 != nullptr ? \
+          ::BareRuby::aot::m_5(arg_35, 3, arg_36) : ::BareRuby::aot::m_6(3, arg_36))));
+                i_28 = ::BareRuby::Integer::plus(i_28, 1);
+              }
+              ::BareRuby::Kernel::show(((left_37 = (a_29 != nullptr ? ::BareRuby::Nilable<int32_t>{true, \
+          ::BareRuby::aot::m_5(a_29, 4, ::BareRuby::Proc{3, nullptr})} : ::BareRuby::Nilable<int32_t>{})).present ? \
+          left_37.value : 9));
+            }
+          }
+        CPP
+
+        it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("2\n-1\n104\n108\n9\n") }
+      end
+
+      context "with blocks that create instances and arrays" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}class Array
+            def length = Primitive.array_length
+          end
+          class P
+            def initialize(n)
+              @n = n
+            end
+            def n = @n
+          end
+          def make(n) = block_given? ? yield(n) : P.new(0)
+          def list(n) = block_given? ? yield(n) : [0]
+          def again(n)
+            yield n if block_given?
+            nil
+          end
+          show(make(5) { |x| P.new(x + 1) }.n)
+          q = nil
+          again(3) do |x|
+            again(4) do |y|
+              q = P.new(x + y)
+              nil
+            end
+          end
+          show(q ? q.n : 0)
+          a = list(8) { |x| [x, x, x] }
+          show(a.length)
+        RUBY
+
+        let(:expected_text) { <<~CPP }
+          #include <cstdint>
+          #include <exception>
+          #include "nilable.hpp"
+          #include "array.hpp"
+          #include "proc.hpp"
+          #include "main.native.hpp"
+
+          namespace BareRuby::aot {
+          struct P_1;
+          struct Environment_2;
+          struct Environment_3;
+          struct Object {};
+          struct P_1 {
+            ::BareRuby::Nilable<int32_t> n{};
+          };
+          struct Environment_2 {
+            ::BareRuby::aot::Object* self_15{};
+            ::BareRuby::aot::P_1* q_16{};
+            ::BareRuby::aot::P_1* region_17{};
+            ::BareRuby::aot::P_1* region_18{};
+          };
+          struct Environment_3 {
+            int32_t x_19{};
+            ::BareRuby::aot::Environment_2* outer{};
+          };
+          ::BareRuby::aot::P_1* new_4(::BareRuby::aot::P_1*, int32_t);
+          int32_t length_5(::BareRuby::Array<int32_t>*);
+          int32_t initialize_6(::BareRuby::aot::P_1*, int32_t);
+          ::BareRuby::Nilable<int32_t> n_7(::BareRuby::aot::P_1*);
+          ::BareRuby::aot::P_1* make_8(::BareRuby::aot::Object*, ::BareRuby::aot::P_1*, ::BareRuby::aot::P_1*, \
+          int32_t, ::BareRuby::Proc);
+          ::BareRuby::Array<int32_t>* list_9(::BareRuby::aot::Object*, ::BareRuby::ArrayRegion<int32_t, 1>*, \
+          ::BareRuby::ArrayRegion<int32_t, 3>*, int32_t, ::BareRuby::Proc);
+          void again_10(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          ::BareRuby::aot::P_1* block_11(::BareRuby::aot::P_1*, int32_t);
+          ::BareRuby::Array<int32_t>* block_12(::BareRuby::ArrayRegion<int32_t, 3>*, int32_t);
+          void block_13(::BareRuby::aot::Environment_2*, int32_t);
+          void block_14(::BareRuby::aot::Environment_3*, int32_t);
+          ::BareRuby::aot::P_1* new_4(::BareRuby::aot::P_1* region_20, int32_t forwarded_21) {
+            *region_20 = ::BareRuby::aot::P_1{};
+            ::BareRuby::aot::initialize_6(region_20, forwarded_21);
+            return region_20;
+          }
+          int32_t length_5(::BareRuby::Array<int32_t>* self_22) {
+            return self_22->length;
+          }
+          int32_t initialize_6(::BareRuby::aot::P_1* self_23, int32_t n_24) {
+            return (self_23->n = ::BareRuby::Nilable<int32_t>{true, n_24}).value;
+          }
+          ::BareRuby::Nilable<int32_t> n_7(::BareRuby::aot::P_1* self_25) {
+            return self_25->n;
+          }
+          ::BareRuby::aot::P_1* make_8(::BareRuby::aot::Object* self_26, ::BareRuby::aot::P_1* region_27, \
+          ::BareRuby::aot::P_1* region_28, int32_t n_29, ::BareRuby::Proc block_30) {
+            return ::BareRuby::aot::block_11(region_28, n_29);
+          }
+          ::BareRuby::Array<int32_t>* list_9(::BareRuby::aot::Object* self_31, ::BareRuby::ArrayRegion<int32_t, 1>* \
+          region_32, ::BareRuby::ArrayRegion<int32_t, 3>* region_33, int32_t n_34, ::BareRuby::Proc block_35) {
+            return ::BareRuby::aot::block_12(region_33, n_34);
+          }
+          void again_10(::BareRuby::aot::Object* self_36, int32_t n_37, ::BareRuby::Proc block_38) {
+            (block_38.literal == 2 ? \
+          ::BareRuby::aot::block_13(static_cast<::BareRuby::aot::Environment_2*>(block_38.environment), n_37) : \
+          ::BareRuby::aot::block_14(static_cast<::BareRuby::aot::Environment_3*>(block_38.environment), n_37));
+          }
+          ::BareRuby::aot::P_1* block_11(::BareRuby::aot::P_1* region_39, int32_t x_40) {
+            return ::BareRuby::aot::new_4(region_39, ::BareRuby::Integer::plus(x_40, 1));
+          }
+          ::BareRuby::Array<int32_t>* block_12(::BareRuby::ArrayRegion<int32_t, 3>* region_41, int32_t x_42) {
+            int32_t arg_43{};
+            int32_t arg_44{};
+            int32_t arg_45{};
+            return (arg_43 = x_42, arg_44 = x_42, arg_45 = x_42, region_41->assign({arg_43, arg_44, arg_45}));
+          }
+          void block_13(::BareRuby::aot::Environment_2* environment_46, int32_t x_47) {
+            ::BareRuby::aot::Environment_3 region_48{};
+            region_48 = ::BareRuby::aot::Environment_3{};
+            region_48.x_19 = x_47;
+            region_48.outer = environment_46;
+            ::BareRuby::aot::again_10(environment_46->self_15, 4, ::BareRuby::Proc{3, &region_48});
+          }
+          void block_14(::BareRuby::aot::Environment_3* environment_49, int32_t y_50) {
+            int32_t arg_51{};
+            int32_t arg_52{};
+            environment_49->outer->q_16 = ::BareRuby::aot::new_4(environment_49->outer->region_18, (arg_51 = \
+          environment_49->x_19, arg_52 = y_50, ::BareRuby::Integer::plus(arg_51, arg_52)));
+          }
+          }
+
+          int main() {
+            ::BareRuby::aot::Object main_object{};
+            {
+              ::BareRuby::aot::Object* self_53{&main_object};
+              ::BareRuby::Array<int32_t>* a_54{};
+              ::BareRuby::aot::P_1 region_60{};
+              ::BareRuby::aot::P_1 region_61{};
+              ::BareRuby::Nilable<int32_t> arg_62{};
+              ::BareRuby::aot::P_1* arg_63{};
+              ::BareRuby::Nilable<int32_t> arg_64{};
+              ::BareRuby::aot::Environment_2 region_55{};
+              ::BareRuby::aot::P_1 region_56{};
+              ::BareRuby::aot::P_1 region_57{};
+              ::BareRuby::ArrayRegion<int32_t, 1> region_58{};
+              ::BareRuby::ArrayRegion<int32_t, 3> region_59{};
+              region_55 = ::BareRuby::aot::Environment_2{};
+              region_55.self_15 = self_53;
+              region_55.region_17 = &region_56;
+              region_55.region_18 = &region_57;
+              (arg_62 = ::BareRuby::aot::n_7(::BareRuby::aot::make_8(self_53, &region_60, &region_61, 5, \
+          ::BareRuby::Proc{1, nullptr})), (arg_62.present ? static_cast<void>(::BareRuby::Kernel::show(arg_62.value)) \
+          : std::terminate()));
+              region_55.q_16 = nullptr;
+              ::BareRuby::aot::again_10(self_53, 3, ::BareRuby::Proc{2, &region_55});
+              (arg_64 = (region_55.q_16 != nullptr ? (arg_63 = region_55.q_16, (arg_63 != nullptr ? \
+          static_cast<void>(0) : std::terminate()), ::BareRuby::aot::n_7(arg_63)) : \
+          ::BareRuby::Nilable<int32_t>{true, 0}), (arg_64.present ? \
+          static_cast<void>(::BareRuby::Kernel::show(arg_64.value)) : std::terminate()));
+              a_54 = ::BareRuby::aot::list_9(self_53, &region_58, &region_59, 8, ::BareRuby::Proc{4, nullptr});
+              ::BareRuby::Kernel::show(::BareRuby::aot::length_5(a_54));
+            }
+          }
+        CPP
+
+        it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("6\n7\n3\n") }
+      end
+
+      context "with blocks that raise and rescue exceptions" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}class Exception
+            def initialize = nil
+          end
+          class StandardError < Exception
+          end
+          class Foo < StandardError
+          end
+          def keep(&b) = b
+          def guard(n)
+            return 0 unless block_given?
+            begin
+              yield(n) + 1
+            rescue Foo
+              n + 100
+            end
+          end
+          t = 1
+          show(guard(1) { |x| Primitive.raise_exception(Foo) if x < 2; x })
+          show(guard(5) { |x| t = 50; Primitive.raise_exception(Foo) })
+          show(t)
+          r = guard(7) do |x|
+            Primitive.raise_exception(Foo) if x < 9
+            1
+          rescue Foo
+            x + t
+          end
+          show(r)
+          k = keep { 1 }
+          k = keep { Primitive.raise_exception(Foo) } if 9 < t
+          show(guard(3, &k))
+        RUBY
+
+        let(:expected_text) { <<~CPP }
+          #include <cstdint>
+          #include "nilable.hpp"
+          #include "exception.hpp"
+          #include "proc.hpp"
+          #include "main.native.hpp"
+
+          namespace BareRuby::aot {
+          struct Foo_1;
+          struct Environment_2;
+          struct Object {};
+          struct Foo_1 {};
+          struct Environment_2 {
+            int32_t t_14{};
+          };
+          void initialize_3(::BareRuby::aot::Foo_1*);
+          ::BareRuby::Proc keep_4(::BareRuby::aot::Object*, ::BareRuby::Proc);
+          ::BareRuby::Proc keep_5(::BareRuby::aot::Object*, ::BareRuby::Proc);
+          int32_t guard_6(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t guard_7(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t guard_8(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          int32_t block_9();
+          [[noreturn]] void block_10();
+          int32_t block_11(int32_t);
+          int32_t block_12(::BareRuby::aot::Environment_2*, int32_t);
+          [[noreturn]] void block_13(::BareRuby::aot::Environment_2*, int32_t);
+          void initialize_3(::BareRuby::aot::Foo_1* self_15) {
+          }
+          ::BareRuby::Proc keep_4(::BareRuby::aot::Object* self_16, ::BareRuby::Proc b_17) {
+            return b_17;
+          }
+          ::BareRuby::Proc keep_5(::BareRuby::aot::Object* self_18, ::BareRuby::Proc b_19) {
+            return b_19;
+          }
+          int32_t guard_6(::BareRuby::aot::Object* self_20, int32_t n_21, ::BareRuby::Proc block_22) {
+            int32_t value_25{};
+            {
+              const std::size_t top_26 = ::BareRuby::exception_top;
+              try {
+                return ::BareRuby::Integer::plus((block_22.literal == 4 ? ::BareRuby::aot::block_9() : \
+          (::BareRuby::aot::block_10(), int32_t{})), 1);
+              } catch (::BareRuby::aot::Foo_1* exception_23) {
+                ::BareRuby::Handling handling_24{exception_23};
+                value_25 = ::BareRuby::Integer::plus(n_21, 100);
+                ::BareRuby::exception_top = top_26;
+                return value_25;
+              }
+            }
+          }
+          int32_t guard_7(::BareRuby::aot::Object* self_27, int32_t n_28, ::BareRuby::Proc block_29) {
+            int32_t value_32{};
+            {
+              const std::size_t top_33 = ::BareRuby::exception_top;
+              try {
+                return ::BareRuby::Integer::plus((block_29.literal == 1 ? ::BareRuby::aot::block_11(n_28) : \
+          ::BareRuby::aot::block_12(static_cast<::BareRuby::aot::Environment_2*>(block_29.environment), n_28)), 1);
+              } catch (::BareRuby::aot::Foo_1* exception_30) {
+                ::BareRuby::Handling handling_31{exception_30};
+                value_32 = ::BareRuby::Integer::plus(n_28, 100);
+                ::BareRuby::exception_top = top_33;
+                return value_32;
+              }
+            }
+          }
+          int32_t guard_8(::BareRuby::aot::Object* self_34, int32_t n_35, ::BareRuby::Proc block_36) {
+            int32_t value_39{};
+            {
+              const std::size_t top_40 = ::BareRuby::exception_top;
+              try {
+                ::BareRuby::aot::block_13(static_cast<::BareRuby::aot::Environment_2*>(block_36.environment), n_35);
+              } catch (::BareRuby::aot::Foo_1* exception_37) {
+                ::BareRuby::Handling handling_38{exception_37};
+                value_39 = ::BareRuby::Integer::plus(n_35, 100);
+                ::BareRuby::exception_top = top_40;
+                return value_39;
+              }
+            }
+          }
+          int32_t block_9() {
+            return 1;
+          }
+          [[noreturn]] void block_10() {
+            ::BareRuby::aot::Foo_1* region_41 = ::BareRuby::allocate_exception<::BareRuby::aot::Foo_1>();
+            if (::BareRuby::handled != nullptr) std::terminate();
+            ::BareRuby::aot::initialize_3(region_41);
+            throw region_41;
+          }
+          int32_t block_11(int32_t x_42) {
+            if (::BareRuby::Integer::less(x_42, 2)) {
+              ::BareRuby::aot::Foo_1* region_43 = ::BareRuby::allocate_exception<::BareRuby::aot::Foo_1>();
+              if (::BareRuby::handled != nullptr) std::terminate();
+              ::BareRuby::aot::initialize_3(region_43);
+              throw region_43;
+            }
+            return x_42;
+          }
+          int32_t block_12(::BareRuby::aot::Environment_2* environment_44, int32_t x_45) {
+            int32_t value_49{};
+            int32_t arg_50{};
+            int32_t arg_51{};
+            {
+              const std::size_t top_52 = ::BareRuby::exception_top;
+              try {
+                if (::BareRuby::Integer::less(x_45, 9)) {
+                  ::BareRuby::aot::Foo_1* region_46 = ::BareRuby::allocate_exception<::BareRuby::aot::Foo_1>();
+                  if (::BareRuby::handled != nullptr) std::terminate();
+                  ::BareRuby::aot::initialize_3(region_46);
+                  throw region_46;
+                }
+                return 1;
+              } catch (::BareRuby::aot::Foo_1* exception_47) {
+                ::BareRuby::Handling handling_48{exception_47};
+                value_49 = (arg_50 = x_45, arg_51 = environment_44->t_14, ::BareRuby::Integer::plus(arg_50, arg_51));
+                ::BareRuby::exception_top = top_52;
+                return value_49;
+              }
+            }
+          }
+          [[noreturn]] void block_13(::BareRuby::aot::Environment_2* environment_53, int32_t x_54) {
+            ::BareRuby::aot::Foo_1* region_55 = ::BareRuby::allocate_exception<::BareRuby::aot::Foo_1>();
+            environment_53->t_14 = 50;
+            if (::BareRuby::handled != nullptr) std::terminate();
+            ::BareRuby::aot::initialize_3(region_55);
+            throw region_55;
+          }
+          }
+
+          int main() {
+            ::BareRuby::aot::Object main_object{};
+            try {
+              {
+                ::BareRuby::aot::Object* self_56{&main_object};
+                int32_t r_57{};
+                ::BareRuby::Proc k_58{};
+                ::BareRuby::aot::Environment_2 region_59{};
+                region_59 = ::BareRuby::aot::Environment_2{};
+                region_59.t_14 = 1;
+                ::BareRuby::Kernel::show(::BareRuby::aot::guard_7(self_56, 1, ::BareRuby::Proc{1, nullptr}));
+                ::BareRuby::Kernel::show(::BareRuby::aot::guard_8(self_56, 5, ::BareRuby::Proc{2, &region_59}));
+                ::BareRuby::Kernel::show(region_59.t_14);
+                r_57 = ::BareRuby::aot::guard_7(self_56, 7, ::BareRuby::Proc{3, &region_59});
+                ::BareRuby::Kernel::show(r_57);
+                k_58 = ::BareRuby::aot::keep_4(self_56, ::BareRuby::Proc{4, nullptr});
+                if (::BareRuby::Integer::less(9, region_59.t_14)) {
+                  k_58 = ::BareRuby::aot::keep_5(self_56, ::BareRuby::Proc{5, nullptr});
+                }
+                ::BareRuby::Kernel::show(::BareRuby::aot::guard_6(self_56, 3, k_58));
+              }
+            } catch (...) {
+              std::terminate();
+            }
+          }
+        CPP
+
+        it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("101\n105\n50\n58\n103\n") }
+      end
+    end
   end
 end

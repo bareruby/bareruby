@@ -33,6 +33,7 @@ module BareRuby
               @proc_numbers = {}.compare_by_identity
               @invocations = {}.compare_by_identity
               @block_types = {}.compare_by_identity
+              @passed_procs = Hash.new { |procs, method_definition| procs[method_definition] = [] }.compare_by_identity
               @rewritten = {}.compare_by_identity
               @deferred_blocks = []
               @mismatched_callees = []
@@ -758,10 +759,10 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::CallNode then node.type = infer_call(node)
               in Compiler::ASTIR::BareRubyAST::SuperNode then node.type = infer_super(node)
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode then infer_new_instance(node)
-              in Compiler::ASTIR::BareRubyAST::ProcCallNode then infer_proc_call(node)
+              in Compiler::ASTIR::BareRubyAST::ProcCallNode then node.type = infer_proc_call(node)
               in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then infer_raise_exception(node)
               in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then infer_primitive_call(node)
-              in Compiler::ASTIR::BareRubyAST::YieldNode then infer_yield(node)
+              in Compiler::ASTIR::BareRubyAST::YieldNode then node.type = infer_yield(node)
               in Compiler::ASTIR::BareRubyAST::LambdaNode then infer_lambda(node)
               in Compiler::ASTIR::BareRubyAST::IfNode then node.type = infer_if(node)
               in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode
@@ -1816,10 +1817,15 @@ module BareRuby
               block_key = @block_keys.fetch(method_definition, [])
               return [] if block_key.empty? || !proc_type?(block_type)
 
-              members = proc_members(non_nil_type(block_type))
-              return members unless block_key.size == 2
+              return proc_members(non_nil_type(block_type)) unless block_key.size == 2
 
-              members.select { proc_signature(it.return_variable.type) == block_key.last }
+              passed_members(method_definition, block_key.last)
+            end
+
+            def passed_members(method_definition, return_signature)
+              procs = @passed_procs[method_definition]
+              procs = procs.select { proc_signature(proc_parts(it).last) == return_signature }
+              procs.flat_map { proc_members(it) }.uniq
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- block exit tables need the same parameter bindings as the body
@@ -1912,7 +1918,6 @@ module BareRuby
               end
               parameters = [*positional_parameters, *keyword_parameters]
               passed = []
-              lambda = lambda_literal?(block)
               defaulted = argument_lists.flat_map do |arguments|
                 names = arguments.map(&:first)
                 next [] unless accepts_arguments?(block, names)
@@ -1922,12 +1927,8 @@ module BareRuby
                   passed.concat(positional_parameters.map { [it.variable, array_element_type(array_type)] })
                   passed << [positional_parameters.first.variable, :nil] if array_type.end_with?("?")
                   variables = []
-                elsif lambda
-                  variables = bind_arguments(block, names)
                 else
-                  positional_variables = positional_parameters.map(&:variable).values_at(0...names.count(nil))
-                  bound_keywords = names.compact.map { |name| keyword_parameters.find { it.variable.name == name } }
-                  variables = [*positional_variables, *bound_keywords.map { it&.variable }]
+                  variables = bind_arguments(block, names)
                 end
                 passed.concat(variables.zip(arguments.map(&:last)).select(&:first))
                 missing = parameters.reject { |candidate| variables.any? { it.equal?(candidate.variable) } }
@@ -2067,12 +2068,20 @@ module BareRuby
             end
 
             def widen_block_type(method_definition, type_name)
+              record_passed_proc(method_definition, non_nil_type(type_name)) if proc_type?(type_name)
               type = least_upper_bound(@block_types[method_definition], type_name)
               return if @block_types.key?(method_definition) && type == @block_types[method_definition]
 
               @block_types[method_definition] = type
               @changed = true
               nil
+            end
+
+            def record_passed_proc(method_definition, type_name)
+              return if @passed_procs[method_definition].include?(type_name)
+
+              @passed_procs[method_definition] << type_name
+              @changed = true
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method builds the receiver, positional and keyword parts of a tuple

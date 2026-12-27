@@ -9,13 +9,15 @@ module BareRuby
       class BareRubyAST
         class ProcCallNode < NodeBase
           attr_reader :forwarding
-          attr_accessor :callees, :received_region
+          attr_accessor :callees, :received_region, :type
 
+          # rubocop:disable-next Metrics/MethodLength
           def initialize(span:, forwarding:)
             super(span:)
             @forwarding = forwarding
             @callees = nil
             @received_region = nil
+            @type = nil
             @sub_code_blocks = {
               arguments: SubCodeBlockTerminalNode.new(self, :arguments),
               region_arguments: SubCodeBlockTerminalNode.new(self, :region_arguments),
@@ -31,7 +33,7 @@ module BareRuby
 
           def deconstruct_keys(_keys)
             { span:, arguments:, region_arguments:, region_holders:, failures:, forwarding:, callees:,
-              received_region: }
+              received_region:, type: }
           end
 
           def redirect_references(copies)

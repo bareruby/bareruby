@@ -6252,9 +6252,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(5)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value2.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(1)
@@ -6334,9 +6335,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node2[:kind]).to eq(:yield)
         expect(yield_node2[:line]).to eql(5)
-        expect(yield_node2[:fields].compact.size).to eq(2)
+        expect(yield_node2[:fields].compact.size).to eq(3)
         expect(yield_node2[:fields].fetch(:block_parameter)).to eql(return_value4.fetch(:id))
         expect(yield_node2[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(yield_node2[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(yield_node2).keys).to contain_exactly(:arguments)
         expect(yield_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node2, :arguments).size).to eq(1)
@@ -6415,11 +6417,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node3[:kind]).to eq(:yield)
         expect(yield_node3[:line]).to eql(5)
-        expect(yield_node3[:fields].compact.size).to eq(2)
+        expect(yield_node3[:fields].compact.size).to eq(3)
         expect(yield_node3[:fields].fetch(:block_parameter)).to eql(return_value6.fetch(:id))
         expect(yield_node3[:fields].fetch(:callees).size).to eq(2)
         expect(yield_node3[:fields].fetch(:callees).fetch(0)).to eql(block_node3.fetch(:id))
         expect(yield_node3[:fields].fetch(:callees).fetch(1)).to eql(block_node4.fetch(:id))
+        expect(yield_node3[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(yield_node3).keys).to contain_exactly(:arguments)
         expect(yield_node3[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node3, :arguments).size).to eq(1)
@@ -6499,9 +6502,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node4[:kind]).to eq(:yield)
         expect(yield_node4[:line]).to eql(5)
-        expect(yield_node4[:fields].compact.size).to eq(2)
+        expect(yield_node4[:fields].compact.size).to eq(3)
         expect(yield_node4[:fields].fetch(:block_parameter)).to eql(return_value8.fetch(:id))
         expect(yield_node4[:fields].fetch(:callees)).to match([eql(block_node5.fetch(:id))])
+        expect(yield_node4[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(yield_node4).keys).to contain_exactly(:arguments)
         expect(yield_node4[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node4, :arguments).size).to eq(1)
@@ -6581,9 +6585,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node5[:kind]).to eq(:yield)
         expect(yield_node5[:line]).to eql(5)
-        expect(yield_node5[:fields].compact.size).to eq(2)
+        expect(yield_node5[:fields].compact.size).to eq(3)
         expect(yield_node5[:fields].fetch(:block_parameter)).to eql(return_value10.fetch(:id))
         expect(yield_node5[:fields].fetch(:callees)).to match([eql(block_node6.fetch(:id))])
+        expect(yield_node5[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node5).keys).to contain_exactly(:arguments)
         expect(yield_node5[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node5, :arguments).size).to eq(1)
@@ -6662,9 +6667,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node6[:kind]).to eq(:yield)
         expect(yield_node6[:line]).to eql(6)
-        expect(yield_node6[:fields].compact.size).to eq(2)
+        expect(yield_node6[:fields].compact.size).to eq(3)
         expect(yield_node6[:fields].fetch(:block_parameter)).to eql(return_value12.fetch(:id))
         expect(yield_node6[:fields].fetch(:callees)).to match([eql(block_node7.fetch(:id))])
+        expect(yield_node6[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(yield_node6).keys).to contain_exactly(:arguments)
         expect(yield_node6[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node6, :arguments).size).to eq(1)
@@ -6762,9 +6768,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node7[:kind]).to eq(:yield)
         expect(yield_node7[:line]).to eql(7)
-        expect(yield_node7[:fields].compact.size).to eq(2)
+        expect(yield_node7[:fields].compact.size).to eq(3)
         expect(yield_node7[:fields].fetch(:block_parameter)).to eql(return_value14.fetch(:id))
         expect(yield_node7[:fields].fetch(:callees)).to match([eql(block_node8.fetch(:id))])
+        expect(yield_node7[:fields].fetch(:type)).to eq(:"Array[Int32]")
         expect(populated_blocks(yield_node7).keys).to contain_exactly(:arguments)
         expect(yield_node7[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node7, :arguments).size).to eq(2)
@@ -31548,9 +31555,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(13)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value6.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(1)
@@ -31712,9 +31720,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node2[:kind]).to eq(:yield)
         expect(yield_node2[:line]).to eql(18)
-        expect(yield_node2[:fields].compact.size).to eq(2)
+        expect(yield_node2[:fields].compact.size).to eq(3)
         expect(yield_node2[:fields].fetch(:block_parameter)).to eql(return_value8.fetch(:id))
         expect(yield_node2[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(yield_node2[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(yield_node2).keys).to contain_exactly(:arguments)
         expect(yield_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node2, :arguments).size).to eq(1)
@@ -31781,9 +31790,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node3[:kind]).to eq(:yield)
         expect(yield_node3[:line]).to eql(18)
-        expect(yield_node3[:fields].compact.size).to eq(2)
+        expect(yield_node3[:fields].compact.size).to eq(3)
         expect(yield_node3[:fields].fetch(:block_parameter)).to eql(return_value10.fetch(:id))
         expect(yield_node3[:fields].fetch(:callees)).to match([eql(block_node3.fetch(:id))])
+        expect(yield_node3[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node3).keys).to contain_exactly(:arguments)
         expect(yield_node3[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node3, :arguments).size).to eq(1)
@@ -32125,6 +32135,26 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       end
     end
 
+    context "with a yield to blocks of which one returns an integer and one returns nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}def each2(&b)
+          x = yield
+        end
+        def w(x)
+          k = x
+          each2 { k = x; k }
+        end
+        w(1)
+        w(nil)
+      RUBY
+
+      let(:yield_node) { nodes_of_kind(tree, :yield).fetch(0) }
+      let(:blocks) { nodes_of_kind(tree, :block) }
+
+      it { expect(yield_node[:fields].fetch(:callees)).to match_array(blocks.map { it.fetch(:id) }) }
+      it { expect(yield_node[:fields].fetch(:type)).to eq(:Int32?) }
+    end
+
     context "with a method that yields without a block" do
       let(:source) { <<~RUBY }
         #{prelude}def z = yield
@@ -32216,9 +32246,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(5)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value2.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to be_empty
+        expect(yield_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node)).to be_empty
 
         expect(call_z_method[:kind]).to eq(:method_definition)
@@ -32426,9 +32457,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(5)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value2.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(2)
@@ -32461,9 +32493,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node2[:kind]).to eq(:yield)
         expect(yield_node2[:line]).to eql(5)
-        expect(yield_node2[:fields].compact.size).to eq(2)
+        expect(yield_node2[:fields].compact.size).to eq(3)
         expect(yield_node2[:fields].fetch(:block_parameter)).to eql(return_value2.fetch(:id))
         expect(yield_node2[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node2[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(yield_node2).keys).to contain_exactly(:arguments)
         expect(yield_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node2, :arguments).size).to eq(1)
@@ -32528,9 +32561,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node3[:kind]).to eq(:yield)
         expect(yield_node3[:line]).to eql(5)
-        expect(yield_node3[:fields].compact.size).to eq(2)
+        expect(yield_node3[:fields].compact.size).to eq(3)
         expect(yield_node3[:fields].fetch(:block_parameter)).to eql(return_value4.fetch(:id))
         expect(yield_node3[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(yield_node3[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node3).keys).to contain_exactly(:arguments)
         expect(yield_node3[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node3, :arguments).size).to eq(2)
@@ -32563,9 +32597,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node4[:kind]).to eq(:yield)
         expect(yield_node4[:line]).to eql(5)
-        expect(yield_node4[:fields].compact.size).to eq(2)
+        expect(yield_node4[:fields].compact.size).to eq(3)
         expect(yield_node4[:fields].fetch(:block_parameter)).to eql(return_value4.fetch(:id))
         expect(yield_node4[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(yield_node4[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node4).keys).to contain_exactly(:arguments)
         expect(yield_node4[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node4, :arguments).size).to eq(1)
@@ -32760,6 +32795,19 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(local_variable_read_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(local_variable_read_node2)).to be_empty
       end
+    end
+
+    context "with a block that takes a parameter with a default value before one without" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = (yield(1); yield(1, true); yield(1, 2, true))
+        m { |a, b = 6, c| a }
+      RUBY
+
+      let(:block_node) { children(statements.fetch(3), :block).fetch(0) }
+      let(:block_definitions) { children(children(block_node, :body).fetch(0), :variables) }
+      let(:named_types) { block_definitions.map { |node| node[:fields].values_at(:name, :type) } }
+
+      it { expect(named_types).to eq([%i[a Int32], %i[b Int32], %i[c Bool?], [nil, :Int32]]) }
     end
 
     context "with a block that reads and assigns a local variable outside it" do
@@ -33130,9 +33178,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(12)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value5.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(1)
@@ -33751,9 +33800,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(12)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value5.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:Int64)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(1)
@@ -34567,12 +34617,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(12)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value5.fetch(:id))
         expect(yield_node[:fields].fetch(:callees).size).to eq(3)
         expect(yield_node[:fields].fetch(:callees).fetch(0)).to eql(block_node.fetch(:id))
         expect(yield_node[:fields].fetch(:callees).fetch(1)).to eql(block_node2.fetch(:id))
         expect(yield_node[:fields].fetch(:callees).fetch(2)).to eql(block_node3.fetch(:id))
+        expect(yield_node[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(1)
@@ -34770,9 +34821,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node2[:kind]).to eq(:yield)
         expect(yield_node2[:line]).to eql(12)
-        expect(yield_node2[:fields].compact.size).to eq(2)
+        expect(yield_node2[:fields].compact.size).to eq(3)
         expect(yield_node2[:fields].fetch(:block_parameter)).to eql(return_value7.fetch(:id))
         expect(yield_node2[:fields].fetch(:callees)).to match([eql(block_node4.fetch(:id))])
+        expect(yield_node2[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node2).keys).to contain_exactly(:arguments)
         expect(yield_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node2, :arguments).size).to eq(1)
@@ -34934,9 +34986,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node3[:kind]).to eq(:yield)
         expect(yield_node3[:line]).to eql(17)
-        expect(yield_node3[:fields].compact.size).to eq(2)
+        expect(yield_node3[:fields].compact.size).to eq(3)
         expect(yield_node3[:fields].fetch(:block_parameter)).to eql(return_value9.fetch(:id))
         expect(yield_node3[:fields].fetch(:callees)).to match([eql(block_node5.fetch(:id))])
+        expect(yield_node3[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(yield_node3).keys).to contain_exactly(:arguments)
         expect(yield_node3[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node3, :arguments).size).to eq(1)
@@ -35876,9 +35929,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(7)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value3.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(1)
@@ -36351,9 +36405,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(5)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value2.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(1)
@@ -36419,9 +36474,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node2[:kind]).to eq(:yield)
         expect(yield_node2[:line]).to eql(5)
-        expect(yield_node2[:fields].compact.size).to eq(2)
+        expect(yield_node2[:fields].compact.size).to eq(3)
         expect(yield_node2[:fields].fetch(:block_parameter)).to eql(return_value4.fetch(:id))
         expect(yield_node2[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(yield_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node2).keys).to contain_exactly(:arguments)
         expect(yield_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node2, :arguments).size).to eq(1)
@@ -37290,9 +37346,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(12)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(proc_call_node).keys).to contain_exactly(:arguments)
         expect(proc_call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node, :arguments).size).to eq(1)
@@ -37359,9 +37416,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node2[:kind]).to eq(:proc_call)
         expect(proc_call_node2[:line]).to eql(12)
-        expect(proc_call_node2[:fields].compact.size).to eq(2)
+        expect(proc_call_node2[:fields].compact.size).to eq(3)
         expect(proc_call_node2[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node2[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(proc_call_node2[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(proc_call_node2).keys).to contain_exactly(:arguments)
         expect(proc_call_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node2, :arguments).size).to eq(1)
@@ -37428,9 +37486,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node3[:kind]).to eq(:proc_call)
         expect(proc_call_node3[:line]).to eql(12)
-        expect(proc_call_node3[:fields].compact.size).to eq(2)
+        expect(proc_call_node3[:fields].compact.size).to eq(3)
         expect(proc_call_node3[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node3[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(proc_call_node3[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(proc_call_node3).keys).to contain_exactly(:arguments)
         expect(proc_call_node3[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node3, :arguments).size).to eq(1)
@@ -38249,9 +38308,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(13)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node).keys).to contain_exactly(:arguments)
         expect(proc_call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node, :arguments).size).to eq(1)
@@ -38318,9 +38378,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node2[:kind]).to eq(:proc_call)
         expect(proc_call_node2[:line]).to eql(13)
-        expect(proc_call_node2[:fields].compact.size).to eq(2)
+        expect(proc_call_node2[:fields].compact.size).to eq(3)
         expect(proc_call_node2[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node2[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(proc_call_node2[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(proc_call_node2).keys).to contain_exactly(:arguments)
         expect(proc_call_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node2, :arguments).size).to eq(1)
@@ -39069,9 +39130,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(9)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node).keys).to contain_exactly(:arguments)
         expect(proc_call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node, :arguments).size).to eq(1)
@@ -39138,9 +39200,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node2[:kind]).to eq(:proc_call)
         expect(proc_call_node2[:line]).to eql(9)
-        expect(proc_call_node2[:fields].compact.size).to eq(2)
+        expect(proc_call_node2[:fields].compact.size).to eq(3)
         expect(proc_call_node2[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node2[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(proc_call_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node2).keys).to contain_exactly(:arguments)
         expect(proc_call_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node2, :arguments).size).to eq(1)
@@ -39628,9 +39691,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(9)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node).keys).to contain_exactly(:arguments)
         expect(proc_call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node, :arguments).size).to eq(1)
@@ -39697,9 +39761,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node2[:kind]).to eq(:proc_call)
         expect(proc_call_node2[:line]).to eql(9)
-        expect(proc_call_node2[:fields].compact.size).to eq(2)
+        expect(proc_call_node2[:fields].compact.size).to eq(3)
         expect(proc_call_node2[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node2[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(proc_call_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node2).keys).to contain_exactly(:arguments)
         expect(proc_call_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node2, :arguments).size).to eq(1)
@@ -40372,9 +40437,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(12)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value5.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to be_empty
+        expect(yield_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(1)
@@ -40394,9 +40460,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node2[:kind]).to eq(:yield)
         expect(yield_node2[:line]).to eql(12)
-        expect(yield_node2[:fields].compact.size).to eq(2)
+        expect(yield_node2[:fields].compact.size).to eq(3)
         expect(yield_node2[:fields].fetch(:block_parameter)).to eql(return_value5.fetch(:id))
         expect(yield_node2[:fields].fetch(:callees)).to be_empty
+        expect(yield_node2[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node2).keys).to contain_exactly(:arguments)
         expect(yield_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node2, :arguments).size).to eq(1)
@@ -40461,9 +40528,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node3[:kind]).to eq(:yield)
         expect(yield_node3[:line]).to eql(12)
-        expect(yield_node3[:fields].compact.size).to eq(2)
+        expect(yield_node3[:fields].compact.size).to eq(3)
         expect(yield_node3[:fields].fetch(:block_parameter)).to eql(return_value7.fetch(:id))
         expect(yield_node3[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node3[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(yield_node3).keys).to contain_exactly(:arguments)
         expect(yield_node3[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node3, :arguments).size).to eq(1)
@@ -40483,9 +40551,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node4[:kind]).to eq(:yield)
         expect(yield_node4[:line]).to eql(12)
-        expect(yield_node4[:fields].compact.size).to eq(2)
+        expect(yield_node4[:fields].compact.size).to eq(3)
         expect(yield_node4[:fields].fetch(:block_parameter)).to eql(return_value7.fetch(:id))
         expect(yield_node4[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node4[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(yield_node4).keys).to contain_exactly(:arguments)
         expect(yield_node4[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node4, :arguments).size).to eq(1)
@@ -40550,9 +40619,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node5[:kind]).to eq(:yield)
         expect(yield_node5[:line]).to eql(12)
-        expect(yield_node5[:fields].compact.size).to eq(2)
+        expect(yield_node5[:fields].compact.size).to eq(3)
         expect(yield_node5[:fields].fetch(:block_parameter)).to eql(return_value9.fetch(:id))
         expect(yield_node5[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(yield_node5[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node5).keys).to contain_exactly(:arguments)
         expect(yield_node5[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node5, :arguments).size).to eq(1)
@@ -40572,9 +40642,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node6[:kind]).to eq(:yield)
         expect(yield_node6[:line]).to eql(12)
-        expect(yield_node6[:fields].compact.size).to eq(2)
+        expect(yield_node6[:fields].compact.size).to eq(3)
         expect(yield_node6[:fields].fetch(:block_parameter)).to eql(return_value9.fetch(:id))
         expect(yield_node6[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(yield_node6[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node6).keys).to contain_exactly(:arguments)
         expect(yield_node6[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node6, :arguments).size).to eq(1)
@@ -41253,9 +41324,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(9)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(proc_call_node)).to be_empty
 
         expect(call_method2[:kind]).to eq(:method_definition)
@@ -41293,9 +41365,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node2[:kind]).to eq(:proc_call)
         expect(proc_call_node2[:line]).to eql(9)
-        expect(proc_call_node2[:fields].compact.size).to eq(2)
+        expect(proc_call_node2[:fields].compact.size).to eq(3)
         expect(proc_call_node2[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node2[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(proc_call_node2[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(proc_call_node2)).to be_empty
 
         expect(write_c[:kind]).to eq(:write)
@@ -42575,9 +42648,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(13)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node).keys).to contain_exactly(:arguments)
         expect(proc_call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node, :arguments).size).to eq(1)
@@ -42644,9 +42718,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node2[:kind]).to eq(:proc_call)
         expect(proc_call_node2[:line]).to eql(13)
-        expect(proc_call_node2[:fields].compact.size).to eq(2)
+        expect(proc_call_node2[:fields].compact.size).to eq(3)
         expect(proc_call_node2[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node2[:fields].fetch(:callees)).to match([eql(lambda_node.fetch(:id))])
+        expect(proc_call_node2[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(proc_call_node2).keys).to contain_exactly(:arguments)
         expect(proc_call_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node2, :arguments).size).to eq(1)
@@ -42700,9 +42775,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node3[:kind]).to eq(:proc_call)
         expect(proc_call_node3[:line]).to eql(13)
-        expect(proc_call_node3[:fields].compact.size).to eq(2)
+        expect(proc_call_node3[:fields].compact.size).to eq(3)
         expect(proc_call_node3[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node3[:fields].fetch(:callees)).to match([eql(lambda_node2.fetch(:id))])
+        expect(proc_call_node3[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(proc_call_node3)).to be_empty
 
         expect(write_l[:kind]).to eq(:write)
@@ -43544,9 +43620,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(9)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(lambda_node.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node).keys).to contain_exactly(:arguments)
         expect(proc_call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node, :arguments).size).to eq(1)
@@ -43624,9 +43701,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node2[:kind]).to eq(:proc_call)
         expect(proc_call_node2[:line]).to eql(9)
-        expect(proc_call_node2[:fields].compact.size).to eq(2)
+        expect(proc_call_node2[:fields].compact.size).to eq(3)
         expect(proc_call_node2[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node2[:fields].fetch(:callees)).to match([eql(lambda_node.fetch(:id))])
+        expect(proc_call_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node2).keys).to contain_exactly(:arguments)
         expect(proc_call_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node2, :arguments).size).to eq(2)
@@ -43730,9 +43808,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node3[:kind]).to eq(:proc_call)
         expect(proc_call_node3[:line]).to eql(9)
-        expect(proc_call_node3[:fields].compact.size).to eq(2)
+        expect(proc_call_node3[:fields].compact.size).to eq(3)
         expect(proc_call_node3[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node3[:fields].fetch(:callees)).to match([eql(lambda_node.fetch(:id))])
+        expect(proc_call_node3[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(proc_call_node3).keys).to contain_exactly(:arguments)
         expect(proc_call_node3[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node3, :arguments).size).to eq(3)
@@ -43826,9 +43905,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(11)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value12.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(lambda_node2.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(2)
@@ -43907,9 +43987,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node2[:kind]).to eq(:yield)
         expect(yield_node2[:line]).to eql(11)
-        expect(yield_node2[:fields].compact.size).to eq(2)
+        expect(yield_node2[:fields].compact.size).to eq(3)
         expect(yield_node2[:fields].fetch(:block_parameter)).to eql(return_value14.fetch(:id))
         expect(yield_node2[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node2).keys).to contain_exactly(:arguments)
         expect(yield_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node2, :arguments).size).to eq(2)
@@ -44681,9 +44762,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(9)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(proc_call_node)).to be_empty
 
         expect(call_method2[:kind]).to eq(:method_definition)
@@ -44721,9 +44803,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node2[:kind]).to eq(:proc_call)
         expect(proc_call_node2[:line]).to eql(9)
-        expect(proc_call_node2[:fields].compact.size).to eq(2)
+        expect(proc_call_node2[:fields].compact.size).to eq(3)
         expect(proc_call_node2[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node2[:fields].fetch(:callees)).to match([eql(lambda_node.fetch(:id))])
+        expect(proc_call_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node2)).to be_empty
 
         expect(call_method3[:kind]).to eq(:method_definition)
@@ -44761,9 +44844,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node3[:kind]).to eq(:proc_call)
         expect(proc_call_node3[:line]).to eql(9)
-        expect(proc_call_node3[:fields].compact.size).to eq(2)
+        expect(proc_call_node3[:fields].compact.size).to eq(3)
         expect(proc_call_node3[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node3[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(proc_call_node3[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node3)).to be_empty
 
         expect(call_method4[:kind]).to eq(:method_definition)
@@ -44801,9 +44885,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node4[:kind]).to eq(:proc_call)
         expect(proc_call_node4[:line]).to eql(9)
-        expect(proc_call_node4[:fields].compact.size).to eq(2)
+        expect(proc_call_node4[:fields].compact.size).to eq(3)
         expect(proc_call_node4[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node4[:fields].fetch(:callees)).to match([eql(lambda_node2.fetch(:id))])
+        expect(proc_call_node4[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(proc_call_node4)).to be_empty
 
         expect(once_method[:kind]).to eq(:method_definition)
@@ -44855,9 +44940,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(11)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value7.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node4.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node)).to be_empty
 
         expect(r1_method[:kind]).to eq(:method_definition)
@@ -48420,9 +48506,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(5)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value2.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(2)
@@ -48589,9 +48676,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node2[:kind]).to eq(:yield)
         expect(yield_node2[:line]).to eql(7)
-        expect(yield_node2[:fields].compact.size).to eq(2)
+        expect(yield_node2[:fields].compact.size).to eq(3)
         expect(yield_node2[:fields].fetch(:block_parameter)).to eql(return_value5.fetch(:id))
         expect(yield_node2[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(yield_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node2).keys).to contain_exactly(:arguments)
         expect(yield_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node2, :arguments).size).to eq(1)
@@ -48862,9 +48950,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(5)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value2.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(1)
@@ -49012,9 +49101,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node2[:kind]).to eq(:yield)
         expect(yield_node2[:line]).to eql(7)
-        expect(yield_node2[:fields].compact.size).to eq(2)
+        expect(yield_node2[:fields].compact.size).to eq(3)
         expect(yield_node2[:fields].fetch(:block_parameter)).to eql(return_value5.fetch(:id))
         expect(yield_node2[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(yield_node2[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node2).keys).to contain_exactly(:arguments)
         expect(yield_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node2, :arguments).size).to eq(2)
@@ -49183,9 +49273,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node3[:kind]).to eq(:yield)
         expect(yield_node3[:line]).to eql(9)
-        expect(yield_node3[:fields].compact.size).to eq(2)
+        expect(yield_node3[:fields].compact.size).to eq(3)
         expect(yield_node3[:fields].fetch(:block_parameter)).to eql(return_value8.fetch(:id))
         expect(yield_node3[:fields].fetch(:callees)).to match([eql(block_node3.fetch(:id))])
+        expect(yield_node3[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node3).keys).to contain_exactly(:arguments)
         expect(yield_node3[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node3, :arguments).size).to eq(2)
@@ -49584,9 +49675,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(9)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(proc_call_node).keys).to contain_exactly(:arguments)
         expect(proc_call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node, :arguments).size).to eq(2)
@@ -49668,9 +49760,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node2[:kind]).to eq(:proc_call)
         expect(proc_call_node2[:line]).to eql(9)
-        expect(proc_call_node2[:fields].compact.size).to eq(2)
+        expect(proc_call_node2[:fields].compact.size).to eq(3)
         expect(proc_call_node2[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node2[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node2[:fields].fetch(:type)).to eq(:Int32?)
         expect(populated_blocks(proc_call_node2).keys).to contain_exactly(:arguments)
         expect(proc_call_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node2, :arguments).size).to eq(1)
@@ -49751,9 +49844,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node3[:kind]).to eq(:proc_call)
         expect(proc_call_node3[:line]).to eql(9)
-        expect(proc_call_node3[:fields].compact.size).to eq(2)
+        expect(proc_call_node3[:fields].compact.size).to eq(3)
         expect(proc_call_node3[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node3[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node3[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(proc_call_node3).keys).to contain_exactly(:arguments)
         expect(proc_call_node3[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node3, :arguments).size).to eq(2)
@@ -50400,9 +50494,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(9)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(lambda_node.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node).keys).to contain_exactly(:arguments)
         expect(proc_call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node, :arguments).size).to eq(2)
@@ -50484,9 +50579,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node2[:kind]).to eq(:proc_call)
         expect(proc_call_node2[:line]).to eql(9)
-        expect(proc_call_node2[:fields].compact.size).to eq(2)
+        expect(proc_call_node2[:fields].compact.size).to eq(3)
         expect(proc_call_node2[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node2[:fields].fetch(:callees)).to match([eql(lambda_node.fetch(:id))])
+        expect(proc_call_node2[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(proc_call_node2).keys).to contain_exactly(:arguments)
         expect(proc_call_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node2, :arguments).size).to eq(1)
@@ -50553,9 +50649,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node3[:kind]).to eq(:proc_call)
         expect(proc_call_node3[:line]).to eql(9)
-        expect(proc_call_node3[:fields].compact.size).to eq(2)
+        expect(proc_call_node3[:fields].compact.size).to eq(3)
         expect(proc_call_node3[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node3[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node3[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node3).keys).to contain_exactly(:arguments)
         expect(proc_call_node3[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node3, :arguments).size).to eq(1)
@@ -50633,9 +50730,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node4[:kind]).to eq(:proc_call)
         expect(proc_call_node4[:line]).to eql(9)
-        expect(proc_call_node4[:fields].compact.size).to eq(2)
+        expect(proc_call_node4[:fields].compact.size).to eq(3)
         expect(proc_call_node4[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node4[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node4[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(proc_call_node4).keys).to contain_exactly(:arguments)
         expect(proc_call_node4[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node4, :arguments).size).to eq(2)
@@ -51225,9 +51323,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(5)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value2.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(2)
@@ -51306,9 +51405,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node2[:kind]).to eq(:yield)
         expect(yield_node2[:line]).to eql(5)
-        expect(yield_node2[:fields].compact.size).to eq(2)
+        expect(yield_node2[:fields].compact.size).to eq(3)
         expect(yield_node2[:fields].fetch(:block_parameter)).to eql(return_value4.fetch(:id))
         expect(yield_node2[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(yield_node2[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node2).keys).to contain_exactly(:arguments)
         expect(yield_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node2, :arguments).size).to eq(2)
@@ -51387,9 +51487,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node3[:kind]).to eq(:yield)
         expect(yield_node3[:line]).to eql(5)
-        expect(yield_node3[:fields].compact.size).to eq(2)
+        expect(yield_node3[:fields].compact.size).to eq(3)
         expect(yield_node3[:fields].fetch(:block_parameter)).to eql(return_value6.fetch(:id))
         expect(yield_node3[:fields].fetch(:callees)).to match([eql(block_node3.fetch(:id))])
+        expect(yield_node3[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node3).keys).to contain_exactly(:arguments)
         expect(yield_node3[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node3, :arguments).size).to eq(2)
@@ -51919,9 +52020,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(9)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(block_node2.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node)).to be_empty
 
         expect(call_method2[:kind]).to eq(:method_definition)
@@ -51959,9 +52061,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node2[:kind]).to eq(:proc_call)
         expect(proc_call_node2[:line]).to eql(9)
-        expect(proc_call_node2[:fields].compact.size).to eq(2)
+        expect(proc_call_node2[:fields].compact.size).to eq(3)
         expect(proc_call_node2[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node2[:fields].fetch(:callees)).to match([eql(block_node4.fetch(:id))])
+        expect(proc_call_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node2)).to be_empty
 
         expect(y7_method[:kind]).to eq(:method_definition)
@@ -52013,9 +52116,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(11)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value5.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:"Proc[(k: Int32) -> Int32]")
         expect(populated_blocks(yield_node)).to be_empty
 
         expect(y7_method2[:kind]).to eq(:method_definition)
@@ -52067,9 +52171,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node2[:kind]).to eq(:yield)
         expect(yield_node2[:line]).to eql(11)
-        expect(yield_node2[:fields].compact.size).to eq(2)
+        expect(yield_node2[:fields].compact.size).to eq(3)
         expect(yield_node2[:fields].fetch(:block_parameter)).to eql(return_value7.fetch(:id))
         expect(yield_node2[:fields].fetch(:callees)).to match([eql(block_node3.fetch(:id))])
+        expect(yield_node2[:fields].fetch(:type)).to eq(:"Proc[(j: Int32) -> Int32]")
         expect(populated_blocks(yield_node2)).to be_empty
 
         expect(write_t[:kind]).to eq(:write)
@@ -61666,9 +61771,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(6)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value2.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to be_empty
+        expect(yield_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(1)
@@ -61742,9 +61848,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node2[:kind]).to eq(:yield)
         expect(yield_node2[:line]).to eql(6)
-        expect(yield_node2[:fields].compact.size).to eq(2)
+        expect(yield_node2[:fields].compact.size).to eq(3)
         expect(yield_node2[:fields].fetch(:block_parameter)).to eql(return_value4.fetch(:id))
         expect(yield_node2[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node2[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node2).keys).to contain_exactly(:arguments)
         expect(yield_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node2, :arguments).size).to eq(1)
@@ -61818,9 +61925,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node3[:kind]).to eq(:yield)
         expect(yield_node3[:line]).to eql(6)
-        expect(yield_node3[:fields].compact.size).to eq(2)
+        expect(yield_node3[:fields].compact.size).to eq(3)
         expect(yield_node3[:fields].fetch(:block_parameter)).to eql(return_value6.fetch(:id))
         expect(yield_node3[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(yield_node3[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(yield_node3).keys).to contain_exactly(:arguments)
         expect(yield_node3[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node3, :arguments).size).to eq(1)
@@ -62525,9 +62633,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(6)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value2.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(lambda_node.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(1)
@@ -63267,9 +63376,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(6)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value2.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to be_empty
+        expect(yield_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(1)
@@ -63343,9 +63453,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node2[:kind]).to eq(:yield)
         expect(yield_node2[:line]).to eql(6)
-        expect(yield_node2[:fields].compact.size).to eq(2)
+        expect(yield_node2[:fields].compact.size).to eq(3)
         expect(yield_node2[:fields].fetch(:block_parameter)).to eql(return_value4.fetch(:id))
         expect(yield_node2[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node2[:fields].fetch(:type)).to eq(:Float)
         expect(populated_blocks(yield_node2).keys).to contain_exactly(:arguments)
         expect(yield_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node2, :arguments).size).to eq(1)
@@ -63419,9 +63530,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node3[:kind]).to eq(:yield)
         expect(yield_node3[:line]).to eql(6)
-        expect(yield_node3[:fields].compact.size).to eq(2)
+        expect(yield_node3[:fields].compact.size).to eq(3)
         expect(yield_node3[:fields].fetch(:block_parameter)).to eql(return_value6.fetch(:id))
         expect(yield_node3[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(yield_node3[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node3).keys).to contain_exactly(:arguments)
         expect(yield_node3[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node3, :arguments).size).to eq(1)
@@ -63495,9 +63607,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node4[:kind]).to eq(:yield)
         expect(yield_node4[:line]).to eql(6)
-        expect(yield_node4[:fields].compact.size).to eq(2)
+        expect(yield_node4[:fields].compact.size).to eq(3)
         expect(yield_node4[:fields].fetch(:block_parameter)).to eql(return_value8.fetch(:id))
         expect(yield_node4[:fields].fetch(:callees)).to match([eql(block_node3.fetch(:id))])
+        expect(yield_node4[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node4).keys).to contain_exactly(:arguments)
         expect(yield_node4[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node4, :arguments).size).to eq(1)
@@ -64907,9 +65020,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(11)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(proc_call_node).keys).to contain_exactly(:arguments)
         expect(proc_call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node, :arguments).size).to eq(1)
@@ -64987,9 +65101,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node2[:kind]).to eq(:proc_call)
         expect(proc_call_node2[:line]).to eql(11)
-        expect(proc_call_node2[:fields].compact.size).to eq(2)
+        expect(proc_call_node2[:fields].compact.size).to eq(3)
         expect(proc_call_node2[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node2[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node2[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(proc_call_node2).keys).to contain_exactly(:arguments)
         expect(proc_call_node2[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node2, :arguments).size).to eq(2)
@@ -69152,9 +69267,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(5)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value2.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node)).to be_empty
 
         expect(begin_node[:kind]).to eq(:begin)
@@ -72366,9 +72482,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(12)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(proc_call_node)).to be_empty
 
         expect(exception_class[:kind]).to eq(:class)
@@ -72965,9 +73082,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(38)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value15.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node)).to be_empty
 
         expect(keep_method[:kind]).to eq(:method_definition)
@@ -80040,9 +80158,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(8)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(lambda_node.fetch(:id)), eql(lambda_node2.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(proc_call_node).keys).to contain_exactly(:arguments, :failures)
         expect(proc_call_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(proc_call_node, :arguments).size).to eq(1)
@@ -80622,9 +80741,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(29)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value9.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(yield_node).keys).to contain_exactly(:arguments, :failures)
         expect(yield_node[:blocks][:arguments][:reachable]).to be_nil
         expect(children(yield_node, :arguments).size).to eq(1)
@@ -81225,9 +81345,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node[:kind]).to eq(:proc_call)
         expect(proc_call_node[:line]).to eql(8)
-        expect(proc_call_node[:fields].compact.size).to eq(2)
+        expect(proc_call_node[:fields].compact.size).to eq(3)
         expect(proc_call_node[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node[:fields][:callees]).to match([eql(block_node.fetch(:id))])
+        expect(proc_call_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(proc_call_node)).to be_empty
 
         expect(call_method2[:kind]).to eq(:method_definition)
@@ -81265,9 +81386,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node2[:kind]).to eq(:proc_call)
         expect(proc_call_node2[:line]).to eql(8)
-        expect(proc_call_node2[:fields].compact.size).to eq(2)
+        expect(proc_call_node2[:fields].compact.size).to eq(3)
         expect(proc_call_node2[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node2[:fields].fetch(:callees)).to match([eql(block_node2.fetch(:id))])
+        expect(proc_call_node2[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(proc_call_node2)).to be_empty
 
         expect(call_method3[:kind]).to eq(:method_definition)
@@ -81305,9 +81427,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(proc_call_node3[:kind]).to eq(:proc_call)
         expect(proc_call_node3[:line]).to eql(8)
-        expect(proc_call_node3[:fields].compact.size).to eq(2)
+        expect(proc_call_node3[:fields].compact.size).to eq(3)
         expect(proc_call_node3[:fields].fetch(:forwarding)).to be(true)
         expect(proc_call_node3[:fields].fetch(:callees)).to match([eql(lambda_node.fetch(:id))])
+        expect(proc_call_node3[:fields].fetch(:type)).to eq(:nil)
         expect(populated_blocks(proc_call_node3)).to be_empty
 
         expect(exception_class[:kind]).to eq(:class)
@@ -81511,9 +81634,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(yield_node[:kind]).to eq(:yield)
         expect(yield_node[:line]).to eql(17)
-        expect(yield_node[:fields].compact.size).to eq(2)
+        expect(yield_node[:fields].compact.size).to eq(3)
         expect(yield_node[:fields].fetch(:block_parameter)).to eql(return_value8.fetch(:id))
         expect(yield_node[:fields].fetch(:callees)).to match([eql(block_node3.fetch(:id))])
+        expect(yield_node[:fields].fetch(:type)).to eq(:never)
         expect(populated_blocks(yield_node)).to be_empty
 
         expect(f_method[:kind]).to eq(:method_definition)
@@ -85039,6 +85163,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       let(:exceptions) { nodes_of_kind(tree, :rescue).map { it[:blocks].fetch(:exceptions) } }
 
       it { expect(exceptions.map { it[:reachable] }).to eq([true, true, false, false]) }
+    end
+
+    context "with a yield to a variable that holds blocks returning different types" do
+      let(:source) { <<~RUBY }
+        #{prelude}def keep(&b) = b
+        def give = yield
+        k = keep { 1 }
+        k = keep { nil } if true
+        k = keep { Primitive.raise_exception(Exception) } if true
+        a = give(&k)
+        b = give { 2 }
+      RUBY
+
+      let(:yields) { nodes_of_kind(tree, :yield).map { it[:fields] } }
+
+      it { expect(yields.map { it.fetch(:callees).size }).to contain_exactly(3, 1) }
+      it { expect(yields.map { it.fetch(:type) }).to contain_exactly(:Int32?, :Int32) }
     end
   end
 end

@@ -63,6 +63,18 @@ module BareRuby
             }
           CPP
 
+          # A block or a lambda is the number of its literal in the program, and 0 is nil.
+          PROC_HEADER = <<~CPP
+            #pragma once
+            #include <cstdint>
+            namespace BareRuby {
+            struct Proc {
+              int32_t literal;
+              void* environment;
+            };
+            }
+          CPP
+
           # An exception is a pointer to an object in exception_area, so an exception that is raised again stays the
           # same object. Raising a second exception while one is handled stops the program.
           EXCEPTION_HEADER = <<~CPP
@@ -99,14 +111,21 @@ module BareRuby
             root = @bareruby_ast.root
             native_headers = NativeHeaders.new(root)
             writer = MainSourceWriter.new(root, ReachableCode.new(root).trace, native_headers)
-            headers = { "nilable.hpp" => NILABLE_HEADER, "exception.hpp" => EXCEPTION_HEADER,
-                        "array.hpp" => (ARRAY_HEADER if writer.arrays?),
-                        "string.hpp" => (STRING_HEADER if writer.strings?),
-                        "symbol_table.hpp" => (SYMBOL_TABLE_HEADER if writer.symbols?) }.compact
-            @result = { "main.cpp" => writer.source, **headers, **native_headers.files }
+            @result = { "main.cpp" => writer.source, **headers(writer), **native_headers.files }
             @result["objects.hpp"] = writer.objects_header if native_headers.exposed_types.any?
 
             self
+          end
+
+          private
+
+          def headers(writer)
+            headers = { "nilable.hpp" => NILABLE_HEADER, "exception.hpp" => EXCEPTION_HEADER }
+            headers["array.hpp"] = ARRAY_HEADER if writer.arrays?
+            headers["string.hpp"] = STRING_HEADER if writer.strings?
+            headers["symbol_table.hpp"] = SYMBOL_TABLE_HEADER if writer.symbols?
+            headers["proc.hpp"] = PROC_HEADER if writer.procs?
+            headers
           end
         end
       end
