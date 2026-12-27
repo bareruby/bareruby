@@ -106,6 +106,7 @@ module BareRuby
               @method = nil
               @arguments = {}.compare_by_identity
               @rooms = []
+              @loops = []
               @areas = []
               collect_nodes
             end
@@ -1018,8 +1019,9 @@ module BareRuby
             def returned_move_lines(held, indent)
               return [] unless moving_method?
 
+              regions = [*@loops.flat_map(&:last), *moved_regions(@method)].uniq(&:object_id)
               roots = [*held_root(held), *root_codes(@object_moves.moves(@method))]
-              ["#{indent}#{leaving_code(moved_regions(@method), roots)};"]
+              ["#{indent}#{leaving_code(regions, roots)};"]
             end
 
             def root_codes(moves)
@@ -1160,7 +1162,9 @@ module BareRuby
             def program_return_lines(node, indent)
               completed = completes?(node.value)
               lines = leaving_lines(@areas.first, nil, completed, indent) { effect_lines(node.value, indent) }
-              completed ? [*lines, "#{indent}#{leave_code(@program)};"] : lines
+              return lines unless completed
+
+              [*lines, *crossed_loop_lines(@loops, nil, indent), "#{indent}#{leave_code(@program)};"]
             end
 
             def raise_lines(node, indent)
@@ -1323,43 +1327,64 @@ module BareRuby
             # statements is also tested there, since those statements run again before every test.
             def loop_lines(node, destination, indent)
               @destinations[node] = destination
-              return endless_loop_lines(node.predicate, indent) unless completes?(node.predicate)
+              return endless_loop_lines(node, indent) unless completes?(node.predicate)
               return idle_loop_lines(node, destination, indent) if idle_loop?(node)
 
               tested_loop_lines(node, destination, indent)
             end
 
             # A condition that does not complete leaves the loop only by a jump in it.
-            def endless_loop_lines(predicate, indent)
-              ["#{indent}while (true) {", *body_lines(predicate, nil, "#{indent}  "), "#{indent}}"]
+            def endless_loop_lines(node, indent)
+              lines = inside_loop(node, tested_regions(node)) { body_lines(node.predicate, nil, "#{indent}  ") }
+              ["#{indent}while (true) {", *lines, "#{indent}}"]
             end
 
             def tested_loop_lines(node, destination, indent)
               inner = "#{indent}  "
-              prelude, stay, leave = loop_conditions(node, inner)
+              prelude, stay, leave = inside_loop(node, tested_regions(node)) { loop_conditions(node, inner) }
               body = loop_body_lines(node, inner)
-              return ["#{indent}while (#{stay}) {", *body, "#{indent}}"] if prelude.empty? && destination.nil?
+              packing = packing_lines(node, tested_regions(node), nil, "#{inner}  ")
+              plain = [*prelude, *packing, *destination].empty?
+              return ["#{indent}while (#{stay}) {", *body, "#{indent}}"] if plain
 
-              exit_lines = loop_exit_lines(leave, destination, inner)
+              exit_lines = loop_exit_lines(leave, packing, destination, inner)
               ["#{indent}while (true) {", *prelude, *exit_lines, *body, "#{indent}}"]
             end
 
             def loop_body_lines(node, indent)
               return [] if skipped?(node.statements)
 
-              lines = body_lines(node.statements, nil, indent)
-              completes?(node.statements) ? [*lines, *packing_lines(node, moved_regions(node), indent)] : lines
+              regions = moved_regions(node)
+              lines = inside_loop(node, regions) { body_lines(node.statements, nil, indent) }
+              completes?(node.statements) ? [*lines, *packing_lines(node, regions, nil, indent)] : lines
+            end
+
+            def inside_loop(node, regions)
+              @loops.push([node, regions])
+              yield
+            ensure
+              @loops.pop
             end
 
             def moved_regions(owner) = @object_moves.moves(owner).map(&:region)
 
+            # The run before the condition ended with a move out of the regions of the body.
+            def tested_regions(node)
+              body = nodes(node.statements)
+              moved_regions(node).reject { |region| body.any? { it.equal?(region) } }
+            end
+
+            def crossed_loop_lines(loops, held, indent)
+              loops.reverse.flat_map { |node, regions| packing_lines(node, regions, held, indent) }
+            end
+
             # The next run writes new objects into the regions of the loop, so the objects that are still read move to a
             # room before that.
-            def packing_lines(node, regions, indent)
+            def packing_lines(node, regions, held, indent)
               room = node.received_region
               return [] if regions.all? { it.equal?(room) }
 
-              roots = root_codes(@object_moves.moves(node))
+              roots = [*held_root(held), *root_codes(@object_moves.moves(node))]
               ["#{indent}#{leaving_code(regions, roots)};", *receiving_lines(room, roots, indent)]
             end
 
@@ -1367,7 +1392,8 @@ module BareRuby
             def idle_loop?(node) = skipped?(node.statements) && !stepwise_in?(node.predicate)
 
             def idle_loop_lines(node, destination, indent)
-              [*effect_lines(node.predicate, indent), *value_lines(nil, :nil, destination, indent)]
+              packing = packing_lines(node, tested_regions(node), nil, indent)
+              [*effect_lines(node.predicate, indent), *packing, *value_lines(nil, :nil, destination, indent)]
             end
 
             def loop_conditions(node, indent)
@@ -1377,8 +1403,8 @@ module BareRuby
               [prelude, *conditions]
             end
 
-            def loop_exit_lines(condition, destination, indent)
-              lines = value_lines(nil, :nil, destination, "#{indent}  ")
+            def loop_exit_lines(condition, packing, destination, indent)
+              lines = [*packing, *value_lines(nil, :nil, destination, "#{indent}  ")]
               lines << "#{indent}  break;" unless return_destination?(destination)
               ["#{indent}if (#{condition}) {", *lines, "#{indent}}"]
             end
@@ -1390,6 +1416,8 @@ module BareRuby
               lines = jump_value_lines(node, destination, indent)
               return lines if return_destination?(destination) || !completes?(node.value)
 
+              crossed = @loops.select { |loop_node, _regions| inside?(loop_node, target) }
+              lines += crossed_loop_lines(crossed, destination, indent)
               [*lines, "#{indent}#{repeats ? "continue" : leave_code(target)};"]
             end
 
