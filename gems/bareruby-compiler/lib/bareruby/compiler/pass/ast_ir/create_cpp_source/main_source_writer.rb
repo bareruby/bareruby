@@ -1207,12 +1207,16 @@ module BareRuby
             end
 
             def creation_lines(node, codes, indent)
-              region = @names.fetch(node.region)
+              region = region_code(node.region)
               callee = node.callee
               codes = codes.merge(self_variable(callee.body.after) => region) if callee
-              ["#{indent}if (::BareRuby::handled != nullptr) std::terminate();",
-               *("#{indent}#{invocation(node, callee, codes)};" if callee), "#{indent}throw #{region};"]
+              lines = [("*#{region} = #{struct_type(node.region.type)}{};" if reused_region?(node.region)),
+                       ("#{invocation(node, callee, codes)};" if callee), "throw #{region};"]
+              ["if (::BareRuby::handled != nullptr) std::terminate();", *lines.compact].map { "#{indent}#{it}" }
             end
+
+            # A region outside the exception area may still hold the exception that the same code created before.
+            def reused_region?(region) = !region.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
 
             def existing_raise_lines(node, indent)
               value = chain(node.arguments).first.value
