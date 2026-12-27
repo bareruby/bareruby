@@ -1077,10 +1077,17 @@ module BareRuby
             def used_regions
               reached = descendants(@root.programs).select { @reachable_code.visited?(it) }
               reached.flat_map do |node|
-                arguments = node.sub_code_blocks[:region_arguments]
                 created = node.region if any_kind?(node, CREATIONS)
-                [created, *(chain(arguments).map(&:region) if arguments)].compact
+                failures = failures_of(node).select { @failures.include?(it.callee) }
+                [created, *[node, *failures].flat_map { passed_regions(it) }].compact
               end
+            end
+
+            def failures_of(node) = (terminal = node.sub_code_blocks[:failures]) ? chain(terminal) : []
+
+            def passed_regions(node)
+              terminal = node.sub_code_blocks[:region_arguments]
+              terminal ? chain(terminal).map(&:region) : []
             end
 
             # The block gives the lines of the default values, which may read the environment of the method.
