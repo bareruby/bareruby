@@ -24777,6 +24777,60 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(super_node[:fields].fetch(:type)).to eq(:Int32) }
     end
 
+    context "with a super in a default value that passes keyword parameters whose default values are literals" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          def m(x = 7, i: 1, f: 1.5, s: :a, t: true, u: false, n: nil) = 9
+        end
+        class Integer
+          def m(x = super, i: 1, f: 1.5, s: :a, t: true, u: false, n: nil) = x
+        end
+        5.m
+      RUBY
+
+      let(:super_node) { nodes_of_kind(tree, :super).fetch(0) }
+      let(:reads) { nodes_of_kind(super_node, :local_variable_read) }
+
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[nil Int32 Float Symbol Bool Bool nil]) }
+    end
+
+    context "with a super in a default value that passes parameters whose default values are not assigned first" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          def m(x = 7, y = 8, k: 1, s: 2, c: 3) = 9
+        end
+        ONE = 1
+        class Integer
+          def m(x = super, y = 1, k: ONE, s: "a", c: k) = x
+        end
+        5.m
+      RUBY
+
+      let(:super_node) { nodes_of_kind(tree, :super).fetch(0) }
+      let(:reads) { nodes_of_kind(super_node, :local_variable_read) }
+
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[nil nil nil nil nil]) }
+    end
+
+    context "with a super in the default value of a keyword parameter before one whose default value is a literal" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          def m(j: 7, k: 8) = 9
+        end
+        class Integer
+          def m(j: super, k: 1) = j
+        end
+        5.m
+      RUBY
+
+      let(:super_node) { nodes_of_kind(tree, :super).fetch(0) }
+      let(:reads) { nodes_of_kind(super_node, :local_variable_read) }
+      let(:variables) { nodes_of_kind(tree, :variable_definition).select { it[:fields].fetch(:name) == :k } }
+
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[nil Int32]) }
+      it { expect(variables.filter_map { it[:fields].fetch(:type) }.uniq).to eq(%i[Int32]) }
+    end
+
     context "with a block that reads its parameter in the default value before the value" do
       let(:source) { <<~RUBY }
         #{prelude}def m = yield

@@ -852,6 +852,95 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_text) }
     end
 
+    context "with supers in default values that pass keyword parameters whose default values are literals" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+          Primitive.native_def :show, function: :show_float, returns: nil, parameters: { value: Float }
+          Primitive.native_def :show, function: :show_bool, returns: nil, parameters: { value: Bool }
+          Primitive.native_def :show, function: :show_symbol, returns: nil, parameters: { value: Symbol }
+          Primitive.native_def :show, function: :show_nil, returns: nil, parameters: { value: nil }
+          def count(a, x = 7, n: 0, m: 0) = n
+          def rate(a, x = 7, n: 0.5) = n
+          def on(a, x = 7, n: false) = n
+          def off(a, x = 7, n: true) = n
+          def word(a, x = 7, n: :b) = n
+          def none(a, x = 7, n: 1) = n
+          def after(j: 0, n: 0) = n
+          def early(a, x = 7, n: 0) = n
+        end
+        class Integer
+          def count(a, x = super, n: 3, m: 4) = x
+          def rate(a, x = super, n: 1.5) = x
+          def on(a, x = super, n: true) = x
+          def off(a, x = super, n: false) = x
+          def word(a, x = super, n: :a) = x
+          def none(a, x = super, n: nil) = x
+          def after(j: super, n: 8) = j
+          def early(a, x = (while true; return super; end), n: 6) = x
+        end
+        show(5.count(1))
+        show(5.count(1, n: 9))
+        show(5.count(1, m: 9))
+        show(5.rate(1))
+        show(5.on(1))
+        show(5.off(1))
+        show(5.word(1))
+        show(5.none(1))
+        show(5.after)
+        show(5.early(1))
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include "symbol_table.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        void BareRuby::Object::show_float(float value) { std::printf("%.1f\\n", value); }
+        void BareRuby::Object::show_bool(bool value) { std::puts(value ? "true" : "false"); }
+        void BareRuby::Object::show_symbol(uint32_t value) { std::printf("%s\\n", BareRuby::symbol_names[value].bytes); }
+        void BareRuby::Object::show_nil() { std::printf("nil\\n"); }
+      CPP
+
+      let(:expected_text) { "3\n9\n3\n1.5\ntrue\nfalse\na\nnil\n8\n6\n" }
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_text) }
+    end
+
+    context "with supers in default values that pass parameters whose default values are not assigned first" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+          Primitive.native_def :show, function: :show_nil, returns: nil, parameters: { value: nil }
+          def optional(x = 7, y = 8) = y
+          def constant(x = 7, n: 8) = n
+          def text(x = 7, n: 8) = n
+        end
+        ONE = 1
+        class Integer
+          def optional(x = super, y = 1) = x
+          def constant(x = super, n: ONE) = x
+          def text(x = super, n: "a") = x
+        end
+        show(5.optional)
+        show(5.constant)
+        show(5.text)
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        void BareRuby::Object::show_nil() { std::printf("nil\\n"); }
+      CPP
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("nil\nnil\nnil\n") }
+    end
+
     context "with a block that reads its parameter in the default value before the value" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -940,8 +1029,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         int32_t area_2(::BareRuby::aot::Object* self_9, int32_t width_10) {
           int32_t height_11{};
           float scale_12{};
-          height_11 = 6;
           scale_12 = 1.5f;
+          height_11 = 6;
           return height_11;
         }
         int32_t forward_3(::BareRuby::aot::Object* self_13, int32_t width_14, int32_t forwarded_15, float scale_16) {
@@ -4491,8 +4580,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         int32_t add_5(::BareRuby::Nilable<int32_t> a_20) {
           int32_t b_21{};
           int32_t k_22{};
-          b_21 = 7;
           k_22 = 1;
+          b_21 = 7;
           return k_22;
         }
         int32_t add_6(int32_t a_23, int32_t k_24) {
@@ -7730,8 +7819,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           int32_t k_21{};
           int32_t arg_22{};
           int32_t arg_23{};
-          a_20 = 2;
           k_21 = 3;
+          a_20 = 2;
           a_20 = 4;
           return (arg_22 = a_20, arg_23 = k_21, ::BareRuby::aot::size_4(self_19, arg_22, arg_23));
         }

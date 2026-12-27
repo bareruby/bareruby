@@ -12,6 +12,11 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::VariableDefinitionNode, Compiler::ASTIR::BareRubyAST::ExceptionRegionNode,
               Compiler::ASTIR::BareRubyAST::EnvironmentNode, Compiler::ASTIR::BareRubyAST::FailureNode
             ].freeze
+            LITERALS = [
+              Compiler::ASTIR::BareRubyAST::IntegerNode, Compiler::ASTIR::BareRubyAST::FloatNode,
+              Compiler::ASTIR::BareRubyAST::SymbolNode, Compiler::ASTIR::BareRubyAST::TrueNode,
+              Compiler::ASTIR::BareRubyAST::FalseNode, Compiler::ASTIR::BareRubyAST::NilNode
+            ].freeze
 
             def initialize(root)
               @root = root
@@ -486,7 +491,10 @@ module BareRuby
             def omitted_parameters(definition, names)
               positional = chain(definition.positional_parameters)
               omitted = [positional.size - names.count(nil), 0].max
-              [*positional.select { default?(it) }.last(omitted), *omitted_keywords(definition, names)]
+              keywords = omitted_keywords(definition, names)
+              # Ruby sets the keywords whose default values are literals before it evaluates any default value.
+              literals = keywords.select { chain(it.value) in [node] and LITERALS.include?(node.class) }
+              [*literals, *positional.select { default?(it) }.last(omitted), *(keywords - literals)]
             end
 
             def omitted_keywords(definition, names)

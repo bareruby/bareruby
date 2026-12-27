@@ -11,6 +11,11 @@ module BareRuby
           class TypeInferrer # rubocop:disable Metrics/ClassLength
             INT_WIDTH = 32
             INT_NAMES = { Int: :"Int#{INT_WIDTH}", Byte: :UInt8, Int?: :"Int#{INT_WIDTH}?", Byte?: :UInt8? }.freeze
+            LITERALS = [
+              Compiler::ASTIR::BareRubyAST::IntegerNode, Compiler::ASTIR::BareRubyAST::FloatNode,
+              Compiler::ASTIR::BareRubyAST::SymbolNode, Compiler::ASTIR::BareRubyAST::TrueNode,
+              Compiler::ASTIR::BareRubyAST::FalseNode, Compiler::ASTIR::BareRubyAST::NilNode
+            ].freeze
             Completion = Data.define(:kind, :source, :target, :type, :table,
                                      :exception_class, :exception_origin, :handled)
 
@@ -2215,10 +2220,14 @@ module BareRuby
 
               @inferred[method_definition] = true
               parameters = []
+              literal_keywords = []
               [method_definition.positional_parameters, method_definition.keyword_parameters,
                method_definition.block_parameter].each do |terminal_node|
+                keyword = terminal_node.equal?(method_definition.keyword_parameters)
                 parameter = terminal_node.after
                 until parameter.terminal?
+                  value = parameter.value.after
+                  literal_keywords << parameter if keyword && LITERALS.include?(value.class) && value.after.terminal?
                   parameters << parameter
                   parameter = parameter.after
                 end
@@ -2226,7 +2235,9 @@ module BareRuby
               handled = @handled
               @handled = []
               _, raised = collect_completions do
-                omitted = parameters.reject do |candidate|
+                # Not in the order of the parameters, since a super in a default value passes the keywords whose
+                # default values are literals with their values, as in Ruby.
+                omitted = (literal_keywords | parameters).reject do |candidate|
                   candidate.value.after.terminal? || bound_types.any? { it.first.equal?(candidate.variable) }
                 end
                 with_current_types([scope.variables.after, *(parameters - omitted).map(&:variable)]) do
