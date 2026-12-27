@@ -295,5 +295,101 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("[]\n[one]\n[2]\n") }
     end
+
+    context "with a loop that keeps the strings of its runs in objects" do
+      let(:program_text) { <<~'RUBY' }
+        class Node
+          attr_reader :name, :rest
+          def initialize(name, rest)
+            @name = name
+            @rest = rest
+          end
+        end
+        node = nil
+        i = 0
+        while i < 5
+          node = Node.new("v#{i}", node)
+          i = i + 1
+        end
+        while node
+          show(node.name)
+          node = node.rest
+        end
+      RUBY
+
+      it { is_expected.to eq("v4\nv3\nv2\nv1\nv0\n") }
+    end
+
+    context "with a loop that makes more strings than the stack has room for" do
+      let(:program_text) { <<~'RUBY' }
+        text = ""
+        i = 0
+        n = 0
+        while i < 1000005
+          text = "#{text}x"
+          n = n + 1
+          if n == 50
+            text = ""
+            n = 0
+          end
+          i = i + 1
+        end
+        show(text)
+      RUBY
+
+      it { is_expected.to eq("xxxxx\n") }
+    end
+
+    context "with a loop whose condition joins the string of the test before it" do
+      let(:program_text) { <<~'RUBY' }
+        text = ""
+        i = 0
+        while (text = "#{text}#{i}"; i < 4)
+          i = i + 1
+        end
+        show(text)
+      RUBY
+
+      it { is_expected.to eq("01234\n") }
+    end
+
+    context "with a break and a return that take the string of a run out of two loops" do
+      let(:program_text) { <<~'RUBY' }
+        def label(from)
+          text = ""
+          while true
+            i = from
+            text = while true
+                     i = i + 1
+                     made = "a#{i}"
+                     break "#{made}b#{i + 1}" if from == 0
+                     return "[c#{from - 1}]"
+                   end
+            return "c3#{text}"
+          end
+        end
+        show(label(0))
+        show(label(1))
+      RUBY
+
+      it { is_expected.to eq("c3a1b2\n[c0]\n") }
+    end
+
+    context "with a method that calls itself while it keeps the strings of a loop" do
+      let(:program_text) { <<~'RUBY' }
+        def label(n)
+          text = "#{n}"
+          i = 0
+          while i < n
+            i = i + 1
+            text = "#{text}#{label(n - i)}" if i < 3
+          end
+          text
+        end
+        show(label(3))
+      RUBY
+
+      it { is_expected.to eq("3210010\n") }
+    end
   end
 end

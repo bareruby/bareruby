@@ -1087,18 +1087,39 @@ module BareRuby
             def returned_move_lines(held, indent)
               return [] unless moving_method?
 
-              regions = [*@loops.flat_map(&:last), *(moved_regions(@method) - passed_strings)]
+              places = @loops.flat_map { |node, regions, chain| left_places(node, regions, chain) }
+              places.concat(left_places(@method, moved_regions(@method), nil))
               roots = [*held_root(held), *root_codes(@object_moves.moves(@method)), *place_codes(passed_strings)]
-              ["#{indent}#{leaving_code([*place_codes(regions), *string_rooms(@method)].uniq, roots)};"]
+              ["#{indent}#{leaving_code(places.uniq, roots)};"]
+            end
+
+            # The memory that ends, or that the next run writes to. A string whose bytes move alone stays in its place.
+            def left_places(owner, regions, chain)
+              whole = regions.select { it.type.nil? || moves_whole?(owner, it) }
+              places = [*place_codes(whole), *string_rooms(owner, chain)]
+              owner.equal?(@method) ? places : [*places, string_room(owner)].uniq
+            end
+
+            def moves_whole?(owner, region)
+              owner.equal?(@method) ? region.sub_code_block_name != :region_parameters : inside?(region, owner)
             end
 
             def place_codes(regions) = regions.map { region_code(it) }
 
             # The caller gave the place of these strings, so only their bytes leave the method.
-            def passed_strings = moved_regions(@method).select { it.sub_code_block_name == :region_parameters }
+            def passed_strings = moved_regions(@method).reject { moves_whole?(@method, it) }
 
-            def string_rooms(owner)
-              @object_moves.string_makers(owner).select { @reachable_code.visited?(it) }.map { string_room(it) }
+            def string_rooms(owner, chain)
+              makers = @object_moves.string_makers(owner).select { @reachable_code.visited?(it) }
+              makers.select! { inside_chain?(it, chain) } if chain
+              makers.map { string_room(it) }
+            end
+
+            def inside_chain?(node, terminal)
+              return false if node.parent.nil?
+
+              chain = node.parent.sub_code_blocks[node.sub_code_block_name]
+              chain.equal?(terminal) || inside_chain?(node.parent, terminal)
             end
 
             # The room for the bytes that a node makes or receives.
@@ -1540,15 +1561,18 @@ module BareRuby
 
             # A condition that does not complete leaves the loop only by a jump in it.
             def endless_loop_lines(node, indent)
-              lines = inside_loop(node, tested_regions(node)) { body_lines(node.predicate, nil, "#{indent}  ") }
+              lines = inside_loop(node, tested_regions(node), node.predicate) do
+                body_lines(node.predicate, nil, "#{indent}  ")
+              end
               ["#{indent}while (true) {", *lines, "#{indent}}"]
             end
 
             def tested_loop_lines(node, destination, indent)
               inner = "#{indent}  "
-              prelude, stay, leave = inside_loop(node, tested_regions(node)) { loop_conditions(node, inner) }
+              regions = tested_regions(node)
+              prelude, stay, leave = inside_loop(node, regions, node.predicate) { loop_conditions(node, inner) }
               body = loop_body_lines(node, inner)
-              packing = packing_lines(node, tested_regions(node), nil, "#{inner}  ")
+              packing = packing_lines(node, regions, node.predicate, nil, "#{inner}  ")
               plain = [*prelude, *packing, *destination].empty?
               return ["#{indent}while (#{stay}) {", *body, "#{indent}}"] if plain
 
@@ -1560,12 +1584,13 @@ module BareRuby
               return [] if skipped?(node.statements)
 
               regions = moved_regions(node)
-              lines = inside_loop(node, regions) { body_lines(node.statements, nil, indent) }
-              completes?(node.statements) ? [*lines, *packing_lines(node, regions, nil, indent)] : lines
+              lines = inside_loop(node, regions, nil) { body_lines(node.statements, nil, indent) }
+              completes?(node.statements) ? [*lines, *packing_lines(node, regions, nil, nil, indent)] : lines
             end
 
-            def inside_loop(node, regions)
-              @loops.push([node, regions])
+            # The chain is the predicate while the regions of the body have no object.
+            def inside_loop(node, regions, chain)
+              @loops.push([node, regions, chain])
               yield
             ensure
               @loops.pop
@@ -1581,18 +1606,18 @@ module BareRuby
 
             # A return of the program has no target and leaves every loop.
             def crossed_loop_lines(target, held, indent)
-              crossed = @loops.select { |node, _regions| target.nil? || inside?(node, target) }
-              crossed.reverse.flat_map { |node, regions| packing_lines(node, regions, held, indent) }
+              crossed = @loops.select { |node, _regions, _chain| target.nil? || inside?(node, target) }
+              crossed.reverse.flat_map { |node, regions, chain| packing_lines(node, regions, chain, held, indent) }
             end
 
             # The next run writes new objects into the regions of the loop, so the objects that are still read move to a
             # room before that.
-            def packing_lines(node, regions, held, indent)
-              room = node.received_region
-              return [] if regions.all? { it.equal?(room) }
+            def packing_lines(node, regions, chain, held, indent)
+              left = regions.any? { inside?(it, node) && !it.equal?(node.received_region) }
+              return [] unless left || string_rooms(node, chain).any?
 
               roots = [*held_root(held), *root_codes(@object_moves.moves(node))]
-              leaving = leaving_code(place_codes(regions), roots)
+              leaving = leaving_code(left_places(node, regions, chain), roots)
               ["#{indent}#{leaving};", *receiving_lines(node, roots, indent),
                *forgetting_lines(node, regions, indent)]
             end
@@ -1607,7 +1632,7 @@ module BareRuby
             def idle_loop?(node) = skipped?(node.statements) && !stepwise_in?(node.predicate)
 
             def idle_loop_lines(node, destination, indent)
-              packing = packing_lines(node, tested_regions(node), nil, indent)
+              packing = packing_lines(node, tested_regions(node), node.predicate, nil, indent)
               [*effect_lines(node.predicate, indent), *packing, *value_lines(nil, :nil, destination, indent)]
             end
 
@@ -2909,7 +2934,7 @@ module BareRuby
             end
 
             def joined_bytes(node, length)
-              if @moved_strings.key?(node.region)
+              if @object_moves.made_again?(node) || @moved_strings.key?(node.region)
                 room = content_room(node)
                 start = "#{room}.start"
                 return ["if (#{room}.small(#{length})) #{start} = __builtin_alloca(#{room}.grow())", start]

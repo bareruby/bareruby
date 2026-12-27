@@ -53,7 +53,11 @@ module BareRuby
               @holders = holder_types
             end
 
-            def any? = @types.any? || @nodes.any? { candidates(it).any? }
+            def any?
+              return true if @types.any? || @nodes.any? { candidates(it).any? }
+
+              @nodes.grep(Compiler::ASTIR::BareRubyAST::InterpolatedStringNode).any? { made_again?(it) }
+            end
 
             # A move visits the objects of these types, since they are moved or lead to an object that is.
             def movable?(type) = !type.nil? && leads_to?(type, @types)
@@ -65,7 +69,7 @@ module BareRuby
 
             def moves(owner)
               moves = chain(owner.moved_regions)
-              FRAMES.any? { owner.is_a?(it) } ? moves : moves.reject { it.region.type == :String }
+              [*FRAMES, *LOOPS].any? { owner.is_a?(it) } ? moves : moves.reject { it.region.type == :String }
             end
 
             # The writer moves the objects that these calls and loops receive into this region.
@@ -84,7 +88,13 @@ module BareRuby
               !node.received_region.nil? || passed_strings(node).any?
             end
 
-            # The nodes in a method that put the bytes of the strings that it moves into a room.
+            # The code around the string runs again while the function still has the bytes that it made before.
+            def made_again?(node)
+              node = node.parent until node.nil? || [*LOOPS, *FRAMES].any? { node.is_a?(it) }
+              LOOPS.any? { node.is_a?(it) }
+            end
+
+            # The nodes in a method or a loop that put the bytes of the strings that it moves into a room.
             def string_makers(owner)
               strings = moves(owner).map(&:region).select { string_region?(it) }.to_h { [it, true] }.compare_by_identity
               return [] if strings.empty?
@@ -114,6 +124,7 @@ module BareRuby
 
             def made_strings(node)
               return [node.region] if node.is_a?(Compiler::ASTIR::BareRubyAST::InterpolatedStringNode)
+              return moves(node).map(&:region) if LOOPS.any? { node.is_a?(it) }
 
               RECEIVERS.any? { node.is_a?(it) } ? passed_strings(node) : []
             end
