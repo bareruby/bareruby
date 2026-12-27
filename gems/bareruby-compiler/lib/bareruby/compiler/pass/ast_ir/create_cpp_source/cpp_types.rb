@@ -55,6 +55,14 @@ module BareRuby
 
             def string?(type) = non_nil_type(type) == :String
 
+            def array?(type) = type.start_with?("Array[")
+
+            def element_type(type) = type[/\AArray\[(.*)\]\??\z/, 1].to_sym
+
+            def range?(type) = type.start_with?("Range[")
+
+            def end_types(type) = type[/\[(.*)\]/, 1].split(", ").map(&:to_sym)
+
             def class_value?(type) = type.start_with?("#<Class:") && !nilable?(type)
 
             # The type alone tells which class or module a value is, so it has no C++ value to store or pass.

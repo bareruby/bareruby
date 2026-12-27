@@ -1,7 +1,10 @@
 # frozen_string_literal: true
 
+require_relative "create_cpp_source/array_header"
 require_relative "create_cpp_source/main_source_writer"
+require_relative "create_cpp_source/moving_header"
 require_relative "create_cpp_source/native_headers"
+require_relative "create_cpp_source/object_moves"
 require_relative "create_cpp_source/reachable_code"
 require_relative "create_cpp_source/string_header"
 
@@ -19,34 +22,6 @@ module BareRuby
               T value;
               template <typename U>
               explicit operator Nilable<U>() const { return {present, value}; }
-            };
-            }
-          CPP
-
-          ARRAY_HEADER = <<~CPP
-            #pragma once
-            #include <array>
-            #include <cstdint>
-            namespace BareRuby {
-            template <typename T>
-            struct Array {
-              T* elements;
-              int32_t length;
-              template <typename Index>
-              T* at(Index index) const {
-                const auto position = index < 0 ? index + length : index;
-                return position >= 0 && position < length ? elements + position : nullptr;
-              }
-            };
-            template <typename T, int32_t Capacity>
-            struct ArrayRegion {
-              std::array<T, Capacity> elements;
-              Array<T> array;
-              Array<T>* assign(const std::array<T, Capacity>& values) {
-                elements = values;
-                array = {elements.data(), Capacity};
-                return &array;
-              }
             };
             }
           CPP
@@ -117,8 +92,9 @@ module BareRuby
           def run
             root = @bareruby_ast.root
             native_headers = NativeHeaders.new(root)
-            writer = MainSourceWriter.new(root, ReachableCode.new(root).trace, native_headers)
-            @result = { "main.cpp" => writer.source, **headers(writer), **native_headers.files }
+            object_moves = ObjectMoves.new(root)
+            writer = MainSourceWriter.new(root, ReachableCode.new(root).trace, native_headers, object_moves)
+            @result = { "main.cpp" => writer.source, **headers(writer, object_moves), **native_headers.files }
             @result["objects.hpp"] = writer.objects_header if native_headers.exposed_types.any?
 
             self
@@ -126,13 +102,19 @@ module BareRuby
 
           private
 
-          def headers(writer)
-            headers = { "nilable.hpp" => NILABLE_HEADER, "exception.hpp" => EXCEPTION_HEADER }
-            headers["array.hpp"] = ARRAY_HEADER if writer.arrays?
-            headers["string.hpp"] = STRING_HEADER if writer.strings?
-            headers["symbol_table.hpp"] = SYMBOL_TABLE_HEADER if writer.symbols?
-            headers["proc.hpp"] = PROC_HEADER if writer.procs?
-            headers
+          def headers(writer, object_moves)
+            { "nilable.hpp" => NILABLE_HEADER, "exception.hpp" => EXCEPTION_HEADER,
+              "array.hpp" => (format(ARRAY_HEADER, array_parts(object_moves)) if writer.arrays?),
+              "string.hpp" => (STRING_HEADER if writer.strings?),
+              "symbol_table.hpp" => (SYMBOL_TABLE_HEADER if writer.symbols?),
+              "proc.hpp" => (PROC_HEADER if writer.procs?),
+              "moving.hpp" => (MOVING_HEADER if object_moves.any?) }.compact
+          end
+
+          def array_parts(object_moves)
+            return MOVABLE_ARRAY if object_moves.movable_arrays?
+
+            { include: "", base: "", record: "", functions: "" }
           end
         end
       end
