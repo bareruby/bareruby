@@ -3,6 +3,7 @@
 require_relative "block_binding"
 require_relative "cpp_types"
 require_relative "element_binding"
+require_relative "ensure_paths"
 
 module BareRuby
   module Compiler
@@ -99,6 +100,7 @@ module BareRuby
               @destinations = {}.compare_by_identity
               @labels = {}.compare_by_identity
               @areas = []
+              @ensures = []
               collect_nodes
             end
 
@@ -1107,8 +1109,7 @@ module BareRuby
               in _ if loop?(node) then loop_lines(node, destination, indent)
               in _ if class_definition?(node) then class_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::StatementsNode then block_lines(node, destination, indent)
-              in Compiler::ASTIR::BareRubyAST::BeginNode[ensure_clause:] if chain(ensure_clause).empty?
-                begin_lines(node, destination, indent)
+              in Compiler::ASTIR::BareRubyAST::BeginNode then begin_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::IfNode then if_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::CaseNode then case_lines(node, destination, indent)
               in Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode
@@ -1128,35 +1129,104 @@ module BareRuby
             end
 
             def begin_lines(node, destination, indent)
-              clauses = chain(node.rescue_clauses).reject { skipped?(it.statements) }
               inner = "#{indent}  "
-              lines = if clauses.empty? then protected_lines(node, destination, inner)
-                      else rescued_lines(node, clauses, destination, inner)
-                      end
-              ["#{indent}{", *lines, "#{indent}}"]
+              lines = ensured_lines(node, node.ensure_clause, destination, inner) do |held, paths|
+                tried_lines(node, paths, [held, destination], inner)
+              end
+              ["#{indent}{", *top_lines(node.rescue_clauses, inner), *lines, "#{indent}}"]
+            end
+
+            # The value is held while the ensure clause runs, since the clause may read the variable that takes it.
+            def ensured_lines(owner, terminal, destination, indent)
+              paths = EnsurePaths.new(owner, chain(terminal).select { @reachable_code.visited?(it) })
+              normal = paths.normal
+              held = normal ? held_destination(normal, destination) : destination
+              @ensures.push(paths)
+              lines = yield(held, paths)
+              @ensures.pop
+              lines += normal_lines(normal, held, destination, indent) if normal
+              @labels.key?(owner) ? [*lines, "#{indent}#{@labels.fetch(owner)}:;"] : lines
+            end
+
+            def held_destination(clause, destination)
+              return if destination.nil? || valueless?(destination.last) || !completes?(clause.statements)
+
+              [:assign, temporary([], destination.last, "value"), destination.last]
+            end
+
+            def normal_lines(clause, held, destination, indent)
+              lines = clause_lines(clause, "#{indent}  ")
+              lines = ["#{indent}{", *lines, "#{indent}}"] if lines.any?
+              return lines unless completes?(clause.statements)
+
+              [*lines, *value_lines(held&.fetch(1), held ? held.last : :nil, destination, indent)]
+            end
+
+            def clause_lines(clause, indent)
+              [*declaration_lines(variables(clause.variables), indent), *body_lines(clause.statements, nil, indent)]
+            end
+
+            # The catch clause runs the ensure clause for the exceptions of one class and raises them again. No
+            # exception has a class that the program does not define.
+            def raised_lines(clause, indent)
+              type = clause.exception_class
+              return [] unless type == :current || @structs.key?(type)
+
+              inner = "#{indent}  "
+              lines = clause_lines(clause, inner)
+              return [] if lines.empty?
+
+              lines << "#{inner}throw;" if completes?(clause.statements)
+              [*catch_lines(clause, indent), *lines]
+            end
+
+            # The exception that a rescue clause raises again is already the one being handled.
+            def catch_lines(clause, indent)
+              return ["#{indent}} catch (...) {"] if clause.exception_class == :current
+
+              type = struct_type(clause.exception_class)
+              return ["#{indent}} catch (#{type}*) {"] if rescue_clause?(clause.parent)
+
+              caught = numbered("exception")
+              ["#{indent}} catch (#{type}* #{caught}) {",
+               "#{indent}  ::BareRuby::Handling #{numbered("handling")}{#{caught}};"]
+            end
+
+            def rescue_clause?(node) = node.is_a?(Compiler::ASTIR::BareRubyAST::RescueNode)
+
+            # rubocop:disable-next Metrics/AbcSize -- the else clause depends on what the lines before it can go past
+            def tried_lines(node, paths, (held, destination), indent)
+              clauses = chain(node.rescue_clauses).reject { skipped?(it.statements) }
+              continued = node.else_clause && completes?(node.statements)
+              body = body_lines(node.statements, continued ? nil : held, "#{indent}  ")
+              followed = continued || paths.normal
+              handlers = clauses.flat_map { rescue_lines(it, destination, followed, indent) }
+              handlers += paths.raised(:statements).flat_map { raised_lines(it, indent) }
+              lines = protected_lines(body, handlers, false, indent)
+              continued ? [*lines, *else_lines(node, paths, held, clauses.any?, indent)] : lines
             end
 
             # The else clause is outside of the C++ try, since the rescue clauses do not take its exceptions.
-            def rescued_lines(node, clauses, destination, indent)
-              inner = "#{indent}  "
-              continued = node.else_clause && completes?(node.statements)
-              body = body_lines(node.statements, continued ? nil : destination, inner)
-              handlers = clauses.flat_map { rescue_lines(it, destination, continued, indent) }
-              lines = [*top_lines(node.rescue_clauses, indent), "#{indent}try {", *body, *handlers, "#{indent}}"]
-              return lines unless continued
-
-              lines.push("#{indent}{", *body_lines(node.else_clause, destination, inner), "#{indent}}")
-              @labels.key?(node) ? [*lines, "#{indent}#{@labels.fetch(node)}:;"] : lines
+            def else_lines(node, paths, held, passed, indent)
+              handlers = paths.raised(:else_clause).flat_map { raised_lines(it, indent) }
+              protected_lines(body_lines(node.else_clause, held, "#{indent}  "), handlers, passed, indent)
             end
 
-            def rescue_lines(clause, destination, continued, indent)
+            # A C++ goto cannot enter the scope of a declaration, so the lines that one may go past have a block.
+            def protected_lines(lines, handlers, passed, indent)
+              return ["#{indent}try {", *lines, *handlers, "#{indent}}"] if handlers.any?
+
+              passed ? ["#{indent}{", *lines, "#{indent}}"] : lines.map { it.delete_prefix("  ") }
+            end
+
+            def rescue_lines(clause, destination, followed, indent)
               inner = "#{indent}  "
               caught = caught_name(clause)
               handling = numbered("handling")
               lines = ["#{indent}} catch (#{struct_type(clause.exception_class)}* #{caught}) {",
                        "#{inner}::BareRuby::Handling #{handling}{#{caught}};",
                        *exception_lines(clause, caught, inner), *handler_lines(clause, destination, inner)]
-              leaves = continued && completes?(clause.statements) && !return_destination?(destination)
+              leaves = followed && @reachable_code.completes?(clause) && !return_destination?(destination)
               leaves ? [*lines, "#{inner}#{leave_code(clause.parent)};"] : lines
             end
 
@@ -1179,18 +1249,14 @@ module BareRuby
             def handler_lines(clause, destination, indent)
               area = clause.parent.rescue_clauses
               @areas.push(area)
-              leaving_lines(area, destination, completes?(clause.statements), indent) do |held|
-                body_lines(clause.statements, held, indent)
+              leaving_lines(area, destination, @reachable_code.completes?(clause), indent) do |held|
+                ensured_lines(clause, clause.ensure_clauses, held, indent) do |value, paths|
+                  handlers = paths.raised(:statements).flat_map { raised_lines(it, indent) }
+                  protected_lines(body_lines(clause.statements, value, "#{indent}  "), handlers, false, indent)
+                end
               end
             ensure
               @areas.pop
-            end
-
-            def protected_lines(node, destination, indent)
-              return body_lines(node.statements, destination, indent) unless node.else_clause
-
-              lines = body_lines(node.statements, nil, indent)
-              completes?(node.statements) ? [*lines, *body_lines(node.else_clause, destination, indent)] : lines
             end
 
             def compound?(node) = any_kind?(node, COMPOUNDS) || branching_call?(node)
