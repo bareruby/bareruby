@@ -673,5 +673,100 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("9\n2\n") }
     end
+
+    context "with a raise whose exception stores objects when the program creates it" do
+      let(:program_text) { <<~'RUBY' }
+        $kept = Holder.new
+        class LimitError < StandardError
+          def initialize(text)
+            $kept.list = Node.new("#{text}", $kept.list)
+          end
+        end
+        def limit(text)
+          raise(LimitError, text)
+        end
+        def twice
+          i = 1
+          while i < 3
+            begin
+              raise(LimitError, "a#{i}")
+            rescue LimitError
+              overwrite(9)
+            end
+            i = i + 1
+          end
+        end
+        twice
+        begin
+          limit("b")
+        rescue LimitError
+          overwrite(9)
+        end
+        show_list($kept.list)
+      RUBY
+
+      it { is_expected.to eq("b\na2\na1\n") }
+    end
+
+    context "with a failure whose exception stores objects when the program creates it" do
+      let(:program_text) { <<~'RUBY' }
+        $kept = Holder.new
+        class NoMethodError
+          def initialize(message = nil)
+            $kept.list = Node.new("#{$count}", $kept.list)
+          end
+        end
+        $count = 0
+        def missing(n) = n == 0 ? Holder.new : nil
+        def fail(n)
+          $count = $count + 1
+          missing(n).name = "a"
+          nil
+        end
+        i = 1
+        while i < 4
+          begin
+            fail(i)
+          rescue NoMethodError
+            overwrite(9)
+          end
+          i = i + 1
+        end
+        show_list($kept.list)
+      RUBY
+
+      it { is_expected.to eq("3\n2\n1\n") }
+    end
+
+    context "with a failure inside an expression whose method stored a string before that" do
+      let(:program_text) { <<~'RUBY' }
+        $kept = Holder.new
+        class NoMethodError
+          def initialize(message = nil)
+            $kept.name = "#{$kept.name || ""}f"
+          end
+        end
+        class Size
+          attr_reader :size
+          def initialize(size) = @size = size
+        end
+        def missing(n) = n == 0 ? Size.new(7) : nil
+        def total(holder, n)
+          holder.name = "#{holder.name || ""}b"
+          1 + missing(n).size + 2
+        end
+        holder = Holder.new
+        holder.name = "a"
+        begin
+          show("#{total(holder, 1)}")
+        rescue NoMethodError
+          overwrite(9)
+        end
+        show(holder.name || "")
+        show($kept.name || "")
+      RUBY
+
+      it { is_expected.to eq("ab\nf\n") }
+    end
   end
 end

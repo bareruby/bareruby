@@ -114,6 +114,7 @@ module BareRuby
               @rooms = []
               @contents = {}.compare_by_identity
               @declared = {}.compare_by_identity
+              @guarded = {}.compare_by_identity
               @tops = {}.compare_by_identity
               @frame_regions = nil
               @loops = []
@@ -638,13 +639,15 @@ module BareRuby
             def failure_lines(failure)
               regions = name_variables(variables(failure.region_parameters))
               parameters = regions.map { "#{parameter_type(it)} #{@names[it]}" }
-              ["#{function_header(failure, parameters)} {", *failure_body_lines(failure.body.after.body), "}"]
+              @method = failure
+              lines = framed_lines(failure, []) { failure_body_lines(failure.body.after.body) }
+              ["#{function_header(failure, parameters)} {", *lines, "}"]
             end
 
             def failure_body_lines(body)
-              regions = name_regions(nodes(body).grep(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode))
-              allocations = regions.map { "  #{allocation(it)}" }
-              [*region_lines(body, "  "), *allocations, *creation_lines(body.before, {}, "  ")]
+              regions = name_regions(nodes(body).select { exception_kind?(it) && it.type })
+              lines = run_lines(@method, [body], "  ") { creation_lines(body.before, {}, "  ") }
+              [*region_lines(body, "  "), *regions.map { "  #{allocation(it)}" }, *lines]
             end
 
             def failure_code(class_name, node)
@@ -1202,13 +1205,17 @@ module BareRuby
             # An exception that leaves the lines of the block first moves the objects that the owner still keeps. The
             # clause for it reads the regions of the terminals too, so C++ declares them before the lines.
             def run_lines(owner, terminals, indent)
-              return yield unless owner && @object_moves.moves(owner).any? && @raising_code.raises?(owner)
+              return yield unless owner && escapes?(owner)
 
               regions = terminals.flat_map { region_lines(it, indent) }
               terminals.flat_map { variables(it) }.each { @declared[it] = true }
               lines = yield
               leaving = escape_lines(owner, indent)
               [*regions, *(leaving.empty? ? lines : caught_lines(lines, leaving, indent))]
+            end
+
+            def escapes?(owner)
+              @object_moves.moves(owner).any? && (@failures.include?(owner) || @raising_code.raises?(owner))
             end
 
             def escape_lines(owner, indent)
@@ -1355,7 +1362,31 @@ module BareRuby
               "::BareRuby::ArrayRegion<#{element_cpp_type(region.type)}, #{capacities.fetch(region)}>"
             end
 
+            # The function for a failure moves the objects that its exception stores, so the code that calls it takes
+            # them.
             def statement_lines(node, destination, indent)
+              return plain_statement_lines(node, destination, indent) unless unguarded?(node)
+
+              @guarded[node] = true
+              lines = plain_statement_lines(node, destination, indent).map { "  #{it}" }
+              @guarded.delete(node)
+              clauses = receiving_failures(node).flat_map { failure_clause_lines(it, indent) }
+              ["#{indent}try {", *lines, *clauses, "#{indent}}"]
+            end
+
+            def failure_clause_lines(failure, indent)
+              type = struct_type(failure.callee.body.after.body.before.exception_class)
+              ["#{indent}} catch (#{type}*) {", *receiving_lines(failure, [*raised_root], "#{indent}  "),
+               "#{indent}  throw;"]
+            end
+
+            def unguarded?(node) = receiving_failures(node).any? && !@guarded.key?(node)
+
+            def receiving_failures(node)
+              failures_of(node).select { @failures.include?(it.callee) && @object_moves.receives?(it) }
+            end
+
+            def plain_statement_lines(node, destination, indent)
               return compound_lines(node, destination, indent) if compound?(node)
 
               case node
@@ -1433,10 +1464,16 @@ module BareRuby
             def creation_lines(node, codes, indent)
               region = region_code(node.region)
               callee = node.callee
+              lines = ["if (::BareRuby::handled != nullptr) std::terminate();",
+                       *("*#{region} = #{struct_type(node.region.type)}{};" if reused_region?(node.region))]
               codes = codes.merge(self_variable(callee.body.after) => region) if callee
-              lines = [("*#{region} = #{struct_type(node.region.type)}{};" if reused_region?(node.region)),
-                       ("#{invocation(node, callee, codes)};" if callee), "throw #{region};"]
-              ["if (::BareRuby::handled != nullptr) std::terminate();", *lines.compact].map { "#{indent}#{it}" }
+              calls = callee ? initialize_lines(node, codes, indent) : []
+              [*lines.map { "#{indent}#{it}" }, *calls, "#{indent}throw #{region};"]
+            end
+
+            def initialize_lines(node, codes, indent)
+              call = ["#{indent}#{invocation(node, node.callee, codes)};"]
+              @object_moves.receives?(node) ? received_lines(node, call, [], indent) : call
             end
 
             # A region outside the exception area may still hold the exception that the same code created before.
@@ -2938,10 +2975,14 @@ module BareRuby
 
             # A C++ expression cannot hold a jump or a loop, so an expression that has one is written as
             # the statements that run before it and the expression that reads what they left.
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case lowers every kind of expression
             def lowered(node, indent)
               return [[], value_code(node)] unless stepwise?(node)
 
+              unguarded?(node) ? guarded_value(node, indent) : lowered_steps(node, indent)
+            end
+
+            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case lowers every kind of expression
+            def lowered_steps(node, indent)
               case node
               in _ if compound?(node) then lowered_compound(node, indent)
               in Compiler::ASTIR::BareRubyAST::InterpolatedStringNode then lowered_string(node, indent)
@@ -2953,6 +2994,14 @@ module BareRuby
               in Compiler::ASTIR::BareRubyAST::ConstantReadNode[receiver:]
                 [body_lines(receiver, nil, indent), constant_code(node)]
               end
+            end
+
+            def guarded_value(node, indent)
+              type = expression_type(node)
+              return [statement_lines(node, nil, indent), nil] if valueless?(type) || !@reachable_code.completes?(node)
+
+              name = temporary(node, type, "value")
+              [statement_lines(node, [:assign, name, type], indent), name]
             end
 
             # The region may still hold the object that the same code created before, so its instance variables go back
@@ -3650,7 +3699,8 @@ module BareRuby
             # The call that is skipped for nil and the receiver of an expanded call are checked in a statement. The
             # choice of the regions for a call is a statement before the call, and one after it receives its objects.
             def separate_step?(node)
-              rejected_call?(node) || receiver_write?(node) || choosing?(node) || receiving?(node)
+              rejected_call?(node) || receiver_write?(node) || choosing?(node) || receiving?(node) ||
+                receiving_failures(node).any?
             end
 
             def takes_region?(terminal)
