@@ -397,7 +397,25 @@ module BareRuby
               members = instance_variables
               types = @structs.keys.select { @object_moves.movable?(it) }
               functions = types.flat_map { visit_function(@structs.fetch(it), visited_members(it, members), "object.") }
-              [*functions, *(stored_visit_lines if @object_moves.stored?)]
+              [*functions, *(stored_visit_lines if @object_moves.stored?), *raised_visit_lines]
+            end
+
+            # A C++ catch clause for every class does not tell the class, so this function raises the exception again.
+            def raised_visit_lines
+              classes = raised_classes.select { @structs.key?(it) && visited?(it) }
+              return [] if classes.empty?
+
+              @raised_visit = numbered("visit_raised")
+              clauses = classes.sort_by { -@native_headers.exposed_ancestors(it).size }.flat_map do |type|
+                ["  } catch (#{struct_type(type)}* exception) {", "    ::BareRuby::moving::visit_exception(exception);"]
+              end
+              ["void #{@raised_visit}() {", "  try {", "    throw;", *clauses, "  } catch (...) {}", "}"]
+            end
+
+            def raised_classes
+              nodes = [*descendants(@root.programs), *descendants(@root.failures)]
+              kinds = [Compiler::ASTIR::BareRubyAST::RaiseExceptionNode, Compiler::ASTIR::BareRubyAST::RescueNode]
+              nodes.select { any_kind?(it, kinds) }.filter_map(&:exception_class).uniq
             end
 
             # One object stands for every variable that lasts until the program ends.
@@ -1101,12 +1119,12 @@ module BareRuby
 
             def moving_method? = !@method.nil? && @object_moves.moves(@method).any?
 
-            def returned_move_lines(held, indent)
+            def returned_move_lines(held, indent, raised = nil)
               return [] unless moving_method?
 
               places = @loops.flat_map { |node, regions, chain| left_places(node, regions, chain) }
               places.concat(left_places(@method, moved_regions(@method), nil))
-              roots = [*moved_roots(@method, held), *place_codes(passed_strings)]
+              roots = [*moved_roots(@method, held), *place_codes(passed_strings), *raised]
               ["#{indent}#{leaving_code(places.uniq, roots)};"]
             end
 
@@ -1194,12 +1212,16 @@ module BareRuby
             end
 
             def escape_lines(owner, indent)
-              return returned_move_lines(nil, indent) if owner.equal?(@method)
+              return returned_move_lines(nil, indent, raised_root) if owner.equal?(@method)
 
               # The exception still needs its area.
               regions = moved_regions(owner)
-              packs?(owner, regions, nil) ? packed_lines(owner, regions, nil, moved_roots(owner, nil), indent) : []
+              return [] unless packs?(owner, regions, nil)
+
+              packed_lines(owner, regions, nil, [*moved_roots(owner, nil), *raised_root], indent)
             end
+
+            def raised_root = ("::BareRuby::moving::Raised{::BareRuby::aot::#{@raised_visit}}" if @raised_visit)
 
             # The lines for the exception run before it goes on to the caller.
             def caught_lines(lines, leaving, indent)
@@ -1228,7 +1250,7 @@ module BareRuby
               receiving = receiving_lines(node, roots, indent)
               return [*call, *receiving] unless @raising_code.calls_raising?(node)
 
-              [*caught_lines(call, receiving_lines(node, [], indent), indent), *receiving]
+              [*caught_lines(call, receiving_lines(node, [*raised_root], indent), indent), *receiving]
             end
 
             def top_line(area, indent) = "#{indent}::BareRuby::exception_top = #{top_name(area)};"
@@ -1545,7 +1567,7 @@ module BareRuby
               return ["#{indent}} catch (#{type}*) {"] if rescue_clause?(clause.parent)
 
               caught = numbered("exception")
-              ["#{indent}} catch (#{type}* #{caught}) {",
+              [*moved_catch_lines(clause.exception_class, caught, indent),
                "#{indent}  ::BareRuby::Handling #{numbered("handling")}{#{caught}};"]
             end
 
@@ -1575,11 +1597,21 @@ module BareRuby
               inner = "#{indent}  "
               caught = caught_name(clause)
               handling = numbered("handling")
-              lines = ["#{indent}} catch (#{struct_type(clause.exception_class)}* #{caught}) {",
+              lines = [*moved_catch_lines(clause.exception_class, caught, indent),
                        "#{inner}::BareRuby::Handling #{handling}{#{caught}};",
                        *exception_lines(clause, caught, inner), *handler_lines(clause, destination, inner)]
               leaves = followed && @reachable_code.completes?(clause) && !return_destination?(destination)
               leaves ? [*lines, "#{inner}#{leave_code(clause.parent)};"] : lines
+            end
+
+            # C++ gives the place where the exception was when the program raised it.
+            def moved_catch_lines(type, name, indent)
+              code = struct_type(type)
+              return ["#{indent}} catch (#{code}* #{name}) {"] unless @object_moves.moved?(type)
+
+              raised = numbered("raised")
+              ["#{indent}} catch (#{code}* #{raised}) {",
+               "#{indent}  #{code}* #{name} = ::BareRuby::moved_exception(#{raised});"]
             end
 
             def caught_name(clause)

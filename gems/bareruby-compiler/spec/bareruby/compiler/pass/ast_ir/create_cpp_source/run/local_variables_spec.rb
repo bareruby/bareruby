@@ -62,12 +62,23 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         inline std::size_t exception_top = 0;
         inline const void* handled = nullptr;
         inline const void* current = nullptr;
+        // C++ hands the place of the throw to a catch clause, also after a move took the exception elsewhere.
+        struct Moved {
+          const void* from;
+          void* to;
+        };
+        inline Moved moved{};
         template <typename T>
         T* allocate_exception() {
           std::size_t start = (exception_top + alignof(T) - 1) / alignof(T) * alignof(T);
           if (start + sizeof(T) > sizeof(exception_area)) std::terminate();
           exception_top = start + sizeof(T);
+          if (moved.from == &exception_area[start]) moved = {};
           return new (&exception_area[start]) T{};
+        }
+        template <typename T>
+        T* moved_exception(T* exception) {
+          return moved.from == exception ? static_cast<T*>(moved.to) : exception;
         }
         inline void* allocate_exception_bytes(std::size_t size, std::size_t alignment = 1) {
           std::size_t start = (exception_top + alignment - 1) / alignment * alignment;

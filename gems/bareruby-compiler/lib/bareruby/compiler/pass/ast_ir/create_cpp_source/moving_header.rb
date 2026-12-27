@@ -73,6 +73,7 @@ module BareRuby
             struct Moving {
               std::initializer_list<Region> regions{};
               bool collecting{};
+              bool staying{};
               Record* first{};
               Record* last{};
               std::size_t size{};
@@ -132,7 +133,7 @@ module BareRuby
               (current.last != nullptr ? current.last->next : current.first) = record;
               return current.last = record;
             }
-            inline bool leaves(const void* object) { return used(current.regions, {object}); }
+            inline bool leaves(const void* object) { return !current.staying && used(current.regions, {object}); }
             template <typename T>
             Record* add_record(T* object) {
               return append(object, leaves(object) ? object_size(*object) : 0, run<T>);
@@ -157,6 +158,23 @@ module BareRuby
               for (Record* record = current.first; record != nullptr; record = record->next)
                 if (step != Step::copy || record->size != 0) record->run(*record, step);
             }
+            // The exception that goes on needs its area until a rescue clause ends, so an object that only the exception
+            // refers to stays there. An object that a variable refers to too has moved, and the exception follows it.
+            struct Raised {
+              void (*visit_exception)();
+            };
+            inline void visit(Raised& raised) {
+              if (!current.collecting) return raised.visit_exception();
+              run_all(Step::visit);
+              current.staying = true;
+              raised.visit_exception();
+            }
+            template <typename T>
+            void visit_exception(T* exception) {
+              T* object = moved_exception(exception);
+              visit(object);
+              if (object != exception) moved = {exception, object};
+            }
             %<holders>stemplate <typename... Roots>
             void copy_all(Roots&... roots) {
               run_all(Step::copy);
@@ -169,7 +187,7 @@ module BareRuby
             }
             template <typename... Roots>
             void leave(std::initializer_list<Region> regions, Roots&&... roots) {
-              current = {regions, true, nullptr, nullptr, 0, 0, reverse_top};
+              current = {regions, true, false, nullptr, nullptr, 0, 0, reverse_top};
               %<detaching>s(visit(roots), ...);
               run_all(Step::visit);
               current.collecting = false;

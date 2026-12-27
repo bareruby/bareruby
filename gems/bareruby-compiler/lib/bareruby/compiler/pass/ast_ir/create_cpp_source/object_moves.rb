@@ -49,7 +49,8 @@ module BareRuby
               @member_types = types_of_members
               @moves = all_moves
               @rooms = rooms.to_h { [it, true] }.compare_by_identity
-              @types = holding_types(@moves.filter_map { it.region.type }.map { non_nil_type(it) }.uniq)
+              @moved_types = @moves.filter_map { it.region.type }.map { non_nil_type(it) }.uniq
+              @types = holding_types(@moved_types)
               @holders = holder_types
             end
 
@@ -58,6 +59,9 @@ module BareRuby
 
               @nodes.grep(Compiler::ASTIR::BareRubyAST::InterpolatedStringNode).any? { made_again?(it) }
             end
+
+            # An object of this type may leave the region where the program made it.
+            def moved?(type) = @moved_types.include?(type)
 
             # A move visits the objects of these types, since they are moved or lead to an object that is.
             def movable?(type) = !type.nil? && leads_to?(type, @types)
