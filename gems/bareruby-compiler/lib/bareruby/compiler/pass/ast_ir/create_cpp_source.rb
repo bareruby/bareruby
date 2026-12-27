@@ -70,6 +70,12 @@ module BareRuby
               exception_top = start + sizeof(T);
               return new (&exception_area[start]) T{};
             }
+            inline void* allocate_exception_bytes(std::size_t size, std::size_t alignment = 1) {
+              std::size_t start = (exception_top + alignment - 1) / alignment * alignment;
+              if (start > sizeof(exception_area) || size > sizeof(exception_area) - start) std::terminate();
+              exception_top = start + size;
+              return &exception_area[start];
+            }
             struct Handling {
               const void* outer = handled;
               const void* outer_current = current;
@@ -97,24 +103,31 @@ module BareRuby
             reachable_code = ReachableCode.new(root).trace
             raising_code = RaisingCode.new(root, reachable_code)
             writer = MainSourceWriter.new(root, reachable_code, native_headers, object_moves, raising_code)
-            @result = { "main.cpp" => writer.source, **headers(writer, object_moves), **native_headers.files }
-            @result["objects.hpp"] = writer.objects_header if native_headers.exposed_types.any?
+            @result = { "main.cpp" => writer.source, **headers(writer, object_moves, raising_code.raises?(root)),
+                        **native_headers.files, **objects_headers(writer, native_headers) }
 
             self
           end
 
           private
 
-          def headers(writer, object_moves)
+          def headers(writer, object_moves, raising)
             { "nilable.hpp" => NILABLE_HEADER, "exception.hpp" => EXCEPTION_HEADER,
               "array.hpp" => (format(ARRAY_HEADER, array_parts(object_moves)) if writer.arrays?),
               "string.hpp" => (format(STRING_HEADER, string_parts(object_moves)) if writer.strings?),
               "symbol_table.hpp" => (SYMBOL_TABLE_HEADER if writer.symbols?),
               "proc.hpp" => (PROC_HEADER if writer.procs?),
-              "moving.hpp" => (format(MOVING_HEADER, holder_parts(object_moves)) if object_moves.any?) }.compact
+              "moving.hpp" => (moving_header(object_moves, raising) if object_moves.any?) }.compact
           end
 
-          def holder_parts(object_moves) = object_moves.holders.any? ? MOVING_HOLDERS : { holders: "", detaching: "" }
+          def moving_header(object_moves, raising)
+            parts = object_moves.holders.any? ? MOVING_HOLDERS : { holders: "", detaching: "" }
+            format(MOVING_HEADER, raising:, **parts)
+          end
+
+          def objects_headers(writer, native_headers)
+            native_headers.exposed_types.any? ? { "objects.hpp" => writer.objects_header } : {}
+          end
 
           def string_parts(object_moves)
             return MOVABLE_STRING if object_moves.movable?(:String)

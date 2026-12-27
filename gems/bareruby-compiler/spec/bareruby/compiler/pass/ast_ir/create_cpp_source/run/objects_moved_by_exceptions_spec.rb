@@ -511,5 +511,91 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("b012\n") }
     end
+
+    context "with an exception whose message a loop joins before a recursive method raises it" do
+      let(:program_text) { <<~'RUBY' }
+        def go(n)
+          message = "m"
+          i = 0
+          while i < n
+            message = "#{message}x"
+            i = i + 1
+          end
+          raise(message)
+        end
+        def deep(n)
+          go(3) if n == 0
+          deep(n - 1) if n < 9
+          nil
+        end
+        begin
+          deep(4)
+        rescue RuntimeError => e
+          show(e.message || "")
+        end
+        begin
+          go(6)
+        rescue RuntimeError => e
+          show(e.message || "")
+        end
+      RUBY
+
+      it { is_expected.to eq("mxxx\nmxxxxxx\n") }
+    end
+
+    context "with a loop that keeps the exceptions that it creates in a list" do
+      let(:program_text) { <<~'RUBY' }
+        class Entry
+          attr_reader :error, :older
+          def initialize(error, older)
+            @error = error
+            @older = older
+          end
+        end
+        class Log
+          attr_accessor :last
+        end
+        def fill(log, n)
+          i = 0
+          while i < n
+            error = StandardError.new("e#{i}")
+            log.last = Entry.new(error, log.last)
+            i = i + 1
+          end
+          nil
+        end
+        log = Log.new
+        fill(log, 4)
+        overwrite(9)
+        entry = log.last
+        while entry
+          error = entry.error
+          show(error.message || "") if error
+          entry = entry.older
+        end
+      RUBY
+
+      it { is_expected.to eq("e3\ne2\ne1\ne0\n") }
+    end
+
+    context "with loops that make more exceptions than their memory has room for" do
+      let(:program_text) { <<~'RUBY' }
+        i = 0
+        while i < 9
+          j = 0
+          while j < 9
+            begin
+              raise("e#{i}#{j}")
+            rescue RuntimeError => e
+              show(e.message || "") if j == i
+            end
+            j = j + 1
+          end
+          i = i + 1
+        end
+      RUBY
+
+      it { is_expected.to eq("e00\ne11\ne22\ne33\ne44\ne55\ne66\ne77\ne88\n") }
+    end
   end
 end

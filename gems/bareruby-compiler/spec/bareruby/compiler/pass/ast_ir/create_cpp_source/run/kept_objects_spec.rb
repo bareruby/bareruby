@@ -65,6 +65,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         #include <initializer_list>
         #include <type_traits>
         #include <utility>
+        #include "exception.hpp"
         namespace BareRuby::moving {
         struct Room;
         struct Region {
@@ -73,6 +74,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           template <typename T>
           Region(const T* region) : start{region}, size{sizeof(T)} {}
           Region(const Room& room);
+          Region(const void* first, std::size_t length) : start{first}, size{length} {}
           bool contains(const void* object) const {
             return reinterpret_cast<std::uintptr_t>(object) - reinterpret_cast<std::uintptr_t>(start) < size;
           }
@@ -96,6 +98,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         T* chosen(std::initializer_list<T*> regions, std::size_t choice) {
           return regions.begin()[choice];
         }
+        // A program that raises nothing takes no memory for exceptions.
+        inline constexpr bool raising = false;
+        inline bool raised(const void* object) { return raising && Region{&exception_area}.contains(object); }
+        inline Region raised_after(std::size_t top) {
+          return raising ? Region{&exception_area[top], exception_top - top} : Region{nullptr, 0};
+        }
         struct Record;
         struct Movable {
           Record* record{};
@@ -118,6 +126,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           Record* first{};
           Record* last{};
           std::size_t size{};
+          std::size_t contents{};
           std::size_t start{};
         };
         inline Moving current{};
@@ -129,7 +138,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           void* start{};
           std::size_t size{};
           std::size_t capacity{};
-          bool small(std::size_t needed = current.size) { return (size = needed) > capacity; }
+          bool small(std::size_t needed = current.size + current.contents) { return (size = needed) > capacity; }
           // The stack grows toward the objects that wait in the unused memory.
           std::size_t grow() {
             capacity = size > 2 * capacity ? size : 2 * capacity;
@@ -204,31 +213,55 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           run_all(Step::visit);
           (visit(roots), ...);
         }
+        // The bytes of a string follow it in the records, and move without it when the string itself stays.
+        inline bool alone(const Record& record, const Record* previous) {
+          return record.run == run_bytes && previous->size == 0;
+        }
         template <typename... Roots>
         void leave(std::initializer_list<Region> regions, Roots&&... roots) {
-          current = {regions, true, nullptr, nullptr, 0, reverse_top};
+          current = {regions, true, nullptr, nullptr, 0, 0, reverse_top};
           (visit(roots), ...);
           run_all(Step::visit);
           current.collecting = false;
-          for (Record* record = current.first; record != nullptr; record = record->next) {
+          const Record* previous = nullptr;
+          for (Record* record = current.first; record != nullptr; previous = std::exchange(record, record->next)) {
             if (record->size == 0) continue;
+            if (!alone(*record, previous)) current.size += aligned(record->size);
+            else if (!raised(previous->object)) current.contents += aligned(record->size);
             record->place = reserve(record->size);
-            current.size += aligned(record->size);
           }
           copy_all(roots...);
         }
-        template <typename... Roots>
-        void receive(Room& room, Roots&&... roots) {
+        // Bytes that move alone go to the memory where their string is.
+        inline void place_all(Room& room, bool raising) {
           auto* place = static_cast<unsigned char*>(room.start);
-          for (Record* record = current.first; record != nullptr; record = record->next) {
+          const Record* previous = nullptr;
+          for (Record* record = current.first; record != nullptr; previous = std::exchange(record, record->next)) {
             if (record->size == 0) continue;
-            record->place = place;
-            place += aligned(record->size);
+            if (alone(*record, previous) ? raised(previous->object) : raising) {
+              std::size_t alignment = record->run == run_bytes ? 1 : alignof(std::max_align_t);
+              record->place = allocate_exception_bytes(record->size, alignment);
+            } else {
+              record->place = place;
+              place += aligned(record->size);
+            }
           }
+        }
+        template <typename... Roots>
+        void receive_all(Room& room, bool raising, Roots&... roots) {
+          place_all(room, raising);
           copy_all(roots...);
           run_all(Step::finish);
           reverse_top = current.start;
           current = {};
+        }
+        template <typename... Roots>
+        void receive(Room& room, Roots&&... roots) {
+          receive_all(room, false, roots...);
+        }
+        template <typename... Roots>
+        void receive_raised(Room& room, Roots&&... roots) {
+          receive_all(room, true, roots...);
         }
         }
       CPP
@@ -3283,21 +3316,30 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
                 }
               }
               kept_27 = ::BareRuby::aot::kept_8;
+              const std::size_t top_38 = ::BareRuby::exception_top;
               while (kept_27 != nullptr) {
-                const std::size_t top_38 = ::BareRuby::exception_top;
-                ::BareRuby::aot::NoMethodError_1* region_33 = \
+                try {
+                  ::BareRuby::aot::NoMethodError_1* region_33 = \
         ::BareRuby::allocate_exception<::BareRuby::aot::NoMethodError_1>();
-                ::BareRuby::aot::NoMethodError_1* region_34 = \
+                  ::BareRuby::aot::NoMethodError_1* region_34 = \
         ::BareRuby::allocate_exception<::BareRuby::aot::NoMethodError_1>();
-                ::BareRuby::Object::show(((left_36 = (arg_35 = kept_27, (arg_35 != nullptr ? static_cast<void>(0) : \
+                  ::BareRuby::Object::show(((left_36 = (arg_35 = kept_27, (arg_35 != nullptr ? static_cast<void>(0) : \
         ::BareRuby::aot::fail_NoMethodError_2(region_33)), ::BareRuby::aot::code_3(arg_35))).present ? left_36.value : \
         0));
-                kept_27 = (arg_37 = kept_27, (arg_37 != nullptr ? static_cast<void>(0) : \
+                  kept_27 = (arg_37 = kept_27, (arg_37 != nullptr ? static_cast<void>(0) : \
         ::BareRuby::aot::fail_NoMethodError_2(region_34)), ::BareRuby::aot::older_4(arg_37));
-                ::BareRuby::exception_top = top_38;
-                ::BareRuby::moving::leave({region_39, region_33, region_34}, &::BareRuby::aot::storages_9, kept_27);
-                if (region_39.small()) region_39.start = __builtin_alloca(region_39.grow());
-                ::BareRuby::moving::receive(region_39, &::BareRuby::aot::storages_9, kept_27);
+                  ::BareRuby::moving::leave({region_39, ::BareRuby::moving::raised_after(top_38)}, \
+        &::BareRuby::aot::storages_9, kept_27);
+                  ::BareRuby::exception_top = top_38;
+                  if (region_39.small()) region_39.start = __builtin_alloca(region_39.grow());
+                  ::BareRuby::moving::receive(region_39, &::BareRuby::aot::storages_9, kept_27);
+                } catch (...) {
+                  ::BareRuby::moving::leave({region_39, ::BareRuby::moving::raised_after(top_38)}, \
+        &::BareRuby::aot::storages_9, kept_27);
+                  if (region_39.small()) region_39.start = __builtin_alloca(region_39.grow());
+                  ::BareRuby::moving::receive(region_39, &::BareRuby::aot::storages_9, kept_27);
+                  throw;
+                }
               }
             }
           } catch (...) {

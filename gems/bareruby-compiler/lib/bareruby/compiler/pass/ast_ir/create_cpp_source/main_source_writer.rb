@@ -114,6 +114,7 @@ module BareRuby
               @rooms = []
               @contents = {}.compare_by_identity
               @declared = {}.compare_by_identity
+              @tops = {}.compare_by_identity
               @frame_regions = nil
               @loops = []
               @areas = []
@@ -830,11 +831,11 @@ module BareRuby
 
             # Each function of one block writes the same nodes, so the names that it gives them are forgotten after it.
             def with_own_names
-              outer = [@names, @region_pointers, @contents, @declared]
-              @names, @region_pointers, @contents, @declared = outer.map(&:dup)
+              outer = [@names, @region_pointers, @contents, @declared, @tops]
+              @names, @region_pointers, @contents, @declared, @tops = outer.map(&:dup)
               yield
             ensure
-              @names, @region_pointers, @contents, @declared = outer
+              @names, @region_pointers, @contents, @declared, @tops = outer
             end
 
             def block_parameter_names(literal, binding)
@@ -914,7 +915,7 @@ module BareRuby
               roomed_lines("  ") do
                 scope_lines(definition.body.after, variables, "  ") do
                   lines = yield return_destination(definition)
-                  [*frame_lines(definition), *lines]
+                  [*owner_top_lines(definition, "  "), *frame_lines(definition), *lines]
                 end
               end
             ensure
@@ -1050,13 +1051,17 @@ module BareRuby
             # The regions of a chain are taken when the chain starts and given back on every way out of it other than an
             # exception, which still needs them. A chain that also puts a part of an outer object there keeps them.
             def area_lines(terminal, destination, completed, indent)
-              regions = name_regions(exception_regions(terminal))
+              regions = exception_regions(terminal)
               return leaving_lines(nil, destination, completed, indent) { yield it } if regions.empty?
 
-              area = terminal unless terminal.keeps_exception_region
+              regions = name_regions(regions.select(&:type))
+              area = terminal unless terminal.keeps_exception_region || packs_exceptions?(terminal)
               lines = within_area(area) { leaving_lines(area, destination, completed, indent) { yield it } }
               [*top_lines(terminal, indent), *regions.map { "#{indent}#{allocation(it)}" }, *lines]
             end
+
+            # The end of a run first moves what the program still keeps, and then gives back the rest.
+            def packs_exceptions?(terminal) = loop?(terminal.parent) && packs_raised?(terminal.parent)
 
             def within_area(area)
               @areas.push(area) if area
@@ -1101,15 +1106,28 @@ module BareRuby
 
               places = @loops.flat_map { |node, regions, chain| left_places(node, regions, chain) }
               places.concat(left_places(@method, moved_regions(@method), nil))
-              roots = [*held_root(held), *root_codes(@object_moves.moves(@method)), *place_codes(passed_strings)]
+              roots = [*moved_roots(@method, held), *place_codes(passed_strings)]
               ["#{indent}#{leaving_code(places.uniq, roots)};"]
             end
 
             # The memory that ends, or that the next run writes to. A string whose bytes move alone stays in its place.
             def left_places(owner, regions, chain)
-              whole = regions.select { it.type.nil? || moves_whole?(owner, it) }
+              whole = regions.reject { exception_kind?(it) }.select { it.type.nil? || moves_whole?(owner, it) }
               places = [*place_codes(whole), *string_rooms(owner, chain)]
-              owner.equal?(@method) ? places : [*places, string_room(owner)].uniq
+              places << string_room(owner) unless owner.equal?(@method)
+              places << "::BareRuby::moving::raised_after(#{owner_top(owner)})" if packs_raised?(owner)
+              places.uniq
+            end
+
+            # The owner moves objects that are in the area of the exceptions.
+            def packs_raised?(owner) = moved_regions(owner).any? { exception_kind?(it) }
+
+            def exception_kind?(region) = region.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
+
+            def owner_top(owner) = @tops[owner] ||= numbered("top")
+
+            def owner_top_lines(owner, indent)
+              @tops.key?(owner) ? ["#{indent}const std::size_t #{@tops[owner]} = ::BareRuby::exception_top;"] : []
             end
 
             def moves_whole?(owner, region)
@@ -1124,7 +1142,7 @@ module BareRuby
             def string_rooms(owner, chain)
               makers = @object_moves.string_makers(owner).select { @reachable_code.visited?(it) }
               makers.select! { inside_chain?(it, chain) } if chain
-              makers.map { string_room(it) }
+              makers.filter_map { string_room(it) }
             end
 
             def inside_chain?(node, terminal)
@@ -1136,10 +1154,14 @@ module BareRuby
 
             # The room for the bytes that a node makes or receives.
             def string_room(node)
-              return content_room(node) if node.is_a?(Compiler::ASTIR::BareRubyAST::InterpolatedStringNode)
+              if node.is_a?(Compiler::ASTIR::BareRubyAST::InterpolatedStringNode)
+                return exception_kind?(node.region) ? nil : content_room(node)
+              end
 
-              node.received_region ? region_code(node.received_region) : content_room(node)
+              receives_in_room?(node) ? region_code(node.received_region) : content_room(node)
             end
+
+            def receives_in_room?(node) = !node.received_region.nil? && !exception_kind?(node.received_region)
 
             def content_room(node) = @contents[node] ||= new_room("contents")
 
@@ -1174,9 +1196,9 @@ module BareRuby
             def escape_lines(owner, indent)
               return returned_move_lines(nil, indent) if owner.equal?(@method)
 
-              # The exception still needs its area, so the objects in that area stay there.
-              regions = moved_regions(owner).grep_v(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
-              packing_lines(owner, regions, nil, nil, indent)
+              # The exception still needs its area.
+              regions = moved_regions(owner)
+              packs?(owner, regions, nil) ? packed_lines(owner, regions, nil, moved_roots(owner, nil), indent) : []
             end
 
             # The lines for the exception run before it goes on to the caller.
@@ -1185,6 +1207,8 @@ module BareRuby
               ["#{indent}try {", *lines, "#{indent}} catch (...) {", *leaving, "#{indent}  throw;", "#{indent}}"]
             end
 
+            def moved_roots(owner, held) = [*held_root(held), *root_codes(@object_moves.moves(owner))]
+
             def held_root(held) = (held[1] if held && visited?(held.last))
 
             def leaving_code(places, roots)
@@ -1192,9 +1216,11 @@ module BareRuby
             end
 
             def receiving_lines(node, roots, indent)
-              name = node.received_region ? region_code(node.received_region) : content_room(node)
-              ["#{indent}if (#{name}.small()) #{name}.start = __builtin_alloca(#{name}.grow());",
-               "#{indent}::BareRuby::moving::receive(#{[name, *roots].join(", ")});"]
+              name = receives_in_room?(node) ? region_code(node.received_region) : content_room(node)
+              raising = exception_kind?(node.received_region)
+              small = "small(#{"::BareRuby::moving::current.contents" if raising})"
+              ["#{indent}if (#{name}.#{small}) #{name}.start = __builtin_alloca(#{name}.grow());",
+               "#{indent}::BareRuby::moving::receive#{"_raised" if raising}(#{[name, *roots].join(", ")});"]
             end
 
             # The callee moves its objects also when an exception leaves it.
@@ -1222,7 +1248,7 @@ module BareRuby
             end
 
             def exception_region?(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode) && @used_regions.key?(node)
+              exception_kind?(node) && (node.type.nil? || @used_regions.key?(node))
             end
 
             def used_regions
@@ -1599,6 +1625,11 @@ module BareRuby
             # statements is also tested there, since those statements run again before every test.
             def loop_lines(node, destination, indent)
               @destinations[node] = destination
+              lines = looping_lines(node, destination, indent)
+              [*owner_top_lines(node, indent), *lines]
+            end
+
+            def looping_lines(node, destination, indent)
               return endless_loop_lines(node, indent) unless completes?(node.predicate)
               return idle_loop_lines(node, destination, indent) if idle_loop?(node)
 
@@ -1668,18 +1699,25 @@ module BareRuby
             # The next run writes new objects into the regions of the loop, so the objects that are still read move to a
             # room before that.
             def packing_lines(node, regions, chain, held, indent)
-              left = regions.any? { inside?(it, node) && !it.equal?(node.received_region) }
-              return [] unless left || string_rooms(node, chain).any?
+              return [] unless packs?(node, regions, chain)
 
-              roots = [*held_root(held), *root_codes(@object_moves.moves(node))]
-              leaving = leaving_code(left_places(node, regions, chain), roots)
-              ["#{indent}#{leaving};", *receiving_lines(node, roots, indent),
-               *forgetting_lines(node, regions, indent)]
+              freeing = "#{indent}::BareRuby::exception_top = #{owner_top(node)};" if packs_raised?(node)
+              leaving, *receiving = packed_lines(node, regions, chain, moved_roots(node, held), indent)
+              [leaving, *freeing, *receiving]
+            end
+
+            def packs?(node, regions, chain)
+              regions.any? { inside?(it, node) && !it.equal?(node.received_region) } || string_rooms(node, chain).any?
+            end
+
+            def packed_lines(node, regions, chain, roots, indent)
+              ["#{indent}#{leaving_code(left_places(node, regions, chain), roots)};",
+               *receiving_lines(node, roots, indent), *forgetting_lines(node, regions, indent)]
             end
 
             # The next run makes a new object in the same place, which is not in the list.
             def forgetting_lines(node, regions, indent)
-              left = regions.select { it.type && inside?(it, node) && @object_moves.holder?(it.type) }
+              left = regions.select { inside?(it, node) && !exception_kind?(it) && @object_moves.holder?(it.type) }
               left.map { "#{indent}::BareRuby::moving::forget(#{region_code(it)}#{".array" if array?(it.type)});" }
             end
 
@@ -2611,8 +2649,8 @@ module BareRuby
             # A chain written inside an expression has no line for the declaration of its region, so the region is
             # declared where the temporaries are.
             def region_code(region)
-              return @names.fetch(region) if region.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
               return room_name(region) unless region.type
+              return @names.fetch(region) if exception_kind?(region)
 
               @temporaries << region_declaration(region) unless @names.key?(region)
               pointer = @region_pointers.key?(region) || region.sub_code_block_name == :region_parameters
@@ -2989,7 +3027,8 @@ module BareRuby
             end
 
             def joined_bytes(node, length)
-              if @object_moves.made_again?(node) || @moved_strings.key?(node.region)
+              raising = exception_kind?(node.region)
+              if !raising && (@object_moves.made_again?(node) || @moved_strings.key?(node.region))
                 room = content_room(node)
                 start = "#{room}.start"
                 return ["if (#{room}.small(#{length})) #{start} = __builtin_alloca(#{room}.grow())", start]
@@ -2997,7 +3036,7 @@ module BareRuby
 
               bytes = numbered("bytes")
               @temporaries << "void* #{bytes}{};"
-              ["#{bytes} = __builtin_alloca(#{length})", bytes]
+              ["#{bytes} = #{raising ? "::BareRuby::allocate_exception_bytes" : "__builtin_alloca"}(#{length})", bytes]
             end
 
             # Ruby makes a string of each part before it evaluates the next one, and joins them after the last one.

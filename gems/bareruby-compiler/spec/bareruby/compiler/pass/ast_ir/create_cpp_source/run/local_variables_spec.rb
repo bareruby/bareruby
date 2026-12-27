@@ -69,6 +69,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           exception_top = start + sizeof(T);
           return new (&exception_area[start]) T{};
         }
+        inline void* allocate_exception_bytes(std::size_t size, std::size_t alignment = 1) {
+          std::size_t start = (exception_top + alignment - 1) / alignment * alignment;
+          if (start > sizeof(exception_area) || size > sizeof(exception_area) - start) std::terminate();
+          exception_top = start + size;
+          return &exception_area[start];
+        }
         struct Handling {
           const void* outer = handled;
           const void* outer_current = current;

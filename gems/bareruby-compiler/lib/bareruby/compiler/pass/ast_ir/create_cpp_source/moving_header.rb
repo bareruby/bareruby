@@ -15,6 +15,7 @@ module BareRuby
             #include <initializer_list>
             #include <type_traits>
             #include <utility>
+            #include "exception.hpp"
             namespace BareRuby::moving {
             struct Room;
             struct Region {
@@ -23,6 +24,7 @@ module BareRuby
               template <typename T>
               Region(const T* region) : start{region}, size{sizeof(T)} {}
               Region(const Room& room);
+              Region(const void* first, std::size_t length) : start{first}, size{length} {}
               bool contains(const void* object) const {
                 return reinterpret_cast<std::uintptr_t>(object) - reinterpret_cast<std::uintptr_t>(start) < size;
               }
@@ -46,6 +48,12 @@ module BareRuby
             T* chosen(std::initializer_list<T*> regions, std::size_t choice) {
               return regions.begin()[choice];
             }
+            // A program that raises nothing takes no memory for exceptions.
+            inline constexpr bool raising = %<raising>s;
+            inline bool raised(const void* object) { return raising && Region{&exception_area}.contains(object); }
+            inline Region raised_after(std::size_t top) {
+              return raising ? Region{&exception_area[top], exception_top - top} : Region{nullptr, 0};
+            }
             struct Record;
             struct Movable {
               Record* record{};
@@ -68,6 +76,7 @@ module BareRuby
               Record* first{};
               Record* last{};
               std::size_t size{};
+              std::size_t contents{};
               std::size_t start{};
             };
             inline Moving current{};
@@ -79,7 +88,7 @@ module BareRuby
               void* start{};
               std::size_t size{};
               std::size_t capacity{};
-              bool small(std::size_t needed = current.size) { return (size = needed) > capacity; }
+              bool small(std::size_t needed = current.size + current.contents) { return (size = needed) > capacity; }
               // The stack grows toward the objects that wait in the unused memory.
               std::size_t grow() {
                 capacity = size > 2 * capacity ? size : 2 * capacity;
@@ -154,31 +163,55 @@ module BareRuby
               run_all(Step::visit);
               (visit(roots), ...);
             }
+            // The bytes of a string follow it in the records, and move without it when the string itself stays.
+            inline bool alone(const Record& record, const Record* previous) {
+              return record.run == run_bytes && previous->size == 0;
+            }
             template <typename... Roots>
             void leave(std::initializer_list<Region> regions, Roots&&... roots) {
-              current = {regions, true, nullptr, nullptr, 0, reverse_top};
+              current = {regions, true, nullptr, nullptr, 0, 0, reverse_top};
               %<detaching>s(visit(roots), ...);
               run_all(Step::visit);
               current.collecting = false;
-              for (Record* record = current.first; record != nullptr; record = record->next) {
+              const Record* previous = nullptr;
+              for (Record* record = current.first; record != nullptr; previous = std::exchange(record, record->next)) {
                 if (record->size == 0) continue;
+                if (!alone(*record, previous)) current.size += aligned(record->size);
+                else if (!raised(previous->object)) current.contents += aligned(record->size);
                 record->place = reserve(record->size);
-                current.size += aligned(record->size);
               }
               copy_all(roots...);
             }
-            template <typename... Roots>
-            void receive(Room& room, Roots&&... roots) {
+            // Bytes that move alone go to the memory where their string is.
+            inline void place_all(Room& room, bool raising) {
               auto* place = static_cast<unsigned char*>(room.start);
-              for (Record* record = current.first; record != nullptr; record = record->next) {
+              const Record* previous = nullptr;
+              for (Record* record = current.first; record != nullptr; previous = std::exchange(record, record->next)) {
                 if (record->size == 0) continue;
-                record->place = place;
-                place += aligned(record->size);
+                if (alone(*record, previous) ? raised(previous->object) : raising) {
+                  std::size_t alignment = record->run == run_bytes ? 1 : alignof(std::max_align_t);
+                  record->place = allocate_exception_bytes(record->size, alignment);
+                } else {
+                  record->place = place;
+                  place += aligned(record->size);
+                }
               }
+            }
+            template <typename... Roots>
+            void receive_all(Room& room, bool raising, Roots&... roots) {
+              place_all(room, raising);
               copy_all(roots...);
               run_all(Step::finish);
               reverse_top = current.start;
               current = {};
+            }
+            template <typename... Roots>
+            void receive(Room& room, Roots&&... roots) {
+              receive_all(room, false, roots...);
+            }
+            template <typename... Roots>
+            void receive_raised(Room& room, Roots&&... roots) {
+              receive_all(room, true, roots...);
             }
             }
           CPP
@@ -194,11 +227,12 @@ module BareRuby
               struct Frame {
                 std::initializer_list<Region> regions{};
                 std::initializer_list<const Room*> rooms{};
+                std::size_t top = exception_top;
                 const Frame* outer = std::exchange(frame, this);
                 bool owns(const void* object) const {
                   for (const Room* room : rooms)
                     if (Region{*room}.contains(object)) return true;
-                  return used(regions, {object});
+                  return used(regions, {object}) || raised_after(top).contains(object);
                 }
                 ~Frame() {
                   frame = outer;
