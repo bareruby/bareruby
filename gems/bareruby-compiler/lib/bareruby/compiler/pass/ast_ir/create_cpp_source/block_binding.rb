@@ -5,16 +5,16 @@ module BareRuby
     module Pass
       module ASTIR
         class CreateCppSource
-          # Tells which arguments of a yield the parameters of one block take.
+          # Tells which arguments of a yield or a Proc call the parameters of one block take.
           class BlockBinding
             # The arguments by the variable that takes each one, and the type of the array whose elements the
             # parameters take instead.
             attr_reader :arguments, :array_type
 
-            def initialize(yield_node, literal)
+            def initialize(call, literal)
               @parameters = nodes(literal.positional_parameters)
               @keywords = nodes(literal.keyword_parameters)
-              passed = nodes(yield_node.arguments)
+              passed = nodes(call.arguments)
               @array_type = destructured_type(passed) if @parameters.size >= 2 || literal.trailing_comma
               @array = passed.first if @array_type
               @arguments = @array ? {}.compare_by_identity : bind(passed)
@@ -29,7 +29,7 @@ module BareRuby
               [*(@parameters unless @array), *@keywords].select { default?(it) }.reject { @arguments.key?(it.variable) }
             end
 
-            # Yields of the same variant call one C++ function.
+            # Calls of the same variant reach one C++ function.
             def variant = @array ? [@array_type] : @arguments.keys
 
             private
