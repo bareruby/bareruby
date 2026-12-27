@@ -603,7 +603,10 @@ module BareRuby
               "std::terminate()"
             end
 
-            def failure_arguments(call) = region_codes(call).values_at(*variables(call.callee.region_parameters))
+            def failure_arguments(call)
+              codes = region_codes(call, (unused_code(call) if @object_moves.candidates(call).any?))
+              codes.values_at(*variables(call.callee.region_parameters))
+            end
 
             def failing_value(class_name, type, node)
               code = failure_code(class_name, node)
@@ -2195,14 +2198,13 @@ module BareRuby
             end
 
             def invocation(node, callee, codes)
-              codes = { **codes, **region_codes(node), **block_codes(node, callee, codes) }
+              codes = { **codes, **region_codes(node, @choices[node]), **block_codes(node, callee, codes) }
               arguments = parameter_variables(callee).map { codes.fetch(it) { @names.fetch(@self_variable) } }
               function = native?(callee) ? @native_headers.function_name(callee) : "::BareRuby::aot::#{@names.fetch(callee)}"
               "#{function}(#{arguments.join(", ")})"
             end
 
-            def region_codes(node)
-              choice = @choices[node]
+            def region_codes(node, choice = nil)
               regions = chain(node.region_arguments).group_by(&:parameter)
               regions.transform_values do |arguments|
                 codes = arguments.map { region_code(it.region) }
@@ -3068,9 +3070,13 @@ module BareRuby
             def choice_line(node, indent)
               name = @choices[node] = numbered("choice")
               @temporaries << "std::size_t #{name}{};"
+              "#{indent}#{name} = #{unused_code(node)};"
+            end
+
+            def unused_code(node)
               candidates = @object_moves.candidates(node).map { |set| "{#{set.map { region_code(it) }.join(", ")}}" }
               objects = chain(node.region_holders).flat_map { holder_codes(it) }.uniq
-              "#{indent}#{name} = ::BareRuby::moving::unused({#{candidates.join(", ")}}, {#{objects.join(", ")}});"
+              "::BareRuby::moving::unused({#{candidates.join(", ")}}, {#{objects.join(", ")}})"
             end
 
             # A constant or a class variable has a storage in each class that Ruby may find it in.
