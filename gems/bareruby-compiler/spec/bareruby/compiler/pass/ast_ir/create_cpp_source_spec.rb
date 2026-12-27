@@ -21865,5 +21865,212 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("3\n0\n0\n4\n5\n") }
     end
+
+    context "with interpolated values whose to_s stores the objects that a recursive method creates" do
+      let(:source) { <<~'RUBY' }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { text: String }
+          Primitive.native_def :print, function: :print, returns: nil, parameters: { value: Int }
+        end
+        class String
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Integer
+          Primitive.native_def :-, function: :minus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :==, function: :same, returns: Bool, parameters: { self: Int, other: Int }
+        end
+        class Link
+          attr_reader :value, :older
+          def initialize(value, older)
+            @value = value
+            @older = older
+          end
+        end
+        class Tag
+          def initialize(count) = @count = count
+          def add(count)
+            return nil if count == 0
+            $links = Link.new(count, $links)
+            add(count - 1)
+          end
+          def to_s
+            add(@count)
+            "tag"
+          end
+        end
+        $links = nil
+        show("#{Tag.new(3)} #{Tag.new(2)}")
+        link = $links
+        while link
+          print(link.value)
+          link = link.older
+        end
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include <exception>
+        #include "nilable.hpp"
+        #include "string.hpp"
+        #include "moving.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        const ::BareRuby::String string_38{"tag", 3};
+        const ::BareRuby::String string_47{" ", 1};
+        }
+
+        namespace BareRuby::aot {
+        struct Tag_1;
+        struct Link_2;
+        struct Object {};
+        struct Tag_1 {
+          ::BareRuby::Nilable<int32_t> count{};
+        };
+        struct Link_2 : ::BareRuby::moving::Movable {
+          ::BareRuby::Nilable<int32_t> value{};
+          ::BareRuby::aot::Link_2* older{};
+        };
+        ::BareRuby::aot::Link_2* links_11{};
+        void visit_references(Link_2& object) {
+          ::BareRuby::moving::visit(object.older);
+        }
+        struct Storages_12 : ::BareRuby::moving::Movable {} storages_12{};
+        void visit_references(Storages_12&) {
+          ::BareRuby::moving::visit(links_11);
+        }
+        ::BareRuby::aot::Tag_1* new_3(::BareRuby::aot::Tag_1*, int32_t);
+        ::BareRuby::aot::Link_2* new_4(::BareRuby::aot::Link_2*, ::BareRuby::Nilable<int32_t>, \
+        ::BareRuby::aot::Link_2*);
+        ::BareRuby::Nilable<int32_t> value_5(::BareRuby::aot::Link_2*);
+        ::BareRuby::aot::Link_2* older_6(::BareRuby::aot::Link_2*);
+        ::BareRuby::aot::Link_2* initialize_7(::BareRuby::aot::Link_2*, ::BareRuby::Nilable<int32_t>, \
+        ::BareRuby::aot::Link_2*);
+        int32_t initialize_8(::BareRuby::aot::Tag_1*, int32_t);
+        void add_9(::BareRuby::aot::Tag_1*, ::BareRuby::Nilable<int32_t>);
+        ::BareRuby::String* to_s_10(::BareRuby::aot::Tag_1*);
+        ::BareRuby::aot::Tag_1* new_3(::BareRuby::aot::Tag_1* region_13, int32_t forwarded_14) {
+          *region_13 = ::BareRuby::aot::Tag_1{};
+          ::BareRuby::aot::initialize_8(region_13, forwarded_14);
+          return region_13;
+        }
+        ::BareRuby::aot::Link_2* new_4(::BareRuby::aot::Link_2* region_15, ::BareRuby::Nilable<int32_t> forwarded_16, \
+        ::BareRuby::aot::Link_2* forwarded_17) {
+          ::BareRuby::Nilable<int32_t> arg_18{};
+          ::BareRuby::aot::Link_2* arg_19{};
+          arg_18 = forwarded_16;
+          arg_19 = forwarded_17;
+          *region_15 = ::BareRuby::aot::Link_2{};
+          ::BareRuby::aot::initialize_7(region_15, arg_18, arg_19);
+          return region_15;
+        }
+        ::BareRuby::Nilable<int32_t> value_5(::BareRuby::aot::Link_2* self_20) {
+          return self_20->value;
+        }
+        ::BareRuby::aot::Link_2* older_6(::BareRuby::aot::Link_2* self_21) {
+          return self_21->older;
+        }
+        ::BareRuby::aot::Link_2* initialize_7(::BareRuby::aot::Link_2* self_22, ::BareRuby::Nilable<int32_t> value_23, \
+        ::BareRuby::aot::Link_2* older_24) {
+          self_22->value = value_23;
+          return (self_22->older = older_24);
+        }
+        int32_t initialize_8(::BareRuby::aot::Tag_1* self_25, int32_t count_26) {
+          return (self_25->count = ::BareRuby::Nilable<int32_t>{true, count_26}).value;
+        }
+        void add_9(::BareRuby::aot::Tag_1* self_27, ::BareRuby::Nilable<int32_t> count_28) {
+          ::BareRuby::moving::Room region_31{};
+          ::BareRuby::Nilable<int32_t> arg_30{};
+          ::BareRuby::Nilable<int32_t> arg_32{};
+          ::BareRuby::aot::Link_2* arg_33{};
+          ::BareRuby::Nilable<int32_t> arg_34{};
+          ::BareRuby::aot::Link_2 region_29{};
+          if ((arg_30 = count_28, (arg_30.present ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::Integer::same(arg_30.value, 0))) {
+            ::BareRuby::moving::leave({&region_29, region_31}, &::BareRuby::aot::storages_12);
+            return;
+          }
+          links_11 = (arg_32 = count_28, arg_33 = links_11, ::BareRuby::aot::new_4(&region_29, arg_32, arg_33));
+          ::BareRuby::aot::add_9(self_27, ::BareRuby::Nilable<int32_t>{true, (arg_34 = count_28, (arg_34.present ? \
+        static_cast<void>(0) : std::terminate()), ::BareRuby::Integer::minus(arg_34.value, 1))});
+          if (region_31.small()) region_31.start = __builtin_alloca(region_31.grow());
+          ::BareRuby::moving::receive(region_31);
+          ::BareRuby::moving::leave({&region_29, region_31}, &::BareRuby::aot::storages_12);
+          return;
+        }
+        ::BareRuby::String* to_s_10(::BareRuby::aot::Tag_1* self_35) {
+          ::BareRuby::moving::Room region_37{};
+          ::BareRuby::String* value_36{};
+          ::BareRuby::aot::add_9(self_35, self_35->count);
+          if (region_37.small()) region_37.start = __builtin_alloca(region_37.grow());
+          ::BareRuby::moving::receive(region_37);
+          value_36 = const_cast<::BareRuby::String*>(&::BareRuby::aot::string_38);
+          ::BareRuby::moving::leave({region_37}, &::BareRuby::aot::storages_12);
+          return value_36;
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::moving::Room region_46{};
+            ::BareRuby::moving::Room region_51{};
+            ::BareRuby::aot::Object* self_39{&main_object};
+            ::BareRuby::aot::Link_2* link_40{};
+            ::BareRuby::String* arg_42{};
+            ::BareRuby::aot::Tag_1* value_43{};
+            ::BareRuby::aot::Tag_1 region_44{};
+            ::BareRuby::String* text_45{};
+            ::BareRuby::aot::Tag_1* value_48{};
+            ::BareRuby::aot::Tag_1 region_49{};
+            ::BareRuby::String* text_50{};
+            std::array<const ::BareRuby::String*, 3> parts_52{};
+            void* bytes_53{};
+            ::BareRuby::aot::Link_2* arg_54{};
+            ::BareRuby::Nilable<int32_t> arg_55{};
+            ::BareRuby::aot::Link_2* arg_56{};
+            ::BareRuby::String region_41{};
+            ::BareRuby::aot::links_11 = nullptr;
+            value_43 = ::BareRuby::aot::new_3(&region_44, 3);
+            text_45 = ::BareRuby::aot::to_s_10(value_43);
+            if (region_46.small()) region_46.start = __builtin_alloca(region_46.grow());
+            ::BareRuby::moving::receive(region_46);
+            value_48 = ::BareRuby::aot::new_3(&region_49, 2);
+            text_50 = ::BareRuby::aot::to_s_10(value_48);
+            if (region_51.small()) region_51.start = __builtin_alloca(region_51.grow());
+            ::BareRuby::moving::receive(region_51);
+            parts_52 = {text_45, &::BareRuby::aot::string_47, text_50};
+            bytes_53 = __builtin_alloca(::BareRuby::joined_length(parts_52));
+            region_41 = ::BareRuby::join(parts_52, bytes_53);
+            arg_42 = &region_41;
+            ::BareRuby::Object::show(arg_42);
+            link_40 = ::BareRuby::aot::links_11;
+            while (link_40 != nullptr) {
+              (arg_55 = (arg_54 = link_40, (arg_54 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::value_5(arg_54)), (arg_55.present ? \
+        static_cast<void>(::BareRuby::Object::print(arg_55.value)) : std::terminate()));
+              link_40 = (arg_56 = link_40, (arg_56 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::older_6(arg_56));
+            }
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(BareRuby::String* text) { std::printf("%.*s\\n", text->length, text->bytes); }
+        void BareRuby::Object::print(int32_t value) { std::printf("%d\\n", value); }
+        int32_t BareRuby::Integer::minus(int32_t value, int32_t other) { return value - other; }
+        bool BareRuby::Integer::same(int32_t value, int32_t other) { return value == other; }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("tag tag\n1\n2\n1\n2\n3\n") }
+    end
   end
 end

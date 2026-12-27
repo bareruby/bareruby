@@ -2647,7 +2647,8 @@ module BareRuby
 
             def converted_operand(part, value, lines, indent)
               text = temporary(part, :String, "text") if @reachable_code.completes?(part)
-              [[*lines, "#{indent}#{"#{text} = " if text}#{text_code(part, value)};"], text]
+              receiving = receiving_lines(part.received_region, [], indent) if text && part.received_region
+              [[*lines, "#{indent}#{"#{text} = " if text}#{text_code(part, value)};", *receiving], text]
             end
 
             def text_code(part, value)
