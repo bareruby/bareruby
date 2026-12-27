@@ -417,5 +417,99 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("a1\na1b2\n") }
     end
+
+    context "with a loop that raises after it stored objects" do
+      let(:program_text) { <<~'RUBY' }
+        def run(holder)
+          i = 0
+          while true
+            holder.list = Node.new("#{i}", holder.list)
+            raise("x") if i == 3
+            i = i + 1
+          end
+        end
+        holder = Holder.new
+        begin
+          run(holder)
+        rescue RuntimeError
+          overwrite(9)
+        end
+        show_list(holder.list)
+      RUBY
+
+      it { is_expected.to eq("3\n2\n1\n0\n") }
+    end
+
+    context "with a loop whose condition raises after it stored a string" do
+      let(:program_text) { <<~'RUBY' }
+        def more?(holder, i)
+          raise("x") if i == 4
+          true
+        end
+        holder = Holder.new
+        i = 0
+        begin
+          while (holder.name = "#{holder.name || ""}#{i}"; more?(holder, i))
+            i = i + 1
+          end
+        rescue RuntimeError
+          overwrite(9)
+        end
+        show(holder.name || "")
+      RUBY
+
+      it { is_expected.to eq("01234\n") }
+    end
+
+    context "with two loops that an exception leaves while a variable outside the begin keeps the objects" do
+      let(:program_text) { <<~'RUBY' }
+        node = nil
+        i = 0
+        begin
+          while true
+            j = 0
+            while j < 3
+              node = Node.new("b#{i}#{j}", node)
+              j = j + 1
+              raise("x") if i == 1 if j == 3
+            end
+            i = i + 1
+          end
+        rescue RuntimeError
+          overwrite(9)
+        end
+        show_list(node)
+      RUBY
+
+      it { is_expected.to eq("b12\nb11\nb10\nb02\nb01\nb00\n") }
+    end
+
+    context "with a loop in a block that raises after it joined strings" do
+      let(:program_text) { <<~'RUBY' }
+        class Runner
+          def run
+            @running = true
+            yield("b")
+          end
+        end
+        Runner.new.run do |text|
+          name = text
+          i = 0
+          begin
+            while true
+              name = "#{name}#{i}"
+              raise("x") if i == 2
+              i = i + 1
+            end
+          rescue RuntimeError
+            overwrite(9)
+          end
+          show(name)
+          nil
+        end
+      RUBY
+
+      it { is_expected.to eq("b012\n") }
+    end
   end
 end

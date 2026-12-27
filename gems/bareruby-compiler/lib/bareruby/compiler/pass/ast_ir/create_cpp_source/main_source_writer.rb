@@ -817,18 +817,24 @@ module BareRuby
 
             def block_name(literal, binding) = @block_names.fetch(literal).fetch(binding.variant)
 
-            # Each function of one block writes the same nodes, so the names that it gives them are forgotten after it.
             def block_function_lines(literal, binding)
-              outer = [@names, @region_pointers, @contents]
-              @names, @region_pointers, @contents = outer.map(&:dup)
-              @areas = []
-              @method = nil
-              names = block_parameter_names(literal, binding)
-              parameters = block_parameter_types(literal, binding).zip(names).map { it.join(" ") }
-              lines = block_body_lines(literal, binding, names.last)
-              ["#{function_header(literal, parameters, block_name(literal, binding))} {", *lines, "}"]
+              with_own_names do
+                @areas = []
+                @method = nil
+                names = block_parameter_names(literal, binding)
+                parameters = block_parameter_types(literal, binding).zip(names).map { it.join(" ") }
+                lines = block_body_lines(literal, binding, names.last)
+                ["#{function_header(literal, parameters, block_name(literal, binding))} {", *lines, "}"]
+              end
+            end
+
+            # Each function of one block writes the same nodes, so the names that it gives them are forgotten after it.
+            def with_own_names
+              outer = [@names, @region_pointers, @contents, @declared]
+              @names, @region_pointers, @contents, @declared = outer.map(&:dup)
+              yield
             ensure
-              @names, @region_pointers, @contents = outer
+              @names, @region_pointers, @contents, @declared = outer
             end
 
             def block_parameter_names(literal, binding)
@@ -952,7 +958,7 @@ module BareRuby
               return omitted_lines(omitted, body, &) unless omitted.all? { completes?(it.value) }
 
               area_lines(body, destination, completes?(body), "  ") do |held|
-                run_lines(@method, body, "  ") do
+                run_lines(@method, [body], "  ") do
                   body_statement_lines(body, held, "  ") { parameter_lines(omitted, &) }
                 end
               end
@@ -967,7 +973,7 @@ module BareRuby
             def omitted_lines(omitted, body, &)
               stop = omitted.index { !completes?(it.value) }
               area_lines(body, nil, false, "  ") do
-                run_lines(@method, body, "  ") do
+                run_lines(@method, [body], "  ") do
                   [*opening_lines(body, "  "), *parameter_lines(omitted.take(stop + 1), &)]
                 end
               end
@@ -1153,13 +1159,24 @@ module BareRuby
               end
             end
 
-            # An exception that leaves the lines of the block first moves the objects that the owner still keeps.
-            def run_lines(owner, terminal, indent)
+            # An exception that leaves the lines of the block first moves the objects that the owner still keeps. The
+            # clause for it reads the regions of the terminals too, so C++ declares them before the lines.
+            def run_lines(owner, terminals, indent)
               return yield unless owner && @object_moves.moves(owner).any? && @raising_code.raises?(owner)
 
-              regions = region_lines(terminal, indent)
-              variables(terminal).each { @declared[it] = true }
-              [*regions, *caught_lines(yield, returned_move_lines(nil, indent), indent)]
+              regions = terminals.flat_map { region_lines(it, indent) }
+              terminals.flat_map { variables(it) }.each { @declared[it] = true }
+              lines = yield
+              leaving = escape_lines(owner, indent)
+              [*regions, *(leaving.empty? ? lines : caught_lines(lines, leaving, indent))]
+            end
+
+            def escape_lines(owner, indent)
+              return returned_move_lines(nil, indent) if owner.equal?(@method)
+
+              # The exception still needs its area, so the objects in that area stay there.
+              regions = moved_regions(owner).grep_v(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
+              packing_lines(owner, regions, nil, nil, indent)
             end
 
             # The lines for the exception run before it goes on to the caller.
@@ -1590,23 +1607,32 @@ module BareRuby
 
             # A condition that does not complete leaves the loop only by a jump in it.
             def endless_loop_lines(node, indent)
-              lines = inside_loop(node, tested_regions(node), node.predicate) do
-                body_lines(node.predicate, nil, "#{indent}  ")
+              lines = run_lines(node, [node.predicate], "#{indent}  ") do
+                inside_loop(node, tested_regions(node), node.predicate) do
+                  body_lines(node.predicate, nil, "#{indent}  ")
+                end
               end
               ["#{indent}while (true) {", *lines, "#{indent}}"]
             end
 
             def tested_loop_lines(node, destination, indent)
-              inner = "#{indent}  "
-              regions = tested_regions(node)
-              prelude, stay, leave = inside_loop(node, regions, node.predicate) { loop_conditions(node, inner) }
-              body = loop_body_lines(node, inner)
-              packing = packing_lines(node, regions, node.predicate, nil, "#{inner}  ")
-              plain = [*prelude, *packing, *destination].empty?
-              return ["#{indent}while (#{stay}) {", *body, "#{indent}}"] if plain
+              condition = nil
+              lines = run_lines(node, [node.predicate, node.statements], "#{indent}  ") do
+                condition, *lines = tested_run(node, destination, "#{indent}  ")
+                lines
+              end
+              ["#{indent}while (#{condition}) {", *lines, "#{indent}}"]
+            end
 
-              exit_lines = loop_exit_lines(leave, packing, destination, inner)
-              ["#{indent}while (true) {", *prelude, *exit_lines, *body, "#{indent}}"]
+            # The condition of the C++ loop and the lines that it runs.
+            def tested_run(node, destination, indent)
+              regions = tested_regions(node)
+              prelude, stay, leave = inside_loop(node, regions, node.predicate) { loop_conditions(node, indent) }
+              body = loop_body_lines(node, indent)
+              packing = packing_lines(node, regions, node.predicate, nil, "#{indent}  ")
+              return [stay, *body] if [*prelude, *packing, *destination].empty?
+
+              ["true", *prelude, *loop_exit_lines(leave, packing, destination, indent), *body]
             end
 
             def loop_body_lines(node, indent)
