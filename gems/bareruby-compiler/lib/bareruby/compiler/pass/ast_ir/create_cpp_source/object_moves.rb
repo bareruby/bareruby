@@ -68,9 +68,6 @@ module BareRuby
 
             def holder?(type) = !type.nil? && @holders.include?(non_nil_type(type))
 
-            # The object that a method took as this parameter keeps an object that moves, whatever the parameter is now.
-            def keeps_argument?(parameter) = destinations.any? { it.equal?(parameter) } && assigned?(parameter)
-
             # The regions of one candidate are passed together, one for each parameter that has a choice.
             def candidates(call)
               arguments = call.sub_code_blocks[:region_arguments]
@@ -86,10 +83,6 @@ module BareRuby
             def moved(nodes) = nodes.reject { it.region.type == :String }
 
             def destinations = @destinations ||= @moves.flat_map(&:destinations)
-
-            def assigned?(variable)
-              @nodes.grep(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode).any? { it.variable.equal?(variable) }
-            end
 
             def rooms
               owners = @nodes.select { |node| RECEIVERS.any? { node.is_a?(it) } }

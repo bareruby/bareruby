@@ -87,7 +87,6 @@ module BareRuby
               @holders = {}.compare_by_identity
               @unbounded = {}.compare_by_identity
               @packed = {}.compare_by_identity
-              @containers = {}.compare_by_identity
               @strings = {}.compare_by_identity
               @packing = []
               @literals = []
@@ -1128,7 +1127,7 @@ module BareRuby
                 repeated = repeated_regions
                 repeated.each { repeat_region(it) }
                 found = find_holders
-                break if found.empty? && repeated.empty? && !containers_added?
+                break if found.empty? && repeated.empty?
               end
             end
 
@@ -1159,34 +1158,7 @@ module BareRuby
               found.each { |call, holders| holders ? @holders[call] = holders : @unbounded[call] = true }
             end
 
-            # A parameter can stop leading to what keeps a moved object, so the moves of a definition also start from
-            # the variables that lead there. The objects of those variables last until the definition ends, which can
-            # add other moves.
-            def containers_added?
-              size = tables_size(@containers)
-              @calls.each do |call|
-                each_region(call) { add_containers(call, region_flow(call, it)) if moved_region?(call, it) }
-                add_containers(call, received_flow(call)) if receives?(call)
-              end
-              tables_size(@containers) > size
-            end
-
             def moved_region?(call, parameter) = @unbounded.key?(call) || @repeated.dig(call, parameter)
-
-            def add_containers(call, flow)
-              method = definition(call)
-              _, reached, stored = flow
-              return unless outlives?(method, reached, stored)
-
-              add_keys(@containers, method, aliases(call, stored.keys).select { lasts_until_end?(it, method) })
-            end
-
-            # The variable of a rescue clause ends with the clause, and a captured variable of an expanded block ends
-            # with the environment of the block.
-            def lasts_until_end?(variable, method)
-              home = @environments.find { |environment| environment.variables.any? { it.equal?(variable) } } || variable
-              @keepers.enclosing_frame(variable).equal?(method) && home.parent.equal?(method.body.after)
-            end
 
             # The result is nil when no fixed number of regions is enough, or when the node has no list of places.
             def holders(call)
@@ -1674,21 +1646,22 @@ module BareRuby
               [positions.flatten(1), *tables.map { |tables| tables.reduce(&:merge) }]
             end
 
+            # The program lists the objects outside the frame that keep a moved one, so only the variables of the frame
+            # that the next run or the nodes after the loop read lead to more of them.
             def move_in_loop(loop_node, region, flow)
               _, reached, stored = flow
               frame = @keepers.enclosing_frame(loop_node)
               variables = reached.keys.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
               variables.select! { @keepers.enclosing_frame(it).equal?(frame) }
-              kept = variables.select { used_after_run?(loop_node, frame, it) }
-              outside = destinations_in(definition(loop_node), reached, stored)
-              add_moved_region(loop_node, region, outside | kept)
+              kept = variables.select { used_after_run?(loop_node, it) }
+              add_moved_region(loop_node, region, permanent_destinations(stored) | kept)
             end
 
-            def used_after_run?(loop_node, frame, variable)
-              return true if @containers.fetch(frame, {}).key?(variable)
-
+            def used_after_run?(loop_node, variable)
               @keepers.order(loop_node).read_after_run?(loop_node, variable)
             end
+
+            def permanent_destinations(stored) = stored.key?(@root) ? [@root] : []
 
             def declare_region(call, type, flow, crossed = [])
               _, reached, stored, raised = flow
@@ -1706,11 +1679,10 @@ module BareRuby
             end
 
             def declare_in_method(method, call, type, flow)
-              _, reached, stored = flow
+              _, _, stored = flow
               region = region_in_frame(call, type, flow)
               insert_region(method.body.after.body, region)
-              containers = @containers.fetch(method, {}).keys
-              add_moved_region(method, region, destinations_in(method, reached, stored) | containers)
+              add_moved_region(method, region, permanent_destinations(stored))
               region
             end
 
@@ -1720,25 +1692,9 @@ module BareRuby
               reading_chain(crossed.last || call, positions, reached)
             end
 
-            # What the end of a run starts from to find the objects that something can still read. A literal has names
-            # only for its own variables and for those in its environments.
-            def destinations_in(method, reached, stored)
-              return stored.keys unless literal?(method)
-
-              captured = keys(environments_of(method).flat_map(&:variables))
-              kept = stored.keys.select { !outside?(it, method) || captured.key?(it) }
-              kept | reached.keys.select { captured.key?(it) }
-            end
-
             def reading_chain(call, positions, reached)
               variables = reached.keys.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
-              innermost_chain([call, *positions, *@keepers.loops(call, variables), *last_moves(reached)])
-            end
-
-            # The last statements of the definitions whose moves start from one of the reached variables.
-            def last_moves(reached)
-              moving = @containers.select { |_, containers| reached.each_key.any? { containers.key?(it) } }
-              moving.keys.map { it.body.after.body.before }
+              innermost_chain([call, *positions, *@keepers.loops(call, variables)])
             end
 
             # An exception can leave the frame while it keeps the object. The flow does not follow an object that a
@@ -1764,9 +1720,7 @@ module BareRuby
               following.insert_before(region)
             end
 
-            # The value of new reaches the object of a NewInstanceNode, so it is not one more destination.
-            def add_moved_region(owner, region, containers)
-              destinations = containers.grep_v(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
+            def add_moved_region(owner, region, destinations)
               owner.moved_regions.insert_before(
                 Compiler::ASTIR::BareRubyAST::MovedRegionNode.new(span: region.span, region:, destinations:)
               )

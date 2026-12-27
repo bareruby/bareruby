@@ -1239,7 +1239,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           ::BareRuby::aot::Node_2* arg_39{};
           ::BareRuby::moving::Frame frame_40{{&region_36}, {&region_37}};
           if (::BareRuby::Integer::same(count_35, 0)) {
-            ::BareRuby::moving::leave({&region_36, region_37}, self_34);
+            ::BareRuby::moving::leave({&region_36, region_37});
             return;
           }
           self_34->head = (arg_38 = count_35, arg_39 = self_34->head, ::BareRuby::aot::new_4(&region_36, arg_38, \
@@ -1248,7 +1248,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           ::BareRuby::aot::fill_12(self_34, ::BareRuby::Integer::minus(count_35, 1));
           if (region_37.small()) region_37.start = __builtin_alloca(region_37.grow());
           ::BareRuby::moving::receive(region_37);
-          ::BareRuby::moving::leave({&region_36, region_37}, self_34);
+          ::BareRuby::moving::leave({&region_36, region_37});
           return;
         }
         int32_t remember_13(::BareRuby::aot::Object* self_41, int32_t count_42) {
@@ -1272,46 +1272,45 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           return value_43;
         }
         void drain_14(::BareRuby::aot::Object* self_50, ::BareRuby::aot::List_1* list_51, int32_t count_52) {
-          ::BareRuby::aot::List_1* passed_53{list_51};
-          ::BareRuby::moving::Room region_62{};
-          ::BareRuby::aot::Node_2 region_54{};
-          ::BareRuby::aot::List_1 region_55{};
-          ::BareRuby::aot::List_1* arg_56{};
-          int32_t arg_57{};
+          ::BareRuby::moving::Room region_61{};
+          ::BareRuby::aot::Node_2 region_53{};
+          ::BareRuby::aot::List_1 region_54{};
+          ::BareRuby::aot::List_1* arg_55{};
+          int32_t arg_56{};
+          ::BareRuby::aot::Node_2* arg_57{};
           ::BareRuby::aot::Node_2* arg_58{};
-          ::BareRuby::aot::Node_2* arg_59{};
-          ::BareRuby::aot::List_1* arg_60{};
-          int32_t arg_61{};
-          ::BareRuby::moving::Frame frame_63{{&region_54, &region_55}, {&region_62}};
-          (arg_56 = list_51, arg_59 = (arg_57 = count_52, arg_58 = ::BareRuby::aot::head_8(list_51), \
-        ::BareRuby::aot::new_4(&region_54, arg_57, arg_58)), ::BareRuby::aot::head_set_9(arg_56, arg_59));
+          ::BareRuby::aot::List_1* arg_59{};
+          int32_t arg_60{};
+          ::BareRuby::moving::Frame frame_62{{&region_53, &region_54}, {&region_61}};
+          (arg_55 = list_51, arg_58 = (arg_56 = count_52, arg_57 = ::BareRuby::aot::head_8(list_51), \
+        ::BareRuby::aot::new_4(&region_53, arg_56, arg_57)), ::BareRuby::aot::head_set_9(arg_55, arg_58));
           if (::BareRuby::Integer::same(count_52, 0)) {
           } else {
-            (arg_60 = list_51, arg_61 = ::BareRuby::Integer::minus(count_52, 1), ::BareRuby::aot::drain_14(self_50, \
-        arg_60, arg_61));
-            if (region_62.small()) region_62.start = __builtin_alloca(region_62.grow());
-            ::BareRuby::moving::receive(region_62);
+            (arg_59 = list_51, arg_60 = ::BareRuby::Integer::minus(count_52, 1), ::BareRuby::aot::drain_14(self_50, \
+        arg_59, arg_60));
+            if (region_61.small()) region_61.start = __builtin_alloca(region_61.grow());
+            ::BareRuby::moving::receive(region_61);
           }
-          list_51 = ::BareRuby::aot::new_3(&region_55);
+          list_51 = ::BareRuby::aot::new_3(&region_54);
           ::BareRuby::aot::head_set_10(list_51);
-          ::BareRuby::moving::leave({&region_54, region_62, &region_55}, list_51, passed_53);
+          ::BareRuby::moving::leave({&region_53, region_61, &region_54});
           return;
         }
-        int32_t total_15(::BareRuby::aot::Object* self_64, ::BareRuby::aot::Node_2* node_65) {
-          int32_t sum_66{};
-          int32_t arg_67{};
-          ::BareRuby::aot::Node_2* arg_68{};
-          ::BareRuby::Nilable<int32_t> arg_69{};
-          ::BareRuby::aot::Node_2* arg_70{};
-          sum_66 = 0;
-          while (node_65 != nullptr) {
-            sum_66 = (arg_67 = sum_66, arg_69 = (arg_68 = node_65, (arg_68 != nullptr ? static_cast<void>(0) : \
-        std::terminate()), ::BareRuby::aot::number_5(arg_68)), (arg_69.present ? ::BareRuby::Integer::plus(arg_67, \
-        arg_69.value) : (std::terminate(), int32_t{})));
-            node_65 = (arg_70 = node_65, (arg_70 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::following_6(arg_70));
+        int32_t total_15(::BareRuby::aot::Object* self_63, ::BareRuby::aot::Node_2* node_64) {
+          int32_t sum_65{};
+          int32_t arg_66{};
+          ::BareRuby::aot::Node_2* arg_67{};
+          ::BareRuby::Nilable<int32_t> arg_68{};
+          ::BareRuby::aot::Node_2* arg_69{};
+          sum_65 = 0;
+          while (node_64 != nullptr) {
+            sum_65 = (arg_66 = sum_65, arg_68 = (arg_67 = node_64, (arg_67 != nullptr ? static_cast<void>(0) : \
+        std::terminate()), ::BareRuby::aot::number_5(arg_67)), (arg_68.present ? ::BareRuby::Integer::plus(arg_66, \
+        arg_68.value) : (std::terminate(), int32_t{})));
+            node_64 = (arg_69 = node_64, (arg_69 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::following_6(arg_69));
           }
-          return sum_66;
+          return sum_65;
         }
         }
         namespace BareRuby::moving {
@@ -1322,29 +1321,29 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         int main() {
           ::BareRuby::aot::Object main_object{};
           {
+            ::BareRuby::moving::Room region_73{};
             ::BareRuby::moving::Room region_74{};
             ::BareRuby::moving::Room region_75{};
             ::BareRuby::moving::Room region_76{};
-            ::BareRuby::moving::Room region_77{};
-            ::BareRuby::aot::Object* self_71{&main_object};
-            ::BareRuby::aot::List_1* list_72{};
-            ::BareRuby::aot::List_1 region_73{};
-            list_72 = ::BareRuby::aot::new_3(&region_73);
-            ::BareRuby::aot::fill_12(list_72, 3);
+            ::BareRuby::aot::Object* self_70{&main_object};
+            ::BareRuby::aot::List_1* list_71{};
+            ::BareRuby::aot::List_1 region_72{};
+            list_71 = ::BareRuby::aot::new_3(&region_72);
+            ::BareRuby::aot::fill_12(list_71, 3);
+            if (region_73.small()) region_73.start = __builtin_alloca(region_73.grow());
+            ::BareRuby::moving::receive(region_73);
+            ::BareRuby::Object::show(::BareRuby::aot::total_15(self_70, ::BareRuby::aot::head_8(list_71)));
+            ::BareRuby::aot::remember_13(self_70, 4);
             if (region_74.small()) region_74.start = __builtin_alloca(region_74.grow());
             ::BareRuby::moving::receive(region_74);
-            ::BareRuby::Object::show(::BareRuby::aot::total_15(self_71, ::BareRuby::aot::head_8(list_72)));
-            ::BareRuby::aot::remember_13(self_71, 4);
+            ::BareRuby::aot::remember_13(self_70, 1);
             if (region_75.small()) region_75.start = __builtin_alloca(region_75.grow());
             ::BareRuby::moving::receive(region_75);
-            ::BareRuby::aot::remember_13(self_71, 1);
+            ::BareRuby::Object::show(::BareRuby::aot::total_15(self_70, ::BareRuby::aot::latest_16));
+            ::BareRuby::aot::drain_14(self_70, list_71, 2);
             if (region_76.small()) region_76.start = __builtin_alloca(region_76.grow());
             ::BareRuby::moving::receive(region_76);
-            ::BareRuby::Object::show(::BareRuby::aot::total_15(self_71, ::BareRuby::aot::latest_16));
-            ::BareRuby::aot::drain_14(self_71, list_72, 2);
-            if (region_77.small()) region_77.start = __builtin_alloca(region_77.grow());
-            ::BareRuby::moving::receive(region_77);
-            ::BareRuby::Object::show(::BareRuby::aot::total_15(self_71, ::BareRuby::aot::head_8(list_72)));
+            ::BareRuby::Object::show(::BareRuby::aot::total_15(self_70, ::BareRuby::aot::head_8(list_71)));
           }
         }
       CPP

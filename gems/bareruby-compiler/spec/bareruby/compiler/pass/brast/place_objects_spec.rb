@@ -1075,11 +1075,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         let(:program_call) { (fill_calls - [recursive_call]).fetch(0) }
         let(:received_region) { received_region_of(recursive_call) }
         let(:list_region) { literal_region(arrays.fetch(0), :"Array[Int32]") }
-        let(:node_parameter) { children(fill, :positional_parameters).fetch(0).fetch(:fields).fetch(:variable) }
         let(:destinations) { children(fill, :moved_regions).map { it.fetch(:fields).fetch(:destinations) } }
 
         it { expect(region_declarations(fill_scope, :body)).to match([list_region, received_region]) }
-        it { expect(destinations).to match([[node_parameter], [node_parameter]]) }
+        it { expect(destinations).to match([[], []]) }
         it { expect(program_body).to include(received_region_of(program_call)) }
       end
 
@@ -1146,11 +1145,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         let(:block) { nodes_of_kind(tree, :block).fetch(0) }
         let(:block_scope) { children(block, :body).fetch(0) }
-        let(:list) { variable_id(program_scope, :list) }
         let(:list_region) { literal_region(arrays.fetch(0), :"Array[Int32]") }
 
         it { expect(region_declarations(block_scope, :body)).to match([list_region]) }
-        it { expect(moves_of(block)).to eq([[arrays.fetch(0).fetch(:fields).fetch(:region), [list]]]) }
+        it { expect(moves_of(block)).to eq([[arrays.fetch(0).fetch(:fields).fetch(:region), []]]) }
       end
     end
 
@@ -2587,10 +2585,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         RUBY
 
         let(:method_name) { :fill }
-        let(:parameter) { children(definition, :positional_parameters).fetch(1).fetch(:fields).fetch(:variable) }
         let(:fill_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :fill } }
 
-        it { expect(destinations).to match([[parameter], [parameter]]) }
+        it { expect(destinations).to match([[], []]) }
         it { expect(region_declarations(program_scope, :body)).to include(received_region_of(fill_call)) }
       end
 
@@ -2610,9 +2607,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         RUBY
 
         let(:method_name) { :fill }
-        let(:self_variable) { children(definition_scope, :variables).fetch(0).fetch(:id) }
 
-        it { expect(destinations).to match([[self_variable], [self_variable]]) }
+        it { expect(destinations).to match([[], []]) }
       end
 
       context "with a global variable that the objects are stored in" do
@@ -2663,7 +2659,6 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         RUBY
 
         let(:method_name) { :initialize }
-        let(:self_variable) { children(definition_scope, :variables).fetch(0).fetch(:id) }
         let(:site) { definition_calls.fetch(0) }
         let(:expected_regions) { [region_of(site, :Node), received_region_of(site)] }
         let(:node_new) { method_definitions.find { it.fetch(:id) == site.fetch(:fields).fetch(:callee) } }
@@ -2675,7 +2670,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         let(:new_moved_regions) { children(node_new, :moved_regions).map { it.fetch(:fields) } }
 
         it { expect(region_declarations(definition_scope, :body)).to match(expected_regions) }
-        it { expect(destinations).to match([[self_variable], [self_variable]]) }
+        it { expect(destinations).to match([[], []]) }
         it { expect(children(node_new, :region_parameters)).to match([include(fields: { name: nil, type: :Node })]) }
         it { expect(region_declarations(new_scope, :body)).to match([received_region_of(new_instance)]) }
         it { expect(new_moved_regions).to match([{ region: received_region, destinations: [] }]) }
@@ -2731,9 +2726,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           nil
         RUBY
 
-        let(:parameter) { children(receive, :positional_parameters).fetch(0).fetch(:fields).fetch(:variable) }
-
-        it { expect(moved_regions).to match([{ region: received_region, destinations: [parameter] }]) }
+        it { expect(moved_regions).to match([{ region: received_region, destinations: [] }]) }
       end
 
       context "with a method that reads them only in the body of an if" do
@@ -5728,7 +5721,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         let(:node_id) { variable_id(children(fill, :body).fetch(0), :node) }
 
         it { expect(region_ids(children(fill, :body).fetch(0), :body)).to eq([received_region]) }
-        it { expect(moves_of(fill)).to eq([[received_region, [node_id]]]) }
+        it { expect(moves_of(fill)).to eq([[received_region, []]]) }
         it { expect(moves_of(loop_node).map(&:last)).to eq([[node_id], [node_id]]) }
       end
 
@@ -5787,10 +5780,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             first.link
           RUBY
 
-          let(:box_id) { variable_id(put_scope, :box) }
-
-          it { expect(moves_of(put)).to eq([[received_region, [box_id, node_id]]]) }
-          it { expect(moves_of(loop_node).map(&:last)).to all(contain_exactly(box_id, node_id)) }
+          it { expect(moves_of(put)).to eq([[received_region, []]]) }
+          it { expect(moves_of(loop_node).map(&:last)).to eq([[node_id], [node_id]]) }
         end
 
         context "with a variable that every run of the loop assigns" do
@@ -5811,7 +5802,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
           let(:box_id) { variable_id(put_scope, :box) }
 
-          it { expect(moves_of(loop_node).map(&:last)).to all(contain_exactly(box_id, node_id)) }
+          it { expect(moves_of(loop_node).map(&:last)).to eq([[box_id], [box_id]]) }
         end
 
         context "with self" do
@@ -5831,9 +5822,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             first.link
           RUBY
 
-          let(:self_id) { variable_id(put_scope, :self) }
-
-          it { expect(moves_of(put)).to eq([[received_region, [self_id, node_id]]]) }
+          it { expect(moves_of(put)).to eq([[received_region, []]]) }
         end
 
         context "with a global variable" do
@@ -5852,7 +5841,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             first.link
           RUBY
 
-          it { expect(moves_of(put)).to eq([[received_region, [tree.fetch(:id), node_id]]]) }
+          it { expect(moves_of(put)).to eq([[received_region, [tree.fetch(:id)]]]) }
         end
 
         context "with a method that calls itself" do
@@ -5871,65 +5860,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             first.link
           RUBY
 
-          let(:box_id) { variable_id(put_scope, :box) }
-
-          it { expect(moves_of(put).map(&:last)).to all(contain_exactly(box_id, node_id)) }
-        end
-
-        context "with a variable that leads to nothing that keeps the object" do
-          let(:source) { <<~RUBY }
-            #{taking_prelude}def put(box, flag)
-              node = box.node
-              other = Node.new(nil)
-              while flag
-                node.link = Node.new(node.link)
-              end
-              other.link
-              nil
-            end
-            first = Node.new(nil)
-            put(Box.new(first), flag)
-            first.link
-          RUBY
-
-          let(:other_id) { variable_id(put_scope, :other) }
-
-          it { expect(moves_of(put).flat_map(&:last)).not_to include(other_id) }
-        end
-
-        context "with the variable of a rescue clause" do
-          let(:source) { <<~RUBY }
-            #{taking_prelude}class Exception
-            end
-            class Fault < Exception
-              attr_accessor :node
-              def initialize(node)
-                @node = node
-              end
-            end
-            class Object
-              def raise(...) = Primitive.raise_exception(...)
-            end
-            def put(box, flag)
-              begin
-                raise(Fault.new(box.node))
-              rescue Fault => fault
-                fault.node.link
-              end
-              node = box.node
-              while flag
-                node.link = Node.new(node.link)
-              end
-              nil
-            end
-            first = Node.new(nil)
-            put(Box.new(first), flag)
-            first.link
-          RUBY
-
-          let(:box_id) { variable_id(put_scope, :box) }
-
-          it { expect(moves_of(put)).to eq([[received_region, [box_id, node_id]]]) }
+          it { expect(moves_of(put).map(&:last)).to all(be_empty) }
         end
 
         context "with another object that one branch of a loop gives to a variable" do
@@ -5956,7 +5887,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
           let(:put_sites) { nodes_of_kind(put, :call).select { it.fetch(:fields).fetch(:name) == :new } }
 
-          it { expect(region_declarations(put_scope, :body)).to include(region_of(put_sites.last, :Node)) }
+          it { expect(region_declarations(loops.fetch(0), :statements)).to include(region_of(put_sites.last, :Node)) }
         end
 
         context "with the objects of a call that an argument gives to a variable" do
@@ -5985,42 +5916,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           RUBY
 
           let(:fill_call) { nodes_of_kind(put, :call).find { it.fetch(:fields).fetch(:name) == :fill } }
+          let(:if_node) { nodes_of_kind(put, :if).find { nodes_of_kind(it, :call).include?(fill_call) } }
 
-          it { expect(region_declarations(put_scope, :body)).to include(received_region_of(fill_call)) }
-        end
-
-        context "with a captured variable of an expanded block" do
-          let(:source) { <<~RUBY }
-            #{taking_prelude}class Object
-              Primitive.builtin_def :proc, returns: Proc, parameters: {}
-              def run = yield
-            end
-            class Proc
-              def call(...) = Primitive.proc_call(...)
-            end
-            def put(box, flag)
-              run do
-                if flag
-                  node = box.node
-                  read = proc { node }
-                  read.call
-                end
-                first = box.node
-                while flag
-                  first.link = Node.new(first.link)
-                end
-              end
-              nil
-            end
-            first = Node.new(nil)
-            put(Box.new(first), flag)
-            first.link
-          RUBY
-
-          let(:first_id) { variable_id(put_scope, :first) }
-
-          it { expect(moves_of(put).map(&:last)).to all(include(first_id)) }
-          it { expect(moves_of(put).flat_map(&:last)).not_to include(node_id) }
+          it { expect(region_declarations(if_node, :statements)).to include(received_region_of(fill_call)) }
         end
       end
     end
@@ -7158,14 +7056,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         let(:run) { definition_named.call(:run) }
         let(:run_call) { call_named.call(:run) }
-        let(:head) { variable_id(program_scope, :head) }
-        let(:block_variable) { children(run, :block_parameter).fetch(0).fetch(:fields).fetch(:variable) }
         let(:yield_region) { yield_in.call(:run).fetch(:fields).fetch(:received_region) }
         let(:block_scope) { children(block, :body).fetch(0) }
 
         it { expect(region_ids(block_scope, :body)).to eq(site_regions) }
-        it { expect(moves_of(block)).to eq([[site_regions.fetch(0), [head]]]) }
-        it { expect(moves_of(run)).to eq([[yield_region, [block_variable]]]) }
+        it { expect(moves_of(block)).to eq([[site_regions.fetch(0), []]]) }
+        it { expect(moves_of(run)).to eq([[yield_region, []]]) }
         it { expect(region_declarations(program_scope, :body)).to include(received_region_of(run_call)) }
       end
 
@@ -7176,9 +7072,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           last.w
         RUBY
 
-        let(:last) { variable_id(program_scope, :last) }
-
-        it { expect(moves_of(block)).to eq([[site_regions.fetch(0), [last]]]) }
+        it { expect(moves_of(block)).to eq([[site_regions.fetch(0), []]]) }
       end
 
       context "with a captured variable of an expanded block that every run of a loop makes again" do
@@ -7195,10 +7089,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           $change.call
         RUBY
 
-        let(:definitions) { nodes_of_kind(tree, :variable_definition) }
-        let(:rect) { definitions.find { it.fetch(:fields).fetch(:name) == :rect } }
-
-        it { expect(moves_of(block)).to eq([[site_regions.fetch(0), [tree.fetch(:id), rect.fetch(:id)]]]) }
+        it { expect(moves_of(block)).to eq([[site_regions.fetch(0), [tree.fetch(:id)]]]) }
       end
 
       context "with the environment of a closure in the body of a closure that calls itself" do
@@ -7217,9 +7108,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         let(:block) { nodes_of_kind(tree, :block).fetch(0) }
         let(:regions) { nodes_of_kind(tree, :environment).last.fetch(:fields).fetch(:regions) }
-        let(:read) { variable_id(program_scope, :read) }
 
-        it { expect(moves_of(block)).to include([regions.fetch(0), include(read)]) }
+        it { expect(moves_of(block)).to include([regions.fetch(0), []]) }
       end
 
       context "with a method that calls itself in the block that it passes" do
@@ -8092,7 +7982,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           let(:yield_node) { nodes_of_kind(tree, :yield).fetch(0) }
 
           it { expect(region_ids(block_scope, :body)).to eq([string_region]) }
-          it { expect(moves_of(block)).to eq([[string_region, [variable_id(program_scope, :last)]]]) }
+          it { expect(moves_of(block)).to eq([[string_region, []]]) }
           it { expect(yield_node.fetch(:fields).fetch(:received_region)).not_to be_nil }
         end
 
@@ -8106,7 +7996,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           let(:label_call) { nodes_of_kind(block, :call).find { it.fetch(:fields).fetch(:name) == :label } }
 
           it { expect(region_declarations(block_scope, :body)).to match([region_of(label_call, :String)]) }
-          it { expect(moves_of(block).map(&:last)).to eq([[variable_id(program_scope, :last)]]) }
+          it { expect(moves_of(block).map(&:last)).to eq([[]]) }
         end
       end
 
@@ -8411,10 +8301,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           RUBY
 
           let(:rename_all) { method_definitions.find { it.fetch(:fields).fetch(:name) == :rename_all } }
-          let(:self_id) { variable_id(children(rename_all, :body).fetch(0), :self) }
           let(:regions) { region_ids_of_parameters(rename_all) }
 
-          it { expect(moves_of(loop_node)).to eq(regions.map { [it, [self_id]] }) }
+          it { expect(moves_of(loop_node)).to eq(regions.map { [it, []] }) }
         end
 
         context "with a string that the next run reads after the loop makes another" do

@@ -110,7 +110,6 @@ module BareRuby
               @labels = {}.compare_by_identity
               @choices = {}.compare_by_identity
               @method = nil
-              @arguments = {}.compare_by_identity
               @rooms = []
               @frame_regions = nil
               @loops = []
@@ -865,18 +864,9 @@ module BareRuby
               @areas = []
               @method = method
               parameters = name_variables(parameter_variables(method)).map { "#{parameter_type(it)} #{@names[it]}" }
-              declarations = [*argument_lines(method), *passed_block_lines(method)]
+              declarations = passed_block_lines(method)
               lines = framed_lines(method, local_variables(method)) { method_lines(method, it) }
               ["#{function_header(method, parameters)} {", *declarations, *lines, "}"]
-            end
-
-            # An assignment to a parameter hides the object that the caller passed, which may keep an object that moves.
-            def argument_lines(method)
-              hidden = parameter_variables(method).select { visited?(it.type) && @object_moves.keeps_argument?(it) }
-              hidden.map do |parameter|
-                @arguments[parameter] = numbered("passed")
-                "  #{cpp_type(parameter.type)} #{@arguments[parameter]}{#{@names.fetch(parameter)}};"
-              end
             end
 
             # A yield calls the block that the call passed, even after the method assigns its block variable.
@@ -1098,7 +1088,7 @@ module BareRuby
 
               # The variables in the environment of a block have no function that visits them.
               case destination.type
-              in type if visited?(type) then [@names.fetch(destination), *@arguments[destination]]
+              in type if visited?(type) then [@names.fetch(destination)]
               in type unless proc?(type) then []
               end
             end
