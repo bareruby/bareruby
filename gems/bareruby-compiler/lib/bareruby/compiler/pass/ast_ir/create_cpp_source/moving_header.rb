@@ -5,6 +5,7 @@ module BareRuby
     module Pass
       module ASTIR
         class CreateCppSource # rubocop:disable Metrics/ClassLength -- the text of one header is in one place
+          # The parts are empty unless the program lists the objects that keep a moved one.
           MOVING_HEADER = <<~CPP
             #pragma once
             #include <cstddef>
@@ -13,6 +14,8 @@ module BareRuby
             #include <exception>
             #include <initializer_list>
             #include <type_traits>
+            #include <utility>
+            #include "exception.hpp"
             namespace BareRuby::moving {
             struct Room;
             struct Region {
@@ -21,6 +24,7 @@ module BareRuby
               template <typename T>
               Region(const T* region) : start{region}, size{sizeof(T)} {}
               Region(const Room& room);
+              Region(const void* first, std::size_t length) : start{first}, size{length} {}
               bool contains(const void* object) const {
                 return reinterpret_cast<std::uintptr_t>(object) - reinterpret_cast<std::uintptr_t>(start) < size;
               }
@@ -44,10 +48,19 @@ module BareRuby
             T* chosen(std::initializer_list<T*> regions, std::size_t choice) {
               return regions.begin()[choice];
             }
+            // A program that raises nothing takes no memory for exceptions.
+            inline constexpr bool raising = %<raising>s;
+            inline bool raised(const void* object) { return raising && Region{&exception_area}.contains(object); }
+            inline Region raised_after(std::size_t top) {
+              return raising ? Region{&exception_area[top], exception_top - top} : Region{nullptr, 0};
+            }
             struct Record;
             struct Movable {
               Record* record{};
+              // A new object in the place of a listed one stays in the list.
+              Movable& operator=(const Movable&) { return *this; }
             };
+            inline void forget(Movable* object) { object->record = nullptr; }
             enum class Step { visit, copy, finish };
             struct Record {
               Record* next;
@@ -55,32 +68,42 @@ module BareRuby
               void* place;
               std::size_t size;
               void (*run)(Record& record, Step step);
+              void (*hold)(void* object);
             };
             struct Moving {
               std::initializer_list<Region> regions{};
               bool collecting{};
+              bool staying{};
               Record* first{};
               Record* last{};
               std::size_t size{};
+              std::size_t contents{};
               std::size_t start{};
             };
             inline Moving current{};
-            alignas(std::max_align_t) inline unsigned char reverse_stack[65536];
+            // The machine gives the memory that nothing uses between the static data and the stack.
+            unsigned char* unused_start();
+            unsigned char* unused_end();
             inline std::size_t reverse_top = 0;
             struct Room {
               void* start{};
               std::size_t size{};
               std::size_t capacity{};
-              bool small() const { return current.size > capacity; }
-              std::size_t grow() { return capacity = current.size > 2 * capacity ? current.size : 2 * capacity; }
+              bool small(std::size_t needed = current.size + current.contents) { return (size = needed) > capacity; }
+              // The stack grows toward the objects that wait in the unused memory.
+              std::size_t grow() {
+                capacity = size > 2 * capacity ? size : 2 * capacity;
+                if (capacity > static_cast<std::size_t>(unused_end() - unused_start()) - reverse_top) std::terminate();
+                return capacity;
+              }
             };
             inline Region::Region(const Room& room) : start{room.start}, size{room.size} {}
             inline std::size_t aligned(std::size_t size) {
               return (size + alignof(std::max_align_t) - 1) / alignof(std::max_align_t) * alignof(std::max_align_t);
             }
             inline void* reserve(std::size_t size) {
-              if (aligned(size) > sizeof(reverse_stack) - reverse_top) std::terminate();
-              void* start = &reverse_stack[reverse_top];
+              unsigned char* start = unused_start() + reverse_top;
+              if (aligned(size) > static_cast<std::size_t>(unused_end() - start)) std::terminate();
               reverse_top += aligned(size);
               return start;
             }
@@ -97,69 +120,210 @@ module BareRuby
               T& object = *static_cast<T*>(record.object);
               if (step == Step::visit) visit_references(object);
               if (step == Step::copy) record.object = copy_object(object, record.place);
-              if (step == Step::finish) static_cast<Movable&>(object).record = nullptr;
+              if (step != Step::finish) return;
+              static_cast<Movable&>(object).record = nullptr;
+              if (record.hold != nullptr) record.hold(&object);
             }
-            template <typename T>
-            Record* add_record(T* object) {
-              std::size_t size = used(current.regions, {object}) ? object_size(*object) : 0;
+            inline void run_bytes(Record& record, Step step) {
+              if (step == Step::copy) record.object = std::memcpy(record.place, record.object, record.size);
+            }
+            inline Record* append(void* object, std::size_t size, void (*run)(Record&, Step)) {
               auto* record = static_cast<Record*>(reserve(sizeof(Record)));
-              *record = {nullptr, object, object, size, run<T>};
+              *record = {nullptr, object, object, size, run, nullptr};
               (current.last != nullptr ? current.last->next : current.first) = record;
               return current.last = record;
+            }
+            inline bool leaves(const void* object) { return !current.staying && used(current.regions, {object}); }
+            template <typename T>
+            Record* add_record(T* object) {
+              return append(object, leaves(object) ? object_size(*object) : 0, run<T>);
             }
             template <typename T>
             void visit(T&) {}
             template <typename T>
-            void visit(T*& reference) {
-              if constexpr (std::is_base_of_v<Movable, T>) {
-                if (reference == nullptr) return;
-                Record*& record = static_cast<Movable&>(*reference).record;
-                if (!current.collecting) {
-                  if (record != nullptr) reference = static_cast<T*>(record->place);
-                } else if (record == nullptr) {
-                  record = add_record(reference);
-                }
+            void visit_reference(T*& reference) {
+              Record*& record = static_cast<Movable&>(*reference).record;
+              if (!current.collecting) {
+                if (record != nullptr) reference = static_cast<T*>(record->place);
+              } else if (record == nullptr) {
+                record = add_record(reference);
               }
+            }
+            template <typename T>
+            void visit(T*& reference) {
+              if constexpr (std::is_base_of_v<Movable, T>)
+                if (reference != nullptr) visit_reference(reference);
             }
             inline void run_all(Step step) {
               for (Record* record = current.first; record != nullptr; record = record->next)
                 if (step != Step::copy || record->size != 0) record->run(*record, step);
             }
-            template <typename... Roots>
+            // The exception that goes on needs its area until a rescue clause ends, so an object that only the exception
+            // refers to stays there. An object that a variable refers to too has moved, and the exception follows it.
+            struct Raised {
+              void (*visit_exception)();
+            };
+            inline void visit(Raised& raised) {
+              if (!current.collecting) return raised.visit_exception();
+              run_all(Step::visit);
+              current.staying = true;
+              raised.visit_exception();
+            }
+            template <typename T>
+            void visit_exception(T* exception) {
+              T* object = moved_exception(exception);
+              visit(object);
+              if (object != exception) moved = {exception, object};
+            }
+            %<holders>stemplate <typename... Roots>
             void copy_all(Roots&... roots) {
               run_all(Step::copy);
               run_all(Step::visit);
               (visit(roots), ...);
             }
+            // The bytes of a string follow it in the records, and move without it when the string itself stays.
+            inline bool alone(const Record& record, const Record* previous) {
+              return record.run == run_bytes && previous->size == 0;
+            }
             template <typename... Roots>
             void leave(std::initializer_list<Region> regions, Roots&&... roots) {
-              current = {regions, true, nullptr, nullptr, 0, reverse_top};
-              (visit(roots), ...);
+              current = {regions, true, false, nullptr, nullptr, 0, 0, reverse_top};
+              %<detaching>s(visit(roots), ...);
               run_all(Step::visit);
               current.collecting = false;
-              for (Record* record = current.first; record != nullptr; record = record->next) {
+              const Record* previous = nullptr;
+              for (Record* record = current.first; record != nullptr; previous = std::exchange(record, record->next)) {
                 if (record->size == 0) continue;
+                if (!alone(*record, previous)) current.size += aligned(record->size);
+                else if (!raised(previous->object)) current.contents += aligned(record->size);
                 record->place = reserve(record->size);
-                current.size += aligned(record->size);
               }
               copy_all(roots...);
             }
-            template <typename... Roots>
-            void receive(Room& room, Roots&&... roots) {
+            // Bytes that move alone go to the memory where their string is.
+            inline void place_all(Room& room, bool raising) {
               auto* place = static_cast<unsigned char*>(room.start);
-              for (Record* record = current.first; record != nullptr; record = record->next) {
+              const Record* previous = nullptr;
+              for (Record* record = current.first; record != nullptr; previous = std::exchange(record, record->next)) {
                 if (record->size == 0) continue;
-                record->place = place;
-                place += aligned(record->size);
+                if (alone(*record, previous) ? raised(previous->object) : raising) {
+                  std::size_t alignment = record->run == run_bytes ? 1 : alignof(std::max_align_t);
+                  record->place = allocate_exception_bytes(record->size, alignment);
+                } else {
+                  record->place = place;
+                  place += aligned(record->size);
+                }
               }
+            }
+            template <typename... Roots>
+            void receive_all(Room& room, bool raising, Roots&... roots) {
+              place_all(room, raising);
               copy_all(roots...);
               run_all(Step::finish);
-              room.size = current.size;
               reverse_top = current.start;
               current = {};
             }
+            template <typename... Roots>
+            void receive(Room& room, Roots&&... roots) {
+              receive_all(room, false, roots...);
+            }
+            template <typename... Roots>
+            void receive_raised(Room& room, Roots&&... roots) {
+              receive_all(room, true, roots...);
+            }
             }
           CPP
+
+          # The objects outside the running functions that keep a moved object. The pointer that a move uses links them
+          # while nothing moves, so the list takes no other memory.
+          MOVING_HOLDERS = {
+            holders: <<~CPP,
+              void drop_holders();
+              void detach_holders();
+              struct Frame;
+              inline const Frame* frame = nullptr;
+              struct Frame {
+                std::initializer_list<Region> regions{};
+                std::initializer_list<const Room*> rooms{};
+                std::size_t top = exception_top;
+                const Frame* outer = std::exchange(frame, this);
+                bool owns(const void* object) const {
+                  for (const Room* room : rooms)
+                    if (Region{*room}.contains(object)) return true;
+                  return used(regions, {object}) || raised_after(top).contains(object);
+                }
+                ~Frame() {
+                  frame = outer;
+                  drop_holders();
+                }
+              };
+              inline Record last_holder{};
+              template <typename T>
+              inline T* first_holder = nullptr;
+              template <typename T>
+              T* hold(T* object) {
+                Record*& record = static_cast<Movable&>(*object).record;
+                if (frame == nullptr || record != nullptr || frame->owns(object)) return object;
+                record = first_holder<T> != nullptr ? reinterpret_cast<Record*>(first_holder<T>) : &last_holder;
+                return first_holder<T> = object;
+              }
+              template <typename T>
+              T* next_holder(T* object) {
+                Record* next = std::exchange(static_cast<Movable&>(*object).record, nullptr);
+                return next != &last_holder ? reinterpret_cast<T*>(next) : nullptr;
+              }
+              template <typename T>
+              void drop() {
+                T* object = std::exchange(first_holder<T>, nullptr);
+                while (object != nullptr) hold(std::exchange(object, next_holder(object)));
+              }
+              template <typename T>
+              void hold_again(void* object) {
+                hold(static_cast<T*>(object));
+              }
+              template <typename T>
+              void detach() {
+                T* object = std::exchange(first_holder<T>, nullptr);
+                while (object != nullptr) {
+                  T* next = next_holder(object);
+                  Record* record = add_record(object);
+                  record->hold = hold_again<T>;
+                  static_cast<Movable&>(*object).record = record;
+                  object = next;
+                }
+              }
+            CPP
+            detaching: "detach_holders();\n  "
+          }.freeze
+
+          # The bytes of a string move with it, and move alone when the string itself stays. The bytes of a literal are
+          # in no region that ends, so nothing writes to a literal, which a chip may keep in its read-only memory.
+          MOVABLE_STRING = {
+            include: "#include \"moving.hpp\"\n",
+            base: " : moving::Movable",
+            constructors: <<-CPP,
+  String() = default;
+  constexpr String(const char* first, int32_t count) : bytes{first}, length{count} {}
+            CPP
+            functions: <<~CPP
+              inline void visit_reference(String*& reference) {
+                if (!moving::current.collecting) {
+                  if (reference->record != nullptr) reference = static_cast<String*>(reference->record->place);
+                } else if (reference->record == nullptr) {
+                  const bool moves = reference->length > 0 && moving::leaves(reference->bytes);
+                  if (!moves && !moving::leaves(reference)) return;
+                  reference->record = moving::add_record(reference);
+                  if (!moves) return;
+                  moving::append(const_cast<char*>(reference->bytes), reference->length, moving::run_bytes);
+                }
+              }
+              inline void visit_references(String& string) {
+                const moving::Record* bytes = string.record->next;
+                if (moving::current.collecting || bytes == nullptr || bytes->run != moving::run_bytes) return;
+                string.bytes = static_cast<const char*>(bytes->place);
+              }
+            CPP
+          }.freeze
 
           # An array moves with its elements, which follow it in the new place.
           MOVABLE_ARRAY = {

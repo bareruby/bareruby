@@ -1388,19 +1388,19 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       CPP
 
       let(:expected_output) { <<~TEXT }
-        1 40
-        2 48
-        3 48
-        4 56
-        5 56
-        6 56
+        1 64
+        2 80
+        3 80
+        4 95
+        5 95
+        6 95
         7 0
-        8 24
-        8 48
+        8 40
+        8 72
         9 48
         10 48
-        11 32
-        12 32
+        11 56
+        12 56
       TEXT
 
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }

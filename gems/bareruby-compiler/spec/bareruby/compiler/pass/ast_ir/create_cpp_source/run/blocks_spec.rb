@@ -1644,16 +1644,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           ::BareRuby::aot::Node_1* initialize_6(::BareRuby::aot::Node_1* self_18, int32_t value_19, \
           ::BareRuby::aot::Node_1* rest_20) {
             self_18->value = ::BareRuby::Nilable<int32_t>{true, value_19};
-            return (self_18->rest = rest_20);
+            return ((::BareRuby::moving::hold(self_18), self_18->rest = rest_20));
           }
           ::BareRuby::aot::Node_1* build_7(::BareRuby::aot::Object* self_21, int32_t count_22) {
             ::BareRuby::moving::Room region_26{};
             ::BareRuby::aot::Node_1* value_23{};
+            ::BareRuby::aot::Node_1 region_24{};
             ::BareRuby::aot::Node_1* value_25{};
             int32_t arg_27{};
             ::BareRuby::aot::Node_1* arg_28{};
             ::BareRuby::aot::Node_1* received_29{};
-            ::BareRuby::aot::Node_1 region_24{};
+            ::BareRuby::moving::Frame frame_30{{&region_24}, {&region_26}};
             if (::BareRuby::Integer::less(0, count_22)) {
             } else {
               value_25 = nullptr;
@@ -1669,41 +1670,46 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             ::BareRuby::moving::leave({&region_24, region_26}, value_23);
             return value_23;
           }
-          void again_8(::BareRuby::aot::Object* self_30, int32_t count_31, ::BareRuby::Proc block_32) {
-            ::BareRuby::aot::block_9(static_cast<::BareRuby::aot::Environment_2*>(block_32.environment), count_31);
-            if (::BareRuby::Integer::less(1, count_31)) {
-              ::BareRuby::aot::again_8(self_30, ::BareRuby::Integer::plus(count_31, -1), block_32);
+          void again_8(::BareRuby::aot::Object* self_31, int32_t count_32, ::BareRuby::Proc block_33) {
+            ::BareRuby::aot::block_9(static_cast<::BareRuby::aot::Environment_2*>(block_33.environment), count_32);
+            if (::BareRuby::Integer::less(1, count_32)) {
+              ::BareRuby::aot::again_8(self_31, ::BareRuby::Integer::plus(count_32, -1), block_33);
             }
           }
-          void block_9(::BareRuby::aot::Environment_2* environment_33, int32_t count_34) {
-            ::BareRuby::moving::Room region_37{};
-            ::BareRuby::aot::Node_1* list_35{};
-            ::BareRuby::aot::Node_1* received_36{};
-            ::BareRuby::aot::Node_1* arg_38{};
-            ::BareRuby::Nilable<int32_t> arg_39{};
-            ::BareRuby::aot::Node_1* arg_40{};
-            received_36 = ::BareRuby::aot::build_7(environment_33->self_10, count_34);
-            if (region_37.small()) region_37.start = __builtin_alloca(region_37.grow());
-            ::BareRuby::moving::receive(region_37, received_36);
-            list_35 = received_36;
-            while (list_35 != nullptr) {
-              (arg_39 = (arg_38 = list_35, (arg_38 != nullptr ? static_cast<void>(0) : std::terminate()), \
-          ::BareRuby::aot::value_4(arg_38)), (arg_39.present ? \
-          static_cast<void>(::BareRuby::Kernel::show(arg_39.value)) : std::terminate()));
-              list_35 = (arg_40 = list_35, (arg_40 != nullptr ? static_cast<void>(0) : std::terminate()), \
-          ::BareRuby::aot::rest_5(arg_40));
+          void block_9(::BareRuby::aot::Environment_2* environment_34, int32_t count_35) {
+            ::BareRuby::moving::Room region_38{};
+            ::BareRuby::aot::Node_1* list_36{};
+            ::BareRuby::aot::Node_1* received_37{};
+            ::BareRuby::aot::Node_1* arg_39{};
+            ::BareRuby::Nilable<int32_t> arg_40{};
+            ::BareRuby::aot::Node_1* arg_41{};
+            ::BareRuby::moving::Frame frame_42{{}, {&region_38}};
+            received_37 = ::BareRuby::aot::build_7(environment_34->self_10, count_35);
+            if (region_38.small()) region_38.start = __builtin_alloca(region_38.grow());
+            ::BareRuby::moving::receive(region_38, received_37);
+            list_36 = received_37;
+            while (list_36 != nullptr) {
+              (arg_40 = (arg_39 = list_36, (arg_39 != nullptr ? static_cast<void>(0) : std::terminate()), \
+          ::BareRuby::aot::value_4(arg_39)), (arg_40.present ? \
+          static_cast<void>(::BareRuby::Kernel::show(arg_40.value)) : std::terminate()));
+              list_36 = (arg_41 = list_36, (arg_41 != nullptr ? static_cast<void>(0) : std::terminate()), \
+          ::BareRuby::aot::rest_5(arg_41));
             }
           }
+          }
+          namespace BareRuby::moving {
+          void drop_holders() { drop<::BareRuby::aot::Node_1>(); }
+          void detach_holders() { detach<::BareRuby::aot::Node_1>(); }
           }
 
           int main() {
             ::BareRuby::aot::Object main_object{};
             {
-              ::BareRuby::aot::Object* self_41{&main_object};
-              ::BareRuby::aot::Environment_2 region_42{};
-              region_42 = ::BareRuby::aot::Environment_2{};
-              region_42.self_10 = self_41;
-              ::BareRuby::aot::again_8(self_41, 3, ::BareRuby::Proc{1, &region_42});
+              ::BareRuby::aot::Object* self_43{&main_object};
+              ::BareRuby::aot::Environment_2 region_44{};
+              region_44 = ::BareRuby::aot::Environment_2{};
+              region_44.self_10 = self_43;
+              ::BareRuby::aot::again_8(self_43, 3, ::BareRuby::Proc{1, &region_44});
             }
           }
         CPP
@@ -1821,10 +1827,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           ::BareRuby::aot::Node_3* initialize_10(::BareRuby::aot::Node_3* self_27, int32_t value_28, \
           ::BareRuby::aot::Node_3* rest_29) {
             self_27->value = ::BareRuby::Nilable<int32_t>{true, value_28};
-            return (self_27->rest = rest_29);
+            return ((::BareRuby::moving::hold(self_27), self_27->rest = rest_29));
           }
           ::BareRuby::aot::Node_3* initialize_11(::BareRuby::aot::Holder_2* self_30, ::BareRuby::aot::Node_3* node_31) {
-            return (self_30->node = node_31);
+            return ((::BareRuby::moving::hold(self_30), self_30->node = node_31));
           }
           void again_12(::BareRuby::aot::Holder_2* self_32, int32_t n_33, ::BareRuby::Proc block_34) {
             ::BareRuby::aot::block_15(static_cast<::BareRuby::aot::Environment_4*>(block_34.environment), n_33);
@@ -1841,11 +1847,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           ::BareRuby::aot::Node_3* build_14(::BareRuby::aot::Object* self_38, int32_t count_39) {
             ::BareRuby::moving::Room region_43{};
             ::BareRuby::aot::Node_3* value_40{};
+            ::BareRuby::aot::Node_3 region_41{};
             ::BareRuby::aot::Node_3* value_42{};
             int32_t arg_44{};
             ::BareRuby::aot::Node_3* arg_45{};
             ::BareRuby::aot::Node_3* received_46{};
-            ::BareRuby::aot::Node_3 region_41{};
+            ::BareRuby::moving::Frame frame_47{{&region_41}, {&region_43}};
             if (::BareRuby::Integer::less(0, count_39)) {
             } else {
               value_42 = nullptr;
@@ -1861,46 +1868,50 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             ::BareRuby::moving::leave({&region_41, region_43}, value_40);
             return value_40;
           }
-          void block_15(::BareRuby::aot::Environment_4* environment_47, int32_t v_48) {
-            ::BareRuby::aot::Node_3* node_49{};
-            ::BareRuby::aot::Flag_1* self_50{};
-            int32_t w_51{};
-            int32_t arg_53{};
+          void block_15(::BareRuby::aot::Environment_4* environment_48, int32_t v_49) {
+            ::BareRuby::aot::Node_3* node_50{};
+            ::BareRuby::aot::Flag_1* self_51{};
+            int32_t w_52{};
             int32_t arg_54{};
-            ::BareRuby::aot::Node_3* arg_55{};
-            ::BareRuby::Nilable<int32_t> arg_56{};
+            int32_t arg_55{};
+            ::BareRuby::aot::Node_3* arg_56{};
+            ::BareRuby::Nilable<int32_t> arg_57{};
             {
-              ::BareRuby::aot::Flag_1 region_52{};
-              self_50 = ::BareRuby::aot::new_6(&region_52);
+              ::BareRuby::aot::Flag_1 region_53{};
+              self_51 = ::BareRuby::aot::new_6(&region_53);
               {
-                w_51 = 5;
-                ::BareRuby::Kernel::show((arg_53 = w_51, arg_54 = v_48, ::BareRuby::Integer::plus(arg_53, arg_54)));
+                w_52 = 5;
+                ::BareRuby::Kernel::show((arg_54 = w_52, arg_55 = v_49, ::BareRuby::Integer::plus(arg_54, arg_55)));
               }
             }
-            node_49 = environment_47->self_16->node;
-            if (node_49 != nullptr) {
-              (arg_56 = (arg_55 = node_49, (arg_55 != nullptr ? static_cast<void>(0) : std::terminate()), \
-          ::BareRuby::aot::value_9(arg_55)), (arg_56.present ? \
-          static_cast<void>(::BareRuby::Kernel::show(arg_56.value)) : std::terminate()));
+            node_50 = environment_48->self_16->node;
+            if (node_50 != nullptr) {
+              (arg_57 = (arg_56 = node_50, (arg_56 != nullptr ? static_cast<void>(0) : std::terminate()), \
+          ::BareRuby::aot::value_9(arg_56)), (arg_57.present ? \
+          static_cast<void>(::BareRuby::Kernel::show(arg_57.value)) : std::terminate()));
             }
           }
+          }
+          namespace BareRuby::moving {
+          void drop_holders() { drop<::BareRuby::aot::Node_3>(); drop<::BareRuby::aot::Holder_2>(); }
+          void detach_holders() { detach<::BareRuby::aot::Node_3>(); detach<::BareRuby::aot::Holder_2>(); }
           }
 
           int main() {
             ::BareRuby::aot::Object main_object{};
             {
-              ::BareRuby::moving::Room region_62{};
-              ::BareRuby::aot::Object* self_57{&main_object};
-              ::BareRuby::aot::Holder_2* arg_59{};
-              ::BareRuby::aot::Node_3* arg_60{};
-              ::BareRuby::aot::Node_3* received_61{};
-              ::BareRuby::aot::Holder_2 region_58{};
-              received_61 = ::BareRuby::aot::build_14(self_57, 2);
-              if (region_62.small()) region_62.start = __builtin_alloca(region_62.grow());
-              ::BareRuby::moving::receive(region_62, received_61);
-              arg_60 = received_61;
-              arg_59 = ::BareRuby::aot::new_7(&region_58, arg_60);
-              ::BareRuby::aot::print_13(arg_59, 2);
+              ::BareRuby::moving::Room region_63{};
+              ::BareRuby::aot::Object* self_58{&main_object};
+              ::BareRuby::aot::Holder_2* arg_60{};
+              ::BareRuby::aot::Node_3* arg_61{};
+              ::BareRuby::aot::Node_3* received_62{};
+              ::BareRuby::aot::Holder_2 region_59{};
+              received_62 = ::BareRuby::aot::build_14(self_58, 2);
+              if (region_63.small()) region_63.start = __builtin_alloca(region_63.grow());
+              ::BareRuby::moving::receive(region_63, received_62);
+              arg_61 = received_62;
+              arg_60 = ::BareRuby::aot::new_7(&region_59, arg_61);
+              ::BareRuby::aot::print_13(arg_60, 2);
             }
           }
         CPP
