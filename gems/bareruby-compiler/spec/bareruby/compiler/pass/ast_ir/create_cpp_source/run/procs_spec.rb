@@ -243,6 +243,59 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("3\n11\n3\n7\n8\n") }
       end
+
+      context "with Procs kept in an instance variable, a constant, a global variable and an array" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}module Kernel
+            def raise(c, m) = Primitive.raise_exception(c, m)
+          end
+          class Exception
+            def initialize(message = nil) = nil
+          end
+          class StandardError < Exception
+          end
+          class NameError < StandardError
+          end
+          class NoMethodError < NameError
+          end
+          class Button
+            def initialize = @handler = nil
+            def on(&b)
+              @handler = b
+              nil
+            end
+            def press(n) = @handler&.call(n)
+            def press!(n) = @handler.call(n)
+          end
+          class Array
+            def [](i) = Primitive.array_element(i)
+          end
+          ADD = ->(x) { x + 100 }
+          $add = proc { |x| x + 200 }
+          adds = [->(x) { x + 300 }, ->(x) { x + 400 }]
+          t = 0
+          b = Button.new
+          b.press(1)
+          begin
+            b.press!(1)
+          rescue NoMethodError
+            show(7)
+          end
+          b.on do |v|
+            t = t + v
+            nil
+          end
+          b.press(4)
+          b.press!(5)
+          show(t)
+          show(ADD.call(1))
+          show($add.call(1))
+          show(adds[0].call(1))
+          show(adds[1].call(1))
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("7\n9\n101\n201\n301\n401\n") }
+      end
     end
   end
 end
