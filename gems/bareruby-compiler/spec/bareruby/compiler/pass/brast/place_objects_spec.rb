@@ -6487,6 +6487,35 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
       end
 
+      context "with the statements that retry runs again" do
+        let(:source) { <<~RUBY }
+          #{replacing_prelude}class Exception
+          end
+          class StandardError < Exception
+          end
+          class Object
+            def raise(...) = Primitive.raise_exception(...)
+          end
+          def check(value) = raise(StandardError)
+          def draw(frame)
+            begin
+              frame.holder.rect = Rect.new(1, 2)
+              frame.holder = Holder.new
+              check(1)
+            rescue StandardError
+              retry
+            end
+            nil
+          end
+          draw(frame)
+          holder.rect
+        RUBY
+
+        let(:loop_node) { nodes_of_kind(tree, :begin).fetch(0) }
+
+        it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+      end
+
       context "with an outer loop that replaces the keeper" do
         let(:source) { <<~RUBY }
           #{replacing_prelude}def draw(frame, flag)
@@ -6607,6 +6636,80 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             draw(flag)
             kept.rect
           RUBY
+
+          it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
+        end
+      end
+
+      context "with a block" do
+        let(:block_prelude) { <<~RUBY }
+          #{replacing_prelude}class Runner
+            def run(flag)
+              @running = true
+              while flag
+                yield 1
+              end
+              nil
+            end
+          end
+        RUBY
+        let(:block) { nodes_of_kind(tree, :block).last }
+        let(:block_scope) { children(block, :body).fetch(0) }
+
+        context "with a block that creates the object" do
+          let(:source) { <<~RUBY }
+            #{block_prelude}class Frame
+              def draw(runner, flag)
+                runner.run(flag) do |v|
+                  @holder.rect = Rect.new(v, 2)
+                  @holder = Holder.new
+                end
+                nil
+              end
+            end
+            frame.draw(Runner.new, flag)
+            holder.rect
+          RUBY
+
+          it { expect(region_ids(block_scope, :body)).to include(*passed_regions(site)) }
+          it { expect(holders_of(site)).to be_empty }
+        end
+
+        context "with a loop that yields to a block that creates the object" do
+          let(:source) { <<~RUBY }
+            #{block_prelude}$holder = holder
+            Runner.new.run(flag) do |v|
+              $holder.rect = Rect.new(v, 2)
+              $holder = Holder.new
+            end
+            holder.rect
+          RUBY
+
+          let(:yield_node) { nodes_of_kind(loop_node, :yield).fetch(0) }
+
+          it { expect(region_ids(loop_node, :statements)).to include(*passed_regions(yield_node)) }
+          it { expect(holders_of(yield_node)).to be_empty }
+        end
+
+        context "with a loop in a block that takes the object that keeps the keeper" do
+          let(:source) { <<~RUBY }
+            #{block_prelude}class Runner
+              def give(frame)
+                @running = true
+                yield frame
+                nil
+              end
+            end
+            Runner.new.give(frame) do |given|
+              while flag
+                given.holder.rect = Rect.new(1, 2)
+                given.holder = Holder.new
+              end
+            end
+            holder.rect
+          RUBY
+
+          let(:loop_node) { nodes_of_kind(block, :while).fetch(0) }
 
           it { expect(region_ids(loop_node, :statements)).to eq(passed_regions(site)) }
         end
