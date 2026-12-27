@@ -1480,19 +1480,29 @@ module BareRuby
             end
 
             def creating_raise_lines(node, indent)
-              source = chain(node.arguments).first.value.before if node.nil_failure_class
-              lines, codes, evaluations = lowered_operands(raise_operands(node, source), indent)
+              source = chain(node.arguments).first if node.nil_failure_class
+              # The check and the call of initialize both read a message that may be nil, so a temporary holds it.
+              reread = [source.value.before] if source&.parameter
+              lines, codes, evaluations = lowered_operands(raise_operands(node, source), indent, [*reread])
               lines += evaluations.map { "#{indent}#{it};" }
-              lines << check_line("!(#{value_test(source, codes)})", node.nil_failure_class, indent, node) if source
+              lines << nil_source_line(node, source, codes, indent) if source
               [*lines, *creation_lines(node, codes, indent)]
             end
 
+            # The value that is checked keeps its own type, since the type of the parameter has no value for a branch
+            # that gives nil.
             def raise_operands(node, source)
               chain(node.arguments).map do |argument|
                 value = argument.value.before
-                type = argument.parameter&.type || (expression_type(value) if value.equal?(source))
-                [value.equal?(source) ? value : argument.parameter, value, type]
+                type = argument.equal?(source) ? expression_type(value) : argument.parameter&.type
+                [argument.parameter || value, value, type]
               end
+            end
+
+            def nil_source_line(node, source, codes, indent)
+              value = source.value.before
+              test = present_code(codes.fetch(source.parameter || value), expression_type(value))
+              check_line("!(#{test})", node.nil_failure_class, indent, node)
             end
 
             def creation_lines(node, codes, indent)
