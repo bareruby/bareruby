@@ -898,15 +898,26 @@ module BareRuby
             end
 
             # The regions of a chain are taken when the chain starts and given back on every way out of it other than an
-            # exception, which still needs them.
+            # exception, which still needs them. A chain that also puts a part of an outer object there keeps them.
             def area_lines(terminal, destination, completed, indent)
               regions = name_regions(exception_regions(terminal))
               return yield(destination) if regions.empty?
 
-              @areas.push(terminal)
-              lines = leaving_lines(terminal, destination, completed, indent) { yield it }
-              @areas.pop
+              area = terminal unless terminal.keeps_exception_region
+              lines = within_area(area) { leaving_lines(area, destination, completed, indent) { yield it } }
               [*top_lines(terminal, indent), *regions.map { "#{indent}#{allocation(it)}" }, *lines]
+            end
+
+            def within_area(area)
+              @areas.push(area) if area
+              yield
+            ensure
+              @areas.pop if area
+            end
+
+            # The place where a begin starts, which the end of an exception that the begin takes gives back.
+            def handling_area(begin_node)
+              begin_node.rescue_clauses if begin_node.sub_code_blocks.each_value.none?(&:keeps_exception_region)
             end
 
             def top_lines(area, indent)
@@ -1211,10 +1222,7 @@ module BareRuby
             def ending_clause_lines(clause, indent)
               return clause_lines(clause, indent) if rescue_clause?(clause.parent)
 
-              @areas.push(clause.parent.rescue_clauses)
-              lines = clause_lines(clause, indent)
-              @areas.pop
-              lines
+              within_area(handling_area(clause.parent)) { clause_lines(clause, indent) }
             end
 
             # The exception that a rescue clause raises again is already the one being handled.
@@ -1279,15 +1287,14 @@ module BareRuby
             end
 
             def handler_lines(clause, destination, indent)
-              area = clause.parent.rescue_clauses
-              @areas.push(area)
-              leaving_lines(area, destination, @reachable_code.completes?(clause), indent) do |held|
-                ensured_lines(clause, clause.ensure_clauses, held, indent) do |value, paths|
-                  part_lines(clause.statements, paths, value, false, indent)
+              area = handling_area(clause.parent)
+              within_area(area) do
+                leaving_lines(area, destination, @reachable_code.completes?(clause), indent) do |held|
+                  ensured_lines(clause, clause.ensure_clauses, held, indent) do |value, paths|
+                    part_lines(clause.statements, paths, value, false, indent)
+                  end
                 end
               end
-            ensure
-              @areas.pop
             end
 
             # One of the chains whose exceptions run the ensure clause and no rescue clause.

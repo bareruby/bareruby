@@ -13962,6 +13962,134 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
     end
 
+    context "with strings that begins and the body of an if store in an exception raised after them" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class Boom < StandardError
+          def initialize
+            @code = 4
+          end
+          def code = @code || 0
+        end
+        class Module
+        end
+        class Class < Module
+          def new(...) = Primitive.new_instance(...)
+        end
+        class String
+          def to_s = self
+        end
+        class SensorError < StandardError
+          def initialize
+            @detail = nil
+          end
+          def detail=(value)
+            @detail = value
+          end
+        end
+        def read(name, a, b)
+          error = SensorError.new
+          show(1)
+          begin
+            error.detail = "detail \#{name}"
+            Primitive.raise_exception(Boom) if a
+          rescue Boom
+            show(2)
+          end
+          show(3)
+          if a
+            other = Boom.new
+            error.detail = "other \#{name}"
+            Primitive.raise_exception(other) if b
+            show(4)
+          end
+          show(5)
+          Primitive.raise_exception(error)
+        end
+        begin
+          read("a", true, false)
+        rescue SensorError
+          show(6)
+        end
+        show(7)
+        def retried(name)
+          error = SensorError.new
+          first = true
+          begin
+            show(8)
+            error.detail = "detail \#{name}"
+            Primitive.raise_exception(Boom) if first
+          rescue Boom
+            first = false
+            retry
+          end
+          show(9)
+          Primitive.raise_exception(error)
+        end
+        begin
+          retried("a")
+        rescue SensorError
+          show(10)
+        end
+        def once = yield
+        def ended(name)
+          error = SensorError.new
+          once do
+            begin
+              error.detail = "detail \#{name}"
+              Primitive.raise_exception(Boom)
+            ensure
+              break
+            end
+          end
+          show(11)
+          Primitive.raise_exception(error)
+        end
+        begin
+          ended("a")
+        rescue SensorError
+          show(12)
+        end
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include "exception.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) {
+          std::printf("%d %zu\\n", value, BareRuby::exception_top);
+          std::fflush(stdout);
+        }
+      CPP
+
+      let(:expected_output) { <<~TEXT }
+        1 40
+        2 48
+        3 48
+        4 56
+        5 56
+        6 56
+        7 0
+        8 24
+        8 48
+        9 48
+        10 48
+        11 32
+        12 32
+      TEXT
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
+    end
+
     context "with begins that raise in arguments, conditions and operands" do
       let(:source) { <<~RUBY }
         class BasicObject
