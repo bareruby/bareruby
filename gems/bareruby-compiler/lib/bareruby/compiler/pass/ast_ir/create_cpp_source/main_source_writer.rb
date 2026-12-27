@@ -1016,10 +1016,10 @@ module BareRuby
             def moving_method? = !@method.nil? && @object_moves.moves(@method).any?
 
             def returned_move_lines(held, indent)
-              moves = moving_method? ? @object_moves.moves(@method) : []
-              return [] if moves.empty?
+              return [] unless moving_method?
 
-              ["#{indent}#{leaving_code(moves.map(&:region), [*held_root(held), *root_codes(moves)])};"]
+              roots = [*held_root(held), *root_codes(@object_moves.moves(@method))]
+              ["#{indent}#{leaving_code(moved_regions(@method), roots)};"]
             end
 
             def root_codes(moves)
@@ -1337,11 +1337,30 @@ module BareRuby
             def tested_loop_lines(node, destination, indent)
               inner = "#{indent}  "
               prelude, stay, leave = loop_conditions(node, inner)
-              body = skipped?(node.statements) ? [] : body_lines(node.statements, nil, inner)
+              body = loop_body_lines(node, inner)
               return ["#{indent}while (#{stay}) {", *body, "#{indent}}"] if prelude.empty? && destination.nil?
 
               exit_lines = loop_exit_lines(leave, destination, inner)
               ["#{indent}while (true) {", *prelude, *exit_lines, *body, "#{indent}}"]
+            end
+
+            def loop_body_lines(node, indent)
+              return [] if skipped?(node.statements)
+
+              lines = body_lines(node.statements, nil, indent)
+              completes?(node.statements) ? [*lines, *packing_lines(node, moved_regions(node), indent)] : lines
+            end
+
+            def moved_regions(owner) = @object_moves.moves(owner).map(&:region)
+
+            # The next run writes new objects into the regions of the loop, so the objects that are still read move to a
+            # room before that.
+            def packing_lines(node, regions, indent)
+              room = node.received_region
+              return [] if regions.all? { it.equal?(room) }
+
+              roots = root_codes(@object_moves.moves(node))
+              ["#{indent}#{leaving_code(regions, roots)};", *receiving_lines(room, roots, indent)]
             end
 
             # A break in the condition still needs the C++ loop to leave.

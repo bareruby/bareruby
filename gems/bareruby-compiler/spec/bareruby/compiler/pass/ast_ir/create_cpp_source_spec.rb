@@ -18912,6 +18912,139 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("3\n2\n1\n2\n1\n1\n") }
       end
 
+      context "with a block whose loop keeps the objects it creates" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}class Node
+            attr_reader :value
+            attr_reader :rest
+            def initialize(value, rest)
+              @value = value
+              @rest = rest
+            end
+          end
+          def again(count, &block)
+            yield count
+            again(count + -1, &block) if 1 < count
+            nil
+          end
+          again(2) do |count|
+            list = nil
+            index = 0
+            while index < 3
+              list = Node.new(index + count, list)
+              index = index + 1
+            end
+            while list
+              show(list.value)
+              list = list.rest
+            end
+            nil
+          end
+        RUBY
+
+        let(:expected_text) { <<~CPP }
+          #include <cstdint>
+          #include <exception>
+          #include "nilable.hpp"
+          #include "proc.hpp"
+          #include "moving.hpp"
+          #include "main.native.hpp"
+
+          namespace BareRuby::aot {
+          struct Node_1;
+          struct Environment_2;
+          struct Object {};
+          struct Node_1 : ::BareRuby::moving::Movable {
+            ::BareRuby::Nilable<int32_t> value{};
+            ::BareRuby::aot::Node_1* rest{};
+          };
+          struct Environment_2 {
+            ::BareRuby::aot::Object* self_9{};
+          };
+          void visit_references(Node_1& object) {
+            ::BareRuby::moving::visit(object.rest);
+          }
+          ::BareRuby::aot::Node_1* new_3(::BareRuby::aot::Node_1*, int32_t, ::BareRuby::aot::Node_1*);
+          ::BareRuby::Nilable<int32_t> value_4(::BareRuby::aot::Node_1*);
+          ::BareRuby::aot::Node_1* rest_5(::BareRuby::aot::Node_1*);
+          ::BareRuby::aot::Node_1* initialize_6(::BareRuby::aot::Node_1*, int32_t, ::BareRuby::aot::Node_1*);
+          void again_7(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          void block_8(::BareRuby::aot::Environment_2*, int32_t);
+          ::BareRuby::aot::Node_1* new_3(::BareRuby::aot::Node_1* region_10, int32_t forwarded_11, \
+          ::BareRuby::aot::Node_1* forwarded_12) {
+            int32_t arg_13{};
+            ::BareRuby::aot::Node_1* arg_14{};
+            arg_13 = forwarded_11;
+            arg_14 = forwarded_12;
+            *region_10 = ::BareRuby::aot::Node_1{};
+            ::BareRuby::aot::initialize_6(region_10, arg_13, arg_14);
+            return region_10;
+          }
+          ::BareRuby::Nilable<int32_t> value_4(::BareRuby::aot::Node_1* self_15) {
+            return self_15->value;
+          }
+          ::BareRuby::aot::Node_1* rest_5(::BareRuby::aot::Node_1* self_16) {
+            return self_16->rest;
+          }
+          ::BareRuby::aot::Node_1* initialize_6(::BareRuby::aot::Node_1* self_17, int32_t value_18, \
+          ::BareRuby::aot::Node_1* rest_19) {
+            self_17->value = ::BareRuby::Nilable<int32_t>{true, value_18};
+            return (self_17->rest = rest_19);
+          }
+          void again_7(::BareRuby::aot::Object* self_20, int32_t count_21, ::BareRuby::Proc block_22) {
+            ::BareRuby::aot::block_8(static_cast<::BareRuby::aot::Environment_2*>(block_22.environment), count_21);
+            if (::BareRuby::Integer::less(1, count_21)) {
+              ::BareRuby::aot::again_7(self_20, ::BareRuby::Integer::plus(count_21, -1), block_22);
+            }
+          }
+          void block_8(::BareRuby::aot::Environment_2* environment_23, int32_t count_24) {
+            ::BareRuby::moving::Room region_32{};
+            ::BareRuby::aot::Node_1* list_25{};
+            int32_t index_26{};
+            int32_t arg_28{};
+            int32_t arg_29{};
+            int32_t arg_30{};
+            ::BareRuby::aot::Node_1* arg_31{};
+            ::BareRuby::aot::Node_1* arg_33{};
+            ::BareRuby::Nilable<int32_t> arg_34{};
+            ::BareRuby::aot::Node_1* arg_35{};
+            list_25 = nullptr;
+            index_26 = 0;
+            while (::BareRuby::Integer::less(index_26, 3)) {
+              ::BareRuby::aot::Node_1 region_27{};
+              list_25 = (arg_30 = (arg_28 = index_26, arg_29 = count_24, ::BareRuby::Integer::plus(arg_28, arg_29)), \
+          arg_31 = list_25, ::BareRuby::aot::new_3(&region_27, arg_30, arg_31));
+              index_26 = ::BareRuby::Integer::plus(index_26, 1);
+              ::BareRuby::moving::leave({region_32, &region_27}, list_25);
+              if (region_32.small()) region_32.start = __builtin_alloca(region_32.grow());
+              ::BareRuby::moving::receive(region_32, list_25);
+            }
+            while (list_25 != nullptr) {
+              (arg_34 = (arg_33 = list_25, (arg_33 != nullptr ? static_cast<void>(0) : std::terminate()), \
+          ::BareRuby::aot::value_4(arg_33)), (arg_34.present ? \
+          static_cast<void>(::BareRuby::Kernel::show(arg_34.value)) : std::terminate()));
+              list_25 = (arg_35 = list_25, (arg_35 != nullptr ? static_cast<void>(0) : std::terminate()), \
+          ::BareRuby::aot::rest_5(arg_35));
+            }
+          }
+          }
+
+          int main() {
+            ::BareRuby::aot::Object main_object{};
+            {
+              ::BareRuby::aot::Object* self_36{&main_object};
+              ::BareRuby::aot::Environment_2 region_37{};
+              region_37 = ::BareRuby::aot::Environment_2{};
+              region_37.self_9 = self_36;
+              ::BareRuby::aot::again_7(self_36, 2, ::BareRuby::Proc{1, &region_37});
+            }
+          }
+        CPP
+
+        it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4\n3\n2\n3\n2\n1\n") }
+      end
+
       context "with blocks that raise and rescue exceptions" do
         let(:source) { <<~RUBY }
           #{block_prelude}class Exception
@@ -20885,6 +21018,261 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect(files.fetch("objects.hpp")).to eq(expected_objects) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("100\n") }
+    end
+
+    context "with a loop that links each object it creates to the ones before it" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Integer
+          Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :<, function: :less, returns: Bool, parameters: { self: Int, other: Int }
+        end
+        class Node
+          attr_reader :number, :following
+          def initialize(number, following)
+            @number = number
+            @following = following
+          end
+        end
+        head = nil
+        i = 0
+        while i < 5
+          head = Node.new(i, head)
+          i += 1
+        end
+        sum = 0
+        while head
+          sum += head.number
+          head = head.following
+        end
+        show(sum)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include <exception>
+        #include "nilable.hpp"
+        #include "moving.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Node_1;
+        struct Object {};
+        struct Node_1 : ::BareRuby::moving::Movable {
+          ::BareRuby::Nilable<int32_t> number{};
+          ::BareRuby::aot::Node_1* following{};
+        };
+        void visit_references(Node_1& object) {
+          ::BareRuby::moving::visit(object.following);
+        }
+        ::BareRuby::aot::Node_1* new_2(::BareRuby::aot::Node_1*, int32_t, ::BareRuby::aot::Node_1*);
+        ::BareRuby::Nilable<int32_t> number_3(::BareRuby::aot::Node_1*);
+        ::BareRuby::aot::Node_1* following_4(::BareRuby::aot::Node_1*);
+        ::BareRuby::aot::Node_1* initialize_5(::BareRuby::aot::Node_1*, int32_t, ::BareRuby::aot::Node_1*);
+        ::BareRuby::aot::Node_1* new_2(::BareRuby::aot::Node_1* region_6, int32_t forwarded_7, \
+        ::BareRuby::aot::Node_1* forwarded_8) {
+          int32_t arg_9{};
+          ::BareRuby::aot::Node_1* arg_10{};
+          arg_9 = forwarded_7;
+          arg_10 = forwarded_8;
+          *region_6 = ::BareRuby::aot::Node_1{};
+          ::BareRuby::aot::initialize_5(region_6, arg_9, arg_10);
+          return region_6;
+        }
+        ::BareRuby::Nilable<int32_t> number_3(::BareRuby::aot::Node_1* self_11) {
+          return self_11->number;
+        }
+        ::BareRuby::aot::Node_1* following_4(::BareRuby::aot::Node_1* self_12) {
+          return self_12->following;
+        }
+        ::BareRuby::aot::Node_1* initialize_5(::BareRuby::aot::Node_1* self_13, int32_t number_14, \
+        ::BareRuby::aot::Node_1* following_15) {
+          self_13->number = ::BareRuby::Nilable<int32_t>{true, number_14};
+          return (self_13->following = following_15);
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::moving::Room region_23{};
+            ::BareRuby::aot::Object* self_16{&main_object};
+            ::BareRuby::aot::Node_1* head_17{};
+            int32_t i_18{};
+            int32_t sum_19{};
+            int32_t arg_21{};
+            ::BareRuby::aot::Node_1* arg_22{};
+            int32_t arg_24{};
+            ::BareRuby::aot::Node_1* arg_25{};
+            ::BareRuby::Nilable<int32_t> arg_26{};
+            ::BareRuby::aot::Node_1* arg_27{};
+            head_17 = nullptr;
+            i_18 = 0;
+            while (::BareRuby::Integer::less(i_18, 5)) {
+              ::BareRuby::aot::Node_1 region_20{};
+              head_17 = (arg_21 = i_18, arg_22 = head_17, ::BareRuby::aot::new_2(&region_20, arg_21, arg_22));
+              i_18 = ::BareRuby::Integer::plus(i_18, 1);
+              ::BareRuby::moving::leave({region_23, &region_20}, head_17);
+              if (region_23.small()) region_23.start = __builtin_alloca(region_23.grow());
+              ::BareRuby::moving::receive(region_23, head_17);
+            }
+            sum_19 = 0;
+            while (head_17 != nullptr) {
+              sum_19 = (arg_24 = sum_19, arg_26 = (arg_25 = head_17, (arg_25 != nullptr ? static_cast<void>(0) : \
+        std::terminate()), ::BareRuby::aot::number_3(arg_25)), (arg_26.present ? ::BareRuby::Integer::plus(arg_24, \
+        arg_26.value) : (std::terminate(), int32_t{})));
+              head_17 = (arg_27 = head_17, (arg_27 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::following_4(arg_27));
+            }
+            ::BareRuby::Object::show(sum_19);
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        int32_t BareRuby::Integer::plus(int32_t value, int32_t other) { return value + other; }
+        bool BareRuby::Integer::less(int32_t value, int32_t other) { return value < other; }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("10\n") }
+    end
+
+    context "with a million runs of a loop that keeps no more than a few of the objects it creates" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Integer
+          Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :%, function: :modulo, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :==, function: :same, returns: Bool, parameters: { self: Int, other: Int }
+          Primitive.native_def :<, function: :less, returns: Bool, parameters: { self: Int, other: Int }
+        end
+        class Node
+          attr_reader :number, :following
+          def initialize(number, following)
+            @number = number
+            @following = following
+          end
+        end
+        head = nil
+        i = 0
+        while i < 1000000
+          head = Node.new(i, i % 7 == 0 ? nil : head)
+          i += 1
+        end
+        count = 0
+        while head
+          count += 1
+          show(head.number)
+          head = head.following
+        end
+        show(count)
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        int32_t BareRuby::Integer::plus(int32_t value, int32_t other) { return value + other; }
+        int32_t BareRuby::Integer::modulo(int32_t value, int32_t other) { return value % other; }
+        bool BareRuby::Integer::same(int32_t value, int32_t other) { return value == other; }
+        bool BareRuby::Integer::less(int32_t value, int32_t other) { return value < other; }
+      CPP
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("999999\n1\n") }
+    end
+
+    context "with a loop that joins the string of the run before it" do
+      let(:source) { <<~'RUBY' }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { text: String }
+        end
+        class String
+        end
+        class Integer
+          Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :<, function: :less, returns: Bool, parameters: { self: Int, other: Int }
+        end
+        text = ""
+        i = 0
+        while i < 3
+          text = "#{text}ab"
+          i += 1
+        end
+        show(text)
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include "nilable.hpp"
+        #include "string.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        const ::BareRuby::String string_5{"", 0};
+        const ::BareRuby::String string_7{"ab", 2};
+        }
+
+        namespace BareRuby::aot {
+        struct Object {};
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_1{&main_object};
+            ::BareRuby::String* text_2{};
+            int32_t i_3{};
+            ::BareRuby::String* value_6{};
+            std::array<const ::BareRuby::String*, 2> parts_8{};
+            void* bytes_9{};
+            ::BareRuby::String region_4{};
+            text_2 = const_cast<::BareRuby::String*>(&::BareRuby::aot::string_5);
+            i_3 = 0;
+            while (::BareRuby::Integer::less(i_3, 3)) {
+              value_6 = text_2;
+              parts_8 = {value_6, &::BareRuby::aot::string_7};
+              bytes_9 = __builtin_alloca(::BareRuby::joined_length(parts_8));
+              region_4 = ::BareRuby::join(parts_8, bytes_9);
+              text_2 = &region_4;
+              i_3 = ::BareRuby::Integer::plus(i_3, 1);
+            }
+            ::BareRuby::Object::show(text_2);
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(BareRuby::String* text) { std::printf("%.*s\\n", text->length, text->bytes); }
+        int32_t BareRuby::Integer::plus(int32_t value, int32_t other) { return value + other; }
+        bool BareRuby::Integer::less(int32_t value, int32_t other) { return value < other; }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("ababab\n") }
     end
   end
 end
