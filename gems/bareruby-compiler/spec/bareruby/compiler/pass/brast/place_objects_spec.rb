@@ -6085,6 +6085,72 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_declarations(tree, :programs)).to match(region_choices_of(make_call, :"Environment{1}")) }
       end
 
+      context "with a block that initialize stores in the object that the method returns" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}class Handler
+            def initialize(&block)
+              @block = block
+            end
+            def block = @block
+          end
+          def make
+            count = 0
+            Handler.new { count = 1 }
+          end
+          make.block.call
+        RUBY
+
+        let(:types) { %i[Environment{1} Handler] }
+
+        it { expect(children(make, :region_parameters).map { it.fetch(:fields).fetch(:type) }).to match_array(types) }
+        it { expect(region_ids_of_parameters(make)).to include(*regions) }
+      end
+
+      context "with a block that initialize calls and does not store" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}class Count
+            def initialize
+              @value = yield
+            end
+          end
+          def make
+            count = 1
+            Count.new { count }
+          end
+          make
+        RUBY
+
+        it { expect(children(make, :region_parameters).map { it.fetch(:fields).fetch(:type) }).to eq(%i[Count]) }
+        it { expect(region_ids(make_scope, :body)).to eq(regions) }
+      end
+
+      context "with a loop that keeps a block that initialize stores and that reads an object of the loop" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}class Handler
+            def initialize(&block)
+              @block = block
+            end
+            def block = @block
+          end
+          def make(flag)
+            kept = nil
+            while flag
+              last = Rect.new(1, 2)
+              handler = Handler.new { last.w }
+              kept = handler.block if flag
+            end
+            kept.call
+          end
+          make(true)
+        RUBY
+
+        let(:while_node) { nodes_of_kind(make, :while).fetch(0) }
+        let(:rect_region) { passed_regions(nodes_of_kind(while_node, :call).fetch(0)).fetch(0) }
+        let(:kept) { variable_id(make_scope, :kept) }
+
+        it { expect(moves_of(while_node).to_h.fetch(rect_region, [])).to include(kept) }
+      end
+
       context "with an object that the returned lambda reads" do
         let(:source) { <<~RUBY }
           #{closure_prelude}def make

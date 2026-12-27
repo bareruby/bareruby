@@ -341,7 +341,7 @@ module BareRuby
             end
 
             def block_value(call)
-              creates_receiver?(call) ? [] : last_value(call.block)
+              call.sub_code_blocks.key?(:block) ? last_value(call.block) : []
             end
 
             # These nodes call initialize of the object that they create.

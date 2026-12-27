@@ -121,6 +121,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:variable_definition_node4) { children(class_class_scope, :variables).fetch(0) }
         let(:variable_definition_node5) { children(new_method_scope, :variables).fetch(0) }
         let(:new_instance_node) { children(new_method_scope, :body).fetch(0) }
+        let(:new_block_parameter) { children(new_method, :block_parameter).fetch(0) }
+        let(:new_block_definition) { children(new_method_scope, :variables).fetch(2) }
+        let(:new_block_argument) { children(new_instance_node, :block).fetch(0) }
+        let(:new_block_read) { children(new_block_argument, :expression).fetch(0) }
         let(:constant_read_node4) { children(m_module, :constant_path).fetch(0) }
         let(:variable_definition_node6) { children(m_module_scope, :variables).fetch(0) }
         let(:variable_definition_node7) { children(setv_method_scope, :variables).fetch(0) }
@@ -336,7 +340,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method[:fields].fetch(:kind)).to eq(:def)
           expect(new_method[:fields].fetch(:forwarding)).to be(true)
           expect(new_method[:fields].fetch(:return_variable)).to eql(return_value2.fetch(:id))
-          expect(populated_blocks(new_method).keys).to contain_exactly(:body)
+          expect(populated_blocks(new_method).keys).to contain_exactly(:block_parameter, :body)
+          expect(new_method[:blocks][:block_parameter][:reachable]).to be_nil
+          expect(children(new_method, :block_parameter).size).to eq(1)
+
+          expect(new_block_parameter[:kind]).to eq(:parameter)
+          expect(new_block_parameter[:line]).to be_nil
+          expect(new_block_parameter[:fields].compact.size).to eq(1)
+          expect(new_block_parameter[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_parameter)).to be_empty
           expect(new_method[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method, :body).size).to eq(1)
 
@@ -345,7 +357,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method_scope[:fields].compact).to be_empty
           expect(populated_blocks(new_method_scope).keys).to contain_exactly(:variables, :body)
           expect(new_method_scope[:blocks][:variables][:reachable]).to be_nil
-          expect(children(new_method_scope, :variables).size).to eq(2)
+          expect(children(new_method_scope, :variables).size).to eq(3)
 
           expect(variable_definition_node5[:kind]).to eq(:variable_definition)
           expect(variable_definition_node5[:line]).to be_nil
@@ -359,6 +371,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(return_value2[:fields].compact.size).to eq(1)
           expect(return_value2[:fields].fetch(:type)).to eq(:Foo)
           expect(populated_blocks(return_value2)).to be_empty
+
+          expect(new_block_definition[:kind]).to eq(:variable_definition)
+          expect(new_block_definition[:line]).to be_nil
+          expect(new_block_definition[:fields].compact.size).to eq(1)
+          expect(new_block_definition[:fields].fetch(:type)).to eq(:nil)
+          expect(populated_blocks(new_block_definition)).to be_empty
           expect(new_method_scope[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method_scope, :body).size).to eq(1)
 
@@ -367,7 +385,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_instance_node[:fields].compact.size).to eq(2)
           expect(new_instance_node[:fields].fetch(:forwarding)).to be(true)
           expect(new_instance_node[:fields].fetch(:callee)).to eql(initialize_method2.fetch(:id))
-          expect(populated_blocks(new_instance_node)).to be_empty
+          expect(populated_blocks(new_instance_node).keys).to contain_exactly(:block)
+          expect(new_instance_node[:blocks][:block][:reachable]).to be_nil
+          expect(children(new_instance_node, :block).size).to eq(1)
+
+          expect(new_block_argument[:kind]).to eq(:block_argument)
+          expect(new_block_argument[:line]).to eql(8)
+          expect(new_block_argument[:fields].compact).to be_empty
+          expect(populated_blocks(new_block_argument).keys).to contain_exactly(:expression)
+          expect(new_block_argument[:blocks][:expression][:reachable]).to be_nil
+          expect(children(new_block_argument, :expression).size).to eq(1)
+
+          expect(new_block_read[:kind]).to eq(:local_variable_read)
+          expect(new_block_read[:line]).to eql(8)
+          expect(new_block_read[:fields].compact.size).to eq(2)
+          expect(new_block_read[:fields].fetch(:type)).to eq(:nil)
+          expect(new_block_read[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_read)).to be_empty
 
           expect(m_module[:kind]).to eq(:module)
           expect(m_module[:line]).to eql(11)
@@ -1058,6 +1092,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:variable_definition_node4) { children(class_class_scope, :variables).fetch(0) }
         let(:variable_definition_node5) { children(new_method_scope, :variables).fetch(0) }
         let(:new_instance_node) { children(new_method_scope, :body).fetch(0) }
+        let(:new_block_parameter) { children(new_method, :block_parameter).fetch(0) }
+        let(:new_block_definition) { children(new_method_scope, :variables).fetch(2) }
+        let(:new_block_argument) { children(new_instance_node, :block).fetch(0) }
+        let(:new_block_read) { children(new_block_argument, :expression).fetch(0) }
         let(:constant_read_node4) { children(m_module, :constant_path).fetch(0) }
         let(:variable_definition_node6) { children(m_module_scope, :variables).fetch(0) }
         let(:variable_definition_node7) { children(v_method_scope, :variables).fetch(0) }
@@ -1267,7 +1305,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method[:fields].fetch(:kind)).to eq(:def)
           expect(new_method[:fields].fetch(:forwarding)).to be(true)
           expect(new_method[:fields].fetch(:return_variable)).to eql(return_value2.fetch(:id))
-          expect(populated_blocks(new_method).keys).to contain_exactly(:body)
+          expect(populated_blocks(new_method).keys).to contain_exactly(:block_parameter, :body)
+          expect(new_method[:blocks][:block_parameter][:reachable]).to be_nil
+          expect(children(new_method, :block_parameter).size).to eq(1)
+
+          expect(new_block_parameter[:kind]).to eq(:parameter)
+          expect(new_block_parameter[:line]).to be_nil
+          expect(new_block_parameter[:fields].compact.size).to eq(1)
+          expect(new_block_parameter[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_parameter)).to be_empty
           expect(new_method[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method, :body).size).to eq(1)
 
@@ -1276,7 +1322,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method_scope[:fields].compact).to be_empty
           expect(populated_blocks(new_method_scope).keys).to contain_exactly(:variables, :body)
           expect(new_method_scope[:blocks][:variables][:reachable]).to be_nil
-          expect(children(new_method_scope, :variables).size).to eq(2)
+          expect(children(new_method_scope, :variables).size).to eq(3)
 
           expect(variable_definition_node5[:kind]).to eq(:variable_definition)
           expect(variable_definition_node5[:line]).to be_nil
@@ -1290,6 +1336,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(return_value2[:fields].compact.size).to eq(1)
           expect(return_value2[:fields].fetch(:type)).to eq(:Foo)
           expect(populated_blocks(return_value2)).to be_empty
+
+          expect(new_block_definition[:kind]).to eq(:variable_definition)
+          expect(new_block_definition[:line]).to be_nil
+          expect(new_block_definition[:fields].compact.size).to eq(1)
+          expect(new_block_definition[:fields].fetch(:type)).to eq(:nil)
+          expect(populated_blocks(new_block_definition)).to be_empty
           expect(new_method_scope[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method_scope, :body).size).to eq(1)
 
@@ -1298,7 +1350,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_instance_node[:fields].compact.size).to eq(2)
           expect(new_instance_node[:fields].fetch(:forwarding)).to be(true)
           expect(new_instance_node[:fields].fetch(:callee)).to eql(initialize_method.fetch(:id))
-          expect(populated_blocks(new_instance_node)).to be_empty
+          expect(populated_blocks(new_instance_node).keys).to contain_exactly(:block)
+          expect(new_instance_node[:blocks][:block][:reachable]).to be_nil
+          expect(children(new_instance_node, :block).size).to eq(1)
+
+          expect(new_block_argument[:kind]).to eq(:block_argument)
+          expect(new_block_argument[:line]).to eql(8)
+          expect(new_block_argument[:fields].compact).to be_empty
+          expect(populated_blocks(new_block_argument).keys).to contain_exactly(:expression)
+          expect(new_block_argument[:blocks][:expression][:reachable]).to be_nil
+          expect(children(new_block_argument, :expression).size).to eq(1)
+
+          expect(new_block_read[:kind]).to eq(:local_variable_read)
+          expect(new_block_read[:line]).to eql(8)
+          expect(new_block_read[:fields].compact.size).to eq(2)
+          expect(new_block_read[:fields].fetch(:type)).to eq(:nil)
+          expect(new_block_read[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_read)).to be_empty
 
           expect(m_module[:kind]).to eq(:module)
           expect(m_module[:line]).to eql(11)
@@ -1886,6 +1954,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:variable_definition_node4) { children(class_class_scope, :variables).fetch(0) }
         let(:variable_definition_node5) { children(new_method_scope, :variables).fetch(0) }
         let(:new_instance_node) { children(new_method_scope, :body).fetch(0) }
+        let(:new_block_parameter) { children(new_method, :block_parameter).fetch(0) }
+        let(:new_block_definition) { children(new_method_scope, :variables).fetch(2) }
+        let(:new_block_argument) { children(new_instance_node, :block).fetch(0) }
+        let(:new_block_read) { children(new_block_argument, :expression).fetch(0) }
         let(:constant_read_node4) { children(integer_class, :constant_path).fetch(0) }
         let(:variable_definition_node6) { children(integer_class_scope, :variables).fetch(0) }
         let(:parameter_node) { children(operator_method, :positional_parameters).fetch(0) }
@@ -2087,7 +2159,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method[:fields].fetch(:kind)).to eq(:def)
           expect(new_method[:fields].fetch(:forwarding)).to be(true)
           expect(new_method[:fields].fetch(:return_variable)).to eql(return_value2.fetch(:id))
-          expect(populated_blocks(new_method).keys).to contain_exactly(:body)
+          expect(populated_blocks(new_method).keys).to contain_exactly(:block_parameter, :body)
+          expect(new_method[:blocks][:block_parameter][:reachable]).to be_nil
+          expect(children(new_method, :block_parameter).size).to eq(1)
+
+          expect(new_block_parameter[:kind]).to eq(:parameter)
+          expect(new_block_parameter[:line]).to be_nil
+          expect(new_block_parameter[:fields].compact.size).to eq(1)
+          expect(new_block_parameter[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_parameter)).to be_empty
           expect(new_method[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method, :body).size).to eq(1)
 
@@ -2096,7 +2176,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method_scope[:fields].compact).to be_empty
           expect(populated_blocks(new_method_scope).keys).to contain_exactly(:variables, :body)
           expect(new_method_scope[:blocks][:variables][:reachable]).to be_nil
-          expect(children(new_method_scope, :variables).size).to eq(2)
+          expect(children(new_method_scope, :variables).size).to eq(3)
 
           expect(variable_definition_node5[:kind]).to eq(:variable_definition)
           expect(variable_definition_node5[:line]).to be_nil
@@ -2110,6 +2190,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(return_value2[:fields].compact.size).to eq(1)
           expect(return_value2[:fields].fetch(:type)).to eq(:Foo)
           expect(populated_blocks(return_value2)).to be_empty
+
+          expect(new_block_definition[:kind]).to eq(:variable_definition)
+          expect(new_block_definition[:line]).to be_nil
+          expect(new_block_definition[:fields].compact.size).to eq(1)
+          expect(new_block_definition[:fields].fetch(:type)).to eq(:nil)
+          expect(populated_blocks(new_block_definition)).to be_empty
           expect(new_method_scope[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method_scope, :body).size).to eq(1)
 
@@ -2118,7 +2204,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_instance_node[:fields].compact.size).to eq(2)
           expect(new_instance_node[:fields].fetch(:forwarding)).to be(true)
           expect(new_instance_node[:fields].fetch(:callee)).to eql(initialize_method.fetch(:id))
-          expect(populated_blocks(new_instance_node)).to be_empty
+          expect(populated_blocks(new_instance_node).keys).to contain_exactly(:block)
+          expect(new_instance_node[:blocks][:block][:reachable]).to be_nil
+          expect(children(new_instance_node, :block).size).to eq(1)
+
+          expect(new_block_argument[:kind]).to eq(:block_argument)
+          expect(new_block_argument[:line]).to eql(8)
+          expect(new_block_argument[:fields].compact).to be_empty
+          expect(populated_blocks(new_block_argument).keys).to contain_exactly(:expression)
+          expect(new_block_argument[:blocks][:expression][:reachable]).to be_nil
+          expect(children(new_block_argument, :expression).size).to eq(1)
+
+          expect(new_block_read[:kind]).to eq(:local_variable_read)
+          expect(new_block_read[:line]).to eql(8)
+          expect(new_block_read[:fields].compact.size).to eq(2)
+          expect(new_block_read[:fields].fetch(:type)).to eq(:nil)
+          expect(new_block_read[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_read)).to be_empty
 
           expect(integer_class[:kind]).to eq(:class)
           expect(integer_class[:line]).to eql(11)
@@ -2745,8 +2847,16 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:variable_definition_node5) { children(class_class_scope, :variables).fetch(0) }
         let(:variable_definition_node6) { children(new_method_scope, :variables).fetch(0) }
         let(:new_instance_node) { children(new_method_scope, :body).fetch(0) }
+        let(:new_block_parameter) { children(new_method, :block_parameter).fetch(0) }
+        let(:new_block_definition) { children(new_method_scope, :variables).fetch(2) }
+        let(:new_block_argument) { children(new_instance_node, :block).fetch(0) }
+        let(:new_block_read) { children(new_block_argument, :expression).fetch(0) }
         let(:variable_definition_node7) { children(new_method2_scope, :variables).fetch(0) }
         let(:new_instance_node2) { children(new_method2_scope, :body).fetch(0) }
+        let(:new_method2_block_parameter) { children(new_method2, :block_parameter).fetch(0) }
+        let(:new_method2_block_definition) { children(new_method2_scope, :variables).fetch(2) }
+        let(:new_method2_block_argument) { children(new_instance_node2, :block).fetch(0) }
+        let(:new_method2_block_read) { children(new_method2_block_argument, :expression).fetch(0) }
         let(:constant_read_node4) { children(m_module, :constant_path).fetch(0) }
         let(:variable_definition_node8) { children(m_module_scope, :variables).fetch(0) }
         let(:parameter_node) { children(mset_method, :positional_parameters).fetch(0) }
@@ -2962,7 +3072,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method[:fields].fetch(:kind)).to eq(:def)
           expect(new_method[:fields].fetch(:forwarding)).to be(true)
           expect(new_method[:fields].fetch(:return_variable)).to eql(return_value3.fetch(:id))
-          expect(populated_blocks(new_method).keys).to contain_exactly(:body)
+          expect(populated_blocks(new_method).keys).to contain_exactly(:block_parameter, :body)
+          expect(new_method[:blocks][:block_parameter][:reachable]).to be_nil
+          expect(children(new_method, :block_parameter).size).to eq(1)
+
+          expect(new_block_parameter[:kind]).to eq(:parameter)
+          expect(new_block_parameter[:line]).to be_nil
+          expect(new_block_parameter[:fields].compact.size).to eq(1)
+          expect(new_block_parameter[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_parameter)).to be_empty
           expect(new_method[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method, :body).size).to eq(1)
 
@@ -2971,7 +3089,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method_scope[:fields].compact).to be_empty
           expect(populated_blocks(new_method_scope).keys).to contain_exactly(:variables, :body)
           expect(new_method_scope[:blocks][:variables][:reachable]).to be_nil
-          expect(children(new_method_scope, :variables).size).to eq(2)
+          expect(children(new_method_scope, :variables).size).to eq(3)
 
           expect(variable_definition_node6[:kind]).to eq(:variable_definition)
           expect(variable_definition_node6[:line]).to be_nil
@@ -2985,6 +3103,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(return_value3[:fields].compact.size).to eq(1)
           expect(return_value3[:fields].fetch(:type)).to eq(:C)
           expect(populated_blocks(return_value3)).to be_empty
+
+          expect(new_block_definition[:kind]).to eq(:variable_definition)
+          expect(new_block_definition[:line]).to be_nil
+          expect(new_block_definition[:fields].compact.size).to eq(1)
+          expect(new_block_definition[:fields].fetch(:type)).to eq(:nil)
+          expect(populated_blocks(new_block_definition)).to be_empty
           expect(new_method_scope[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method_scope, :body).size).to eq(1)
 
@@ -2993,7 +3117,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_instance_node[:fields].compact.size).to eq(2)
           expect(new_instance_node[:fields].fetch(:forwarding)).to be(true)
           expect(new_instance_node[:fields].fetch(:callee)).to eql(initialize_method.fetch(:id))
-          expect(populated_blocks(new_instance_node)).to be_empty
+          expect(populated_blocks(new_instance_node).keys).to contain_exactly(:block)
+          expect(new_instance_node[:blocks][:block][:reachable]).to be_nil
+          expect(children(new_instance_node, :block).size).to eq(1)
+
+          expect(new_block_argument[:kind]).to eq(:block_argument)
+          expect(new_block_argument[:line]).to eql(8)
+          expect(new_block_argument[:fields].compact).to be_empty
+          expect(populated_blocks(new_block_argument).keys).to contain_exactly(:expression)
+          expect(new_block_argument[:blocks][:expression][:reachable]).to be_nil
+          expect(children(new_block_argument, :expression).size).to eq(1)
+
+          expect(new_block_read[:kind]).to eq(:local_variable_read)
+          expect(new_block_read[:line]).to eql(8)
+          expect(new_block_read[:fields].compact.size).to eq(2)
+          expect(new_block_read[:fields].fetch(:type)).to eq(:nil)
+          expect(new_block_read[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_read)).to be_empty
 
           expect(new_method2[:kind]).to eq(:method_definition)
           expect(new_method2[:line]).to eql(7)
@@ -3002,7 +3142,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method2[:fields].fetch(:kind)).to eq(:def)
           expect(new_method2[:fields].fetch(:forwarding)).to be(true)
           expect(new_method2[:fields].fetch(:return_variable)).to eql(return_value4.fetch(:id))
-          expect(populated_blocks(new_method2).keys).to contain_exactly(:body)
+          expect(populated_blocks(new_method2).keys).to contain_exactly(:block_parameter, :body)
+          expect(new_method2[:blocks][:block_parameter][:reachable]).to be_nil
+          expect(children(new_method2, :block_parameter).size).to eq(1)
+
+          expect(new_method2_block_parameter[:kind]).to eq(:parameter)
+          expect(new_method2_block_parameter[:line]).to be_nil
+          expect(new_method2_block_parameter[:fields].compact.size).to eq(1)
+          expect(new_method2_block_parameter[:fields].fetch(:variable)).to eql(new_method2_block_definition.fetch(:id))
+          expect(populated_blocks(new_method2_block_parameter)).to be_empty
           expect(new_method2[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method2, :body).size).to eq(1)
 
@@ -3011,7 +3159,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method2_scope[:fields].compact).to be_empty
           expect(populated_blocks(new_method2_scope).keys).to contain_exactly(:variables, :body)
           expect(new_method2_scope[:blocks][:variables][:reachable]).to be_nil
-          expect(children(new_method2_scope, :variables).size).to eq(2)
+          expect(children(new_method2_scope, :variables).size).to eq(3)
 
           expect(variable_definition_node7[:kind]).to eq(:variable_definition)
           expect(variable_definition_node7[:line]).to be_nil
@@ -3025,6 +3173,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(return_value4[:fields].compact.size).to eq(1)
           expect(return_value4[:fields].fetch(:type)).to eq(:D)
           expect(populated_blocks(return_value4)).to be_empty
+
+          expect(new_method2_block_definition[:kind]).to eq(:variable_definition)
+          expect(new_method2_block_definition[:line]).to be_nil
+          expect(new_method2_block_definition[:fields].compact.size).to eq(1)
+          expect(new_method2_block_definition[:fields].fetch(:type)).to eq(:nil)
+          expect(populated_blocks(new_method2_block_definition)).to be_empty
           expect(new_method2_scope[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method2_scope, :body).size).to eq(1)
 
@@ -3033,7 +3187,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_instance_node2[:fields].compact.size).to eq(2)
           expect(new_instance_node2[:fields].fetch(:forwarding)).to be(true)
           expect(new_instance_node2[:fields].fetch(:callee)).to eql(initialize_method2.fetch(:id))
-          expect(populated_blocks(new_instance_node2)).to be_empty
+          expect(populated_blocks(new_instance_node2).keys).to contain_exactly(:block)
+          expect(new_instance_node2[:blocks][:block][:reachable]).to be_nil
+          expect(children(new_instance_node2, :block).size).to eq(1)
+
+          expect(new_method2_block_argument[:kind]).to eq(:block_argument)
+          expect(new_method2_block_argument[:line]).to eql(8)
+          expect(new_method2_block_argument[:fields].compact).to be_empty
+          expect(populated_blocks(new_method2_block_argument).keys).to contain_exactly(:expression)
+          expect(new_method2_block_argument[:blocks][:expression][:reachable]).to be_nil
+          expect(children(new_method2_block_argument, :expression).size).to eq(1)
+
+          expect(new_method2_block_read[:kind]).to eq(:local_variable_read)
+          expect(new_method2_block_read[:line]).to eql(8)
+          expect(new_method2_block_read[:fields].compact.size).to eq(2)
+          expect(new_method2_block_read[:fields].fetch(:type)).to eq(:nil)
+          expect(new_method2_block_read[:fields].fetch(:variable)).to eql(new_method2_block_definition.fetch(:id))
+          expect(populated_blocks(new_method2_block_read)).to be_empty
 
           expect(m_module[:kind]).to eq(:module)
           expect(m_module[:line]).to eql(11)
@@ -3496,8 +3666,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:new_method) { children(class_class_scope, :body).fetch(0) }
         let(:new_method_scope) { children(new_method, :body).fetch(0) }
         let(:return_value2) { children(new_method_scope, :variables).fetch(1) }
-        let(:return_value3) { children(new_method_scope, :variables).fetch(2) }
-        let(:b_definition) { children(new_method_scope, :variables).fetch(3) }
+        let(:return_value3) { children(new_method_scope, :variables).fetch(3) }
+        let(:b_definition) { children(new_method_scope, :variables).fetch(4) }
         let(:foo_class) { statements.fetch(3) }
         let(:foo_class_scope) { children(foo_class, :body).fetch(0) }
         let(:initialize_method2) { children(foo_class_scope, :body).fetch(0) }
@@ -3508,6 +3678,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:f_definition) { variable_definitions.fetch(1) }
         let(:object_class) { statements.fetch(1) }
         let(:new_instance_node) { children(new_method_scope, :body).fetch(0) }
+        let(:new_block_parameter) { children(new_method, :block_parameter).fetch(0) }
+        let(:new_block_definition) { children(new_method_scope, :variables).fetch(2) }
+        let(:new_block_argument) { children(new_instance_node, :block).fetch(0) }
+        let(:new_block_read) { children(new_block_argument, :expression).fetch(0) }
         let(:write_f) { statements.fetch(4) }
         let(:new_call) { children(write_f, :value).fetch(0) }
         let(:constant_read_node) { children(basic_object_class, :constant_path).fetch(0) }
@@ -3518,7 +3692,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:variable_definition_node3) { children(scope_node, :variables).fetch(0) }
         let(:constant_read_node3) { children(class_class, :constant_path).fetch(0) }
         let(:variable_definition_node4) { children(class_class_scope, :variables).fetch(0) }
-        let(:new_method_block_names) { %i[positional_parameters keyword_parameters body] }
+        let(:new_method_block_names) { %i[positional_parameters keyword_parameters block_parameter body] }
+        let(:initialize_method_block_names) { %i[positional_parameters keyword_parameters body] }
         let(:parameter_node) { children(new_method, :positional_parameters).fetch(0) }
         let(:parameter_node2) { children(new_method, :keyword_parameters).fetch(0) }
         let(:variable_definition_node5) { children(new_method_scope, :variables).fetch(0) }
@@ -3704,6 +3879,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(parameter_node2[:fields].compact.size).to eq(1)
           expect(parameter_node2[:fields].fetch(:variable)).to eql(b_definition.fetch(:id))
           expect(populated_blocks(parameter_node2)).to be_empty
+          expect(new_method[:blocks][:block_parameter][:reachable]).to be_nil
+          expect(children(new_method, :block_parameter).size).to eq(1)
+
+          expect(new_block_parameter[:kind]).to eq(:parameter)
+          expect(new_block_parameter[:line]).to be_nil
+          expect(new_block_parameter[:fields].compact.size).to eq(1)
+          expect(new_block_parameter[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_parameter)).to be_empty
           expect(children(new_method, :body).size).to eq(1)
 
           expect(new_method_scope[:kind]).to eq(:scope)
@@ -3711,7 +3894,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method_scope[:fields].compact).to be_empty
           expect(populated_blocks(new_method_scope).keys).to contain_exactly(:variables, :body)
           expect(new_method_scope[:blocks][:variables][:reachable]).to be_nil
-          expect(children(new_method_scope, :variables).size).to eq(4)
+          expect(children(new_method_scope, :variables).size).to eq(5)
 
           expect(variable_definition_node5[:kind]).to eq(:variable_definition)
           expect(variable_definition_node5[:line]).to be_nil
@@ -3725,6 +3908,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(return_value2[:fields].compact.size).to eq(1)
           expect(return_value2[:fields].fetch(:type)).to eq(:Foo)
           expect(populated_blocks(return_value2)).to be_empty
+
+          expect(new_block_definition[:kind]).to eq(:variable_definition)
+          expect(new_block_definition[:line]).to be_nil
+          expect(new_block_definition[:fields].compact.size).to eq(1)
+          expect(new_block_definition[:fields].fetch(:type)).to eq(:nil)
+          expect(populated_blocks(new_block_definition)).to be_empty
 
           expect(return_value3[:kind]).to eq(:variable_definition)
           expect(return_value3[:line]).to be_nil
@@ -3745,7 +3934,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_instance_node[:fields].compact.size).to eq(2)
           expect(new_instance_node[:fields].fetch(:forwarding)).to be(true)
           expect(new_instance_node[:fields].fetch(:callee)).to eql(initialize_method2.fetch(:id))
-          expect(populated_blocks(new_instance_node).keys).to contain_exactly(:arguments)
+          expect(populated_blocks(new_instance_node).keys).to contain_exactly(:arguments, :block)
           expect(new_instance_node[:blocks][:arguments][:reachable]).to be_nil
           expect(children(new_instance_node, :arguments).size).to eq(2)
 
@@ -3779,6 +3968,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(local_variable_read_node2[:fields].fetch(:variable)).to eql(b_definition.fetch(:id))
           expect(local_variable_read_node2[:fields].fetch(:type)).to eq(:Float)
           expect(populated_blocks(local_variable_read_node2)).to be_empty
+          expect(new_instance_node[:blocks][:block][:reachable]).to be_nil
+          expect(children(new_instance_node, :block).size).to eq(1)
+
+          expect(new_block_argument[:kind]).to eq(:block_argument)
+          expect(new_block_argument[:line]).to eql(8)
+          expect(new_block_argument[:fields].compact).to be_empty
+          expect(populated_blocks(new_block_argument).keys).to contain_exactly(:expression)
+          expect(new_block_argument[:blocks][:expression][:reachable]).to be_nil
+          expect(children(new_block_argument, :expression).size).to eq(1)
+
+          expect(new_block_read[:kind]).to eq(:local_variable_read)
+          expect(new_block_read[:line]).to eql(8)
+          expect(new_block_read[:fields].compact.size).to eq(2)
+          expect(new_block_read[:fields].fetch(:type)).to eq(:nil)
+          expect(new_block_read[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_read)).to be_empty
 
           expect(foo_class[:kind]).to eq(:class)
           expect(foo_class[:line]).to eql(11)
@@ -3818,7 +4023,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(initialize_method2[:fields].fetch(:kind)).to eq(:def)
           expect(initialize_method2[:fields].fetch(:forwarding)).to be(false)
           expect(initialize_method2[:fields].fetch(:return_variable)).to eql(return_value4.fetch(:id))
-          expect(populated_blocks(initialize_method2).keys).to contain_exactly(*new_method_block_names)
+          expect(populated_blocks(initialize_method2).keys).to contain_exactly(*initialize_method_block_names)
           expect(initialize_method2[:blocks][:positional_parameters][:reachable]).to be_nil
           expect(children(initialize_method2, :positional_parameters).size).to eq(1)
 
@@ -3941,6 +4146,40 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         end
       end
 
+      context "with a block that initialize yields to" do
+        let(:source) { <<~RUBY }
+          #{class_new_prelude}class Foo
+            def initialize(n)
+              @v = yield(n)
+            end
+            def v = @v
+          end
+          x = Foo.new(1) { |a| a }
+          y = x.v
+        RUBY
+
+        let(:yields) { nodes_of_kind(tree, :yield) }
+        let(:block) { nodes_of_kind(tree, :block).fetch(0) }
+        let(:reads) { nodes_of_kind(block, :local_variable_read) }
+
+        it { expect(variable_definitions.map { it[:fields].fetch(:type) }).to eq(%i[Object Foo Int32?]) }
+        it { expect(yields.map { it[:fields].fetch(:type) }).to eq(%i[Int32]) }
+        it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[Int32]) }
+      end
+
+      context "with a block that breaks out of new" do
+        let(:source) { <<~RUBY }
+          #{class_new_prelude}class Foo
+            def initialize(flag)
+              yield if flag
+            end
+          end
+          x = Foo.new(true) { break nil }
+        RUBY
+
+        it { expect(variable_definitions.map { it[:fields].fetch(:type) }).to eq(%i[Object Foo?]) }
+      end
+
       context "with a class that does not define initialize" do
         let(:source) { <<~RUBY }
           #{class_new_prelude}class Bar
@@ -3972,6 +4211,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:variable_definition_node4) { children(class_class_scope, :variables).fetch(0) }
         let(:variable_definition_node5) { children(new_method_scope, :variables).fetch(0) }
         let(:new_instance_node) { children(new_method_scope, :body).fetch(0) }
+        let(:new_block_parameter) { children(new_method, :block_parameter).fetch(0) }
+        let(:new_block_definition) { children(new_method_scope, :variables).fetch(2) }
+        let(:new_block_argument) { children(new_instance_node, :block).fetch(0) }
+        let(:new_block_read) { children(new_block_argument, :expression).fetch(0) }
         let(:constant_read_node4) { children(bar_class, :constant_path).fetch(0) }
         let(:scope_node2) { children(bar_class, :body).fetch(0) }
         let(:variable_definition_node6) { children(scope_node2, :variables).fetch(0) }
@@ -4130,7 +4373,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method[:fields].fetch(:kind)).to eq(:def)
           expect(new_method[:fields].fetch(:forwarding)).to be(true)
           expect(new_method[:fields].fetch(:return_variable)).to eql(return_value2.fetch(:id))
-          expect(populated_blocks(new_method).keys).to contain_exactly(:body)
+          expect(populated_blocks(new_method).keys).to contain_exactly(:block_parameter, :body)
+          expect(new_method[:blocks][:block_parameter][:reachable]).to be_nil
+          expect(children(new_method, :block_parameter).size).to eq(1)
+
+          expect(new_block_parameter[:kind]).to eq(:parameter)
+          expect(new_block_parameter[:line]).to be_nil
+          expect(new_block_parameter[:fields].compact.size).to eq(1)
+          expect(new_block_parameter[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_parameter)).to be_empty
           expect(new_method[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method, :body).size).to eq(1)
 
@@ -4139,7 +4390,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method_scope[:fields].compact).to be_empty
           expect(populated_blocks(new_method_scope).keys).to contain_exactly(:variables, :body)
           expect(new_method_scope[:blocks][:variables][:reachable]).to be_nil
-          expect(children(new_method_scope, :variables).size).to eq(2)
+          expect(children(new_method_scope, :variables).size).to eq(3)
 
           expect(variable_definition_node5[:kind]).to eq(:variable_definition)
           expect(variable_definition_node5[:line]).to be_nil
@@ -4153,6 +4404,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(return_value2[:fields].compact.size).to eq(1)
           expect(return_value2[:fields].fetch(:type)).to eq(:Bar)
           expect(populated_blocks(return_value2)).to be_empty
+
+          expect(new_block_definition[:kind]).to eq(:variable_definition)
+          expect(new_block_definition[:line]).to be_nil
+          expect(new_block_definition[:fields].compact.size).to eq(1)
+          expect(new_block_definition[:fields].fetch(:type)).to eq(:nil)
+          expect(populated_blocks(new_block_definition)).to be_empty
           expect(new_method_scope[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method_scope, :body).size).to eq(1)
 
@@ -4161,7 +4418,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_instance_node[:fields].compact.size).to eq(2)
           expect(new_instance_node[:fields].fetch(:forwarding)).to be(true)
           expect(new_instance_node[:fields].fetch(:callee)).to eql(initialize_method.fetch(:id))
-          expect(populated_blocks(new_instance_node)).to be_empty
+          expect(populated_blocks(new_instance_node).keys).to contain_exactly(:block)
+          expect(new_instance_node[:blocks][:block][:reachable]).to be_nil
+          expect(children(new_instance_node, :block).size).to eq(1)
+
+          expect(new_block_argument[:kind]).to eq(:block_argument)
+          expect(new_block_argument[:line]).to eql(8)
+          expect(new_block_argument[:fields].compact).to be_empty
+          expect(populated_blocks(new_block_argument).keys).to contain_exactly(:expression)
+          expect(new_block_argument[:blocks][:expression][:reachable]).to be_nil
+          expect(children(new_block_argument, :expression).size).to eq(1)
+
+          expect(new_block_read[:kind]).to eq(:local_variable_read)
+          expect(new_block_read[:line]).to eql(8)
+          expect(new_block_read[:fields].compact.size).to eq(2)
+          expect(new_block_read[:fields].fetch(:type)).to eq(:nil)
+          expect(new_block_read[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_read)).to be_empty
 
           expect(bar_class[:kind]).to eq(:class)
           expect(bar_class[:line]).to eql(11)
@@ -4255,8 +4528,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:new_method) { children(class_class_scope, :body).fetch(0) }
         let(:new_method_scope) { children(new_method, :body).fetch(0) }
         let(:return_value2) { children(new_method_scope, :variables).fetch(1) }
-        let(:return_value3) { children(new_method_scope, :variables).fetch(2) }
-        let(:b_definition) { children(new_method_scope, :variables).fetch(3) }
+        let(:return_value3) { children(new_method_scope, :variables).fetch(3) }
+        let(:b_definition) { children(new_method_scope, :variables).fetch(4) }
         let(:foo_class) { statements.fetch(3) }
         let(:foo_class_scope) { children(foo_class, :body).fetch(0) }
         let(:initialize_method2) { children(foo_class_scope, :body).fetch(0) }
@@ -4271,6 +4544,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:b_definition3) { variable_definitions.fetch(2) }
         let(:object_class) { statements.fetch(1) }
         let(:new_instance_node) { children(new_method_scope, :body).fetch(0) }
+        let(:new_block_parameter) { children(new_method, :block_parameter).fetch(0) }
+        let(:new_block_definition) { children(new_method_scope, :variables).fetch(2) }
+        let(:new_block_argument) { children(new_instance_node, :block).fetch(0) }
+        let(:new_block_read) { children(new_block_argument, :expression).fetch(0) }
         let(:bar_class) { statements.fetch(4) }
         let(:write_f) { statements.fetch(5) }
         let(:new_call) { children(write_f, :value).fetch(0) }
@@ -4283,7 +4560,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:variable_definition_node3) { children(scope_node, :variables).fetch(0) }
         let(:constant_read_node3) { children(class_class, :constant_path).fetch(0) }
         let(:variable_definition_node4) { children(class_class_scope, :variables).fetch(0) }
-        let(:new_method_block_names) { %i[positional_parameters keyword_parameters body] }
+        let(:new_method_block_names) { %i[positional_parameters keyword_parameters block_parameter body] }
+        let(:initialize_method_block_names) { %i[positional_parameters keyword_parameters body] }
         let(:parameter_node) { children(new_method, :positional_parameters).fetch(0) }
         let(:parameter_node2) { children(new_method, :keyword_parameters).fetch(0) }
         let(:variable_definition_node5) { children(new_method_scope, :variables).fetch(0) }
@@ -4293,6 +4571,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:local_variable_read_node2) { children(argument_node2, :value).fetch(0) }
         let(:variable_definition_node6) { children(new_method2_scope, :variables).fetch(0) }
         let(:new_instance_node2) { children(new_method2_scope, :body).fetch(0) }
+        let(:new_method2_block_parameter) { children(new_method2, :block_parameter).fetch(0) }
+        let(:new_method2_block_definition) { children(new_method2_scope, :variables).fetch(2) }
+        let(:new_method2_block_argument) { children(new_instance_node2, :block).fetch(0) }
+        let(:new_method2_block_read) { children(new_method2_block_argument, :expression).fetch(0) }
         let(:constant_read_node4) { children(foo_class, :constant_path).fetch(0) }
         let(:variable_definition_node7) { children(foo_class_scope, :variables).fetch(0) }
         let(:parameter_node3) { children(initialize_method2, :positional_parameters).fetch(0) }
@@ -4486,6 +4768,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(parameter_node2[:fields].compact.size).to eq(1)
           expect(parameter_node2[:fields].fetch(:variable)).to eql(b_definition.fetch(:id))
           expect(populated_blocks(parameter_node2)).to be_empty
+          expect(new_method[:blocks][:block_parameter][:reachable]).to be_nil
+          expect(children(new_method, :block_parameter).size).to eq(1)
+
+          expect(new_block_parameter[:kind]).to eq(:parameter)
+          expect(new_block_parameter[:line]).to be_nil
+          expect(new_block_parameter[:fields].compact.size).to eq(1)
+          expect(new_block_parameter[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_parameter)).to be_empty
           expect(children(new_method, :body).size).to eq(1)
 
           expect(new_method_scope[:kind]).to eq(:scope)
@@ -4493,7 +4783,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method_scope[:fields].compact).to be_empty
           expect(populated_blocks(new_method_scope).keys).to contain_exactly(:variables, :body)
           expect(new_method_scope[:blocks][:variables][:reachable]).to be_nil
-          expect(children(new_method_scope, :variables).size).to eq(4)
+          expect(children(new_method_scope, :variables).size).to eq(5)
 
           expect(variable_definition_node5[:kind]).to eq(:variable_definition)
           expect(variable_definition_node5[:line]).to be_nil
@@ -4507,6 +4797,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(return_value2[:fields].compact.size).to eq(1)
           expect(return_value2[:fields].fetch(:type)).to eq(:Foo)
           expect(populated_blocks(return_value2)).to be_empty
+
+          expect(new_block_definition[:kind]).to eq(:variable_definition)
+          expect(new_block_definition[:line]).to be_nil
+          expect(new_block_definition[:fields].compact.size).to eq(1)
+          expect(new_block_definition[:fields].fetch(:type)).to eq(:nil)
+          expect(populated_blocks(new_block_definition)).to be_empty
 
           expect(return_value3[:kind]).to eq(:variable_definition)
           expect(return_value3[:line]).to be_nil
@@ -4527,7 +4823,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_instance_node[:fields].compact.size).to eq(2)
           expect(new_instance_node[:fields].fetch(:forwarding)).to be(true)
           expect(new_instance_node[:fields].fetch(:callee)).to eql(initialize_method2.fetch(:id))
-          expect(populated_blocks(new_instance_node).keys).to contain_exactly(:arguments)
+          expect(populated_blocks(new_instance_node).keys).to contain_exactly(:arguments, :block)
           expect(new_instance_node[:blocks][:arguments][:reachable]).to be_nil
           expect(children(new_instance_node, :arguments).size).to eq(2)
 
@@ -4561,6 +4857,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(local_variable_read_node2[:fields].fetch(:variable)).to eql(b_definition.fetch(:id))
           expect(local_variable_read_node2[:fields].fetch(:type)).to eq(:Float)
           expect(populated_blocks(local_variable_read_node2)).to be_empty
+          expect(new_instance_node[:blocks][:block][:reachable]).to be_nil
+          expect(children(new_instance_node, :block).size).to eq(1)
+
+          expect(new_block_argument[:kind]).to eq(:block_argument)
+          expect(new_block_argument[:line]).to eql(8)
+          expect(new_block_argument[:fields].compact).to be_empty
+          expect(populated_blocks(new_block_argument).keys).to contain_exactly(:expression)
+          expect(new_block_argument[:blocks][:expression][:reachable]).to be_nil
+          expect(children(new_block_argument, :expression).size).to eq(1)
+
+          expect(new_block_read[:kind]).to eq(:local_variable_read)
+          expect(new_block_read[:line]).to eql(8)
+          expect(new_block_read[:fields].compact.size).to eq(2)
+          expect(new_block_read[:fields].fetch(:type)).to eq(:nil)
+          expect(new_block_read[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_read)).to be_empty
 
           expect(new_method2[:kind]).to eq(:method_definition)
           expect(new_method2[:line]).to eql(7)
@@ -4569,7 +4881,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method2[:fields].fetch(:kind)).to eq(:def)
           expect(new_method2[:fields].fetch(:forwarding)).to be(true)
           expect(new_method2[:fields].fetch(:return_variable)).to eql(return_value4.fetch(:id))
-          expect(populated_blocks(new_method2).keys).to contain_exactly(:body)
+          expect(populated_blocks(new_method2).keys).to contain_exactly(:block_parameter, :body)
+          expect(new_method2[:blocks][:block_parameter][:reachable]).to be_nil
+          expect(children(new_method2, :block_parameter).size).to eq(1)
+
+          expect(new_method2_block_parameter[:kind]).to eq(:parameter)
+          expect(new_method2_block_parameter[:line]).to be_nil
+          expect(new_method2_block_parameter[:fields].compact.size).to eq(1)
+          expect(new_method2_block_parameter[:fields].fetch(:variable)).to eql(new_method2_block_definition.fetch(:id))
+          expect(populated_blocks(new_method2_block_parameter)).to be_empty
           expect(new_method2[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method2, :body).size).to eq(1)
 
@@ -4578,7 +4898,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method2_scope[:fields].compact).to be_empty
           expect(populated_blocks(new_method2_scope).keys).to contain_exactly(:variables, :body)
           expect(new_method2_scope[:blocks][:variables][:reachable]).to be_nil
-          expect(children(new_method2_scope, :variables).size).to eq(2)
+          expect(children(new_method2_scope, :variables).size).to eq(3)
 
           expect(variable_definition_node6[:kind]).to eq(:variable_definition)
           expect(variable_definition_node6[:line]).to be_nil
@@ -4592,6 +4912,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(return_value4[:fields].compact.size).to eq(1)
           expect(return_value4[:fields].fetch(:type)).to eq(:Bar)
           expect(populated_blocks(return_value4)).to be_empty
+
+          expect(new_method2_block_definition[:kind]).to eq(:variable_definition)
+          expect(new_method2_block_definition[:line]).to be_nil
+          expect(new_method2_block_definition[:fields].compact.size).to eq(1)
+          expect(new_method2_block_definition[:fields].fetch(:type)).to eq(:nil)
+          expect(populated_blocks(new_method2_block_definition)).to be_empty
           expect(new_method2_scope[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method2_scope, :body).size).to eq(1)
 
@@ -4600,7 +4926,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_instance_node2[:fields].compact.size).to eq(2)
           expect(new_instance_node2[:fields].fetch(:forwarding)).to be(true)
           expect(new_instance_node2[:fields].fetch(:callee)).to eql(initialize_method.fetch(:id))
-          expect(populated_blocks(new_instance_node2)).to be_empty
+          expect(populated_blocks(new_instance_node2).keys).to contain_exactly(:block)
+          expect(new_instance_node2[:blocks][:block][:reachable]).to be_nil
+          expect(children(new_instance_node2, :block).size).to eq(1)
+
+          expect(new_method2_block_argument[:kind]).to eq(:block_argument)
+          expect(new_method2_block_argument[:line]).to eql(8)
+          expect(new_method2_block_argument[:fields].compact).to be_empty
+          expect(populated_blocks(new_method2_block_argument).keys).to contain_exactly(:expression)
+          expect(new_method2_block_argument[:blocks][:expression][:reachable]).to be_nil
+          expect(children(new_method2_block_argument, :expression).size).to eq(1)
+
+          expect(new_method2_block_read[:kind]).to eq(:local_variable_read)
+          expect(new_method2_block_read[:line]).to eql(8)
+          expect(new_method2_block_read[:fields].compact.size).to eq(2)
+          expect(new_method2_block_read[:fields].fetch(:type)).to eq(:nil)
+          expect(new_method2_block_read[:fields].fetch(:variable)).to eql(new_method2_block_definition.fetch(:id))
+          expect(populated_blocks(new_method2_block_read)).to be_empty
 
           expect(foo_class[:kind]).to eq(:class)
           expect(foo_class[:line]).to eql(11)
@@ -4640,7 +4982,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(initialize_method2[:fields].fetch(:kind)).to eq(:def)
           expect(initialize_method2[:fields].fetch(:forwarding)).to be(false)
           expect(initialize_method2[:fields].fetch(:return_variable)).to eql(return_value5.fetch(:id))
-          expect(populated_blocks(initialize_method2).keys).to contain_exactly(*new_method_block_names)
+          expect(populated_blocks(initialize_method2).keys).to contain_exactly(*initialize_method_block_names)
           expect(initialize_method2[:blocks][:positional_parameters][:reachable]).to be_nil
           expect(children(initialize_method2, :positional_parameters).size).to eq(1)
 
@@ -4859,6 +5201,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:variable_definition_node4) { children(class_class_scope, :variables).fetch(0) }
         let(:variable_definition_node5) { children(new_method_scope, :variables).fetch(0) }
         let(:new_instance_node) { children(new_method_scope, :body).fetch(0) }
+        let(:new_block_parameter) { children(new_method, :block_parameter).fetch(0) }
+        let(:new_block_definition) { children(new_method_scope, :variables).fetch(2) }
+        let(:new_block_argument) { children(new_instance_node, :block).fetch(0) }
+        let(:new_block_read) { children(new_block_argument, :expression).fetch(0) }
         let(:local_variable_target_node) { children(write_o, :target).fetch(0) }
         let(:call_node) { children(write_o, :value).fetch(0) }
         let(:constant_read_node4) { children(call_node, :receiver).fetch(0) }
@@ -5014,7 +5360,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method[:fields].fetch(:kind)).to eq(:def)
           expect(new_method[:fields].fetch(:forwarding)).to be(true)
           expect(new_method[:fields].fetch(:return_variable)).to eql(return_value2.fetch(:id))
-          expect(populated_blocks(new_method).keys).to contain_exactly(:body)
+          expect(populated_blocks(new_method).keys).to contain_exactly(:block_parameter, :body)
+          expect(new_method[:blocks][:block_parameter][:reachable]).to be_nil
+          expect(children(new_method, :block_parameter).size).to eq(1)
+
+          expect(new_block_parameter[:kind]).to eq(:parameter)
+          expect(new_block_parameter[:line]).to be_nil
+          expect(new_block_parameter[:fields].compact.size).to eq(1)
+          expect(new_block_parameter[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_parameter)).to be_empty
           expect(new_method[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method, :body).size).to eq(1)
 
@@ -5023,7 +5377,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method_scope[:fields].compact).to be_empty
           expect(populated_blocks(new_method_scope).keys).to contain_exactly(:variables, :body)
           expect(new_method_scope[:blocks][:variables][:reachable]).to be_nil
-          expect(children(new_method_scope, :variables).size).to eq(2)
+          expect(children(new_method_scope, :variables).size).to eq(3)
 
           expect(variable_definition_node5[:kind]).to eq(:variable_definition)
           expect(variable_definition_node5[:line]).to be_nil
@@ -5037,6 +5391,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(return_value2[:fields].compact.size).to eq(1)
           expect(return_value2[:fields].fetch(:type)).to eq(:Object)
           expect(populated_blocks(return_value2)).to be_empty
+
+          expect(new_block_definition[:kind]).to eq(:variable_definition)
+          expect(new_block_definition[:line]).to be_nil
+          expect(new_block_definition[:fields].compact.size).to eq(1)
+          expect(new_block_definition[:fields].fetch(:type)).to eq(:nil)
+          expect(populated_blocks(new_block_definition)).to be_empty
           expect(new_method_scope[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method_scope, :body).size).to eq(1)
 
@@ -5045,7 +5405,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_instance_node[:fields].compact.size).to eq(2)
           expect(new_instance_node[:fields].fetch(:forwarding)).to be(true)
           expect(new_instance_node[:fields].fetch(:callee)).to eql(initialize_method.fetch(:id))
-          expect(populated_blocks(new_instance_node)).to be_empty
+          expect(populated_blocks(new_instance_node).keys).to contain_exactly(:block)
+          expect(new_instance_node[:blocks][:block][:reachable]).to be_nil
+          expect(children(new_instance_node, :block).size).to eq(1)
+
+          expect(new_block_argument[:kind]).to eq(:block_argument)
+          expect(new_block_argument[:line]).to eql(8)
+          expect(new_block_argument[:fields].compact).to be_empty
+          expect(populated_blocks(new_block_argument).keys).to contain_exactly(:expression)
+          expect(new_block_argument[:blocks][:expression][:reachable]).to be_nil
+          expect(children(new_block_argument, :expression).size).to eq(1)
+
+          expect(new_block_read[:kind]).to eq(:local_variable_read)
+          expect(new_block_read[:line]).to eql(8)
+          expect(new_block_read[:fields].compact.size).to eq(2)
+          expect(new_block_read[:fields].fetch(:type)).to eq(:nil)
+          expect(new_block_read[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_read)).to be_empty
 
           expect(write_o[:kind]).to eq(:write)
           expect(write_o[:line]).to eql(11)
@@ -5113,13 +5489,13 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:new_method2) { children(class_class_scope, :body).fetch(1) }
         let(:new_method2_scope) { children(new_method2, :body).fetch(0) }
         let(:return_value3) { children(new_method2_scope, :variables).fetch(1) }
-        let(:return_value4) { children(new_method2_scope, :variables).fetch(2) }
+        let(:return_value4) { children(new_method2_scope, :variables).fetch(3) }
         let(:initialize_method2_scope) { children(initialize_method2, :body).fetch(0) }
         let(:a_definition) { children(initialize_method2_scope, :variables).fetch(1) }
         let(:new_method3) { children(class_class_scope, :body).fetch(2) }
         let(:new_method3_scope) { children(new_method3, :body).fetch(0) }
         let(:return_value5) { children(new_method3_scope, :variables).fetch(1) }
-        let(:return_value6) { children(new_method3_scope, :variables).fetch(2) }
+        let(:return_value6) { children(new_method3_scope, :variables).fetch(3) }
         let(:return_value7) { children(initialize_method2_scope, :variables).fetch(2) }
         let(:f_definition) { variable_definitions.fetch(1) }
         let(:g_definition) { variable_definitions.fetch(2) }
@@ -5141,14 +5517,26 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:variable_definition_node4) { children(class_class_scope, :variables).fetch(0) }
         let(:variable_definition_node5) { children(new_method_scope, :variables).fetch(0) }
         let(:new_instance_node) { children(new_method_scope, :body).fetch(0) }
+        let(:new_block_parameter) { children(new_method, :block_parameter).fetch(0) }
+        let(:new_block_definition) { children(new_method_scope, :variables).fetch(2) }
+        let(:new_block_argument) { children(new_instance_node, :block).fetch(0) }
+        let(:new_block_read) { children(new_block_argument, :expression).fetch(0) }
         let(:parameter_node) { children(new_method2, :positional_parameters).fetch(0) }
         let(:variable_definition_node6) { children(new_method2_scope, :variables).fetch(0) }
         let(:new_instance_node2) { children(new_method2_scope, :body).fetch(0) }
+        let(:new_method2_block_parameter) { children(new_method2, :block_parameter).fetch(0) }
+        let(:new_method2_block_definition) { children(new_method2_scope, :variables).fetch(2) }
+        let(:new_method2_block_argument) { children(new_instance_node2, :block).fetch(0) }
+        let(:new_method2_block_read) { children(new_method2_block_argument, :expression).fetch(0) }
         let(:argument_node) { children(new_instance_node2, :arguments).fetch(0) }
         let(:local_variable_read_node) { children(argument_node, :value).fetch(0) }
         let(:parameter_node2) { children(new_method3, :positional_parameters).fetch(0) }
         let(:variable_definition_node7) { children(new_method3_scope, :variables).fetch(0) }
         let(:new_instance_node3) { children(new_method3_scope, :body).fetch(0) }
+        let(:new_method3_block_parameter) { children(new_method3, :block_parameter).fetch(0) }
+        let(:new_method3_block_definition) { children(new_method3_scope, :variables).fetch(2) }
+        let(:new_method3_block_argument) { children(new_instance_node3, :block).fetch(0) }
+        let(:new_method3_block_read) { children(new_method3_block_argument, :expression).fetch(0) }
         let(:argument_node2) { children(new_instance_node3, :arguments).fetch(0) }
         let(:local_variable_read_node2) { children(argument_node2, :value).fetch(0) }
         let(:constant_read_node4) { children(foo_class, :constant_path).fetch(0) }
@@ -5334,7 +5722,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method[:fields].fetch(:kind)).to eq(:def)
           expect(new_method[:fields].fetch(:forwarding)).to be(true)
           expect(new_method[:fields].fetch(:return_variable)).to eql(return_value2.fetch(:id))
-          expect(populated_blocks(new_method).keys).to contain_exactly(:body)
+          expect(populated_blocks(new_method).keys).to contain_exactly(:block_parameter, :body)
+          expect(new_method[:blocks][:block_parameter][:reachable]).to be_nil
+          expect(children(new_method, :block_parameter).size).to eq(1)
+
+          expect(new_block_parameter[:kind]).to eq(:parameter)
+          expect(new_block_parameter[:line]).to be_nil
+          expect(new_block_parameter[:fields].compact.size).to eq(1)
+          expect(new_block_parameter[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_parameter)).to be_empty
           expect(new_method[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method, :body).size).to eq(1)
 
@@ -5343,7 +5739,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method_scope[:fields].compact).to be_empty
           expect(populated_blocks(new_method_scope).keys).to contain_exactly(:variables, :body)
           expect(new_method_scope[:blocks][:variables][:reachable]).to be_nil
-          expect(children(new_method_scope, :variables).size).to eq(2)
+          expect(children(new_method_scope, :variables).size).to eq(3)
 
           expect(variable_definition_node5[:kind]).to eq(:variable_definition)
           expect(variable_definition_node5[:line]).to be_nil
@@ -5357,6 +5753,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(return_value2[:fields].compact.size).to eq(1)
           expect(return_value2[:fields].fetch(:type)).to eq(:never)
           expect(populated_blocks(return_value2)).to be_empty
+
+          expect(new_block_definition[:kind]).to eq(:variable_definition)
+          expect(new_block_definition[:line]).to be_nil
+          expect(new_block_definition[:fields].compact.size).to eq(1)
+          expect(new_block_definition[:fields].fetch(:type)).to eq(:nil)
+          expect(populated_blocks(new_block_definition)).to be_empty
           expect(new_method_scope[:blocks][:body][:reachable]).to be_nil
           expect(children(new_method_scope, :body).size).to eq(1)
 
@@ -5365,7 +5767,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_instance_node[:fields].compact.size).to eq(2)
           expect(new_instance_node[:fields].fetch(:forwarding)).to be(true)
           expect(new_instance_node[:fields].fetch(:callee)).to eql(initialize_method2.fetch(:id))
-          expect(populated_blocks(new_instance_node)).to be_empty
+          expect(populated_blocks(new_instance_node).keys).to contain_exactly(:block)
+          expect(new_instance_node[:blocks][:block][:reachable]).to be_nil
+          expect(children(new_instance_node, :block).size).to eq(1)
+
+          expect(new_block_argument[:kind]).to eq(:block_argument)
+          expect(new_block_argument[:line]).to eql(8)
+          expect(new_block_argument[:fields].compact).to be_empty
+          expect(populated_blocks(new_block_argument).keys).to contain_exactly(:expression)
+          expect(new_block_argument[:blocks][:expression][:reachable]).to be_nil
+          expect(children(new_block_argument, :expression).size).to eq(1)
+
+          expect(new_block_read[:kind]).to eq(:local_variable_read)
+          expect(new_block_read[:line]).to eql(8)
+          expect(new_block_read[:fields].compact.size).to eq(2)
+          expect(new_block_read[:fields].fetch(:type)).to eq(:nil)
+          expect(new_block_read[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+          expect(populated_blocks(new_block_read)).to be_empty
 
           expect(new_method2[:kind]).to eq(:method_definition)
           expect(new_method2[:line]).to eql(7)
@@ -5374,7 +5792,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method2[:fields].fetch(:kind)).to eq(:def)
           expect(new_method2[:fields].fetch(:forwarding)).to be(true)
           expect(new_method2[:fields].fetch(:return_variable)).to eql(return_value3.fetch(:id))
-          expect(populated_blocks(new_method2).keys).to contain_exactly(:positional_parameters, :body)
+          expect(populated_blocks(new_method2).keys).to contain_exactly(:positional_parameters, :block_parameter, :body)
           expect(new_method2[:blocks][:positional_parameters][:reachable]).to be_nil
           expect(children(new_method2, :positional_parameters).size).to eq(1)
 
@@ -5383,6 +5801,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(parameter_node[:fields].compact.size).to eq(1)
           expect(parameter_node[:fields].fetch(:variable)).to eql(return_value4.fetch(:id))
           expect(populated_blocks(parameter_node)).to be_empty
+          expect(new_method2[:blocks][:block_parameter][:reachable]).to be_nil
+          expect(children(new_method2, :block_parameter).size).to eq(1)
+
+          expect(new_method2_block_parameter[:kind]).to eq(:parameter)
+          expect(new_method2_block_parameter[:line]).to be_nil
+          expect(new_method2_block_parameter[:fields].compact.size).to eq(1)
+          expect(new_method2_block_parameter[:fields].fetch(:variable)).to eql(new_method2_block_definition.fetch(:id))
+          expect(populated_blocks(new_method2_block_parameter)).to be_empty
           expect(children(new_method2, :body).size).to eq(1)
 
           expect(new_method2_scope[:kind]).to eq(:scope)
@@ -5390,7 +5816,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method2_scope[:fields].compact).to be_empty
           expect(populated_blocks(new_method2_scope).keys).to contain_exactly(:variables, :body)
           expect(new_method2_scope[:blocks][:variables][:reachable]).to be_nil
-          expect(children(new_method2_scope, :variables).size).to eq(3)
+          expect(children(new_method2_scope, :variables).size).to eq(4)
 
           expect(variable_definition_node6[:kind]).to eq(:variable_definition)
           expect(variable_definition_node6[:line]).to be_nil
@@ -5405,6 +5831,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(return_value3[:fields].fetch(:type)).to eq(:Foo)
           expect(populated_blocks(return_value3)).to be_empty
 
+          expect(new_method2_block_definition[:kind]).to eq(:variable_definition)
+          expect(new_method2_block_definition[:line]).to be_nil
+          expect(new_method2_block_definition[:fields].compact.size).to eq(1)
+          expect(new_method2_block_definition[:fields].fetch(:type)).to eq(:nil)
+          expect(populated_blocks(new_method2_block_definition)).to be_empty
+
           expect(return_value4[:kind]).to eq(:variable_definition)
           expect(return_value4[:line]).to be_nil
           expect(return_value4[:fields].compact.size).to eq(1)
@@ -5417,7 +5849,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_instance_node2[:fields].compact.size).to eq(2)
           expect(new_instance_node2[:fields].fetch(:forwarding)).to be(true)
           expect(new_instance_node2[:fields].fetch(:callee)).to eql(initialize_method2.fetch(:id))
-          expect(populated_blocks(new_instance_node2).keys).to contain_exactly(:arguments)
+          expect(populated_blocks(new_instance_node2).keys).to contain_exactly(:arguments, :block)
           expect(new_instance_node2[:blocks][:arguments][:reachable]).to be_nil
           expect(children(new_instance_node2, :arguments).size).to eq(1)
 
@@ -5435,6 +5867,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(local_variable_read_node[:fields].fetch(:variable)).to eql(return_value4.fetch(:id))
           expect(local_variable_read_node[:fields].fetch(:type)).to eq(:Int32)
           expect(populated_blocks(local_variable_read_node)).to be_empty
+          expect(new_instance_node2[:blocks][:block][:reachable]).to be_nil
+          expect(children(new_instance_node2, :block).size).to eq(1)
+
+          expect(new_method2_block_argument[:kind]).to eq(:block_argument)
+          expect(new_method2_block_argument[:line]).to eql(8)
+          expect(new_method2_block_argument[:fields].compact).to be_empty
+          expect(populated_blocks(new_method2_block_argument).keys).to contain_exactly(:expression)
+          expect(new_method2_block_argument[:blocks][:expression][:reachable]).to be_nil
+          expect(children(new_method2_block_argument, :expression).size).to eq(1)
+
+          expect(new_method2_block_read[:kind]).to eq(:local_variable_read)
+          expect(new_method2_block_read[:line]).to eql(8)
+          expect(new_method2_block_read[:fields].compact.size).to eq(2)
+          expect(new_method2_block_read[:fields].fetch(:type)).to eq(:nil)
+          expect(new_method2_block_read[:fields].fetch(:variable)).to eql(new_method2_block_definition.fetch(:id))
+          expect(populated_blocks(new_method2_block_read)).to be_empty
 
           expect(new_method3[:kind]).to eq(:method_definition)
           expect(new_method3[:line]).to eql(7)
@@ -5443,7 +5891,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method3[:fields].fetch(:kind)).to eq(:def)
           expect(new_method3[:fields].fetch(:forwarding)).to be(true)
           expect(new_method3[:fields].fetch(:return_variable)).to eql(return_value5.fetch(:id))
-          expect(populated_blocks(new_method3).keys).to contain_exactly(:positional_parameters, :body)
+          expect(populated_blocks(new_method3).keys).to contain_exactly(:positional_parameters, :block_parameter, :body)
           expect(new_method3[:blocks][:positional_parameters][:reachable]).to be_nil
           expect(children(new_method3, :positional_parameters).size).to eq(1)
 
@@ -5452,6 +5900,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(parameter_node2[:fields].compact.size).to eq(1)
           expect(parameter_node2[:fields].fetch(:variable)).to eql(return_value6.fetch(:id))
           expect(populated_blocks(parameter_node2)).to be_empty
+          expect(new_method3[:blocks][:block_parameter][:reachable]).to be_nil
+          expect(children(new_method3, :block_parameter).size).to eq(1)
+
+          expect(new_method3_block_parameter[:kind]).to eq(:parameter)
+          expect(new_method3_block_parameter[:line]).to be_nil
+          expect(new_method3_block_parameter[:fields].compact.size).to eq(1)
+          expect(new_method3_block_parameter[:fields].fetch(:variable)).to eql(new_method3_block_definition.fetch(:id))
+          expect(populated_blocks(new_method3_block_parameter)).to be_empty
           expect(children(new_method3, :body).size).to eq(1)
 
           expect(new_method3_scope[:kind]).to eq(:scope)
@@ -5459,7 +5915,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_method3_scope[:fields].compact).to be_empty
           expect(populated_blocks(new_method3_scope).keys).to contain_exactly(:variables, :body)
           expect(new_method3_scope[:blocks][:variables][:reachable]).to be_nil
-          expect(children(new_method3_scope, :variables).size).to eq(3)
+          expect(children(new_method3_scope, :variables).size).to eq(4)
 
           expect(variable_definition_node7[:kind]).to eq(:variable_definition)
           expect(variable_definition_node7[:line]).to be_nil
@@ -5474,6 +5930,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(return_value5[:fields].fetch(:type)).to eq(:never)
           expect(populated_blocks(return_value5)).to be_empty
 
+          expect(new_method3_block_definition[:kind]).to eq(:variable_definition)
+          expect(new_method3_block_definition[:line]).to be_nil
+          expect(new_method3_block_definition[:fields].compact.size).to eq(1)
+          expect(new_method3_block_definition[:fields].fetch(:type)).to eq(:nil)
+          expect(populated_blocks(new_method3_block_definition)).to be_empty
+
           expect(return_value6[:kind]).to eq(:variable_definition)
           expect(return_value6[:line]).to be_nil
           expect(return_value6[:fields].compact.size).to eq(1)
@@ -5487,7 +5949,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(new_instance_node3[:fields].compact.size).to eq(2)
           expect(new_instance_node3[:fields].fetch(:forwarding)).to be(true)
           expect(new_instance_node3[:fields].fetch(:callee)).to eql(initialize_method.fetch(:id))
-          expect(populated_blocks(new_instance_node3).keys).to contain_exactly(:arguments)
+          expect(populated_blocks(new_instance_node3).keys).to contain_exactly(:arguments, :block)
           expect(new_instance_node3[:blocks][:arguments][:reachable]).to be_nil
           expect(children(new_instance_node3, :arguments).size).to eq(1)
 
@@ -5504,6 +5966,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           expect(local_variable_read_node2[:fields].fetch(:variable)).to eql(return_value6.fetch(:id))
           expect(local_variable_read_node2[:fields].fetch(:type)).to eq(:Int32)
           expect(populated_blocks(local_variable_read_node2)).to be_empty
+          expect(new_instance_node3[:blocks][:block][:reachable]).to be_nil
+          expect(children(new_instance_node3, :block).size).to eq(1)
+
+          expect(new_method3_block_argument[:kind]).to eq(:block_argument)
+          expect(new_method3_block_argument[:line]).to eql(8)
+          expect(new_method3_block_argument[:fields].compact).to be_empty
+          expect(populated_blocks(new_method3_block_argument).keys).to contain_exactly(:expression)
+          expect(new_method3_block_argument[:blocks][:expression][:reachable]).to be_nil
+          expect(children(new_method3_block_argument, :expression).size).to eq(1)
+
+          expect(new_method3_block_read[:kind]).to eq(:local_variable_read)
+          expect(new_method3_block_read[:line]).to eql(8)
+          expect(new_method3_block_read[:fields].compact.size).to eq(2)
+          expect(new_method3_block_read[:fields].fetch(:type)).to eq(:nil)
+          expect(new_method3_block_read[:fields].fetch(:variable)).to eql(new_method3_block_definition.fetch(:id))
+          expect(populated_blocks(new_method3_block_read)).to be_empty
 
           expect(foo_class[:kind]).to eq(:class)
           expect(foo_class[:line]).to eql(11)

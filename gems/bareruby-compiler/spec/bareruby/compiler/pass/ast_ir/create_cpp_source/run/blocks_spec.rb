@@ -1016,6 +1016,47 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_text) }
       end
 
+      context "with blocks given to new" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}class Count
+            def initialize(n, by: 1)
+              @value = block_given? ? yield(n + by) : -1
+            end
+            def value = @value || 0
+          end
+          class Twice < Count
+            def initialize(...)
+              super(...)
+              @twice = value + value
+            end
+            def twice = @twice || 0
+          end
+          class Handler
+            def initialize(&block) = @block = block
+            def call(n) = go(n, &@block)
+            def go(n) = block_given? ? yield(n) : -1
+          end
+          def make(n) = Handler.new { |x| x + n }
+          v = 10
+          show(Count.new(1) { |x| x + 5 }.value)
+          show(Count.new(2, by: 3) { |x| x + v }.value)
+          show(Count.new(3).value)
+          show(Count.new(3, &nil).value)
+          show(Twice.new(4) { |x| x + v }.twice)
+          Count.new(6) { |x| v = x }
+          show(v)
+          first = make(100)
+          second = make(200)
+          show(first.call(1))
+          show(second.call(2))
+          show(Handler.new.call(3))
+        RUBY
+
+        let(:expected_text) { "7\n15\n-1\n-1\n30\n7\n101\n202\n-1\n" }
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_text) }
+      end
+
       context "with yields to a block that may be nil or require a keyword" do
         let(:source) { <<~RUBY }
           #{block_prelude}module Kernel

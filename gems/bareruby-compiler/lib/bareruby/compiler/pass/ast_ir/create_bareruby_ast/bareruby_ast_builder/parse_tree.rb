@@ -179,6 +179,7 @@ module BareRuby
                   forwarding = (arguments in Prism::ArgumentsNode[arguments: [*, Prism::ForwardingArgumentsNode]])
                   new_instance = Compiler::ASTIR::BareRubyAST::NewInstanceNode.new(span:, forwarding:)
                   arguments(arguments).each { new_instance.arguments.insert_before(it) }
+                  new_instance.block.insert_before(node(arguments.arguments.last)) if forwarding
                   new_instance
                 in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name: :proc_call, arguments:]
                   forwarding = (arguments in Prism::ArgumentsNode[arguments: [*, Prism::ForwardingArgumentsNode]])
