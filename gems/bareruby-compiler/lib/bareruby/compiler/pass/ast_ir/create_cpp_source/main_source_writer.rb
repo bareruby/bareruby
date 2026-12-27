@@ -1188,11 +1188,21 @@ module BareRuby
               return [] unless type == :current || @structs.key?(type)
 
               inner = "#{indent}  "
-              lines = clause_lines(clause, inner)
+              lines = ending_clause_lines(clause, inner)
               return [] if lines.empty?
 
               lines << "#{inner}throw;" if completes?(clause.statements)
               [*catch_lines(clause, indent), *lines]
+            end
+
+            # A jump out of the ensure clause ends the exception. A rescue clause is already in the area to give back.
+            def ending_clause_lines(clause, indent)
+              return clause_lines(clause, indent) if rescue_clause?(clause.parent)
+
+              @areas.push(clause.parent.rescue_clauses)
+              lines = clause_lines(clause, indent)
+              @areas.pop
+              lines
             end
 
             # The exception that a rescue clause raises again is already the one being handled.

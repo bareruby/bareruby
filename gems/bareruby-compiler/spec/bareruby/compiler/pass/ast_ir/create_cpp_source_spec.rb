@@ -13681,6 +13681,106 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1 0\n3 0\n") }
     end
 
+    context "with a return, a break and a next of ensure clauses that end an exception" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class Boom < StandardError
+          def initialize
+            @code = 4
+          end
+          def code = @code || 0
+        end
+        def fail_with(a)
+          Primitive.raise_exception(Boom) if a
+          1
+        end
+        def replaced(a)
+          begin
+            return fail_with(a)
+          ensure
+            show(2)
+            return 3
+          end
+        end
+        show(replaced(false))
+        show(replaced(true))
+        def ended(a)
+          while true
+            begin
+              fail_with(a)
+              return 4
+            ensure
+              break if a
+            end
+          end
+          5
+        end
+        show(ended(false))
+        show(ended(true))
+        def repeated
+          first = true
+          while true
+            begin
+              show(6)
+              fail_with(first)
+              break
+            ensure
+              if first
+                first = false
+                next
+              end
+            end
+          end
+          7
+        end
+        show(repeated)
+        def rescued
+          begin
+            fail_with(true)
+          rescue Boom => e
+            return e.code
+          ensure
+            return 8
+          end
+        end
+        show(rescued)
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include "exception.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) {
+          std::printf("%d %zu\\n", value, BareRuby::exception_top);
+          std::fflush(stdout);
+        }
+      CPP
+
+      let(:expected_output) { <<~TEXT }
+        2 0
+        3 0
+        2 8
+        3 0
+        4 0
+        5 0
+        6 0
+        6 0
+        7 0
+        8 0
+      TEXT
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
+    end
+
     context "with begins that raise in arguments, conditions and operands" do
       let(:source) { <<~RUBY }
         class BasicObject
