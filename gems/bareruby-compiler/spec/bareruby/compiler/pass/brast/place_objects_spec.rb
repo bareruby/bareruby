@@ -2832,6 +2832,48 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_ids_of_parameters(definition)).to match([raised_region]) }
       end
 
+      context "with a constant read that raises a NameError whose initialize stores an object in a global variable" do
+        let(:failing_prelude) { <<~RUBY }
+          #{error_prelude}class Node
+            def initialize(rest)
+              @rest = rest
+            end
+          end
+          class NameError < StandardError
+            def initialize
+              $last = #{created}
+            end
+          end
+        RUBY
+        let(:failures) { nodes_of_kind(tree, :failure) }
+        let(:failure_regions) { failures.map { passed_regions(it) } }
+
+        context "when a method has two of the reads and the program calls the method twice" do
+          let(:created) { "Rect.new(1, 2)" }
+          let(:source) { <<~RUBY }
+            #{failing_prelude}def run
+              begin
+                LIMIT
+              rescue NameError
+                nil
+              end
+              LIMIT
+            rescue NameError
+              nil
+            end
+            run
+            run
+            LIMIT = 1
+          RUBY
+
+          let(:run_calls) { calls.select { it.fetch(:fields).fetch(:name) == :run } }
+
+          it { expect(failure_regions).to match(region_ids_of_parameters(run).map { [it] }) }
+          it { expect(run_calls.flat_map { passed_regions(it) }).to match(region_ids(tree, :programs)) }
+          it { expect(region_ids(tree, :programs).size).to eq(4) }
+        end
+      end
+
       context "with an exception that leaves the method that creates it" do
         let(:source) { <<~RUBY }
           #{error_prelude}def run(flag)

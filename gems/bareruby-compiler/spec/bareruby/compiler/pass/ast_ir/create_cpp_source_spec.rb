@@ -14363,6 +14363,55 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("5 0\n5 0\n8 0\n") }
     end
 
+    context "with two calls to a method that reads a constant before its assignment" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Exception
+        end
+        class Rect
+          def initialize(w)
+            @w = w
+          end
+          def w = @w
+        end
+        class NameError < Exception
+          def initialize
+            $last = Rect.new($n)
+          end
+        end
+        def read
+          LIMIT
+        rescue NameError
+          0
+        end
+        $n = 1
+        read
+        first = $last
+        $n = 2
+        read
+        second = $last
+        show(first.w) if first
+        show(second.w) if second
+        LIMIT = 1
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+      CPP
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n2\n") }
+    end
+
     context "with a call without a method for nil whose argument raises" do
       let(:source) { <<~RUBY }
         class BasicObject
