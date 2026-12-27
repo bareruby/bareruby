@@ -444,9 +444,10 @@ module BareRuby
               end
 
               parameter_types, keyword_types, return_type = proc_parts(base)
-              names = [*parameter_types, return_type].map { final_type_name(it, [*visiting, base]) }
-              keywords = keyword_types.map { |name, type| [name, final_type_name(type, [*visiting, base])] }
-              return if [*names, *keywords.map(&:last)].include?(nil)
+              # An undecided part does not leave the whole type undecided, because a program can keep and test a Proc
+              # that no call runs. No value of that part exists, like the elements of an empty array.
+              names = [*parameter_types, return_type].map { final_type_name(it, [*visiting, base]) || :never }
+              keywords = keyword_types.map { |name, type| [name, final_type_name(type, [*visiting, base]) || :never] }
 
               *parameter_names, return_name = names
               parameters = [*parameter_names, *keywords.map { |name, type| "#{name}: #{type}" }]

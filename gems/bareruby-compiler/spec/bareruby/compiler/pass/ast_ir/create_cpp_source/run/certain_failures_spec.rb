@@ -691,6 +691,42 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:9: no definition of 'missing' accepts this call") }
     end
 
+    context "with a Proc that no call runs passed to an undefined method" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        one = proc { |x| x }
+        missing(one)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:9: no definition of 'missing' accepts this call") }
+    end
+
+    context "with a call of a Proc whose block never returns" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        def endless = endless
+        one = proc { endless }
+        one.call
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:13: cannot determine the return type of 'call'") }
+    end
+
     context "with a proc without a block" do
       let(:source) { <<~RUBY }
         class BasicObject

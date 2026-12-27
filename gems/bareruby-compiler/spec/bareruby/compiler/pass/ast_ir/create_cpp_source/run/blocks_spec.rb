@@ -1016,6 +1016,23 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_text) }
       end
 
+      context "with block_given? in methods that never run their block" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}def given(&b) = block_given? ? 1 : 2
+          def skip
+            return 3 unless block_given?
+            yield 1 if false
+            4
+          end
+          show(given { |x| x })
+          show(given)
+          show(skip { |x| x })
+          show(skip)
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n2\n4\n3\n") }
+      end
+
       context "with blocks given to new" do
         let(:source) { <<~RUBY }
           #{block_prelude}class Count
