@@ -20,14 +20,28 @@ module BareRuby
               @root = root
               @references = references
               @moved = moved
+              @captured = {}.compare_by_identity
+              @given = {}.compare_by_identity
             end
 
             def mark
+              find_variables(@root)
               mark_stores(@root)
               nil
             end
 
             private
+
+            # An environment takes the values that the parameters and self already have. The other variables take their
+            # values after it.
+            def find_variables(node)
+              case node
+              when Compiler::ASTIR::BareRubyAST::EnvironmentNode then node.variables.each { @captured[it] = true }
+              when Compiler::ASTIR::BareRubyAST::ParameterNode then @given[node.variable] = true
+              when Compiler::ASTIR::BareRubyAST::VariableDefinitionNode then @given[node] = true if node.name == :self
+              end
+              node.sub_code_blocks.each_value { |terminal| nodes(terminal).each { find_variables(it) } }
+            end
 
             def mark_stores(node)
               store = store_node(node)
@@ -39,14 +53,19 @@ module BareRuby
               case node
               when *WRITING_NODES then recorded_target(node.target.after)
               when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then node if node.name == :array_store
-              when Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode then node
+              when Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode,
+                   Compiler::ASTIR::BareRubyAST::EnvironmentNode
+                node
               end
             end
 
             # Every move starts from the global variables, the class variables, and the constants, so a store in one of
             # them needs no record.
             def recorded_target(target)
-              target if target.is_a?(Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode)
+              case target
+              when Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode then target
+              when Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode then target if @captured.key?(target.variable)
+              end
             end
 
             def stored_objects(node)
@@ -55,7 +74,13 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then last_value(node.arguments)
               when Compiler::ASTIR::BareRubyAST::ArrayNode then nodes(node.elements).flat_map { @references.value(it) }
               when Compiler::ASTIR::BareRubyAST::RangeNode then last_value(node.left) + last_value(node.right)
+              when Compiler::ASTIR::BareRubyAST::EnvironmentNode then captured_objects(node)
               end
+            end
+
+            def captured_objects(environment)
+              given = environment.variables.select { @given.key?(it) }
+              [*given.flat_map { @references.objects_of(it) }, *environment.outer]
             end
 
             def last_value(terminal) = terminal.after.terminal? ? [] : @references.value(terminal.before)

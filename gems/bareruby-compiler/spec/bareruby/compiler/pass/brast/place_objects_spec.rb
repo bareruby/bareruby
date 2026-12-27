@@ -2679,6 +2679,102 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(records_holder(range)).to be(false) }
       end
+
+      context "with variables that closures capture" do
+        let(:closure_prelude) { <<~RUBY }
+          #{holding_prelude}class Object
+            Primitive.builtin_def :proc, returns: Proc, parameters: {}
+          end
+          class Runner
+            def run
+              @running = true
+              yield 1
+            end
+          end
+        RUBY
+        let(:environments) { nodes_of_kind(tree, :environment) }
+        let(:environment) { environments.fetch(0) }
+        let(:node_variable) { variable_id(program_scope, :node) }
+        let(:local_targets) { nodes_of_kind(tree, :local_variable_target) }
+        let(:node_targets) { local_targets.select { it.fetch(:fields).fetch(:variable) == node_variable } }
+
+        context "with a captured variable that takes an object of the recursion" do
+          let(:source) { <<~RUBY }
+            #{closure_prelude}node = nil
+            reader = proc { node }
+            node = chain(false)
+            reader
+            nil
+          RUBY
+
+          it { expect(node_targets.map { records_holder(it) }).to eq([false, true]) }
+          it { expect(records_holder(environment)).to be(false) }
+        end
+
+        context "with a variable that no closure captures" do
+          let(:source) { <<~RUBY }
+            #{closure_prelude}node = chain(false)
+            node
+            nil
+          RUBY
+
+          it { expect(records_holder(node_targets.fetch(0))).to be_nil }
+        end
+
+        context "with a captured parameter that takes an object of the recursion" do
+          let(:source) { <<~RUBY }
+            #{closure_prelude}def keep(node) = proc { node }
+            keep(chain(false))
+            nil
+          RUBY
+
+          it { expect(records_holder(environment)).to be(true) }
+        end
+
+        context "with a captured parameter that takes an object in a region of the caller" do
+          let(:source) { <<~RUBY }
+            #{closure_prelude}def keep(node) = proc { node }
+            keep(Rect.new(1, 2))
+            nil
+          RUBY
+
+          it { expect(records_holder(environment)).to be(false) }
+        end
+
+        context "with a captured self that is an object of the recursion" do
+          let(:source) { <<~RUBY }
+            #{closure_prelude}class Node
+              def reader = proc { @child }
+            end
+            chain(false).reader
+            nil
+          RUBY
+
+          it { expect(records_holder(environment)).to be(true) }
+        end
+
+        context "with an environment around it that a recursion creates" do
+          let(:source) { <<~RUBY }
+            #{closure_prelude}def nest(width, done)
+              inner = nil
+              inner = nest(width, true) unless done
+              Runner.new.run do |height|
+                proc do
+                  inner
+                  width
+                  height
+                end
+              end
+            end
+            nest(1, false)
+            nil
+          RUBY
+
+          let(:inner) { environments.find { it.fetch(:fields).fetch(:outer) } }
+
+          it { expect(records_holder(inner)).to be(true) }
+        end
+      end
     end
 
     context "with exceptions" do
