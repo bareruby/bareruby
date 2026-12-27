@@ -1,17 +1,42 @@
 # frozen_string_literal: true
 
+require_relative "cpp_types"
+
 module BareRuby
   module Compiler
     module Pass
       module ASTIR
         class CreateCppSource
-          # ObjectMoves tells which calls choose one of several regions for the objects that they create.
+          # ObjectMoves tells which calls choose one of several regions for the objects that they create, and which
+          # objects a method or a loop moves out of its regions.
           class ObjectMoves
+            include CppTypes
+
+            INSTANCE_VARIABLES = [
+              Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
+              Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
+            ].freeze
+
+            # The type of each instance variable, found by the type of its object and its name.
+            attr_reader :member_types
+
             def initialize(root)
-              @root = root
+              @nodes = descendants(root)
+              @member_types = types_of_members
+              @moves = moved(@nodes.grep(Compiler::ASTIR::BareRubyAST::MovedRegionNode))
+              @rooms = rooms.to_h { [it, true] }.compare_by_identity
+              @types = holding_types(@moves.filter_map { it.region.type }.map { non_nil_type(it) }.uniq)
             end
 
-            def any? = descendants(@root).any? { candidates(it).any? }
+            def any? = @types.any? || @nodes.any? { candidates(it).any? }
+
+            # A move visits the objects of these types, since they are moved or lead to an object that is.
+            def movable?(type) = !type.nil? && leads_to?(type, @types)
+
+            def moves(owner) = moved(chain(owner.moved_regions))
+
+            # A method or a loop moves its objects into this region. A block does not move the ones that it creates.
+            def room?(region) = @rooms.key?(region)
 
             # The regions of one candidate are passed together, one for each parameter that has a choice.
             def candidates(call)
@@ -23,6 +48,44 @@ module BareRuby
             end
 
             private
+
+            # The bytes of a string have no region, so a String that moves without them would lead to freed memory.
+            def moved(nodes) = nodes.reject { it.region.type == :String }
+
+            def rooms
+              owners = @nodes.grep_v(Compiler::ASTIR::BareRubyAST::YieldNode)
+              owners.filter_map { it.received_region if it.respond_to?(:received_region) }
+            end
+
+            def types_of_members
+              variables = @nodes.select { |node| node.type if INSTANCE_VARIABLES.any? { node.is_a?(it) } }
+              variables.to_h { [[self_type(it), it.name], it.type] }
+            end
+
+            def self_type(node)
+              parent = node.parent
+              scope = parent.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) ? parent.body.after : parent
+              return self_type(parent) unless scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
+
+              variable = chain(scope.variables).find { it.name == :self }
+              variable ? variable.type : self_type(parent)
+            end
+
+            def holding_types(types)
+              holders = @member_types.filter_map { |(holder, _name), type| holder if leads_to?(type, types) }
+              (holders - types).empty? ? types : holding_types(types | holders)
+            end
+
+            def leads_to?(type, types)
+              type = non_nil_type(type)
+              types.include?(type) || part_types(type).any? { leads_to?(it, types) }
+            end
+
+            def part_types(type)
+              return [element_type(type)] if array?(type)
+
+              range?(type) ? end_types(type) : []
+            end
 
             def descendants(node)
               children = node.sub_code_blocks.each_value.flat_map { chain(it) }

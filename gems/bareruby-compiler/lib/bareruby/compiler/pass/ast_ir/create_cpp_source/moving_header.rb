@@ -4,19 +4,23 @@ module BareRuby
   module Compiler
     module Pass
       module ASTIR
-        class CreateCppSource
+        class CreateCppSource # rubocop:disable Metrics/ClassLength -- the text of one header is in one place
           MOVING_HEADER = <<~CPP
             #pragma once
             #include <cstddef>
             #include <cstdint>
+            #include <cstring>
             #include <exception>
             #include <initializer_list>
+            #include <type_traits>
             namespace BareRuby::moving {
+            struct Room;
             struct Region {
               const void* start;
               std::size_t size;
               template <typename T>
               Region(const T* region) : start{region}, size{sizeof(T)} {}
+              Region(const Room& room);
               bool contains(const void* object) const {
                 return reinterpret_cast<std::uintptr_t>(object) - reinterpret_cast<std::uintptr_t>(start) < size;
               }
@@ -39,6 +43,120 @@ module BareRuby
             template <typename T>
             T* chosen(std::initializer_list<T*> regions, std::size_t choice) {
               return regions.begin()[choice];
+            }
+            struct Record;
+            struct Movable {
+              Record* record{};
+            };
+            enum class Step { visit, copy, finish };
+            struct Record {
+              Record* next;
+              void* object;
+              void* place;
+              std::size_t size;
+              void (*run)(Record& record, Step step);
+            };
+            struct Moving {
+              std::initializer_list<Region> regions{};
+              bool collecting{};
+              Record* first{};
+              Record* last{};
+              std::size_t size{};
+              std::size_t start{};
+            };
+            inline Moving current{};
+            alignas(std::max_align_t) inline unsigned char reverse_stack[65536];
+            inline std::size_t reverse_top = 0;
+            struct Room {
+              void* start{};
+              std::size_t size{};
+              std::size_t capacity{};
+              bool small() const { return current.size > capacity; }
+              std::size_t grow() { return capacity = current.size > 2 * capacity ? current.size : 2 * capacity; }
+            };
+            inline Region::Region(const Room& room) : start{room.start}, size{room.size} {}
+            inline std::size_t aligned(std::size_t size) {
+              return (size + alignof(std::max_align_t) - 1) / alignof(std::max_align_t) * alignof(std::max_align_t);
+            }
+            inline void* reserve(std::size_t size) {
+              if (aligned(size) > sizeof(reverse_stack) - reverse_top) std::terminate();
+              void* start = &reverse_stack[reverse_top];
+              reverse_top += aligned(size);
+              return start;
+            }
+            template <typename T>
+            std::size_t object_size(const T&) {
+              return sizeof(T);
+            }
+            template <typename T>
+            void* copy_object(const T& object, void* place) {
+              return std::memcpy(place, &object, sizeof(T));
+            }
+            template <typename T>
+            void run(Record& record, Step step) {
+              T& object = *static_cast<T*>(record.object);
+              if (step == Step::visit) visit_references(object);
+              if (step == Step::copy) record.object = copy_object(object, record.place);
+              if (step == Step::finish) static_cast<Movable&>(object).record = nullptr;
+            }
+            template <typename T>
+            Record* add_record(T* object) {
+              std::size_t size = used(current.regions, {object}) ? object_size(*object) : 0;
+              auto* record = static_cast<Record*>(reserve(sizeof(Record)));
+              *record = {nullptr, object, object, size, run<T>};
+              (current.last != nullptr ? current.last->next : current.first) = record;
+              return current.last = record;
+            }
+            template <typename T>
+            void visit(T&) {}
+            template <typename T>
+            void visit(T*& reference) {
+              if constexpr (std::is_base_of_v<Movable, T>) {
+                if (reference == nullptr) return;
+                Record*& record = static_cast<Movable&>(*reference).record;
+                if (!current.collecting) {
+                  if (record != nullptr) reference = static_cast<T*>(record->place);
+                } else if (record == nullptr) {
+                  record = add_record(reference);
+                }
+              }
+            }
+            inline void run_all(Step step) {
+              for (Record* record = current.first; record != nullptr; record = record->next)
+                if (step != Step::copy || record->size != 0) record->run(*record, step);
+            }
+            template <typename... Roots>
+            void copy_all(Roots&... roots) {
+              run_all(Step::copy);
+              run_all(Step::visit);
+              (visit(roots), ...);
+            }
+            template <typename... Roots>
+            void leave(std::initializer_list<Region> regions, Roots&&... roots) {
+              current = {regions, true, nullptr, nullptr, 0, reverse_top};
+              (visit(roots), ...);
+              run_all(Step::visit);
+              current.collecting = false;
+              for (Record* record = current.first; record != nullptr; record = record->next) {
+                if (record->size == 0) continue;
+                record->place = reserve(record->size);
+                current.size += aligned(record->size);
+              }
+              copy_all(roots...);
+            }
+            template <typename... Roots>
+            void receive(Room& room, Roots&&... roots) {
+              auto* place = static_cast<unsigned char*>(room.start);
+              for (Record* record = current.first; record != nullptr; record = record->next) {
+                if (record->size == 0) continue;
+                record->place = place;
+                place += aligned(record->size);
+              }
+              copy_all(roots...);
+              run_all(Step::finish);
+              room.size = current.size;
+              reverse_top = current.start;
+              current = {};
             }
             }
           CPP

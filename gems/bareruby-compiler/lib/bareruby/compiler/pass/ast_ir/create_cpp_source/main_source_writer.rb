@@ -87,7 +87,7 @@ module BareRuby
             Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
             Storage = Data.define(:name, :type, :initialized)
 
-            # rubocop:disable-next Metrics/MethodLength -- one line makes each state that the writer reads
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one line makes each state that the writer reads
             def initialize(root, reachable_code, native_headers, object_moves)
               @root = root
               @reachable_code = reachable_code
@@ -103,6 +103,8 @@ module BareRuby
               @destinations = {}.compare_by_identity
               @labels = {}.compare_by_identity
               @choices = {}.compare_by_identity
+              @method = nil
+              @rooms = []
               @areas = []
               collect_nodes
             end
@@ -347,11 +349,37 @@ module BareRuby
               functions = named_functions
               blocks = named_block_functions
               add_storages
-              lines = [*struct_lines, *storage_lines]
+              lines = [*struct_lines, *storage_lines, *visit_lines]
               lines.concat(callable_lines(failures, functions, blocks))
               qualify_storages
               ["namespace BareRuby::aot {", *lines, "}"]
             end
+
+            # A move follows the references in every object that it reaches.
+            def visit_lines
+              members = instance_variables
+              types = @structs.keys.select { @object_moves.movable?(it) }
+              types.flat_map { visit_function(it, visited_members(it, members)) }
+            end
+
+            def visit_function(type, members)
+              struct = @structs.fetch(type)
+              return ["void visit_references(#{struct}&) {}"] if members.empty?
+
+              visits = members.map { "  ::BareRuby::moving::visit(object.#{it});" }
+              ["void visit_references(#{struct}& object) {", *visits, "}"]
+            end
+
+            def visited_members(type, members)
+              types = if range?(type) then %w[begin end].zip(end_types(type))
+                      else
+                        owners = [type, *@native_headers.exposed_ancestors(type)]
+                        members.values_at(*owners).compact.flatten.map { [field_name(it.name), it.type] }.uniq
+                      end
+              types.select { visited?(it.last) }.map(&:first)
+            end
+
+            def visited?(type) = !valueless?(type) && instance?(type) && @object_moves.movable?(type)
 
             def callable_lines(failures, functions, blocks)
               declarations = [*failures.map { failure_declaration(it) }, *functions.map { function_declaration(it) },
@@ -401,9 +429,17 @@ module BareRuby
               nested = @native_headers.exposed_types.select { enclosing_types(it).last == type }
               lines = [*nested.map { "  struct #{it.to_s.split("::").last};" }, *data_members(type, members)]
               name = @structs.fetch(type)
-              base = @native_headers.exposed_ancestors(type).last
-              name += " : #{struct_type(base)}" if base
+              bases = base_types(type)
+              name += " : #{bases.join(", ")}" if bases.any?
               lines.empty? ? ["struct #{name} {};"] : ["struct #{name} {", *lines, "};"]
+            end
+
+            # The struct of an ancestor that is movable already gives the data member for moves.
+            def base_types(type)
+              ancestors = @native_headers.exposed_ancestors(type)
+              bases = ancestors.last(1).map { struct_type(it) }
+              movable = @object_moves.movable?(type) && ancestors.none? { @object_moves.movable?(it) }
+              movable ? [*bases, "::BareRuby::moving::Movable"] : bases
             end
 
             def pointed_declarations(types, members)
@@ -739,9 +775,10 @@ module BareRuby
               outer = [@names, @region_pointers]
               @names, @region_pointers = outer.map(&:dup)
               @areas = []
+              @method = nil
               names = block_parameter_names(literal, binding)
               parameters = block_parameter_types(literal, binding).zip(names).map { it.join(" ") }
-              lines = block_body_lines(literal, binding, names.last)
+              lines = roomed_lines("  ") { block_body_lines(literal, binding, names.last) }
               ["#{function_header(literal, parameters, block_name(literal, binding))} {", *lines, "}"]
             ensure
               @names, @region_pointers = outer
@@ -781,17 +818,21 @@ module BareRuby
               end
             end
 
-            def return_destination(literal)
-              type = literal.return_variable.type
-              [:return, type] unless valueless?(type)
+            # A method without a value still moves its objects before it returns.
+            def return_destination(definition)
+              type = definition.return_variable.type
+              [:return, type] unless valueless?(type) && @object_moves.moves(definition).empty?
             end
 
             def function_lines(method)
               @areas = []
+              @method = method
               parameters = name_variables(parameter_variables(method)).map { "#{parameter_type(it)} #{@names[it]}" }
               declarations = passed_block_lines(method)
-              lines = scope_lines(method.body.after, local_variables(method), "  ") do
-                method_lines(method, return_destination(method))
+              lines = roomed_lines("  ") do
+                scope_lines(method.body.after, local_variables(method), "  ") do
+                  method_lines(method, return_destination(method))
+                end
               end
               ["#{function_header(method, parameters)} {", *declarations, *lines, "}"]
             end
@@ -805,6 +846,17 @@ module BareRuby
                 @names[variable] = numbered(variable_name(variable))
                 "  ::BareRuby::Proc #{@names[variable]}{#{name}};"
               end
+            end
+
+            # Memory from alloca lasts until the function returns, so the rooms that keep it are declared where no loop
+            # declares them again.
+            def roomed_lines(indent)
+              outer = @rooms
+              @rooms = []
+              lines = yield
+              [*@rooms.map { "#{indent}::BareRuby::moving::Room #{@names.fetch(it)}{};" }, *lines]
+            ensure
+              @rooms = outer
             end
 
             def local_variables(method)
@@ -870,7 +922,9 @@ module BareRuby
             def program_lines(program)
               @program = program
               scope = program.scope.after
-              lines = scope_lines(scope, variables(scope.variables), "    ") { body_lines(scope.body, nil, "    ") }
+              lines = roomed_lines("    ") do
+                scope_lines(scope, variables(scope.variables), "    ") { body_lines(scope.body, nil, "    ") }
+              end
               ["  {", *lines, "  }", *("  #{@labels.fetch(program)}:;" if @labels.key?(program))]
             end
 
@@ -908,7 +962,7 @@ module BareRuby
             # exception, which still needs them.
             def area_lines(terminal, destination, completed, indent)
               regions = name_regions(exception_regions(terminal))
-              return yield(destination) if regions.empty?
+              return leaving_lines(nil, destination, completed, indent) { yield it } if regions.empty?
 
               @areas.push(terminal)
               lines = leaving_lines(terminal, destination, completed, indent) { yield it }
@@ -927,15 +981,39 @@ module BareRuby
 
             # The value may read an object in the regions that are given back, so a value to return is held before that.
             def leaving_lines(area, destination, completed, indent, &)
-              return yield(destination) unless area && completed
-              return returning_lines(area, destination.last, indent, &) if return_destination?(destination)
+              returns = return_destination?(destination)
+              return yield(destination) unless completed && (area || (returns && moving_method?))
+              return returning_lines(area, destination.last, indent, &) if returns
 
               [*yield(destination), top_line(area, indent)]
             end
 
             def returning_lines(area, type, indent)
               held = [:assign, temporary([], type, "value"), type] unless valueless?(type)
-              [*yield(held), top_line(area, indent), "#{indent}return#{" #{held[1]}" if held};"]
+              [*yield(held), *returned_move_lines(held, indent), *(top_line(area, indent) if area),
+               "#{indent}return#{" #{held[1]}" if held};"]
+            end
+
+            def moving_method? = !@method.nil? && @object_moves.moves(@method).any?
+
+            def returned_move_lines(held, indent)
+              moves = moving_method? ? @object_moves.moves(@method) : []
+              return [] if moves.empty?
+
+              ["#{indent}#{leaving_code(moves.map(&:region), [*held_root(held)])};"]
+            end
+
+            def held_root(held) = (held[1] if held && visited?(held.last))
+
+            def leaving_code(regions, roots)
+              codes = ["{#{regions.map { region_code(it) }.join(", ")}}", *roots]
+              "::BareRuby::moving::leave(#{codes.join(", ")})"
+            end
+
+            def receiving_lines(room, roots, indent)
+              name = region_code(room)
+              ["#{indent}if (#{name}.small()) #{name}.start = __builtin_alloca(#{name}.grow());",
+               "#{indent}::BareRuby::moving::receive(#{[name, *roots].join(", ")});"]
             end
 
             def top_line(area, indent) = "#{indent}::BareRuby::exception_top = #{top_name(area)};"
@@ -1009,7 +1087,7 @@ module BareRuby
             def unchanging?(variable) = variable.name == :self
 
             def region_lines(terminal, indent)
-              variables(terminal).map { "#{indent}#{region_declaration(it)}" }
+              variables(terminal).reject { @object_moves.room?(it) }.map { "#{indent}#{region_declaration(it)}" }
             end
 
             def region_declaration(region)
@@ -1669,16 +1747,8 @@ module BareRuby
             # An instance is a pointer to its struct, and nil is the null pointer.
             def instance?(type) = array?(type) || string?(type) || @structs.key?(non_nil_type(type))
 
-            def array?(type) = type.start_with?("Array[")
-
-            def element_type(type) = type[/\AArray\[(.*)\]\??\z/, 1].to_sym
-
             # An array points to its elements, whose struct needs a declaration too.
             def pointed_type(type) = array?(type) ? pointed_type(element_type(type)) : non_nil_type(type)
-
-            def range?(type) = type.start_with?("Range[")
-
-            def end_types(type) = type[/\[(.*)\]/, 1].split(", ").map(&:to_sym)
 
             def nilable_class?(type) = nilable?(type) && class_value?(non_nil_type(type))
 
@@ -2097,10 +2167,18 @@ module BareRuby
             # declared where the temporaries are.
             def region_code(region)
               return @names.fetch(region) if region.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
+              return room_name(region) unless region.type
 
               @temporaries << region_declaration(region) unless @names.key?(region)
               pointer = @region_pointers.key?(region) || region.sub_code_block_name == :region_parameters
               "#{"&" unless pointer}#{@names.fetch(region)}"
+            end
+
+            def room_name(region)
+              return @names[region] if @names.key?(region)
+
+              @rooms << region
+              @names[region] = numbered("region")
             end
 
             # A call whose receiver may be nil takes one of two ways, each with its own method. A way without
@@ -2205,7 +2283,9 @@ module BareRuby
               end
 
               lines, code = lowered_path(node, path, codes, indent, value_used: !destination.nil?)
-              [*lines, *value_lines(code, path_type(node, path), destination, indent)]
+              type = path_type(node, path)
+              lines, code = received(node, (type if destination), [lines, code], indent) if receiving?(node)
+              [*lines, *value_lines(code, type, destination, indent)]
             end
 
             # Safe navigation evaluates the arguments only where the receiver is not nil.
@@ -2749,6 +2829,24 @@ module BareRuby
             end
 
             def lowered_call(node, indent, value_used:)
+              lowered = lowered_invocation(node, indent, value_used:)
+              receiving?(node) ? received(node, (expression_type(node) if value_used), lowered, indent) : lowered
+            end
+
+            # The objects that the callee moved are on the reverse stack until the caller gives them room, so nothing
+            # runs between the call and that.
+            def received(node, type, (lines, code), indent)
+              created = node.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
+              return [[*lines, *receiving_lines(node.received_region, [], indent)], code] if created
+
+              name = temporary([], type, "received") unless valueless?(type)
+              call = code_lines([name, code].compact.join(" = "), indent)
+              [[*lines, *call, *receiving_lines(node.received_region, [*(name if visited?(type))], indent)], name]
+            end
+
+            def receiving?(node) = any_kind?(node, CALLS) && @object_moves.room?(node.received_region)
+
+            def lowered_invocation(node, indent, value_used:)
               case node
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode[region:]
                 [new_instance_lines(node, indent), (region_code(region) if value_used)]
@@ -2927,14 +3025,7 @@ module BareRuby
             def member_type(type, name)
               return end_types(type).fetch(%i[@begin @end].index(name)) if range?(type)
 
-              member_types.fetch([non_nil_type(type), name])
-            end
-
-            def member_types
-              @member_types ||= begin
-                variables = descendants(@root.programs).select { any_kind?(it, INSTANCE_VARIABLES) && it.type }
-                variables.to_h { [[enclosing_self(it).type, it.name], it.type] }
-              end
+              @object_moves.member_types.fetch([non_nil_type(type), name])
             end
 
             # The operands before the last one that jumps or loops are held in temporaries, so a branch that writes
@@ -2978,9 +3069,11 @@ module BareRuby
               node.sub_code_blocks.each_value.any? { !skipped?(it) && (stepwise_in?(it) || takes_region?(it)) }
             end
 
-            # The call that is skipped for nil and the receiver of an expanded call are checked in a statement, and the
-            # choice of the regions for a call is a statement before the call.
-            def separate_step?(node) = rejected_call?(node) || receiver_write?(node) || choosing?(node)
+            # The call that is skipped for nil and the receiver of an expanded call are checked in a statement. The
+            # choice of the regions for a call is a statement before the call, and one after it receives its objects.
+            def separate_step?(node)
+              rejected_call?(node) || receiver_write?(node) || choosing?(node) || receiving?(node)
+            end
 
             def takes_region?(terminal)
               nodes(terminal).any? { exception_region?(it) || it.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode) }

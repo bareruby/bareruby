@@ -18767,6 +18767,151 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("6\n7\n3\n") }
       end
 
+      context "with a block that calls a recursive method which returns the objects it creates" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}class Node
+            attr_reader :value
+            attr_reader :rest
+            def initialize(value, rest)
+              @value = value
+              @rest = rest
+            end
+          end
+          def build(count)
+            return nil unless 0 < count
+            Node.new(count, build(count + -1))
+          end
+          def again(count, &block)
+            yield count
+            again(count + -1, &block) if 1 < count
+            nil
+          end
+          again(3) do |count|
+            list = build(count)
+            while list
+              show(list.value)
+              list = list.rest
+            end
+            nil
+          end
+        RUBY
+
+        let(:expected_text) { <<~CPP }
+          #include <cstdint>
+          #include <exception>
+          #include "nilable.hpp"
+          #include "proc.hpp"
+          #include "moving.hpp"
+          #include "main.native.hpp"
+
+          namespace BareRuby::aot {
+          struct Node_1;
+          struct Environment_2;
+          struct Object {};
+          struct Node_1 : ::BareRuby::moving::Movable {
+            ::BareRuby::Nilable<int32_t> value{};
+            ::BareRuby::aot::Node_1* rest{};
+          };
+          struct Environment_2 {
+            ::BareRuby::aot::Object* self_10{};
+          };
+          void visit_references(Node_1& object) {
+            ::BareRuby::moving::visit(object.rest);
+          }
+          ::BareRuby::aot::Node_1* new_3(::BareRuby::aot::Node_1*, int32_t, ::BareRuby::aot::Node_1*);
+          ::BareRuby::Nilable<int32_t> value_4(::BareRuby::aot::Node_1*);
+          ::BareRuby::aot::Node_1* rest_5(::BareRuby::aot::Node_1*);
+          ::BareRuby::aot::Node_1* initialize_6(::BareRuby::aot::Node_1*, int32_t, ::BareRuby::aot::Node_1*);
+          ::BareRuby::aot::Node_1* build_7(::BareRuby::aot::Object*, int32_t);
+          void again_8(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
+          void block_9(::BareRuby::aot::Environment_2*, int32_t);
+          ::BareRuby::aot::Node_1* new_3(::BareRuby::aot::Node_1* region_11, int32_t forwarded_12, \
+          ::BareRuby::aot::Node_1* forwarded_13) {
+            int32_t arg_14{};
+            ::BareRuby::aot::Node_1* arg_15{};
+            arg_14 = forwarded_12;
+            arg_15 = forwarded_13;
+            *region_11 = ::BareRuby::aot::Node_1{};
+            ::BareRuby::aot::initialize_6(region_11, arg_14, arg_15);
+            return region_11;
+          }
+          ::BareRuby::Nilable<int32_t> value_4(::BareRuby::aot::Node_1* self_16) {
+            return self_16->value;
+          }
+          ::BareRuby::aot::Node_1* rest_5(::BareRuby::aot::Node_1* self_17) {
+            return self_17->rest;
+          }
+          ::BareRuby::aot::Node_1* initialize_6(::BareRuby::aot::Node_1* self_18, int32_t value_19, \
+          ::BareRuby::aot::Node_1* rest_20) {
+            self_18->value = ::BareRuby::Nilable<int32_t>{true, value_19};
+            return (self_18->rest = rest_20);
+          }
+          ::BareRuby::aot::Node_1* build_7(::BareRuby::aot::Object* self_21, int32_t count_22) {
+            ::BareRuby::moving::Room region_26{};
+            ::BareRuby::aot::Node_1* value_23{};
+            ::BareRuby::aot::Node_1* value_25{};
+            int32_t arg_27{};
+            ::BareRuby::aot::Node_1* arg_28{};
+            ::BareRuby::aot::Node_1* received_29{};
+            ::BareRuby::aot::Node_1 region_24{};
+            if (::BareRuby::Integer::less(0, count_22)) {
+            } else {
+              value_25 = nullptr;
+              ::BareRuby::moving::leave({&region_24, region_26}, value_25);
+              return value_25;
+            }
+            arg_27 = count_22;
+            received_29 = ::BareRuby::aot::build_7(self_21, ::BareRuby::Integer::plus(count_22, -1));
+            if (region_26.small()) region_26.start = __builtin_alloca(region_26.grow());
+            ::BareRuby::moving::receive(region_26, received_29);
+            arg_28 = received_29;
+            value_23 = ::BareRuby::aot::new_3(&region_24, arg_27, arg_28);
+            ::BareRuby::moving::leave({&region_24, region_26}, value_23);
+            return value_23;
+          }
+          void again_8(::BareRuby::aot::Object* self_30, int32_t count_31, ::BareRuby::Proc block_32) {
+            ::BareRuby::aot::block_9(static_cast<::BareRuby::aot::Environment_2*>(block_32.environment), count_31);
+            if (::BareRuby::Integer::less(1, count_31)) {
+              ::BareRuby::aot::again_8(self_30, ::BareRuby::Integer::plus(count_31, -1), block_32);
+            }
+          }
+          void block_9(::BareRuby::aot::Environment_2* environment_33, int32_t count_34) {
+            ::BareRuby::moving::Room region_37{};
+            ::BareRuby::aot::Node_1* list_35{};
+            ::BareRuby::aot::Node_1* received_36{};
+            ::BareRuby::aot::Node_1* arg_38{};
+            ::BareRuby::Nilable<int32_t> arg_39{};
+            ::BareRuby::aot::Node_1* arg_40{};
+            received_36 = ::BareRuby::aot::build_7(environment_33->self_10, count_34);
+            if (region_37.small()) region_37.start = __builtin_alloca(region_37.grow());
+            ::BareRuby::moving::receive(region_37, received_36);
+            list_35 = received_36;
+            while (list_35 != nullptr) {
+              (arg_39 = (arg_38 = list_35, (arg_38 != nullptr ? static_cast<void>(0) : std::terminate()), \
+          ::BareRuby::aot::value_4(arg_38)), (arg_39.present ? \
+          static_cast<void>(::BareRuby::Kernel::show(arg_39.value)) : std::terminate()));
+              list_35 = (arg_40 = list_35, (arg_40 != nullptr ? static_cast<void>(0) : std::terminate()), \
+          ::BareRuby::aot::rest_5(arg_40));
+            }
+          }
+          }
+
+          int main() {
+            ::BareRuby::aot::Object main_object{};
+            {
+              ::BareRuby::aot::Object* self_41{&main_object};
+              ::BareRuby::aot::Environment_2 region_42{};
+              region_42 = ::BareRuby::aot::Environment_2{};
+              region_42.self_10 = self_41;
+              ::BareRuby::aot::again_8(self_41, 3, ::BareRuby::Proc{1, &region_42});
+            }
+          }
+        CPP
+
+        it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("3\n2\n1\n2\n1\n1\n") }
+      end
+
       context "with blocks that raise and rescue exceptions" do
         let(:source) { <<~RUBY }
           #{block_prelude}class Exception
@@ -19000,14 +19145,18 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         #pragma once
         #include <cstddef>
         #include <cstdint>
+        #include <cstring>
         #include <exception>
         #include <initializer_list>
+        #include <type_traits>
         namespace BareRuby::moving {
+        struct Room;
         struct Region {
           const void* start;
           std::size_t size;
           template <typename T>
           Region(const T* region) : start{region}, size{sizeof(T)} {}
+          Region(const Room& room);
           bool contains(const void* object) const {
             return reinterpret_cast<std::uintptr_t>(object) - reinterpret_cast<std::uintptr_t>(start) < size;
           }
@@ -19030,6 +19179,120 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         template <typename T>
         T* chosen(std::initializer_list<T*> regions, std::size_t choice) {
           return regions.begin()[choice];
+        }
+        struct Record;
+        struct Movable {
+          Record* record{};
+        };
+        enum class Step { visit, copy, finish };
+        struct Record {
+          Record* next;
+          void* object;
+          void* place;
+          std::size_t size;
+          void (*run)(Record& record, Step step);
+        };
+        struct Moving {
+          std::initializer_list<Region> regions{};
+          bool collecting{};
+          Record* first{};
+          Record* last{};
+          std::size_t size{};
+          std::size_t start{};
+        };
+        inline Moving current{};
+        alignas(std::max_align_t) inline unsigned char reverse_stack[65536];
+        inline std::size_t reverse_top = 0;
+        struct Room {
+          void* start{};
+          std::size_t size{};
+          std::size_t capacity{};
+          bool small() const { return current.size > capacity; }
+          std::size_t grow() { return capacity = current.size > 2 * capacity ? current.size : 2 * capacity; }
+        };
+        inline Region::Region(const Room& room) : start{room.start}, size{room.size} {}
+        inline std::size_t aligned(std::size_t size) {
+          return (size + alignof(std::max_align_t) - 1) / alignof(std::max_align_t) * alignof(std::max_align_t);
+        }
+        inline void* reserve(std::size_t size) {
+          if (aligned(size) > sizeof(reverse_stack) - reverse_top) std::terminate();
+          void* start = &reverse_stack[reverse_top];
+          reverse_top += aligned(size);
+          return start;
+        }
+        template <typename T>
+        std::size_t object_size(const T&) {
+          return sizeof(T);
+        }
+        template <typename T>
+        void* copy_object(const T& object, void* place) {
+          return std::memcpy(place, &object, sizeof(T));
+        }
+        template <typename T>
+        void run(Record& record, Step step) {
+          T& object = *static_cast<T*>(record.object);
+          if (step == Step::visit) visit_references(object);
+          if (step == Step::copy) record.object = copy_object(object, record.place);
+          if (step == Step::finish) static_cast<Movable&>(object).record = nullptr;
+        }
+        template <typename T>
+        Record* add_record(T* object) {
+          std::size_t size = used(current.regions, {object}) ? object_size(*object) : 0;
+          auto* record = static_cast<Record*>(reserve(sizeof(Record)));
+          *record = {nullptr, object, object, size, run<T>};
+          (current.last != nullptr ? current.last->next : current.first) = record;
+          return current.last = record;
+        }
+        template <typename T>
+        void visit(T&) {}
+        template <typename T>
+        void visit(T*& reference) {
+          if constexpr (std::is_base_of_v<Movable, T>) {
+            if (reference == nullptr) return;
+            Record*& record = static_cast<Movable&>(*reference).record;
+            if (!current.collecting) {
+              if (record != nullptr) reference = static_cast<T*>(record->place);
+            } else if (record == nullptr) {
+              record = add_record(reference);
+            }
+          }
+        }
+        inline void run_all(Step step) {
+          for (Record* record = current.first; record != nullptr; record = record->next)
+            if (step != Step::copy || record->size != 0) record->run(*record, step);
+        }
+        template <typename... Roots>
+        void copy_all(Roots&... roots) {
+          run_all(Step::copy);
+          run_all(Step::visit);
+          (visit(roots), ...);
+        }
+        template <typename... Roots>
+        void leave(std::initializer_list<Region> regions, Roots&&... roots) {
+          current = {regions, true, nullptr, nullptr, 0, reverse_top};
+          (visit(roots), ...);
+          run_all(Step::visit);
+          current.collecting = false;
+          for (Record* record = current.first; record != nullptr; record = record->next) {
+            if (record->size == 0) continue;
+            record->place = reserve(record->size);
+            current.size += aligned(record->size);
+          }
+          copy_all(roots...);
+        }
+        template <typename... Roots>
+        void receive(Room& room, Roots&&... roots) {
+          auto* place = static_cast<unsigned char*>(room.start);
+          for (Record* record = current.first; record != nullptr; record = record->next) {
+            if (record->size == 0) continue;
+            record->place = place;
+            place += aligned(record->size);
+          }
+          copy_all(roots...);
+          run_all(Step::finish);
+          room.size = current.size;
+          reverse_top = current.start;
+          current = {};
         }
         }
       CPP
@@ -19603,6 +19866,245 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("2\n3\n4\n") }
+    end
+
+    context "with a recursive method that returns the objects it creates" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Integer
+          Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :-, function: :minus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :==, function: :same, returns: Bool, parameters: { self: Int, other: Int }
+        end
+        class Node
+          attr_accessor :number, :following
+          def initialize(number)
+            @number = number
+            @following = nil
+          end
+        end
+        def build(count)
+          return if count == 0
+          node = Node.new(count)
+          node.following = build(count - 1)
+          node
+        end
+        def total(node)
+          sum = 0
+          while node
+            sum += node.number
+            node = node.following
+          end
+          sum
+        end
+        show(total(build(4)))
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include <exception>
+        #include "nilable.hpp"
+        #include "moving.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Node_1;
+        struct Object {};
+        struct Node_1 : ::BareRuby::moving::Movable {
+          ::BareRuby::Nilable<int32_t> number{};
+          ::BareRuby::aot::Node_1* following{};
+        };
+        void visit_references(Node_1& object) {
+          ::BareRuby::moving::visit(object.following);
+        }
+        ::BareRuby::aot::Node_1* new_2(::BareRuby::aot::Node_1*, int32_t);
+        ::BareRuby::Nilable<int32_t> number_3(::BareRuby::aot::Node_1*);
+        ::BareRuby::aot::Node_1* following_4(::BareRuby::aot::Node_1*);
+        ::BareRuby::aot::Node_1* following_set_5(::BareRuby::aot::Node_1*, ::BareRuby::aot::Node_1*);
+        void initialize_6(::BareRuby::aot::Node_1*, int32_t);
+        ::BareRuby::aot::Node_1* build_7(::BareRuby::aot::Object*, int32_t);
+        int32_t total_8(::BareRuby::aot::Object*, ::BareRuby::aot::Node_1*);
+        ::BareRuby::aot::Node_1* new_2(::BareRuby::aot::Node_1* region_9, int32_t forwarded_10) {
+          *region_9 = ::BareRuby::aot::Node_1{};
+          ::BareRuby::aot::initialize_6(region_9, forwarded_10);
+          return region_9;
+        }
+        ::BareRuby::Nilable<int32_t> number_3(::BareRuby::aot::Node_1* self_11) {
+          return self_11->number;
+        }
+        ::BareRuby::aot::Node_1* following_4(::BareRuby::aot::Node_1* self_12) {
+          return self_12->following;
+        }
+        ::BareRuby::aot::Node_1* following_set_5(::BareRuby::aot::Node_1* self_13, ::BareRuby::aot::Node_1* \
+        forwarded_14) {
+          return (self_13->following = forwarded_14);
+        }
+        void initialize_6(::BareRuby::aot::Node_1* self_15, int32_t number_16) {
+          self_15->number = ::BareRuby::Nilable<int32_t>{true, number_16};
+          self_15->following = nullptr;
+        }
+        ::BareRuby::aot::Node_1* build_7(::BareRuby::aot::Object* self_17, int32_t count_18) {
+          ::BareRuby::moving::Room region_23{};
+          ::BareRuby::aot::Node_1* node_19{};
+          ::BareRuby::aot::Node_1* value_20{};
+          ::BareRuby::aot::Node_1* value_22{};
+          ::BareRuby::aot::Node_1* arg_24{};
+          ::BareRuby::aot::Node_1* arg_25{};
+          ::BareRuby::aot::Node_1* received_26{};
+          ::BareRuby::aot::Node_1 region_21{};
+          if (::BareRuby::Integer::same(count_18, 0)) {
+            value_22 = nullptr;
+            ::BareRuby::moving::leave({&region_21, region_23}, value_22);
+            return value_22;
+          }
+          node_19 = ::BareRuby::aot::new_2(&region_21, count_18);
+          arg_24 = node_19;
+          received_26 = ::BareRuby::aot::build_7(self_17, ::BareRuby::Integer::minus(count_18, 1));
+          if (region_23.small()) region_23.start = __builtin_alloca(region_23.grow());
+          ::BareRuby::moving::receive(region_23, received_26);
+          arg_25 = received_26;
+          ::BareRuby::aot::following_set_5(arg_24, arg_25);
+          value_20 = node_19;
+          ::BareRuby::moving::leave({&region_21, region_23}, value_20);
+          return value_20;
+        }
+        int32_t total_8(::BareRuby::aot::Object* self_27, ::BareRuby::aot::Node_1* node_28) {
+          int32_t sum_29{};
+          int32_t arg_30{};
+          ::BareRuby::aot::Node_1* arg_31{};
+          ::BareRuby::Nilable<int32_t> arg_32{};
+          ::BareRuby::aot::Node_1* arg_33{};
+          sum_29 = 0;
+          while (node_28 != nullptr) {
+            sum_29 = (arg_30 = sum_29, arg_32 = (arg_31 = node_28, (arg_31 != nullptr ? static_cast<void>(0) : \
+        std::terminate()), ::BareRuby::aot::number_3(arg_31)), (arg_32.present ? ::BareRuby::Integer::plus(arg_30, \
+        arg_32.value) : (std::terminate(), int32_t{})));
+            node_28 = (arg_33 = node_28, (arg_33 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::following_4(arg_33));
+          }
+          return sum_29;
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::moving::Room region_38{};
+            ::BareRuby::aot::Object* self_34{&main_object};
+            int32_t arg_35{};
+            ::BareRuby::aot::Node_1* arg_36{};
+            ::BareRuby::aot::Node_1* received_37{};
+            received_37 = ::BareRuby::aot::build_7(self_34, 4);
+            if (region_38.small()) region_38.start = __builtin_alloca(region_38.grow());
+            ::BareRuby::moving::receive(region_38, received_37);
+            arg_36 = received_37;
+            arg_35 = ::BareRuby::aot::total_8(self_34, arg_36);
+            ::BareRuby::Object::show(arg_35);
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        int32_t BareRuby::Integer::plus(int32_t value, int32_t other) { return value + other; }
+        int32_t BareRuby::Integer::minus(int32_t value, int32_t other) { return value - other; }
+        bool BareRuby::Integer::same(int32_t value, int32_t other) { return value == other; }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("10\n") }
+    end
+
+    context "with recursive methods that return objects that refer to one another" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Integer
+          Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :-, function: :minus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :==, function: :same, returns: Bool, parameters: { self: Int, other: Int }
+        end
+        class Tree
+          attr_accessor :number, :left, :right, :parent
+          def initialize(number)
+            @number = number
+            @left = nil
+            @right = nil
+            @parent = nil
+          end
+        end
+        def grow(depth)
+          return if depth == 0
+          tree = Tree.new(depth)
+          left = grow(depth - 1)
+          right = grow(depth - 1)
+          tree.left = left
+          tree.right = right
+          left.parent = tree if left
+          right.parent = left if right
+          tree
+        end
+        def shared(depth)
+          tree = Tree.new(depth)
+          tree.parent = tree
+          return tree if depth == 0
+          below = shared(depth - 1)
+          tree.left = below
+          tree.right = below
+          tree
+        end
+        def total(tree) = tree ? tree.number + total(tree.left) + total(tree.right) : 0
+        tree = grow(3)
+        show(total(tree))
+        left = tree.left if tree
+        right = tree.right if tree
+        right.number = 7 if right
+        beside = right.parent if right
+        beside.number = 9 if beside
+        above = left.parent if left
+        show(total(above))
+        top = shared(2)
+        left = top.left
+        left.number = 5 if left
+        show(total(top))
+        itself = top.parent
+        show(itself.number) if itself
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        int32_t BareRuby::Integer::plus(int32_t value, int32_t other) { return value + other; }
+        int32_t BareRuby::Integer::minus(int32_t value, int32_t other) { return value - other; }
+        bool BareRuby::Integer::same(int32_t value, int32_t other) { return value == other; }
+      CPP
+
+      let(:expected_output) { <<~TEXT }
+        11
+        23
+        12
+        2
+      TEXT
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
     end
   end
 end
