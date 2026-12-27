@@ -3138,13 +3138,13 @@ module BareRuby
 
             def receiving?(node) = any_kind?(node, CALLS) && @object_moves.room?(node.received_region)
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case lowers every kind of call
+            # rubocop:disable-next Metrics/CyclomaticComplexity -- one case lowers every kind of call
             def lowered_invocation(node, indent, value_used:)
               case node
               in Compiler::ASTIR::BareRubyAST::NewInstanceNode[region:]
                 [new_instance_lines(node, indent), (region_code(region) if value_used)]
               in _ if block_query?(node) then [[], block_query_code(node)]
-              in _ if proc_creation?(node) then [[], (literal_code(node.block.after) if value_used)]
+              in _ if proc_creation?(node) then lowered_proc(node, indent, value_used:)
               in Compiler::ASTIR::BareRubyAST::SuperNode then lowered_super(node, indent, value_used:)
               in _ if any_kind?(node, BLOCK_CALLS) then lowered_block_call(node, indent)
               in _ if skipped_call?(node) then lowered(node.receiver.before, indent)
@@ -3166,7 +3166,20 @@ module BareRuby
             def created_literal(node)
               return node if node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
 
-              node.block.after if proc_creation?(node)
+              node.block.after if proc_creation?(node) && block_value(node).nil?
+            end
+
+            # The Proc of a block passed with & is that same Proc, so a lambda stays a lambda.
+            def lowered_proc(node, indent, value_used:)
+              value = block_value(node)
+              return [[], (literal_code(node.block.after) if value_used)] unless value
+
+              type = expression_type(value)
+              return lowered(value, indent) unless nilable?(type)
+
+              lines, codes, evaluations = lowered_operands([[value, value, type]], indent, [value])
+              check = check_code(presence_code(codes[value], type), :ArgumentError, node)
+              [lines, comma_code([*evaluations, check, codes[value]])]
             end
 
             # Primitive.proc_call calls the Proc that is the self of the method around it.

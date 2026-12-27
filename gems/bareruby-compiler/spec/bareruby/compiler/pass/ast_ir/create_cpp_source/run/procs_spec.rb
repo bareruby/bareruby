@@ -205,6 +205,44 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n6\n1\n7\n8\n") }
       end
+
+      context "with procs made from blocks passed with &" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}module Kernel
+            def raise(c, m) = Primitive.raise_exception(c, m)
+          end
+          class Exception
+            def initialize(message = nil) = nil
+          end
+          class StandardError < Exception
+          end
+          class ArgumentError < StandardError
+          end
+          class Array
+            def [](i) = Primitive.array_element(i)
+          end
+          def keep(&b) = b
+          def make(&b) = proc(&b)
+          def try(f)
+            proc(&f).call([1, 2])
+          rescue ArgumentError
+            7
+          end
+          show(make { |x| x + 1 }.call(2))
+          show(proc(&->(a, b = 9) { a[1] + b }).call([1, 2]))
+          f = keep { |a, b| b ? a + b : 0 }
+          show(try(f))
+          f = nil if 0 < 1
+          show(try(f))
+          begin
+            proc(&f)
+          rescue ArgumentError
+            show(8)
+          end
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("3\n11\n3\n7\n8\n") }
+      end
     end
   end
 end
