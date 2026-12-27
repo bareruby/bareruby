@@ -5,11 +5,11 @@ module BareRuby
     module Pass
       module ASTIR
         class CreateCppSource
-          # Tells which arguments of a yield or a Proc call the parameters of one block take.
+          # Tells which values of a yield or a Proc call the parameters of one block take.
           class BlockBinding
-            # The arguments by the variable that takes each one, and the type of the array whose elements the
-            # parameters take instead.
-            attr_reader :arguments, :array_type
+            # The values by the variable that takes each one, and the array whose elements the positional parameters
+            # take instead, with its type.
+            attr_reader :values, :array, :array_type
 
             # A block takes any number of positional arguments, unless it is the block of a lambda.
             def self.loose?(definition)
@@ -21,25 +21,28 @@ module BareRuby
               @parameters = nodes(literal.positional_parameters)
               @keywords = nodes(literal.keyword_parameters)
               passed = nodes(call.arguments)
-              destructuring = BlockBinding.loose?(literal) && (@parameters.size >= 2 || literal.trailing_comma)
-              @array_type = destructured_type(passed) if destructuring
-              @array = passed.first if @array_type
-              @arguments = @array ? {}.compare_by_identity : bind(passed)
+              @array_type = destructured_type(passed) if destructures?(literal)
+              @array = passed.first.value.before if @array_type
+              @values = [*(bind(passed) unless @array), *bind_block(call, literal)].to_h.compare_by_identity
             end
 
-            # The arguments that the C++ function takes, without the ones that Ruby evaluates and drops.
-            def taken = @array ? [@array] : @arguments.values
+            # The values that the C++ function takes, without the ones that Ruby evaluates and drops.
+            def taken = [*@values.values, *@array]
 
             # The parameters whose default values the block always takes. The number of elements of an array decides at
             # run time for the positional ones.
             def omitted
-              [*(@parameters unless @array), *@keywords].select { default?(it) }.reject { @arguments.key?(it.variable) }
+              [*(@parameters unless @array), *@keywords].select { default?(it) }.reject { @values.key?(it.variable) }
             end
 
             # Calls of the same variant reach one C++ function.
-            def variant = @array ? [@array_type] : @arguments.keys
+            def variant = [*@values.keys, *@array_type]
 
             private
+
+            def destructures?(literal)
+              BlockBinding.loose?(literal) && (@parameters.size >= 2 || literal.trailing_comma)
+            end
 
             def destructured_type(arguments)
               return unless arguments.size == 1 && arguments.first.name.nil?
@@ -71,7 +74,15 @@ module BareRuby
               names = names.to_h { [it.name, it] }
               bound = [*filled_parameters(positional.size).zip(positional),
                        *@keywords.map { [it, names[it.variable.name]] }]
-              bound.select(&:last).to_h { |parameter, argument| [parameter.variable, argument] }.compare_by_identity
+              bound.select(&:last).map { |parameter, argument| [parameter.variable, argument.value.before] }
+            end
+
+            # A yield has no way to pass a block.
+            def bind_block(call, literal)
+              passed = call.sub_code_blocks[:block]&.after
+              return [] unless passed.is_a?(Compiler::ASTIR::BareRubyAST::BlockArgumentNode)
+
+              nodes(literal.block_parameter).map { [it.variable, passed.expression.before] }
             end
 
             # Ruby gives values to the parameters without a default value first.

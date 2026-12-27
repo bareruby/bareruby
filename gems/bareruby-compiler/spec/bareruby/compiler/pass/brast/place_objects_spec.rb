@@ -6064,6 +6064,36 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(moves_of(while_node).to_h.fetch(rect_region, [])).to include(kept) }
       end
 
+      context "with a block that a lambda returns to the method that passes it" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def make
+            count = 0
+            same = ->(&block) { block }
+            same.call { count = 1 }
+          end
+          make.call
+        RUBY
+
+        let(:choices) { region_choices_of(make_call, :"Environment{1}") }
+
+        it { expect(region_ids_of_parameters(make)).to eq(regions) }
+        it { expect(region_declarations(program_scope, :body)).to match(choices) }
+      end
+
+      context "with a block that a lambda calls and does not store" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def make
+            count = 0
+            run = ->(&block) { block.call }
+            run.call { count = 1 }
+          end
+          make
+        RUBY
+
+        it { expect(region_ids_of_parameters(make)).to be_empty }
+        it { expect(region_ids(make_scope, :body)).to eq(regions) }
+      end
+
       context "with an object that the returned lambda reads" do
         let(:source) { <<~RUBY }
           #{closure_prelude}def make

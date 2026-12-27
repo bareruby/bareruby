@@ -903,7 +903,7 @@ module BareRuby
               in [Compiler::ASTIR::BareRubyAST::CallNode, :receiver] then [[owner], *pass(owner, nil)]
               in [Compiler::ASTIR::BareRubyAST::ArgumentNode, _] then [[owner.parent], *pass(owner.parent, owner)]
               in [Compiler::ASTIR::BareRubyAST::CallNode | Compiler::ASTIR::BareRubyAST::SuperNode |
-                  Compiler::ASTIR::BareRubyAST::NewInstanceNode, :block]
+                  Compiler::ASTIR::BareRubyAST::NewInstanceNode | Compiler::ASTIR::BareRubyAST::ProcCallNode, :block]
                 [[owner], *pass(owner, node)]
               else [[owner], [owner], [], []]
               end

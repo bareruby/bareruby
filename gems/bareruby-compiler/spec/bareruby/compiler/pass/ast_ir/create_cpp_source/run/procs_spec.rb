@@ -464,6 +464,143 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n2\n2\n2\n") }
       end
+
+      context "with calls that pass and omit the block of a lambda and a proc that take a block parameter" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}f = ->(x, &b) { b ? b.call(x) : 0 }
+          show(f.call(1))
+          show(f.call(1) { |v| v + 5 })
+          g = proc { |x, &b| b ? b.call(x) : 0 }
+          show(g.call(2))
+          show(g.call(2) { |v| v + 5 })
+          h = lambda { |x, &b| b ? b.call(x) : 0 }
+          show(h.call(3))
+          show(h.call(3) { |v| v + 5 })
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("0\n6\n0\n7\n0\n8\n") }
+      end
+
+      context "with calls that pass a Proc, nil and a variable that may be nil with & to a lambda" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}def count(v)
+            show(v)
+            v
+          end
+          def add(n) = ->(x) { x + n }
+          def pass(f, &b) = f.call(3, &b)
+          f = ->(x, &b) { b ? b.call(x) : 0 }
+          show(f.call(count(1), &add(count(100))))
+          show(f.call(2, &nil))
+          g = add(200)
+          g = nil if 0 < 1
+          show(f.call(2, &g))
+          show(pass(f) { |v| v + 300 })
+          show(pass(f))
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n100\n101\n0\n0\n303\n0\n") }
+      end
+
+      context "with a block passed to a proc that takes the elements of an array, default values and keywords" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}f = proc { |a, c, &b| b ? b.call(a + c) : a }
+          show(f.call([1, 2]))
+          show(f.call([1, 2]) { |v| v + 10 })
+          show(f.call(3, 4) { |v| v + 10 })
+          g = ->(a, c = a + 1, k: c + 1, &b) { b ? b.call(a + c + k) : k }
+          show(g.call(1))
+          show(g.call(1, 5) { |v| v + 20 })
+          show(g.call(1, k: 7) { |v| v + 20 })
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n13\n17\n3\n32\n30\n") }
+      end
+
+      context "with a lambda that a yield and calls with a block reach" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}def one(&c) = yield(1)
+          f = ->(x, &b) { b ? b.call(x) : 9 }
+          show(f.call(1) { |v| v + 5 })
+          show(one(&f))
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("6\n9\n") }
+      end
+
+      context "with a block passed to a call that reaches a literal with a block parameter and one without" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}def count(v)
+            show(v)
+            v
+          end
+          def add(n) = ->(x) { x + n }
+          f = ->(x, &b) { b ? b.call(x) : 0 }
+          f = proc { |x| x + 1 } if 1 < 0
+          show(f.call(1, &add(count(10))))
+          f = proc { |x| x + 1 } if 0 < 1
+          show(f.call(1, &add(count(20))))
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("10\n11\n20\n2\n") }
+      end
+
+      context "with blocks that lambdas and their objects keep after the method that passed them returns" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}class Button
+            def on(&b)
+              @handler = b
+              nil
+            end
+            def handler = @handler
+          end
+          def counter(f)
+            n = 0
+            f.call(1) { |v| n = n + v }
+          end
+          def setup(f, n) = f.call(n) { |v| v + n }
+          f = ->(x, &b) { -> { b.call(x) } }
+          a = counter(f)
+          b = counter(f)
+          a.call
+          a.call
+          show(a.call)
+          show(b.call)
+          button = Button.new
+          g = ->(n, &b) do
+            button.on(&b)
+            n
+          end
+          setup(g, 100)
+          h = button.handler
+          setup(g, 200)
+          show(h.call(1))
+          show(button.handler.call(1))
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("3\n1\n101\n201\n") }
+      end
+
+      context "with lambdas that assign, return and pass on the block that they take" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}f = lambda do |x, &b|
+            b = ->(v) { v + 9 } unless b
+            b.call(x)
+          end
+          show(f.call(1))
+          show(f.call(1) { |v| v + 2 })
+          g = ->(&b) { b }
+          show(g.call { |v| v + 1 }.call(2))
+          show(g.call ? 1 : 2)
+          h = ->(x, &b) { f.call(x, &b) + 100 }
+          show(h.call(3) { |v| v + 4 })
+          i = nil
+          i = ->(n, &b) { n < 1 ? b.call(0) : i.call(n + -1, &b) + 1 }
+          show(i.call(3) { |v| v + 10 })
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("10\n3\n3\n2\n107\n13\n") }
+      end
     end
   end
 end

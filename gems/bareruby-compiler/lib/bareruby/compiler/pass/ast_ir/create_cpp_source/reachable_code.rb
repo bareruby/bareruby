@@ -430,7 +430,7 @@ module BareRuby
             end
 
             def reach_invocation(node)
-              return false unless reach_chain(node.arguments)
+              return false unless reach_passed_values(node)
 
               names = names(node)
               callees = node.callees.to_a
@@ -440,6 +440,11 @@ module BareRuby
               accepting = callees.select { accepts?(it, names) }
               accepting.each { invoke(it, (names unless destructures?(node, it))) }
               !never?(accepting)
+            end
+
+            # A yield has no way to pass a block.
+            def reach_passed_values(node)
+              [node.arguments, *node.sub_code_blocks[:block]].all? { reach_chain(it) }
             end
 
             def destructures?(node, literal) = !BlockBinding.new(node, literal).array_type.nil?

@@ -685,12 +685,12 @@ module BareRuby
               nil
             end
 
-            def record_invocation(members, arguments)
+            def record_invocation(members, arguments, block_type)
               members.each do |literal|
-                lists = @invocations[literal] ||= []
-                next if lists.include?(arguments)
+                invocations = @invocations[literal] ||= []
+                next if invocations.include?([arguments, block_type])
 
-                lists << arguments
+                invocations << [arguments, block_type]
                 @changed = true
               end
               nil
@@ -1366,6 +1366,8 @@ module BareRuby
               proc_type = scope.variables.after.type
               argument_types = infer_arguments(proc_call)
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
+              block = proc_call.block.after
+              block_type = block.terminal? ? :nil : infer_statements(block.expression)
               members = proc_type?(proc_type) ? proc_members(non_nil_type(proc_type)) : []
               proc_call.callees = callees(members)
               accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
@@ -1374,7 +1376,7 @@ module BareRuby
               raise_failures([:ArgumentError], source: proc_call) if accepted.any? && accepted.size < members.size
               return unless proc_type?(proc_type)
 
-              record_invocation(members, arguments)
+              record_invocation(members, arguments, block_type)
               invoked_type(members, arguments)
             end
 
@@ -1834,7 +1836,8 @@ module BareRuby
               return :never if @block_keys.fetch(method_definition, []).empty?
               return unless proc_type?(@block_types[method_definition])
 
-              record_invocation(members, arguments)
+              # A yield has no way to pass a block.
+              record_invocation(members, arguments, :nil)
               invoked_type(members, arguments)
             end
 
@@ -1929,7 +1932,7 @@ module BareRuby
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method binds every yield to the parameters by the rule of the literal and then infers the default values the yields leave out
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method binds every yield to the parameters by the rule of the literal and then infers the default values the yields leave out
-            def bind_block_parameters(block, argument_lists)
+            def bind_block_parameters(block, invocations)
               positional_parameters = []
               parameter = block.positional_parameters.after
               until parameter.terminal?
@@ -1943,11 +1946,13 @@ module BareRuby
                 parameter = parameter.after
               end
               parameters = [*positional_parameters, *keyword_parameters]
+              block_parameter = block.block_parameter.after
               passed = []
-              defaulted = argument_lists.flat_map do |arguments|
+              defaulted = invocations.flat_map do |arguments, block_type|
                 names = arguments.map(&:first)
                 next [] unless accepts_arguments?(block, names)
 
+                passed << [block_parameter.variable, block_type] unless block_parameter.terminal?
                 if splats?(block, arguments)
                   array_type = arguments.first.last
                   passed.concat(positional_parameters.map { [it.variable, array_element_type(array_type)] })
@@ -1966,7 +1971,9 @@ module BareRuby
                 passed_types[variable] = least_upper_bound(passed_types[variable], type)
                 widen(variable, type)
               end
-              parameters.each { @current_types[it.variable] = it.variable.type }
+              [*parameters, *(block_parameter unless block_parameter.terminal?)].each do |parameter|
+                @current_types[parameter.variable] = parameter.variable.type
+              end
               omitted = parameters.select { |candidate| defaulted.any? { it.equal?(candidate) } }
               omitted.each do |candidate|
                 variable = candidate.variable

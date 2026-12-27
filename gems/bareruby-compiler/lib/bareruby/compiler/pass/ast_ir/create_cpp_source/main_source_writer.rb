@@ -829,7 +829,7 @@ module BareRuby
               "#{struct_type(environment_type(literal.environment))}*" if literal.environment
             end
 
-            def block_parameters(binding) = binding.arguments.keys.reject { valueless?(it.type) }
+            def block_parameters(binding) = binding.values.keys.reject { valueless?(it.type) }
 
             def block_parameter_types(literal, binding)
               values = binding.array_type ? [cpp_type(binding.array_type)] : []
@@ -885,7 +885,7 @@ module BareRuby
 
             def block_body_lines(literal, binding, array)
               scope = literal.body.after
-              variables = variables(scope.variables) - [*binding.arguments.keys, literal.return_variable]
+              variables = variables(scope.variables) - [*binding.values.keys, literal.return_variable]
               framed_lines(literal, variables) do |destination|
                 callable_body_lines(scope.body, binding.omitted, destination) do
                   binding.array_type ? element_lines(literal, binding.array_type, array) : []
@@ -2751,8 +2751,15 @@ module BareRuby
               value = block_value(node)
               return [] unless value
 
-              callees = [node.callee, *(node.nil_callee if node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode))]
-              [[value, value, callees.any? { taken_blocks(it).any? } ? expression_type(value) : :nil]]
+              [[value, value, called_definitions(node).any? { taken_blocks(it).any? } ? expression_type(value) : :nil]]
+            end
+
+            def called_definitions(node)
+              case node
+              in Compiler::ASTIR::BareRubyAST::ProcCallNode then node.callees
+              in Compiler::ASTIR::BareRubyAST::CallNode then [node.callee, *node.nil_callee]
+              else [node.callee]
+              end
             end
 
             # A chain written inside an expression has no line for the declaration of its region, so the region is
@@ -3548,8 +3555,7 @@ module BareRuby
               values = arguments.map(&:first).reject { pure?(it) }
               return values if literals.size > 1 || nilable?(called_variable(node).type)
 
-              taken = BlockBinding.new(node, literals.first).taken.map { it.value.before }
-              values - taken
+              values - BlockBinding.new(node, literals.first).taken
             end
 
             def chosen_block_code(node, literals, calls)
@@ -3565,8 +3571,8 @@ module BareRuby
               return failing_value(:ArgumentError, node.type, node) unless accepts?(literal, node)
 
               binding = BlockBinding.new(node, literal)
-              values = binding.array_type ? codes.values : parameter_codes(binding, codes)
-              arguments = [*outer_arguments(node, literal), *values]
+              array = codes.fetch(binding.array) if binding.array
+              arguments = [*outer_arguments(node, literal), *parameter_codes(binding, codes), *array]
               code = "::BareRuby::aot::#{block_name(literal, binding)}(#{arguments.join(", ")})"
               block_result_code(code, literal.return_variable.type, node.type)
             end
@@ -3584,7 +3590,7 @@ module BareRuby
 
             def parameter_codes(binding, codes)
               block_parameters(binding).map do |variable|
-                value = binding.arguments.fetch(variable).value.before
+                value = binding.values.fetch(variable)
                 argument_code(codes.fetch(value), expression_type(value), variable.type)
               end
             end
