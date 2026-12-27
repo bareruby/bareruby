@@ -38,6 +38,13 @@ module BareRuby
             # A method or a loop moves its objects into this region. A block does not move the ones that it creates.
             def room?(region) = @rooms.key?(region)
 
+            # A constant, a class variable, a global variable or an instance variable of a class keeps an object that
+            # moves.
+            def stored? = destinations.any?(Compiler::ASTIR::BareRubyAST::RootNode)
+
+            # The object that a method took as this parameter keeps an object that moves, whatever the parameter is now.
+            def keeps_argument?(parameter) = destinations.any? { it.equal?(parameter) } && assigned?(parameter)
+
             # The regions of one candidate are passed together, one for each parameter that has a choice.
             def candidates(call)
               arguments = call.sub_code_blocks[:region_arguments]
@@ -51,6 +58,12 @@ module BareRuby
 
             # The bytes of a string have no region, so a String that moves without them would lead to freed memory.
             def moved(nodes) = nodes.reject { it.region.type == :String }
+
+            def destinations = @destinations ||= @moves.flat_map(&:destinations)
+
+            def assigned?(variable)
+              @nodes.grep(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode).any? { it.variable.equal?(variable) }
+            end
 
             def rooms
               owners = @nodes.grep_v(Compiler::ASTIR::BareRubyAST::YieldNode)

@@ -104,6 +104,7 @@ module BareRuby
               @labels = {}.compare_by_identity
               @choices = {}.compare_by_identity
               @method = nil
+              @arguments = {}.compare_by_identity
               @rooms = []
               @areas = []
               collect_nodes
@@ -359,15 +360,23 @@ module BareRuby
             def visit_lines
               members = instance_variables
               types = @structs.keys.select { @object_moves.movable?(it) }
-              types.flat_map { visit_function(it, visited_members(it, members)) }
+              functions = types.flat_map { visit_function(@structs.fetch(it), visited_members(it, members), "object.") }
+              @object_moves.stored? ? [*functions, *stored_visit_lines] : functions
             end
 
-            def visit_function(type, members)
-              struct = @structs.fetch(type)
-              return ["void visit_references(#{struct}&) {}"] if members.empty?
+            # One object stands for every variable that lasts until the program ends.
+            def stored_visit_lines
+              @stored_root = numbered("storages")
+              names = @storages.each_value.select { it.name && visited?(it.type) }.map(&:name)
+              struct = "Storages_#{@stored_root[/\d+\z/]}"
+              definition = "struct #{struct} : ::BareRuby::moving::Movable {} #{@stored_root}{};"
+              [definition, *visit_function(struct, names, "")]
+            end
 
-              visits = members.map { "  ::BareRuby::moving::visit(object.#{it});" }
-              ["void visit_references(#{struct}& object) {", *visits, "}"]
+            def visit_function(struct, members, prefix)
+              parameter = "#{struct}&#{" object" unless prefix.empty? || members.empty?}"
+              visits = members.map { "  ::BareRuby::moving::visit(#{prefix}#{it});" }
+              ["void visit_references(#{parameter}) {", *visits, "}"]
             end
 
             def visited_members(type, members)
@@ -828,13 +837,22 @@ module BareRuby
               @areas = []
               @method = method
               parameters = name_variables(parameter_variables(method)).map { "#{parameter_type(it)} #{@names[it]}" }
-              declarations = passed_block_lines(method)
+              declarations = [*argument_lines(method), *passed_block_lines(method)]
               lines = roomed_lines("  ") do
                 scope_lines(method.body.after, local_variables(method), "  ") do
                   method_lines(method, return_destination(method))
                 end
               end
               ["#{function_header(method, parameters)} {", *declarations, *lines, "}"]
+            end
+
+            # An assignment to a parameter hides the object that the caller passed, which may keep an object that moves.
+            def argument_lines(method)
+              hidden = parameter_variables(method).select { visited?(it.type) && @object_moves.keeps_argument?(it) }
+              hidden.map do |parameter|
+                @arguments[parameter] = numbered("passed")
+                "  #{cpp_type(parameter.type)} #{@arguments[parameter]}{#{@names.fetch(parameter)}};"
+              end
             end
 
             # A yield calls the block that the call passed, even after the method assigns its block variable.
@@ -1000,7 +1018,21 @@ module BareRuby
               moves = moving_method? ? @object_moves.moves(@method) : []
               return [] if moves.empty?
 
-              ["#{indent}#{leaving_code(moves.map(&:region), [*held_root(held)])};"]
+              ["#{indent}#{leaving_code(moves.map(&:region), [*held_root(held), *root_codes(moves)])};"]
+            end
+
+            def root_codes(moves)
+              moves.flat_map(&:destinations).uniq(&:object_id).flat_map { destination_codes(it) }
+            end
+
+            def destination_codes(destination)
+              return ["&::BareRuby::aot::#{@stored_root}"] if destination.is_a?(Compiler::ASTIR::BareRubyAST::RootNode)
+
+              # The variables in the environment of a block have no function that visits them.
+              case destination.type
+              in type if visited?(type) then [@names.fetch(destination), *@arguments[destination]]
+              in type unless proc?(type) then []
+              end
             end
 
             def held_root(held) = (held[1] if held && visited?(held.last))
