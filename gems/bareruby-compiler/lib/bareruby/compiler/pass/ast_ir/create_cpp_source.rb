@@ -25,13 +25,14 @@ module BareRuby
             }
           CPP
 
+          # The parts are empty unless the program moves arrays.
           ARRAY_HEADER = <<~CPP
             #pragma once
             #include <array>
             #include <cstdint>
-            namespace BareRuby {
+            %<include>snamespace BareRuby {
             template <typename T>
-            struct Array {
+            struct Array%<base>s {
               T* elements;
               int32_t length;
               template <typename Index>
@@ -46,11 +47,11 @@ module BareRuby
               Array<T> array;
               Array<T>* assign(const std::array<T, Capacity>& values) {
                 elements = values;
-                array = {elements.data(), Capacity};
+                array = {%<record>selements.data(), Capacity};
                 return &array;
               }
             };
-            }
+            %<functions>s}
           CPP
 
           SYMBOL_TABLE_HEADER = <<~CPP
@@ -124,11 +125,17 @@ module BareRuby
 
           def headers(writer, object_moves)
             { "nilable.hpp" => NILABLE_HEADER, "exception.hpp" => EXCEPTION_HEADER,
-              "array.hpp" => (ARRAY_HEADER if writer.arrays?),
+              "array.hpp" => (format(ARRAY_HEADER, array_parts(object_moves)) if writer.arrays?),
               "string.hpp" => (STRING_HEADER if writer.strings?),
               "symbol_table.hpp" => (SYMBOL_TABLE_HEADER if writer.symbols?),
               "proc.hpp" => (PROC_HEADER if writer.procs?),
               "moving.hpp" => (MOVING_HEADER if object_moves.any?) }.compact
+          end
+
+          def array_parts(object_moves)
+            return MOVABLE_ARRAY if object_moves.movable_arrays?
+
+            { include: "", base: "", record: "", functions: "" }
           end
         end
       end

@@ -135,9 +135,10 @@ module BareRuby
               members = instance_variables
               types = definition_order(@native_headers.exposed_types, members)
               definitions = types.flat_map { struct_definition(it, members) }
-              includes = [*("#include \"array.hpp\"" if arrays?), *("#include \"string.hpp\"" if strings?)]
+              includes = [*("array.hpp" if arrays?), *("string.hpp" if strings?),
+                          *("moving.hpp" if types.any? { @object_moves.movable?(it) })]
               lines = ["namespace BareRuby::aot {", *pointed_declarations(types, members), *definitions, "}"]
-              header_text([*includes, "", *lines])
+              header_text([*includes.map { "#include \"#{it}\"" }, "", *lines])
             end
 
             private
@@ -2548,7 +2549,8 @@ module BareRuby
             end
 
             def range_code(node, codes)
-              value = "#{struct_type(node.type)}{#{[*codes.compact, node.exclude_end].join(", ")}}"
+              record = "{}" if @object_moves.movable?(node.type)
+              value = "#{struct_type(node.type)}{#{[*record, *codes.compact, node.exclude_end].join(", ")}}"
               region = region_code(node.region)
               "&(#{region.start_with?("&") ? region.delete_prefix("&") : "*#{region}"} = #{value})"
             end

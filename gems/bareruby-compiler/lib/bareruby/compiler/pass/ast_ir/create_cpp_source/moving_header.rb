@@ -160,6 +160,34 @@ module BareRuby
             }
             }
           CPP
+
+          # An array moves with its elements, which follow it in the new place.
+          MOVABLE_ARRAY = {
+            include: "#include \"moving.hpp\"\n",
+            base: " : moving::Movable",
+            record: "{}, ",
+            functions: <<~CPP
+              template <typename T>
+              constexpr std::size_t elements_offset() {
+                return (sizeof(Array<T>) + alignof(T) - 1) / alignof(T) * alignof(T);
+              }
+              template <typename T>
+              std::size_t object_size(const Array<T>& array) {
+                return elements_offset<T>() + array.length * sizeof(T);
+              }
+              template <typename T>
+              void* copy_object(const Array<T>& array, void* place) {
+                auto* copy = static_cast<Array<T>*>(std::memcpy(place, &array, sizeof(Array<T>)));
+                void* elements = static_cast<unsigned char*>(place) + elements_offset<T>();
+                copy->elements = static_cast<T*>(std::memcpy(elements, array.elements, array.length * sizeof(T)));
+                return copy;
+              }
+              template <typename T>
+              void visit_references(Array<T>& array) {
+                for (int32_t index = 0; index < array.length; index++) moving::visit(array.elements[index]);
+              }
+            CPP
+          }.freeze
         end
       end
     end

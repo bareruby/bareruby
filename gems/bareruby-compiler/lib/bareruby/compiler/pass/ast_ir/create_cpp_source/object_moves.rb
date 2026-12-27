@@ -33,6 +33,11 @@ module BareRuby
             # A move visits the objects of these types, since they are moved or lead to an object that is.
             def movable?(type) = !type.nil? && leads_to?(type, @types)
 
+            def movable_arrays?
+              types = @nodes.filter_map { it.type if it.respond_to?(:type) }.uniq
+              types.any? { array?(it) && movable?(it) }
+            end
+
             def moves(owner) = moved(chain(owner.moved_regions))
 
             # A method or a loop moves its objects into this region. A block does not move the ones that it creates.
