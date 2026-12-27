@@ -132,10 +132,15 @@ module BareRuby
               read
             end
 
+            # The other nodes keep their references because the expansion moves the variables of the copy.
             def restore_callees
-              evaluated_nodes.grep(Compiler::ASTIR::BareRubyAST::CallNode).each do |call|
-                call.callee = @call.callee if call.callee.equal?(@definition)
-                call.nil_callee = @call.callee if call.nil_callee.equal?(@definition)
+              variables = nodes(callee_scope.variables).zip(nodes(@call.callee.body.after.variables))
+              originals = [[@definition, @call.callee], *variables].to_h.compare_by_identity
+              evaluated_nodes.each do |node|
+                case node
+                when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::ArgumentNode
+                  node.redirect_references(originals)
+                end
               end
               nil
             end

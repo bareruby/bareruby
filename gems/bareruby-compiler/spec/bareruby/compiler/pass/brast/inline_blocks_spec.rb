@@ -344,6 +344,43 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with a call that passes a block to a method that calls itself with arguments and a block" do
+      let(:source) { <<~RUBY }
+        #{prelude}def r(a, k: 2)
+          r(3, k: 4) { 1 }
+          yield
+        end
+        r(5, k: 6) { 2 }
+      RUBY
+
+      let(:method_definition) { statements.fetch(2) }
+      let(:positional_parameter) { children(method_definition, :positional_parameters).fetch(0) }
+      let(:keyword_parameter) { children(method_definition, :keyword_parameters).fetch(0) }
+      let(:parameters) { [positional_parameter, keyword_parameter] }
+      let(:recursive_call) { nodes_of_kind(statements.fetch(3), :call).fetch(0) }
+      let(:arguments) { children(recursive_call, :arguments) }
+
+      it "passes the arguments of the remaining call to the parameters of its callee" do
+        expect(recursive_call[:fields].fetch(:callee)).to eql(method_definition.fetch(:id))
+        expect(arguments.map { it[:fields].fetch(:parameter) })
+          .to eql(parameters.map { it[:fields].fetch(:variable) })
+      end
+    end
+
+    context "with a call that leaves out a parameter whose default value calls the same method with an argument" do
+      let(:source) { <<~RUBY }
+        #{prelude}def r(a, x = r(3) { 1 }) = yield
+        r(5) { 2 }
+      RUBY
+
+      let(:method_definition) { statements.fetch(2) }
+      let(:parameter) { children(method_definition, :positional_parameters).fetch(0) }
+      let(:recursive_call) { nodes_of_kind(statements.fetch(3), :call).fetch(0) }
+      let(:argument) { children(recursive_call, :arguments).fetch(0) }
+
+      it { expect(argument[:fields].fetch(:parameter)).to eql(parameter[:fields].fetch(:variable)) }
+    end
+
     context "with a call that leaves out a parameter whose default value calls the same method with a block" do
       let(:source) { <<~RUBY }
         #{prelude}def r(x = r { 1 }) = yield
