@@ -61,6 +61,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         alignas(std::max_align_t) inline unsigned char exception_area[256];
         inline std::size_t exception_top = 0;
         inline const void* handled = nullptr;
+        inline const void* current = nullptr;
         template <typename T>
         T* allocate_exception() {
           std::size_t start = (exception_top + alignof(T) - 1) / alignof(T) * alignof(T);
@@ -70,8 +71,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
         struct Handling {
           const void* outer = handled;
-          explicit Handling(const void* exception) { handled = exception; }
-          ~Handling() { handled = outer; }
+          const void* outer_current = current;
+          explicit Handling(const void* exception) { handled = current = exception; }
+          ~Handling() { handled = outer; current = outer_current; }
+        };
+        struct Rescued {
+          const void* outer = current;
+          Rescued() { current = nullptr; }
+          ~Rescued() { current = outer; }
         };
         }
       CPP
@@ -11908,7 +11915,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           }
         }
         [[noreturn]] void again_6(::BareRuby::aot::Object* self_16) {
-          if (::BareRuby::handled == nullptr) std::terminate();
+          if (::BareRuby::current == nullptr) std::terminate();
           throw;
         }
         [[noreturn]] void named_7(::BareRuby::aot::Object* self_17) {
@@ -12077,7 +12084,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         void initialize_5(::BareRuby::aot::RuntimeError_2* self_10) {
         }
         [[noreturn]] void again_6(::BareRuby::aot::Object* self_11) {
-          if (::BareRuby::handled == nullptr) ::BareRuby::aot::fail_RuntimeError_3();
+          if (::BareRuby::current == nullptr) ::BareRuby::aot::fail_RuntimeError_3();
           throw;
         }
         [[noreturn]] void after_7(::BareRuby::aot::Object* self_12) {
@@ -12164,7 +12171,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             {
               ::BareRuby::aot::Object* self_1{&main_object};
               ::BareRuby::Object::show(1);
-              if (::BareRuby::handled == nullptr) std::terminate();
+              if (::BareRuby::current == nullptr) std::terminate();
               throw;
             }
           } catch (...) {
@@ -12189,6 +12196,68 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       TEXT
 
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
+    end
+
+    context "with a raise without arguments in an ensure clause after its rescue clause" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class Boom < StandardError
+          def initialize
+            @code = 4
+          end
+          def code = @code || 0
+        end
+        def again = Primitive.raise_exception
+        def run(a, b)
+          begin
+            Primitive.raise_exception(Boom)
+          rescue Boom
+            show(1)
+            Primitive.raise_exception if a
+          ensure
+            show(2)
+            again if b
+          end
+        rescue Boom
+          show(3)
+        end
+        run(true, true)
+        run(false, false)
+        run(false, true)
+        show(4)
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include "exception.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) {
+          std::printf("%d %zu\\n", value, BareRuby::exception_top);
+          std::fflush(stdout);
+        }
+      CPP
+
+      let(:expected_output) { <<~TEXT }
+        1 8
+        2 8
+        3 8
+        1 8
+        2 8
+        1 8
+        2 8
+        terminate called after throwing an instance of 'BareRuby::aot::Boom_1*'
+      TEXT
+
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
     end
 

@@ -1057,7 +1057,7 @@ module BareRuby
               return existing_raise_lines(node, indent) if values.any?
 
               # The exception that a caller handles has no name here, and throw without an operand raises it again.
-              checks = [check_line("::BareRuby::handled == nullptr", :RuntimeError, indent, node)] unless handler?(node)
+              checks = [check_line("::BareRuby::current == nullptr", :RuntimeError, indent, node)] unless handler?(node)
               [*checks, "#{indent}throw;"]
             end
 
@@ -1164,7 +1164,7 @@ module BareRuby
             end
 
             def normal_lines(paths, held, destination, indent)
-              lines = clause_lines(paths.normal, "#{indent}  ")
+              lines = settled_clause_lines(paths.normal, "#{indent}  ")
               lines = ["#{indent}{", *lines, "#{indent}}"] if lines.any?
               return lines unless completes?(paths.normal.statements)
 
@@ -1175,9 +1175,18 @@ module BareRuby
             end
 
             def exit_lines((clause, label, jump, held), indent)
-              lines = clause_lines(clause, "#{indent}  ")
+              lines = settled_clause_lines(clause, "#{indent}  ")
               lines += leave_lines(jump, held, "#{indent}  ") if completes?(clause.statements)
               ["#{indent}#{label}: {", *lines, "#{indent}}"]
+            end
+
+            # In Ruby, $! is nil in an ensure clause after its rescue clause ends without an exception, so a raise
+            # without arguments does not raise the rescued exception, whose handling ends after the ensure clause.
+            def settled_clause_lines(clause, indent)
+              lines = clause_lines(clause, indent)
+              return lines if lines.empty? || !rescue_clause?(clause.parent)
+
+              ["#{indent}::BareRuby::Rescued #{numbered("rescued")}{};", *lines]
             end
 
             def clause_lines(clause, indent)
