@@ -85288,5 +85288,114 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(yields.map { it.fetch(:callees).size }).to contain_exactly(3, 1) }
       it { expect(yields.map { it.fetch(:type) }).to contain_exactly(:Int32?, :Int32) }
     end
+
+    context "with a variable that a loop reads before it assigns another Proc that returns an array" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        f = proc { [1] }
+        while true
+          b = f.call
+          f = proc { [2] }
+        end
+      RUBY
+
+      let(:types) { variable_definitions.drop(1).map { it[:fields].fetch(:type) } }
+
+      it { expect(types).to match([:"Proc[() -> Array[Int32]]", :"Array[Int32]"]) }
+    end
+
+    context "with a variable that a retry reads before it assigns another Proc that returns an array" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Exception
+          def initialize = nil
+        end
+        f = proc { [1] }
+        begin
+          b = f.call
+          f = proc { [2] }
+          Primitive.raise_exception(Exception)
+        rescue Exception
+          retry
+        end
+      RUBY
+
+      let(:types) { variable_definitions.drop(1).map { it[:fields].fetch(:type) } }
+
+      it { expect(types).to match([:"Proc[() -> Array[Int32]]", :"Array[Int32]"]) }
+    end
+
+    context "with a variable that a loop reads before it assigns another Proc that takes arrays" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        f = proc { |x, k:| 1 }
+        while true
+          b = f.call([1], k: [1.5])
+          f = proc { |x, k:| 2 }
+        end
+      RUBY
+
+      let(:types) { variable_definitions.drop(1).map { it[:fields].fetch(:type) } }
+
+      it { expect(types).to match([:"Proc[(Array[Int32], k: Array[Float]) -> Int32]", :Int32]) }
+    end
+
+    context "with a variable that a loop reads before it assigns another Proc that returns a Proc" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        f = proc { proc { 1 } }
+        while true
+          b = f.call
+          f = proc { proc { 2 } }
+        end
+      RUBY
+
+      let(:types) { variable_definitions.drop(1).map { it[:fields].fetch(:type) } }
+
+      it { expect(types).to match([:"Proc[() -> Proc[() -> Int32]]", :"Proc[() -> Int32]"]) }
+    end
+
+    context "with a variable that takes Procs returning arrays of different elements and is not called" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        f = nil
+        p = proc { [1] }
+        q = proc { [3_000_000_000] }
+        x = p.call
+        r = proc { |a, b| a }.call(x)
+        f = p
+        f = q
+      RUBY
+
+      let(:types) { variable_definitions.drop(1).map { it[:fields].fetch(:type) } }
+      let(:proc_type) { :"Proc[() -> Array[Int64]]" }
+
+      it { expect(types).to match([:"#{proc_type}?", proc_type, proc_type, :"Array[Int64]", :Int64?]) }
+    end
   end
 end
