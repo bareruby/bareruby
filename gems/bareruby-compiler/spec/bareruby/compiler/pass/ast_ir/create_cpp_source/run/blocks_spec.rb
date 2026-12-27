@@ -1247,6 +1247,28 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("11\n102\n28\n-1\n") }
       end
 
+      context "with supers that forward the block of the method with ..." do
+        let(:source) { <<~RUBY }
+          #{block_prelude}class A
+            def m(n, by: 1) = block_given? ? yield(n + by) : -1
+          end
+          class B < A
+            def m(...) = super(...)
+          end
+          class C < B
+            def m(n, ...) = super(n + 10, ...)
+          end
+          v = 100
+          show(B.new.m(1) { |x| x + 5 })
+          show(B.new.m(2, by: 3) { |x| x + v })
+          show(B.new.m(4))
+          show(B.new.m(4, &nil))
+          show(C.new.m(5, by: 2) { |x| x + 20 })
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("7\n105\n-1\n-1\n37\n") }
+      end
+
       context "with blocks passed to receivers that may be nil" do
         let(:source) { <<~RUBY }
           #{block_prelude}class A
