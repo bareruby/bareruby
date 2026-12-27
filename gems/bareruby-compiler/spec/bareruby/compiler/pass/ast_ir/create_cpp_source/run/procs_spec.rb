@@ -296,6 +296,39 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("7\n9\n101\n201\n301\n401\n") }
       end
+
+      context "with lambdas passed with & to methods that yield" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}module Kernel
+            def raise(c, m) = Primitive.raise_exception(c, m)
+          end
+          class Exception
+            def initialize(message = nil) = nil
+          end
+          class StandardError < Exception
+          end
+          class ArgumentError < StandardError
+          end
+          class Array
+            def [](i) = Primitive.array_element(i)
+          end
+          def one(&b) = yield([1, 2])
+          def try(&b)
+            yield([1, 2])
+          rescue ArgumentError
+            7
+          end
+          show(one(&->(a) { a[1] }))
+          show(one(&->(a, b = 9) { a[1] + b }))
+          f = ->(a, b) { a }
+          f = proc { |a, b| a + b } if 1 < 0
+          show(try(&f))
+          f = proc { |a, b| a + b } if 0 < 1
+          show(try(&f))
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("2\n11\n7\n3\n") }
+      end
     end
   end
 end
