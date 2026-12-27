@@ -344,7 +344,11 @@ module BareRuby
                 !self_variable(node.body.after).type.nil?
             end
 
-            def self_variable(scope) = variables(scope.variables).find { it.name == :self }
+            # An expanded call adds its own self to the scope around it, after the variables that the scope had.
+            def self_variable(scope)
+              variable = scope.variables.after
+              variable if variable in { name: :self }
+            end
 
             def function_name(name)
               OPERATORS.fetch(name) { name.to_s.sub(/\?\z/, "_p").sub(/!\z/, "_bang").sub(/=\z/, "_set") }
