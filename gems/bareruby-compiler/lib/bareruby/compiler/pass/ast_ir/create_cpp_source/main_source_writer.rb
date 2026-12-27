@@ -2892,7 +2892,49 @@ module BareRuby
             # A constant or a class variable has a storage in each class that Ruby may find it in.
             def holder_codes(holder)
               base = holder.base.after
-              any_kind?(base, OWNED_READS) ? storages(base).map(&:name) : [expression(base)]
+              type = expression_type(base)
+              codes = any_kind?(base, OWNED_READS) ? storages(base).map(&:name) : [expression(base)]
+              codes.uniq.map { held_code(it, type, holder.path, []) }
+            end
+
+            # The path leads nowhere when a variable on it is nil or an array on it has no such element.
+            def held_code(code, type, path, conditions)
+              return guarded_code(code, conditions) if path.empty?
+
+              step, *rest = path
+              type = non_nil_type(type)
+              return stored_code(type, step, rest) if class_value?(type)
+
+              conditions += ["#{code} != nullptr"] unless code == @names[@self_variable]
+              return held_code(member_code(code, step), member_type(type, step), rest, conditions) if step.is_a?(Symbol)
+
+              found = "#{operand(code)}->at(#{step})"
+              held_code("*#{found}", element_type(type), rest, [*conditions, "#{found} != nullptr"])
+            end
+
+            def guarded_code(code, conditions)
+              conditions.empty? ? code : "(#{conditions.join(" && ")} ? #{code} : nullptr)"
+            end
+
+            # The object that a class is keeps its instance variables, its class variables and its constants.
+            def stored_code(type, name, path)
+              storage = @storages.fetch([name.match?(/\A@[^@]/) ? type : class_name(type), name])
+              held_code(storage.name, storage.type, path, [])
+            end
+
+            def member_code(code, name) = "#{operand(code)}->#{field_name(name)}"
+
+            def member_type(type, name)
+              return end_types(type).fetch(%i[@begin @end].index(name)) if range?(type)
+
+              member_types.fetch([non_nil_type(type), name])
+            end
+
+            def member_types
+              @member_types ||= begin
+                variables = descendants(@root.programs).select { any_kind?(it, INSTANCE_VARIABLES) && it.type }
+                variables.to_h { [[enclosing_self(it).type, it.name], it.type] }
+              end
             end
 
             # The operands before the last one that jumps or loops are held in temporaries, so a branch that writes

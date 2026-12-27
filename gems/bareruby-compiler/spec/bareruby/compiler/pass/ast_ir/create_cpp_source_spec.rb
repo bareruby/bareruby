@@ -19128,5 +19128,481 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("moving.hpp")).to eq(moving_text) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("9\n") }
     end
+
+    context "with a loop in a method that keeps objects in the instance variables of its receiver" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Integer
+          Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :<, function: :less, returns: Bool, parameters: { self: Int, other: Int }
+        end
+        class Unit
+          attr_reader :scale
+          def initialize(scale)
+            @scale = scale
+          end
+        end
+        class Reading
+          attr_reader :unit
+          def initialize(scale)
+            @unit = Unit.new(scale)
+          end
+        end
+        class Sensor
+          attr_reader :first, :last
+          def poll(count)
+            i = 0
+            while i < count
+              reading = Reading.new(i)
+              @first = reading if i < 1
+              @last = reading
+              i += 1
+            end
+          end
+        end
+        sensor = Sensor.new
+        sensor.poll(4)
+        first = sensor.first
+        last = sensor.last
+        show(first.unit.scale) if first
+        show(last.unit.scale) if last
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include <exception>
+        #include "nilable.hpp"
+        #include "moving.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Sensor_1;
+        struct Reading_2;
+        struct Unit_3;
+        struct Object {};
+        struct Sensor_1 {
+          ::BareRuby::aot::Reading_2* first{};
+          ::BareRuby::aot::Reading_2* last{};
+        };
+        struct Reading_2 {
+          ::BareRuby::aot::Unit_3* unit{};
+        };
+        struct Unit_3 {
+          ::BareRuby::Nilable<int32_t> scale{};
+        };
+        void initialize_4(::BareRuby::aot::Sensor_1*);
+        ::BareRuby::aot::Sensor_1* new_5(::BareRuby::aot::Sensor_1*);
+        ::BareRuby::aot::Reading_2* new_6(::BareRuby::aot::Reading_2*, ::BareRuby::aot::Unit_3*, int32_t);
+        ::BareRuby::aot::Unit_3* new_7(::BareRuby::aot::Unit_3*, int32_t);
+        ::BareRuby::Nilable<int32_t> scale_8(::BareRuby::aot::Unit_3*);
+        int32_t initialize_9(::BareRuby::aot::Unit_3*, int32_t);
+        ::BareRuby::aot::Unit_3* unit_10(::BareRuby::aot::Reading_2*);
+        ::BareRuby::aot::Unit_3* initialize_11(::BareRuby::aot::Reading_2*, ::BareRuby::aot::Unit_3*, int32_t);
+        ::BareRuby::aot::Reading_2* first_12(::BareRuby::aot::Sensor_1*);
+        ::BareRuby::aot::Reading_2* last_13(::BareRuby::aot::Sensor_1*);
+        void poll_14(::BareRuby::aot::Sensor_1*, ::BareRuby::aot::Reading_2*, ::BareRuby::aot::Reading_2*, \
+        ::BareRuby::aot::Reading_2*, ::BareRuby::aot::Reading_2*, ::BareRuby::aot::Reading_2*, \
+        ::BareRuby::aot::Unit_3*, ::BareRuby::aot::Unit_3*, ::BareRuby::aot::Unit_3*, ::BareRuby::aot::Unit_3*, \
+        ::BareRuby::aot::Unit_3*, int32_t);
+        void initialize_4(::BareRuby::aot::Sensor_1* self_15) {
+        }
+        ::BareRuby::aot::Sensor_1* new_5(::BareRuby::aot::Sensor_1* region_16) {
+          *region_16 = ::BareRuby::aot::Sensor_1{};
+          ::BareRuby::aot::initialize_4(region_16);
+          return region_16;
+        }
+        ::BareRuby::aot::Reading_2* new_6(::BareRuby::aot::Reading_2* region_17, ::BareRuby::aot::Unit_3* region_18, \
+        int32_t forwarded_19) {
+          *region_17 = ::BareRuby::aot::Reading_2{};
+          ::BareRuby::aot::initialize_11(region_17, region_18, forwarded_19);
+          return region_17;
+        }
+        ::BareRuby::aot::Unit_3* new_7(::BareRuby::aot::Unit_3* region_20, int32_t forwarded_21) {
+          *region_20 = ::BareRuby::aot::Unit_3{};
+          ::BareRuby::aot::initialize_9(region_20, forwarded_21);
+          return region_20;
+        }
+        ::BareRuby::Nilable<int32_t> scale_8(::BareRuby::aot::Unit_3* self_22) {
+          return self_22->scale;
+        }
+        int32_t initialize_9(::BareRuby::aot::Unit_3* self_23, int32_t scale_24) {
+          return (self_23->scale = ::BareRuby::Nilable<int32_t>{true, scale_24}).value;
+        }
+        ::BareRuby::aot::Unit_3* unit_10(::BareRuby::aot::Reading_2* self_25) {
+          return self_25->unit;
+        }
+        ::BareRuby::aot::Unit_3* initialize_11(::BareRuby::aot::Reading_2* self_26, ::BareRuby::aot::Unit_3* \
+        region_27, int32_t scale_28) {
+          return (self_26->unit = ::BareRuby::aot::new_7(region_27, scale_28));
+        }
+        ::BareRuby::aot::Reading_2* first_12(::BareRuby::aot::Sensor_1* self_29) {
+          return self_29->first;
+        }
+        ::BareRuby::aot::Reading_2* last_13(::BareRuby::aot::Sensor_1* self_30) {
+          return self_30->last;
+        }
+        void poll_14(::BareRuby::aot::Sensor_1* self_31, ::BareRuby::aot::Reading_2* region_32, \
+        ::BareRuby::aot::Reading_2* region_33, ::BareRuby::aot::Reading_2* region_34, ::BareRuby::aot::Reading_2* \
+        region_35, ::BareRuby::aot::Reading_2* region_36, ::BareRuby::aot::Unit_3* region_37, ::BareRuby::aot::Unit_3* \
+        region_38, ::BareRuby::aot::Unit_3* region_39, ::BareRuby::aot::Unit_3* region_40, ::BareRuby::aot::Unit_3* \
+        region_41, int32_t count_42) {
+          int32_t i_43{};
+          ::BareRuby::aot::Reading_2* reading_44{};
+          int32_t arg_45{};
+          int32_t arg_46{};
+          int32_t arg_47{};
+          std::size_t choice_48{};
+          i_43 = 0;
+          while ((arg_45 = i_43, arg_46 = count_42, ::BareRuby::Integer::less(arg_45, arg_46))) {
+            arg_47 = i_43;
+            choice_48 = ::BareRuby::moving::unused({{region_32, region_37}, {region_33, region_38}, {region_34, \
+        region_39}, {region_35, region_40}, {region_36, region_41}}, {self_31->first, self_31->last, (self_31->first \
+        != nullptr ? self_31->first->unit : nullptr), (self_31->last != nullptr ? self_31->last->unit : nullptr)});
+            reading_44 = ::BareRuby::aot::new_6(::BareRuby::moving::chosen({region_32, region_33, region_34, \
+        region_35, region_36}, choice_48), ::BareRuby::moving::chosen({region_37, region_38, region_39, region_40, \
+        region_41}, choice_48), arg_47);
+            if (::BareRuby::Integer::less(i_43, 1)) {
+              self_31->first = reading_44;
+            }
+            self_31->last = reading_44;
+            i_43 = ::BareRuby::Integer::plus(i_43, 1);
+          }
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          {
+            ::BareRuby::aot::Object* self_49{&main_object};
+            ::BareRuby::aot::Sensor_1* sensor_50{};
+            ::BareRuby::aot::Reading_2* first_51{};
+            ::BareRuby::aot::Reading_2* last_52{};
+            ::BareRuby::aot::Reading_2* arg_64{};
+            ::BareRuby::aot::Unit_3* arg_65{};
+            ::BareRuby::Nilable<int32_t> arg_66{};
+            ::BareRuby::aot::Reading_2* arg_67{};
+            ::BareRuby::aot::Unit_3* arg_68{};
+            ::BareRuby::Nilable<int32_t> arg_69{};
+            ::BareRuby::aot::Sensor_1 region_53{};
+            ::BareRuby::aot::Reading_2 region_54{};
+            ::BareRuby::aot::Reading_2 region_55{};
+            ::BareRuby::aot::Reading_2 region_56{};
+            ::BareRuby::aot::Reading_2 region_57{};
+            ::BareRuby::aot::Reading_2 region_58{};
+            ::BareRuby::aot::Unit_3 region_59{};
+            ::BareRuby::aot::Unit_3 region_60{};
+            ::BareRuby::aot::Unit_3 region_61{};
+            ::BareRuby::aot::Unit_3 region_62{};
+            ::BareRuby::aot::Unit_3 region_63{};
+            sensor_50 = ::BareRuby::aot::new_5(&region_53);
+            ::BareRuby::aot::poll_14(sensor_50, &region_54, &region_55, &region_56, &region_57, &region_58, \
+        &region_59, &region_60, &region_61, &region_62, &region_63, 4);
+            first_51 = ::BareRuby::aot::first_12(sensor_50);
+            last_52 = ::BareRuby::aot::last_13(sensor_50);
+            if (first_51 != nullptr) {
+              (arg_66 = (arg_65 = (arg_64 = first_51, (arg_64 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::unit_10(arg_64)), (arg_65 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::scale_8(arg_65)), (arg_66.present ? static_cast<void>(::BareRuby::Object::show(arg_66.value)) \
+        : std::terminate()));
+            }
+            if (last_52 != nullptr) {
+              (arg_69 = (arg_68 = (arg_67 = last_52, (arg_67 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::unit_10(arg_67)), (arg_68 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::scale_8(arg_68)), (arg_69.present ? static_cast<void>(::BareRuby::Object::show(arg_69.value)) \
+        : std::terminate()));
+            }
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        int32_t BareRuby::Integer::plus(int32_t value, int32_t other) { return value + other; }
+        bool BareRuby::Integer::less(int32_t value, int32_t other) { return value < other; }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("0\n3\n") }
+    end
+
+    context "with a loop that keeps objects behind variables that may be nil and in the elements of an array" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+          def initialize = nil
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Integer
+          Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+          Primitive.native_def :==, function: :same, returns: Bool, parameters: { self: Int, other: Int }
+          Primitive.native_def :<, function: :less, returns: Bool, parameters: { self: Int, other: Int }
+        end
+        class Array
+          def [](index) = Primitive.array_element(index)
+          def []=(index, value)
+            Primitive.array_store(index, value)
+          end
+        end
+        class Item
+          attr_reader :number
+          def initialize(number)
+            @number = number
+          end
+        end
+        class Box
+          attr_accessor :item
+        end
+        class Shelf
+          attr_accessor :box
+        end
+        class Counter
+          @best = nil
+          def self.best = @best
+          def self.best=(item)
+            @best = item
+          end
+        end
+        shelf = Shelf.new
+        items = [nil, Item.new(9)]
+        i = 0
+        while i < 6
+          item = Item.new(i)
+          shelf.box = Box.new if i == 1
+          box = shelf.box
+          box.item = item if box && i < 3
+          items[0] = item if i == 3
+          Counter.best = item if i == 4
+          i += 1
+        end
+        box = shelf.box
+        kept = box.item if box
+        show(kept.number) if kept
+        first = items[0]
+        show(first.number) if first
+        best = Counter.best
+        show(best.number) if best
+      RUBY
+
+      let(:expected_text) { <<~CPP }
+        #include <cstdint>
+        #include <exception>
+        #include "nilable.hpp"
+        #include "array.hpp"
+        #include "moving.hpp"
+        #include "main.native.hpp"
+
+        namespace BareRuby::aot {
+        struct Shelf_1;
+        struct Item_2;
+        struct Box_3;
+        struct Object {};
+        struct Shelf_1 {
+          ::BareRuby::aot::Box_3* box{};
+        };
+        struct Item_2 {
+          ::BareRuby::Nilable<int32_t> number{};
+        };
+        struct Box_3 {
+          ::BareRuby::aot::Item_2* item{};
+        };
+        ::BareRuby::aot::Item_2* best_19{};
+        void initialize_4(::BareRuby::aot::Shelf_1*);
+        void initialize_5(::BareRuby::aot::Box_3*);
+        ::BareRuby::aot::Shelf_1* new_6(::BareRuby::aot::Shelf_1*);
+        ::BareRuby::aot::Item_2* new_7(::BareRuby::aot::Item_2*, int32_t);
+        ::BareRuby::aot::Box_3* new_8(::BareRuby::aot::Box_3*);
+        ::BareRuby::aot::Item_2* aref_9(::BareRuby::Array<::BareRuby::aot::Item_2*>*, int32_t);
+        ::BareRuby::aot::Item_2* aset_10(::BareRuby::Array<::BareRuby::aot::Item_2*>*, int32_t, \
+        ::BareRuby::aot::Item_2*);
+        ::BareRuby::Nilable<int32_t> number_11(::BareRuby::aot::Item_2*);
+        int32_t initialize_12(::BareRuby::aot::Item_2*, int32_t);
+        ::BareRuby::aot::Item_2* item_13(::BareRuby::aot::Box_3*);
+        ::BareRuby::aot::Item_2* item_set_14(::BareRuby::aot::Box_3*, ::BareRuby::aot::Item_2*);
+        ::BareRuby::aot::Box_3* box_15(::BareRuby::aot::Shelf_1*);
+        ::BareRuby::aot::Box_3* box_set_16(::BareRuby::aot::Shelf_1*, ::BareRuby::aot::Box_3*);
+        ::BareRuby::aot::Item_2* best_17();
+        ::BareRuby::aot::Item_2* best_set_18(::BareRuby::aot::Item_2*);
+        void initialize_4(::BareRuby::aot::Shelf_1* self_20) {
+        }
+        void initialize_5(::BareRuby::aot::Box_3* self_21) {
+        }
+        ::BareRuby::aot::Shelf_1* new_6(::BareRuby::aot::Shelf_1* region_22) {
+          *region_22 = ::BareRuby::aot::Shelf_1{};
+          ::BareRuby::aot::initialize_4(region_22);
+          return region_22;
+        }
+        ::BareRuby::aot::Item_2* new_7(::BareRuby::aot::Item_2* region_23, int32_t forwarded_24) {
+          *region_23 = ::BareRuby::aot::Item_2{};
+          ::BareRuby::aot::initialize_12(region_23, forwarded_24);
+          return region_23;
+        }
+        ::BareRuby::aot::Box_3* new_8(::BareRuby::aot::Box_3* region_25) {
+          *region_25 = ::BareRuby::aot::Box_3{};
+          ::BareRuby::aot::initialize_5(region_25);
+          return region_25;
+        }
+        ::BareRuby::aot::Item_2* aref_9(::BareRuby::Array<::BareRuby::aot::Item_2*>* self_26, int32_t index_27) {
+          ::BareRuby::aot::Item_2** element_28{};
+          return (element_28 = self_26->at(index_27), element_28 != nullptr ? *element_28 : nullptr);
+        }
+        ::BareRuby::aot::Item_2* aset_10(::BareRuby::Array<::BareRuby::aot::Item_2*>* self_29, int32_t index_30, \
+        ::BareRuby::aot::Item_2* value_31) {
+          int32_t arg_32{};
+          ::BareRuby::aot::Item_2* arg_33{};
+          ::BareRuby::aot::Item_2** element_34{};
+          return (arg_32 = index_30, arg_33 = value_31, element_34 = self_29->at(arg_32), (element_34 != nullptr ? \
+        static_cast<void>(0) : std::terminate()), *element_34 = arg_33, arg_33);
+        }
+        ::BareRuby::Nilable<int32_t> number_11(::BareRuby::aot::Item_2* self_35) {
+          return self_35->number;
+        }
+        int32_t initialize_12(::BareRuby::aot::Item_2* self_36, int32_t number_37) {
+          return (self_36->number = ::BareRuby::Nilable<int32_t>{true, number_37}).value;
+        }
+        ::BareRuby::aot::Item_2* item_13(::BareRuby::aot::Box_3* self_38) {
+          return self_38->item;
+        }
+        ::BareRuby::aot::Item_2* item_set_14(::BareRuby::aot::Box_3* self_39, ::BareRuby::aot::Item_2* forwarded_40) {
+          return (self_39->item = forwarded_40);
+        }
+        ::BareRuby::aot::Box_3* box_15(::BareRuby::aot::Shelf_1* self_41) {
+          return self_41->box;
+        }
+        ::BareRuby::aot::Box_3* box_set_16(::BareRuby::aot::Shelf_1* self_42, ::BareRuby::aot::Box_3* forwarded_43) {
+          return (self_42->box = forwarded_43);
+        }
+        ::BareRuby::aot::Item_2* best_17() {
+          return best_19;
+        }
+        ::BareRuby::aot::Item_2* best_set_18(::BareRuby::aot::Item_2* item_44) {
+          return (best_19 = item_44);
+        }
+        }
+
+        int main() {
+          ::BareRuby::aot::Object main_object{};
+          ::BareRuby::aot::Item_2 region_45{};
+          ::BareRuby::aot::Item_2 region_46{};
+          ::BareRuby::aot::Item_2 region_47{};
+          ::BareRuby::aot::Item_2 region_48{};
+          ::BareRuby::aot::Item_2 region_49{};
+          ::BareRuby::aot::Item_2 region_50{};
+          {
+            ::BareRuby::aot::Object* self_51{&main_object};
+            ::BareRuby::aot::Shelf_1* shelf_52{};
+            ::BareRuby::Array<::BareRuby::aot::Item_2*>* items_53{};
+            int32_t i_54{};
+            ::BareRuby::aot::Item_2* item_55{};
+            ::BareRuby::aot::Box_3* box_56{};
+            ::BareRuby::aot::Item_2* kept_57{};
+            ::BareRuby::aot::Item_2* first_58{};
+            ::BareRuby::aot::Item_2* best_59{};
+            int32_t arg_65{};
+            std::size_t choice_66{};
+            ::BareRuby::aot::Shelf_1* arg_67{};
+            ::BareRuby::aot::Box_3* arg_68{};
+            std::size_t choice_69{};
+            ::BareRuby::aot::Box_3* arg_70{};
+            ::BareRuby::aot::Item_2* arg_71{};
+            ::BareRuby::Array<::BareRuby::aot::Item_2*>* arg_72{};
+            ::BareRuby::aot::Item_2* arg_73{};
+            ::BareRuby::aot::Box_3* arg_74{};
+            ::BareRuby::aot::Item_2* arg_75{};
+            ::BareRuby::Nilable<int32_t> arg_76{};
+            ::BareRuby::aot::Item_2* arg_77{};
+            ::BareRuby::Nilable<int32_t> arg_78{};
+            ::BareRuby::aot::Item_2* arg_79{};
+            ::BareRuby::Nilable<int32_t> arg_80{};
+            ::BareRuby::aot::Shelf_1 region_60{};
+            ::BareRuby::ArrayRegion<::BareRuby::aot::Item_2*, 2> region_61{};
+            ::BareRuby::aot::Item_2 region_62{};
+            ::BareRuby::aot::Box_3 region_63{};
+            ::BareRuby::aot::Box_3 region_64{};
+            {
+              ::BareRuby::aot::best_19 = nullptr;
+            }
+            shelf_52 = ::BareRuby::aot::new_6(&region_60);
+            items_53 = region_61.assign({nullptr, ::BareRuby::aot::new_7(&region_62, 9)});
+            i_54 = 0;
+            while (::BareRuby::Integer::less(i_54, 6)) {
+              arg_65 = i_54;
+              choice_66 = ::BareRuby::moving::unused({{&region_45}, {&region_46}, {&region_47}, {&region_48}, \
+        {&region_49}, {&region_50}}, {(shelf_52 != nullptr && shelf_52->box != nullptr ? shelf_52->box->item : \
+        nullptr), (items_53 != nullptr && items_53->at(0) != nullptr ? *items_53->at(0) : nullptr), (items_53 != \
+        nullptr && items_53->at(1) != nullptr ? *items_53->at(1) : nullptr), kept_57, ::BareRuby::aot::best_19});
+              item_55 = ::BareRuby::aot::new_7(::BareRuby::moving::chosen({&region_45, &region_46, &region_47, \
+        &region_48, &region_49, &region_50}, choice_66), arg_65);
+              if (::BareRuby::Integer::same(i_54, 1)) {
+                arg_67 = shelf_52;
+                choice_69 = ::BareRuby::moving::unused({{&region_63}, {&region_64}}, {(shelf_52 != nullptr ? \
+        shelf_52->box : nullptr)});
+                arg_68 = ::BareRuby::aot::new_8(::BareRuby::moving::chosen({&region_63, &region_64}, choice_69));
+                ::BareRuby::aot::box_set_16(arg_67, arg_68);
+              }
+              box_56 = ::BareRuby::aot::box_15(shelf_52);
+              if (((box_56 != nullptr ? static_cast<uint8_t>(::BareRuby::Integer::less(i_54, 3)) : 2)) == 1) {
+                (arg_70 = box_56, arg_71 = item_55, (arg_70 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::item_set_14(arg_70, arg_71));
+              }
+              if (::BareRuby::Integer::same(i_54, 3)) {
+                (arg_72 = items_53, arg_73 = item_55, ::BareRuby::aot::aset_10(arg_72, 0, arg_73));
+              }
+              if (::BareRuby::Integer::same(i_54, 4)) {
+                ::BareRuby::aot::best_set_18(item_55);
+              }
+              i_54 = ::BareRuby::Integer::plus(i_54, 1);
+            }
+            box_56 = ::BareRuby::aot::box_15(shelf_52);
+            if (box_56 != nullptr) {
+              kept_57 = (arg_74 = box_56, (arg_74 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::item_13(arg_74));
+            }
+            if (kept_57 != nullptr) {
+              (arg_76 = (arg_75 = kept_57, (arg_75 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::number_11(arg_75)), (arg_76.present ? \
+        static_cast<void>(::BareRuby::Object::show(arg_76.value)) : std::terminate()));
+            }
+            first_58 = ::BareRuby::aot::aref_9(items_53, 0);
+            if (first_58 != nullptr) {
+              (arg_78 = (arg_77 = first_58, (arg_77 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::number_11(arg_77)), (arg_78.present ? \
+        static_cast<void>(::BareRuby::Object::show(arg_78.value)) : std::terminate()));
+            }
+            best_59 = ::BareRuby::aot::best_17();
+            if (best_59 != nullptr) {
+              (arg_80 = (arg_79 = best_59, (arg_79 != nullptr ? static_cast<void>(0) : std::terminate()), \
+        ::BareRuby::aot::number_11(arg_79)), (arg_80.present ? \
+        static_cast<void>(::BareRuby::Object::show(arg_80.value)) : std::terminate()));
+            }
+          }
+        }
+      CPP
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+        int32_t BareRuby::Integer::plus(int32_t value, int32_t other) { return value + other; }
+        bool BareRuby::Integer::same(int32_t value, int32_t other) { return value == other; }
+        bool BareRuby::Integer::less(int32_t value, int32_t other) { return value < other; }
+      CPP
+
+      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("2\n3\n4\n") }
+    end
   end
 end
