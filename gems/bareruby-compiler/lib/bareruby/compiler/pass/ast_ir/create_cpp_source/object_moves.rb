@@ -25,6 +25,9 @@ module BareRuby
 
             LOOPS = [Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode].freeze
 
+            # A retry runs the code of its begin again.
+            OWNERS = [*LOOPS, Compiler::ASTIR::BareRubyAST::BeginNode].freeze
+
             FRAMES = [
               Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
               Compiler::ASTIR::BareRubyAST::LambdaNode
@@ -48,7 +51,8 @@ module BareRuby
             def initialize(root)
               @nodes = descendants(root)
               @member_types = types_of_members
-              @moves = all_moves
+              @moves = @nodes.grep(Compiler::ASTIR::BareRubyAST::MovedRegionNode)
+              @retried = retried_begins
               @rooms = rooms.to_h { [it, true] }.compare_by_identity
               @moved_types = @moves.filter_map { it.region.type }.map { non_nil_type(it) }.uniq
               @types = holding_types(@moved_types)
@@ -72,12 +76,12 @@ module BareRuby
               types.any? { array?(it) && movable?(it) }
             end
 
-            def moves(owner)
-              moves = chain(owner.moved_regions)
-              [*FRAMES, *LOOPS].any? { owner.is_a?(it) } ? moves : moves.reject { it.region.type == :String }
-            end
+            def moves(owner) = chain(owner.moved_regions)
 
-            # The writer moves the objects that these calls and loops receive into this region.
+            # The loops and the begins move objects at the end of a run, before their code runs again.
+            def repeats?(owner) = OWNERS.any? { owner.is_a?(it) } && moves(owner).any?
+
+            # The writer moves the objects that these nodes receive into this region.
             def room?(region) = @rooms.key?(region)
 
             # A constant, a class variable, a global variable or an instance variable of a class keeps an object that
@@ -95,11 +99,11 @@ module BareRuby
 
             # The code around the string runs again while the function still has the bytes that it made before.
             def made_again?(node)
-              node = node.parent until node.nil? || [*LOOPS, *FRAMES].any? { node.is_a?(it) }
-              LOOPS.any? { node.is_a?(it) }
+              node = node.parent until node.nil? || run_again?(node) || FRAMES.any? { node.is_a?(it) }
+              !node.nil? && run_again?(node)
             end
 
-            # The nodes in a method or a loop that put the bytes of the strings that it moves into a room.
+            # The nodes in a method, a loop or a begin that put the bytes of the strings that it moves into a room.
             def string_makers(owner)
               strings = moves(owner).map(&:region).select { string_region?(it) }.to_h { [it, true] }.compare_by_identity
               return [] if strings.empty?
@@ -118,7 +122,12 @@ module BareRuby
 
             private
 
-            def all_moves = @nodes.select { it.sub_code_blocks[:moved_regions] }.flat_map { moves(it) }
+            def retried_begins
+              retries = @nodes.grep(Compiler::ASTIR::BareRubyAST::RetryNode)
+              retries.to_h { [it.target, true] }.compare_by_identity
+            end
+
+            def run_again?(node) = LOOPS.any? { node.is_a?(it) } || @retried.key?(node)
 
             def string_region?(region) = !region.nil? && region.type == :String
 
@@ -129,7 +138,7 @@ module BareRuby
 
             def made_strings(node)
               return [node.region] if node.is_a?(Compiler::ASTIR::BareRubyAST::InterpolatedStringNode)
-              return moves(node).map(&:region) if LOOPS.any? { node.is_a?(it) }
+              return moves(node).map(&:region) if OWNERS.any? { node.is_a?(it) }
 
               RECEIVERS.any? { node.is_a?(it) } ? passed_strings(node) : []
             end
@@ -143,7 +152,7 @@ module BareRuby
             def destinations = @destinations ||= @moves.flat_map(&:destinations)
 
             def rooms
-              owners = @nodes.select { |node| [*RECEIVERS, *LOOPS].any? { node.is_a?(it) } }
+              owners = @nodes.select { |node| [*RECEIVERS, *OWNERS].any? { node.is_a?(it) } }
               owners.filter_map(&:received_region)
             end
 

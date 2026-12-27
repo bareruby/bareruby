@@ -768,5 +768,77 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("ab\nf\n") }
     end
+
+    context "with a begin that a retry runs again after it stored objects" do
+      let(:program_text) { <<~'RUBY' }
+        def fill(holder)
+          i = 0
+          begin
+            holder.list = Node.new("n#{i}", holder.list)
+            i = i + 1
+            overwrite(3)
+            raise("again") if i < 4
+          rescue RuntimeError
+            retry
+          end
+          nil
+        end
+        holder = Holder.new
+        fill(holder)
+        overwrite(9)
+        show_list(holder.list)
+      RUBY
+
+      it { is_expected.to eq("n3\nn2\nn1\nn0\n") }
+    end
+
+    context "with a begin that a retry runs again while a variable keeps a string" do
+      let(:program_text) { <<~'RUBY' }
+        text = "a"
+        i = 0
+        begin
+          text = "#{text}#{i}"
+          i = i + 1
+          raise("again") if i < 4
+        rescue RuntimeError
+          retry
+        end
+        show(text)
+      RUBY
+
+      it { is_expected.to eq("a0123\n") }
+    end
+
+    context "with a retry whose begin has a loop and whose exception keeps the string" do
+      let(:program_text) { <<~'RUBY' }
+        class ItemError < StandardError
+          attr_reader :item
+          def initialize(item) = @item = item
+        end
+        def join(holder)
+          tries = 0
+          begin
+            i = 0
+            while i < 2
+              holder.name = "#{holder.name || ""}#{tries}"
+              i = i + 1
+            end
+            raise(ItemError.new(holder.name)) if tries < 3
+          rescue ItemError => e
+            show(e.item || "")
+            tries = tries + 1
+            retry
+          end
+          nil
+        end
+        holder = Holder.new
+        holder.name = "a"
+        join(holder)
+        overwrite(9)
+        show(holder.name || "")
+      RUBY
+
+      it { is_expected.to eq("a00\na0011\na001122\na00112233\n") }
+    end
   end
 end

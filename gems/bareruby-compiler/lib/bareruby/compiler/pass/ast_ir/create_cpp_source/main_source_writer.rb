@@ -1065,8 +1065,38 @@ module BareRuby
             # since a C++ conditional expression cannot hold a jump or a loop.
             def body_lines(terminal, destination, indent)
               area_lines(terminal, destination, completes?(terminal), indent) do |held|
-                body_statement_lines(terminal, held, indent)
+                owner = retried_owner(terminal)
+                next body_statement_lines(terminal, held, indent) unless owner
+
+                begin_run_lines(owner, terminal, held, indent)
               end
+            end
+
+            # The begin that may run the chain again, when it moves objects at the end of a run.
+            def retried_owner(terminal)
+              owner = terminal.parent
+              owner = owner.parent if rescue_clause?(owner) && terminal.sub_code_block_name == :statements
+              return unless owner.is_a?(Compiler::ASTIR::BareRubyAST::BeginNode) && @object_moves.repeats?(owner)
+
+              owner if %i[statements else_clause].include?(terminal.sub_code_block_name)
+            end
+
+            def begin_run_lines(owner, terminal, held, indent)
+              regions = run_regions(owner, terminal)
+              inside_loop(owner, regions, terminal) do
+                run_lines(owner, [terminal], indent) do
+                  lines = body_statement_lines(terminal, held, indent)
+                  ended = completes?(terminal) && !return_destination?(held)
+                  ended ? [*lines, *packing_lines(owner, regions, terminal, held, indent)] : lines
+                end
+              end
+            end
+
+            # The regions in the other parts of a begin have no object while one part runs.
+            def run_regions(owner, chain)
+              return moved_regions(owner) unless chain
+
+              moved_regions(owner).reject { inside?(it, owner) && !inside_chain?(it, chain) }
             end
 
             # The regions of a chain are taken when the chain starts and given back on every way out of it other than an
@@ -1082,7 +1112,10 @@ module BareRuby
             end
 
             # The end of a run first moves what the program still keeps, and then gives back the rest.
-            def packs_exceptions?(terminal) = loop?(terminal.parent) && packs_raised?(terminal.parent)
+            def packs_exceptions?(terminal)
+              owner = retried_owner(terminal) || terminal.parent
+              @object_moves.repeats?(owner) && packs_raised?(owner)
+            end
 
             def within_area(area)
               @areas.push(area) if area
@@ -1210,7 +1243,7 @@ module BareRuby
               regions = terminals.flat_map { region_lines(it, indent) }
               terminals.flat_map { variables(it) }.each { @declared[it] = true }
               lines = yield
-              leaving = escape_lines(owner, indent)
+              leaving = escape_lines(owner, terminals, indent)
               [*regions, *(leaving.empty? ? lines : caught_lines(lines, leaving, indent))]
             end
 
@@ -1218,14 +1251,15 @@ module BareRuby
               @object_moves.moves(owner).any? && (@failures.include?(owner) || @raising_code.raises?(owner))
             end
 
-            def escape_lines(owner, indent)
+            def escape_lines(owner, terminals, indent)
               return returned_move_lines(nil, indent, raised_root) if owner.equal?(@method)
 
-              # The exception still needs its area.
-              regions = moved_regions(owner)
-              return [] unless packs?(owner, regions, nil)
+              chain = terminals.first if owner.is_a?(Compiler::ASTIR::BareRubyAST::BeginNode)
+              regions = run_regions(owner, chain)
+              return [] unless packs?(owner, regions, chain)
 
-              packed_lines(owner, regions, nil, [*moved_roots(owner, nil), *raised_root], indent)
+              # The exception still needs its area, so this does not give the area back as packing_lines does.
+              packed_lines(owner, regions, chain, [*moved_roots(owner, nil), *raised_root], indent)
             end
 
             def raised_root = ("::BareRuby::moving::Raised{::BareRuby::aot::#{@raised_visit}}" if @raised_visit)
@@ -1521,7 +1555,8 @@ module BareRuby
                 tried_lines(node, paths, [held, destination], inner)
               end
               retried = ["#{inner}#{@retries.fetch(node)}:;"] if @retries.key?(node)
-              ["#{indent}{", *top_lines(node.rescue_clauses, inner), *retried, *lines, "#{indent}}"]
+              tops = [*owner_top_lines(node, inner), *top_lines(node.rescue_clauses, inner)]
+              ["#{indent}{", *tops, *retried, *lines, "#{indent}}"]
             end
 
             # The value is held while the ensure clause runs, since the clause may read the variable that takes it.
@@ -1776,8 +1811,13 @@ module BareRuby
             end
 
             def packs?(node, regions, chain)
-              regions.any? { inside?(it, node) && !it.equal?(node.received_region) } || string_rooms(node, chain).any?
+              return true if regions.any? { inside?(it, node) && !it.equal?(node.received_region) }
+
+              string_rooms(node, chain).any? || ends_exception?(node, chain)
             end
+
+            # The run that raised the exception left its objects in the area of the exceptions.
+            def ends_exception?(node, chain) = !chain.nil? && rescue_clause?(chain.parent) && packs_raised?(node)
 
             def packed_lines(node, regions, chain, roots, indent)
               ["#{indent}#{leaving_code(left_places(node, regions, chain), roots)};",
