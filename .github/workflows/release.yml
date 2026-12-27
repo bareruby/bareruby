@@ -20,7 +20,7 @@ jobs:
 
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "4.0"
+          ruby-version: "4.1"
 
       - name: Compare tag version with gemspec versions
         run: |
@@ -61,7 +61,7 @@ jobs:
 
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "4.0"
+          ruby-version: "4.1"
 
       - name: bundle install
         run: bundle install
@@ -87,7 +87,7 @@ jobs:
 
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "4.0"
+          ruby-version: "4.1"
 
       - name: bundle install
         run: bundle install
