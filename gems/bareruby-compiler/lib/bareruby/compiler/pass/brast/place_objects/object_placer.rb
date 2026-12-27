@@ -341,7 +341,7 @@ module BareRuby
             # Where the object of the source goes from what kept it before the source gave it.
             def earlier_flow(source)
               earlier = @earlier_stores.fetch(source, {}).keys.map(&:last)
-              _, reached, stored = flow([], earlier)
+              _, reached, stored = flow([], earlier.map { whole_container(it) })
               kept_outside(definition(source), reached, stored)
               reached
             end
@@ -420,36 +420,50 @@ module BareRuby
             end
 
             def keepers_of(definition, containers)
-              _, reached, stored = flow([], containers)
+              _, reached, stored = flow([], containers.map { whole_container(it) })
               kept_outside(definition, reached, stored).keys
             end
 
-            def escapes_size = tables_size(@escapes, @escaped_stores)
+            # A container is a node or a variable that a store goes to, with the objects that take the stored value. A
+            # method can store a value in an object that its argument only leads to, so the caller cannot tell those
+            # objects from the argument.
+            def container(node, objects) = [node, @references.objects_among(node, objects)]
+
+            def whole_container(node) = [node, @references.referred_objects(node)]
+
+            def escapes_size = tables_size(@escapes) + stores_size(@escaped_stores)
 
             def tables_size(*tables) = tables.sum { |table| table.each_value.sum(&:size) }
+
+            def stores_size(table) = table.each_value.sum { objects_size(it) }
+
+            def objects_size(stores) = stores.each_value.sum { it.size + 1 }
+
+            # The stores of a value are what keeps the value, each with the objects that take the value there.
+            def add_objects(stores, added)
+              added.each { |keeper, objects| stores[keeper] = stores.fetch(keeper, []) | objects }
+            end
 
             # What keeps a value of the definition after a run of it. Whatever can call a block or a lambda refers to
             # it, but has no name for the variables outside it, so those become one key.
             def kept_outside(definition, reached, stored)
               return stored unless literal?(definition)
 
-              stores, kept = stored.keys.partition { outside?(it, definition) }
+              stores, kept = stored.partition { |keeper, _| outside?(keeper, definition) }
               escapes = reached.keys.reject { inside?(it, definition) }
-              add_keys(@escapes, definition, escapes)
-              add_keys(@escaped_stores, definition, stores)
-              kept << CLOSURE unless escapes.empty? && stores.empty?
-              keys(kept)
+              add_escapes(definition, escapes, stores)
+              kept << [CLOSURE, []] unless escapes.empty? && stores.empty?
+              kept.to_h.compare_by_identity
             end
 
-            def add_keys(table, definition, nodes)
-              (table[definition] ||= {}.compare_by_identity).merge!(keys(nodes))
+            def add_escapes(definition, escapes, stores)
+              (@escapes[definition] ||= {}.compare_by_identity).merge!(escapes.to_h { [it, true] })
+              add_objects(@escaped_stores[definition] ||= {}.compare_by_identity, stores)
             end
 
             def outside?(keeper, definition)
               !keeper.equal?(@root) && !keeper.equal?(CLOSURE) && !inside?(keeper, definition)
             end
-
-            def keys(nodes) = nodes.to_h { [it, true] }.compare_by_identity
 
             # Something uses the value of a block or a lambda when it uses the value of a node that calls it.
             def find_used_results
@@ -468,8 +482,8 @@ module BareRuby
             end
 
             def flows_size
-              tables = [@reaching, @stored, @raised, @earlier_stores, @thrown_stores]
-              [@permanent, @raising_again].sum(&:size) + tables_size(*tables) + escapes_size
+              tables = [@reaching, @raised, @earlier_stores, @thrown_stores]
+              [@permanent, @raising_again].sum(&:size) + tables_size(*tables) + stores_size(@stored) + escapes_size
             end
 
             def gives_permanent?(call)
@@ -535,60 +549,63 @@ module BareRuby
 
                 reached[carrier] = true
                 read, carriers, containers, raised = destinations(carrier)
-                containers.reject! { reads_exception?(it, clause) } if clause
+                containers.reject! { |container, _| reads_exception?(container, clause) } if clause
                 positions.concat(read)
                 values.concat(carriers, store(containers, stored))
                 exceptions += raised
               end
-              [positions, reached, stored, exceptions.to_h { [it, true] }.compare_by_identity]
+              [positions, reached, stored, exceptions.to_h { [it, []] }.compare_by_identity]
             end
 
             # Records what keeps a value stored in the containers, and gives what the containers can come from.
             def store(containers, stored)
-              with_earlier_containers(containers).flat_map do |container|
-                sources = [container, *container_sources(container)]
+              with_earlier_containers(containers).flat_map do |node, objects|
+                sources = container_sources(node, objects)
                 literals = sources.select { literal?(it) }
-                sources += literals.flat_map { @escaped_stores.fetch(it, {}).keys }
-                keepers, values = kept_values(sources)
-                keepers.each { stored[it] = true }
+                keepers, values = kept_values(sources.product([objects]) + stores_outside(literals))
+                add_objects(stored, keepers)
                 values + literals.flat_map { @escapes.fetch(it, {}).keys }
               end
             end
+
+            def stores_outside(literals) = literals.flat_map { @escaped_stores.fetch(it, {}).to_a }
 
             # The containers and what kept them before their sources gave them.
             def with_earlier_containers(containers)
               found = {}.compare_by_identity
               until containers.empty?
-                container, *containers = containers
-                next if found.key?(container)
+                (node, objects), *containers = containers
+                added = objects - found.fetch(node, [])
+                next if found.key?(node) && added.empty?
 
-                found[container] = true
-                containers += @earlier_containers[container] ||= earlier_containers(container)
+                add_objects(found, [[node, added]])
+                containers += (@earlier_containers[node] ||= {})[added] ||= earlier_containers(node, added)
               end
-              found.keys
+              found.to_a
             end
 
-            # A call can give an object that only keeps the stored one, so only a stored object that leads to the
-            # container counts.
-            def earlier_containers(container)
-              stores = [container, *container_sources(container)].flat_map { @earlier_stores.fetch(it, {}).keys }
-              stores.uniq.select { |created, _| @references.keeps?(created, container) }.map(&:last)
+            # A call can give an object that only keeps the stored one, so only a stored object that leads to what takes
+            # the value counts.
+            def earlier_containers(node, objects)
+              stores = container_sources(node, objects).flat_map { @earlier_stores.fetch(it, {}).keys }
+              stores.uniq.select { |created, _| @references.leads_to?(created, objects) }
+                    .map { |_, keeper| whole_container(keeper) }
             end
 
-            def kept_values(sources)
-              permanent, others = sources.partition { it.equal?(@root) || @permanent.key?(it) }
-              keepers = others.select { keeps?(it) }
-              keepers << @root if permanent.any?
-              [keepers, others + permanent.reject { it.equal?(@root) }]
+            def kept_values(stores)
+              permanent, others = stores.partition { |source, _| source.equal?(@root) || @permanent.key?(source) }
+              keepers = others.select { |source, _| keeps?(source) }
+              keepers << [@root, []] if permanent.any?
+              [keepers, others.map(&:first) + permanent.map(&:first).reject { it.equal?(@root) }]
             end
 
-            # A value that only the container keeps also reaches the reads of the container, but the container does not
-            # come from it.
-            def container_sources(container)
-              sources = @reaching.fetch(container, {}).keys
-              return sources if container.equal?(@root)
+            # A value that only the container keeps also reaches the reads of the container, but the stored value goes
+            # to it only when it leads to an object that takes the stored value.
+            def container_sources(node, objects)
+              sources = @reaching.fetch(node, {}).keys
+              return [node, *sources] if node.equal?(@root)
 
-              sources.select { |source| referring?(source) && @references.keeps?(source, container) }
+              [node, *sources.select { |source| referring?(source) && @references.leads_to?(source, objects) }]
             end
 
             def referring?(node)
@@ -892,11 +909,11 @@ module BareRuby
                 in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable:]
                   [[owner], [owner, variable], [], []]
                 in Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
-                  [[owner], [owner], [self_variable(owner)], []]
+                  [[owner], [owner], [whole_container(self_variable(owner))], []]
                 in Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode |
                    Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode |
                    Compiler::ASTIR::BareRubyAST::ConstantTargetNode
-                  [[owner], [owner], [@root], []]
+                  [[owner], [owner], [whole_container(@root)], []]
                 else [[owner], [owner], [], []]
                 end
               in [Compiler::ASTIR::BareRubyAST::ParameterNode, _] then [[], [owner.variable], [], []]
@@ -934,7 +951,7 @@ module BareRuby
                    Compiler::ASTIR::BareRubyAST::RaiseExceptionNode[exception_class: Symbol]
                   [call.callee]
                 in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_store]
-                  return [[call], [self_variable(call)], []]
+                  return [[call], [whole_container(self_variable(call))], []]
                 else return [[call], [], []]
                 end
               returned = false
@@ -947,7 +964,7 @@ module BareRuby
                 gives_reference = ObjectReferences.reference?(method.return_variable.type)
                 passed_variables(call, method, argument).each do |variable|
                   returned ||= gives_reference && @reaching.fetch(result(method), {}).key?(variable)
-                  containers.concat(@stored.fetch(variable, {}).keys.flat_map { passed_values(call, method, it) })
+                  containers.concat(passed_containers(call, method, @stored.fetch(variable, {})))
                   exceptions.concat(@raised.fetch(variable, {}).keys)
                 end
               end
@@ -972,6 +989,12 @@ module BareRuby
               # The tree keeps no parameter of nil_callee or of a literal for an argument, so the argument can be any
               # parameter.
               parameter_variables(method)
+            end
+
+            def passed_containers(call, method, stores)
+              stores.flat_map do |keeper, objects|
+                passed_values(call, method, keeper).map { container(it, objects) }
+              end
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the receiver and the arguments of every call
@@ -1140,7 +1163,7 @@ module BareRuby
               return false unless creates_exception?(node)
 
               _, containers = pass(node, nil)
-              containers.all? { it.equal?(node) }
+              containers.all? { |container, _| container.equal?(node) }
             end
 
             # Only new can store the object before it returns it.
@@ -1290,7 +1313,8 @@ module BareRuby
             def take_created_region(region, stored)
               method = @takers.fetch(region)
               take_region(method, region)
-              @kept[region].merge!(stored)[method] = true
+              add_objects(@kept[region], stored)
+              @kept[region][method] = []
             end
 
             # A region that a method takes adds a region to every call of the method, and the caller can take that one
@@ -1307,8 +1331,8 @@ module BareRuby
             end
 
             def regions_size
-              @taken.each_value.sum { |parameters| parameters.sum { @kept.fetch(it).size + 1 } } +
-                @moved.each_value.sum { it.size + 1 } + escapes_size
+              @taken.each_value.sum { |parameters| parameters.sum { objects_size(@kept.fetch(it)) + 1 } } +
+                @moved.each_value.sum { objects_size(it) + 1 } + escapes_size
             end
 
             def each_region(call, &)
@@ -1401,8 +1425,8 @@ module BareRuby
             def moved_keepers(method) = @moved[method] ||= {}.compare_by_identity
 
             def keep(keepers, method, reached, stored, raised)
-              keepers.merge!(kept_outside(method, reached, stored), raised)
-              keepers[method] = true if returned?(method, reached)
+              [kept_outside(method, reached, stored), raised].each { add_objects(keepers, it) }
+              keepers[method] = [] if returned?(method, reached)
             end
 
             def receives?(call) = methods_called(call).any? { @moved.key?(it) }
@@ -1419,12 +1443,12 @@ module BareRuby
             def kept_flow(call, kept)
               destinations = kept_destinations(call, kept)
               positions, reached, stored, raised = flow(*destinations)
-              aliases(call, stored.keys | destinations.fetch(1)).each { reached[it] = true }
+              aliases(call, stored.keys | destinations.fetch(1).map(&:first)).each { reached[it] = true }
               [positions, reached, stored, raised]
             end
 
             def kept_destinations(call, kept)
-              containers = kept.flat_map { |method, keepers| keepers.keys.flat_map { passed_values(call, method, it) } }
+              containers = kept.flat_map { |method, keepers| passed_containers(call, method, keepers) }
               gives_object = gives_return_value?(call) || kept.key?(call)
               returned = gives_object && kept.any? { |method, keepers| keepers.key?(method) }
               raised = kept.each_value.flat_map { exceptions_among(it.keys) }

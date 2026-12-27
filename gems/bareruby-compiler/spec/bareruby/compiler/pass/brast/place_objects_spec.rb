@@ -1869,6 +1869,252 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
+    context "with a method that stores in an object that its argument only leads to" do
+      let(:holding_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Item
+          attr_accessor :rect
+        end
+        class Holder
+          attr_accessor :item, :holder, :rect
+        end
+        def put(holder)
+          holder.item.rect = Rect.new(1, 2)
+          nil
+        end
+      RUBY
+      let(:definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:run) { definitions.find { it.fetch(:fields).fetch(:name) == :run } }
+      let(:run_scope) { children(run, :body).fetch(0) }
+      let(:run_calls) { nodes_of_kind(run, :call) }
+      let(:put_call) { run_calls.find { it.fetch(:fields).fetch(:name) == :put } }
+
+      context "with an object read from a parameter" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}def run(kept)
+            holder = Holder.new
+            holder.item = kept.item
+            put(holder)
+            nil
+          end
+          kept = Holder.new
+          kept.item = Item.new
+          run(kept)
+          kept.item.rect
+        RUBY
+
+        let(:run_call) { calls.find { it.fetch(:fields).fetch(:name) == :run } }
+
+        it { expect(children(run, :region_parameters)).to match([region_of(put_call)]) }
+        it { expect(region_declarations(program_scope, :body)).to include(region_of(run_call)) }
+      end
+
+      context "with an object read from self" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}class Holder
+            def run
+              holder = Holder.new
+              holder.item = @item
+              put(holder)
+              nil
+            end
+          end
+          kept = Holder.new
+          kept.item = Item.new
+          kept.run
+          kept.item.rect
+        RUBY
+
+        it { expect(children(run, :region_parameters)).to match([region_of(put_call)]) }
+      end
+
+      context "with an object read from a global variable" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}def run
+            holder = Holder.new
+            holder.item = $kept.item
+            put(holder)
+            nil
+          end
+          $kept = Holder.new
+          $kept.item = Item.new
+          run
+        RUBY
+
+        let(:run_call) { calls.find { it.fetch(:fields).fetch(:name) == :run } }
+
+        it { expect(children(run, :region_parameters)).to match([region_of(put_call)]) }
+        it { expect(region_declarations(tree, :programs)).to include(region_of(run_call)) }
+      end
+
+      context "with an object that the caller creates and stores in a parameter" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}def run(kept)
+            item = Item.new
+            holder = Holder.new
+            holder.item = item
+            kept.item = item
+            put(holder)
+            nil
+          end
+          kept = Holder.new
+          run(kept)
+          kept.item
+        RUBY
+
+        it { expect(children(run, :region_parameters)).to include(region_of(put_call)) }
+      end
+
+      context "with an object that a variable declared outside an if also leads to" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}def run(flag)
+            kept = Holder.new
+            kept.item = Item.new
+            if flag
+              holder = Holder.new
+              holder.item = kept.item
+              put(holder)
+            end
+            kept.item.rect
+            nil
+          end
+          run(true)
+        RUBY
+
+        it { expect(region_declarations(run_scope, :body)).to include(region_of(put_call)) }
+      end
+
+      context "with a method that passes its parameter on" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}def pass_on(holder) = put(holder)
+          def run(kept)
+            holder = Holder.new
+            holder.item = kept.item
+            pass_on(holder)
+            nil
+          end
+          kept = Holder.new
+          kept.item = Item.new
+          run(kept)
+        RUBY
+
+        let(:pass_on_call) { run_calls.find { it.fetch(:fields).fetch(:name) == :pass_on } }
+
+        it { expect(children(run, :region_parameters)).to match([region_of(pass_on_call)]) }
+      end
+
+      context "with a method that calls itself with what its parameter keeps" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}def append(holder)
+            if holder.holder
+              append(holder.holder)
+            else
+              holder.holder = Holder.new
+            end
+            nil
+          end
+          def run(kept)
+            holder = Holder.new
+            holder.holder = kept.holder
+            append(holder)
+            nil
+          end
+          kept = Holder.new
+          kept.holder = Holder.new
+          run(kept)
+        RUBY
+
+        let(:append_call) { run_calls.find { it.fetch(:fields).fetch(:name) == :append } }
+
+        it { expect(children(run, :region_parameters)).to match([region_of(append_call, :Holder)]) }
+      end
+
+      context "with an argument that the method stores there" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}def put_rect(holder, rect)
+            holder.item.rect = rect
+            nil
+          end
+          def run(kept)
+            holder = Holder.new
+            holder.item = kept.item
+            put_rect(holder, Rect.new(1, 2))
+            nil
+          end
+          kept = Holder.new
+          kept.item = Item.new
+          run(kept)
+        RUBY
+
+        let(:rect_site) { run_calls.select { it.fetch(:fields).fetch(:name) == :new }.last }
+
+        it { expect(children(run, :region_parameters)).to match([region_of(rect_site)]) }
+      end
+
+      context "with a lambda that passes a captured variable to the method" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}class Proc
+            def call(...) = Primitive.proc_call(...)
+          end
+          def run(kept)
+            holder = Holder.new
+            holder.item = kept.item
+            putter = -> { put(holder) }
+            putter.call
+            nil
+          end
+          kept = Holder.new
+          kept.item = Item.new
+          run(kept)
+        RUBY
+
+        let(:run_call) { calls.find { it.fetch(:fields).fetch(:name) == :run } }
+
+        it { expect(region_declarations(program_scope, :body)).to include(received_region_of(run_call)) }
+      end
+
+      context "with a method that stores in the argument itself" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}def put_here(holder)
+            holder.rect = Rect.new(1, 2)
+            nil
+          end
+          def run(kept)
+            holder = Holder.new
+            holder.item = kept.item
+            put_here(holder)
+            nil
+          end
+          kept = Holder.new
+          kept.item = Item.new
+          run(kept)
+        RUBY
+
+        let(:put_here_call) { run_calls.find { it.fetch(:fields).fetch(:name) == :put_here } }
+
+        it { expect(children(run, :region_parameters)).to be_empty }
+        it { expect(region_declarations(run_scope, :body)).to include(region_of(put_here_call)) }
+      end
+
+      context "with an argument that also keeps the object of a parameter" do
+        let(:source) { <<~RUBY }
+          #{holding_prelude}def run(kept)
+            holder = Holder.new
+            holder.item = Item.new
+            holder.holder = kept
+            put(holder)
+            nil
+          end
+          run(Holder.new)
+        RUBY
+
+        it { expect(children(run, :region_parameters)).to be_empty }
+        it { expect(region_declarations(run_scope, :body)).to include(region_of(put_call)) }
+      end
+    end
+
     context "with objects that a called method returns" do
       let(:returning_prelude) { <<~RUBY }
         #{prelude}class Object
@@ -4164,6 +4410,32 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
 
+        context "with an exception that a method stores in an object that its argument only leads to" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}class Shelf
+              attr_accessor :holder
+            end
+            def keep(shelf, error)
+              shelf.holder.error = error
+              nil
+            end
+            def run(kept)
+              fail_with_rect
+            rescue RectError => e
+              shelf = Shelf.new
+              shelf.holder = kept.holder
+              keep(shelf, e)
+            end
+            kept = Shelf.new
+            kept.holder = Holder.new
+            run(kept)
+          RUBY
+
+          let(:message) { "main.rb:64: the exception rescued at line 61 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
         context "with an object of an exception that the method returns" do
           let(:source) { <<~RUBY }
             #{export_prelude}def run(flag, holder)
@@ -5916,9 +6188,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           RUBY
 
           let(:fill_call) { nodes_of_kind(put, :call).find { it.fetch(:fields).fetch(:name) == :fill } }
-          let(:if_node) { nodes_of_kind(put, :if).find { nodes_of_kind(it, :call).include?(fill_call) } }
 
-          it { expect(region_declarations(if_node, :statements)).to include(received_region_of(fill_call)) }
+          it { expect(region_declarations(put_scope, :body)).to include(received_region_of(fill_call)) }
         end
       end
     end

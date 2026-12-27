@@ -35,7 +35,6 @@ module BareRuby
               @classes = {}
               @variable_nodes = {}.compare_by_identity
               @led = {}.compare_by_identity
-              @keeping = {}.compare_by_identity
               @kept = {}.compare_by_identity
               collect(root)
               loop do
@@ -67,16 +66,32 @@ module BareRuby
               leading
             end
 
-            # Whether an object that the source refers to can be, or can keep, an object that the container refers to. A
-            # method that nothing calls has no objects, so there every source can.
-            def keeps?(source, container)
-              keeping = (@keeping[source] ||= {}.compare_by_identity)
-              keeping.fetch(container) { keeping[container] = leads_to?(source, container) }
+            # Whether an object that the source refers to can be, or can keep, one of the objects. A method that nothing
+            # calls has no objects, so there every source can.
+            def leads_to?(source, objects)
+              led = led_objects(source)
+              led.empty? || objects.empty? || objects.any? { led.key?(it) }
+            end
+
+            # Those of the objects that the node leads to, or what the node refers to when it leads to none of them.
+            def objects_among(node, objects)
+              led = led_objects(node)
+              found = objects.select { led.key?(it) }
+              found.empty? ? referred_objects(node) : found
+            end
+
+            # The root stands for everything that lasts until the program ends.
+            def referred_objects(node)
+              case node
+              when Compiler::ASTIR::BareRubyAST::RootNode then permanent_objects
+              when Compiler::ASTIR::BareRubyAST::VariableDefinitionNode then objects_of(node)
+              else value(node)
+              end
             end
 
             # Whether the variable can lead to something that one of the holders keeps, whatever way the object took.
             def shares?(variable, holders)
-              kept = holders.flat_map { |holder| holder_objects(holder) }.flat_map { kept_contents(it) }
+              kept = holders.flat_map { |holder| referred_objects(holder) }.flat_map { kept_contents(it) }
               kept.any? { led_objects(variable).key?(it) }
             end
 
@@ -159,20 +174,6 @@ module BareRuby
             end
 
             private
-
-            def leads_to?(source, container)
-              objects = referred_objects(source)
-              kept = referred_objects(container)
-              objects.empty? || kept.empty? || kept.any? { led_objects(source).key?(it) }
-            end
-
-            def referred_objects(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) ? objects_of(node) : value(node)
-            end
-
-            def holder_objects(holder)
-              holder.is_a?(Compiler::ASTIR::BareRubyAST::RootNode) ? permanent_objects : referred_objects(holder)
-            end
 
             def kept_contents(object)
               @kept[object] ||= kept_objects(fields(object).flat_map { contents(object, it) })
