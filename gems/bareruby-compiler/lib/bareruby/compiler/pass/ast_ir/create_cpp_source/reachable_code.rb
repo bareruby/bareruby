@@ -374,7 +374,7 @@ module BareRuby
             end
 
             def reach_new_instance(node)
-              return false unless reach_chain(node.arguments)
+              return false unless reach_chain(node.arguments) && reach_chain(node.block)
 
               reach_callee(node, "no definition of 'initialize' accepts this call")
               !never?([node.callee].compact)

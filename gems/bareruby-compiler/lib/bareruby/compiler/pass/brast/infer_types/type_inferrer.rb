@@ -1335,17 +1335,25 @@ module BareRuby
               instance_type = scope.variables.after.type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
               argument_types = infer_arguments(new_instance)
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
+              block = new_instance.block.after
+              block_type = infer_statements(block.expression) unless block.terminal?
               rows = lookup_method(instance_type, :initialize)
-              callee, parameters = resolve_call(instance_type, rows, arguments, nil)
+              callee, parameters = resolve_call(instance_type, rows, arguments, block_type)
               new_instance.callee = callee
               mismatched = callee && !parameters
               @mismatched_callees << [new_instance, :callee] if mismatched
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
+              @transfers.fetch(:blocks)[new_instance] =
+                proc_type?(block_type) ? proc_members(non_nil_type(block_type)) : []
               if parameters
                 raise_classes(@raised.fetch(callee, []), source: new_instance)
                 propagate_transfers(new_instance, callee)
               end
-              mismatched ? :never : instance_type
+              return :never if mismatched
+              return instance_type unless callee
+
+              type = callee.return_variable.type
+              [nil, :never].include?(type) ? type : instance_type
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the Proc in the self around it, records the arguments in its literals and returns their type

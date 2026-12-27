@@ -989,6 +989,74 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("6\n26\n10\n-1\n") }
       end
 
+      context "with methods that forward their block to a call with ..." do
+        let(:source) { <<~RUBY }
+          #{block_prelude}def go(n) = yield(n)
+          def maybe(n, by: 1) = block_given? ? yield(n + by) : -1
+          def forward(...) = go(...)
+          def again(...) = forward(...)
+          def after(n, ...) = maybe(n, ...)
+          def nested(...) = go(5) { |x| x + maybe(...) }
+          def keep(&b) = b
+          v = 10
+          show(forward(1) { |x| x + 1 })
+          show(again(2) { |x| x + v })
+          show(after(3, by: 4) { |x| x + 20 })
+          show(after(3) { |x| x + 30 })
+          show(after(3))
+          show(after(3, &nil))
+          show(after(3, &keep { |x| x + 40 }))
+          show(nested(6) { |x| x + 50 })
+          forward(7) { |x| v = x }
+          show(v)
+        RUBY
+
+        let(:expected_text) { "2\n12\n27\n34\n-1\n-1\n44\n62\n7\n" }
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_text) }
+      end
+
+      context "with blocks given to new" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}class Count
+            def initialize(n, by: 1)
+              @value = block_given? ? yield(n + by) : -1
+            end
+            def value = @value || 0
+          end
+          class Twice < Count
+            def initialize(...)
+              super(...)
+              @twice = value + value
+            end
+            def twice = @twice || 0
+          end
+          class Handler
+            def initialize(&block) = @block = block
+            def call(n) = go(n, &@block)
+            def go(n) = block_given? ? yield(n) : -1
+          end
+          def make(n) = Handler.new { |x| x + n }
+          v = 10
+          show(Count.new(1) { |x| x + 5 }.value)
+          show(Count.new(2, by: 3) { |x| x + v }.value)
+          show(Count.new(3).value)
+          show(Count.new(3, &nil).value)
+          show(Twice.new(4) { |x| x + v }.twice)
+          Count.new(6) { |x| v = x }
+          show(v)
+          first = make(100)
+          second = make(200)
+          show(first.call(1))
+          show(second.call(2))
+          show(Handler.new.call(3))
+        RUBY
+
+        let(:expected_text) { "7\n15\n-1\n-1\n30\n7\n101\n202\n-1\n" }
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_text) }
+      end
+
       context "with yields to a block that may be nil or require a keyword" do
         let(:source) { <<~RUBY }
           #{block_prelude}module Kernel
@@ -1177,6 +1245,28 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         it { expect(files.fetch("main.cpp")).to eq(expected_text) }
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("11\n102\n28\n-1\n") }
+      end
+
+      context "with supers that forward the block of the method with ..." do
+        let(:source) { <<~RUBY }
+          #{block_prelude}class A
+            def m(n, by: 1) = block_given? ? yield(n + by) : -1
+          end
+          class B < A
+            def m(...) = super(...)
+          end
+          class C < B
+            def m(n, ...) = super(n + 10, ...)
+          end
+          v = 100
+          show(B.new.m(1) { |x| x + 5 })
+          show(B.new.m(2, by: 3) { |x| x + v })
+          show(B.new.m(4))
+          show(B.new.m(4, &nil))
+          show(C.new.m(5, by: 2) { |x| x + 20 })
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("7\n105\n-1\n-1\n37\n") }
       end
 
       context "with blocks passed to receivers that may be nil" do

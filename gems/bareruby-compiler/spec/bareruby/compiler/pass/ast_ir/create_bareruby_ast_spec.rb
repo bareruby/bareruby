@@ -3355,6 +3355,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       let(:return_value) { children(new_method_scope, :variables).fetch(1) }
       let(:variable_definition_node) { children(new_method_scope, :variables).fetch(0) }
       let(:new_instance_node) { children(new_method_scope, :body).fetch(0) }
+      let(:new_block_parameter) { children(new_method, :block_parameter).fetch(0) }
+      let(:new_block_definition) { children(new_method_scope, :variables).fetch(2) }
+      let(:new_block_argument) { children(new_instance_node, :block).fetch(0) }
+      let(:new_block_read) { children(new_block_argument, :expression).fetch(0) }
 
       it do # rubocop:disable Metrics/BlockLength
         expect(variable_definitions.size).to eq(1)
@@ -3373,7 +3377,15 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         expect(new_method[:fields].fetch(:kind)).to eq(:def)
         expect(new_method[:fields].fetch(:forwarding)).to be(true)
         expect(new_method[:fields].fetch(:return_variable)).to eql(return_value.fetch(:id))
-        expect(populated_blocks(new_method).keys).to contain_exactly(:body)
+        expect(populated_blocks(new_method).keys).to contain_exactly(:block_parameter, :body)
+        expect(new_method[:blocks][:block_parameter][:reachable]).to be_nil
+        expect(children(new_method, :block_parameter).size).to eq(1)
+
+        expect(new_block_parameter[:kind]).to eq(:parameter)
+        expect(new_block_parameter[:line]).to be_nil
+        expect(new_block_parameter[:fields].compact.size).to eq(1)
+        expect(new_block_parameter[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+        expect(populated_blocks(new_block_parameter)).to be_empty
         expect(new_method[:blocks][:body][:reachable]).to be_nil
         expect(children(new_method, :body).size).to eq(1)
 
@@ -3382,7 +3394,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         expect(new_method_scope[:fields].compact).to be_empty
         expect(populated_blocks(new_method_scope).keys).to contain_exactly(:variables, :body)
         expect(new_method_scope[:blocks][:variables][:reachable]).to be_nil
-        expect(children(new_method_scope, :variables).size).to eq(2)
+        expect(children(new_method_scope, :variables).size).to eq(3)
 
         expect(variable_definition_node[:kind]).to eq(:variable_definition)
         expect(variable_definition_node[:line]).to be_nil
@@ -3394,6 +3406,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         expect(return_value[:line]).to be_nil
         expect(return_value[:fields].compact).to be_empty
         expect(populated_blocks(return_value)).to be_empty
+
+        expect(new_block_definition[:kind]).to eq(:variable_definition)
+        expect(new_block_definition[:line]).to be_nil
+        expect(new_block_definition[:fields].compact).to be_empty
+        expect(populated_blocks(new_block_definition)).to be_empty
         expect(new_method_scope[:blocks][:body][:reachable]).to be_nil
         expect(children(new_method_scope, :body).size).to eq(1)
 
@@ -3401,7 +3418,22 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         expect(new_instance_node[:line]).to eql(2)
         expect(new_instance_node[:fields].compact.size).to eq(1)
         expect(new_instance_node[:fields].fetch(:forwarding)).to be(true)
-        expect(populated_blocks(new_instance_node)).to be_empty
+        expect(populated_blocks(new_instance_node).keys).to contain_exactly(:block)
+        expect(new_instance_node[:blocks][:block][:reachable]).to be_nil
+        expect(children(new_instance_node, :block).size).to eq(1)
+
+        expect(new_block_argument[:kind]).to eq(:block_argument)
+        expect(new_block_argument[:line]).to eql(2)
+        expect(new_block_argument[:fields].compact).to be_empty
+        expect(populated_blocks(new_block_argument).keys).to contain_exactly(:expression)
+        expect(new_block_argument[:blocks][:expression][:reachable]).to be_nil
+        expect(children(new_block_argument, :expression).size).to eq(1)
+
+        expect(new_block_read[:kind]).to eq(:local_variable_read)
+        expect(new_block_read[:line]).to eql(2)
+        expect(new_block_read[:fields].compact.size).to eq(1)
+        expect(new_block_read[:fields].fetch(:variable)).to eql(new_block_definition.fetch(:id))
+        expect(populated_blocks(new_block_read)).to be_empty
       end
     end
 
@@ -5798,6 +5830,33 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       end
     end
 
+    context "with ... in a call after another argument and in a call in a block" do
+      let(:source) { <<~RUBY }
+        def f(a, ...)
+          g(a, ...)
+          h { g(...) }
+        end
+      RUBY
+
+      let(:f_method) { statements.fetch(0) }
+      let(:f_method_scope) { children(f_method, :body).fetch(0) }
+      let(:f_parameter) { children(f_method, :block_parameter).fetch(0) }
+      let(:g_call) { children(f_method_scope, :body).fetch(0) }
+      let(:h_call) { children(f_method_scope, :body).fetch(1) }
+      let(:h_block) { children(h_call, :block).fetch(0) }
+      let(:h_block_scope) { children(h_block, :body).fetch(0) }
+      let(:g_call2) { children(h_block_scope, :body).fetch(0) }
+      let(:block_arguments) { [g_call, g_call2].flat_map { children(it, :block) } }
+      let(:reads) { block_arguments.flat_map { children(it, :expression) } }
+
+      it { expect(children(f_method, :block_parameter).size).to eq(1) }
+      it { expect(children(g_call, :arguments).size).to eq(1) }
+      it { expect(children(g_call2, :arguments)).to be_empty }
+      it { expect(block_arguments.map { it[:kind] }).to eq(%i[block_argument block_argument]) }
+      it { expect(block_arguments.map { it[:line] }).to eql([2, 3]) }
+      it { expect(reads.map { it[:fields].fetch(:variable) }).to eql([f_parameter[:fields].fetch(:variable)] * 2) }
+    end
+
     context "with & without an expression in a call, in a call in a block and in super" do
       let(:source) { <<~RUBY }
         def f(&) = g(&)
@@ -5984,6 +6043,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       let(:parameter_node) { children(m_method, :block_parameter).fetch(0) }
       let(:variable_definition_node) { children(m_method_scope, :variables).fetch(0) }
       let(:call_node) { children(m_method_scope, :body).fetch(0) }
+      let(:block_argument_node) { children(call_node, :block).fetch(0) }
+      let(:local_variable_read_node) { children(block_argument_node, :expression).fetch(0) }
       let(:super_node) { children(m_method_scope, :body).fetch(1) }
 
       it do # rubocop:disable Metrics/BlockLength
@@ -6047,7 +6108,22 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         expect(call_node[:fields].fetch(:safe_navigation)).to be(false)
         expect(call_node[:fields].fetch(:forwarding)).to be(true)
         expect(call_node[:fields].fetch(:attribute_write)).to be(false)
-        expect(populated_blocks(call_node)).to be_empty
+        expect(populated_blocks(call_node).keys).to contain_exactly(:block)
+        expect(call_node[:blocks][:block][:reachable]).to be_nil
+        expect(children(call_node, :block).size).to eq(1)
+
+        expect(block_argument_node[:kind]).to eq(:block_argument)
+        expect(block_argument_node[:line]).to eql(2)
+        expect(block_argument_node[:fields].compact).to be_empty
+        expect(populated_blocks(block_argument_node).keys).to contain_exactly(:expression)
+        expect(block_argument_node[:blocks][:expression][:reachable]).to be_nil
+        expect(children(block_argument_node, :expression).size).to eq(1)
+
+        expect(local_variable_read_node[:kind]).to eq(:local_variable_read)
+        expect(local_variable_read_node[:line]).to eql(2)
+        expect(local_variable_read_node[:fields].compact.size).to eq(1)
+        expect(local_variable_read_node[:fields].fetch(:variable)).to eql(return_value2.fetch(:id))
+        expect(populated_blocks(local_variable_read_node)).to be_empty
 
         expect(super_node[:kind]).to eq(:super)
         expect(super_node[:line]).to eql(3)
