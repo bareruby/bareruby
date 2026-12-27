@@ -44,9 +44,9 @@ jobs:
           - bareruby-compiler
         include:
           - gem: bareruby
-            tasks: spec
+            command: rake spec
           - gem: bareruby-compiler
-            tasks: spec core_test
+            command: parallel_rspec --group-by found spec
     name: rspec (${{ matrix.gem }}, Ruby ${{ matrix.ruby }})
     defaults:
       run:
@@ -57,4 +57,4 @@ jobs:
         with:
           ruby-version: ${{ matrix.ruby }}
       - run: bundle install
-      - run: bundle exec rake ${{ matrix.tasks }}
+      - run: bundle exec ${{ matrix.command }}
