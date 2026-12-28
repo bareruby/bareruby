@@ -20,13 +20,15 @@ module BareRuby
             end
 
             # The loops whose body can run again after the node. Retry runs the statements of a begin again, and a
-            # rescue clause can run again after them.
+            # rescue clause can run again after them. Retry skips the ensure clauses of its begin, so nothing in the
+            # begin runs again after one of them.
             def enclosing_loops(node)
               frame = enclosing_frame(node)
               loops = []
               until node.equal?(frame)
                 name = node.sub_code_block_name
                 node = node.parent
+                node = node.parent if name == :ensure_clauses
                 loops << node if repeats?(node, name) && order(node).starts_again?(node)
               end
               loops
