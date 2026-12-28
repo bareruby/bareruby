@@ -111,6 +111,7 @@ module BareRuby
               @labels = {}.compare_by_identity
               @choices = {}.compare_by_identity
               @method = nil
+              @function = nil
               @rooms = []
               @contents = {}.compare_by_identity
               @declared = {}.compare_by_identity
@@ -926,19 +927,20 @@ module BareRuby
 
             # Memory from alloca lasts until the function returns, so the rooms that keep it are declared where no loop
             # declares them again.
-            def roomed_lines(indent)
-              outer = @rooms
+            def roomed_lines(function, indent)
+              outer = [@function, @rooms]
+              @function = function
               @rooms = []
               lines = yield
               [*@rooms.map { "#{indent}::BareRuby::moving::Room #{it}{};" }, *lines]
             ensure
-              @rooms = outer
+              @function, @rooms = outer
             end
 
             def framed_lines(definition, variables)
               outer = @frame_regions
               @frame_regions = []
-              roomed_lines("  ") do
+              roomed_lines(definition, "  ") do
                 scope_lines(definition.body.after, variables, "  ") do
                   lines = yield return_destination(definition)
                   [*owner_top_lines(definition, "  "), *frame_lines(definition), *lines]
@@ -1038,7 +1040,7 @@ module BareRuby
             def program_lines(program)
               @program = program
               scope = program.scope.after
-              lines = roomed_lines("    ") do
+              lines = roomed_lines(program, "    ") do
                 scope_lines(scope, variables(scope.variables), "    ") { body_lines(scope.body, nil, "    ") }
               end
               ["  {", *lines, "  }", *label_lines(program, "  ")]
@@ -1285,10 +1287,18 @@ module BareRuby
 
             def receiving_lines(node, roots, indent)
               name = receives_in_room?(node) ? region_code(node.received_region) : content_room(node)
-              raising = exception_kind?(node.received_region)
-              small = "small(#{"::BareRuby::moving::current.contents" if raising})"
-              ["#{indent}if (#{name}.#{small}) #{name}.start = __builtin_alloca(#{name}.grow());",
-               "#{indent}::BareRuby::moving::receive#{"_raised" if raising}(#{[name, *roots].join(", ")});"]
+              places = receiving_places(node)
+              size = "::BareRuby::moving::received_size(#{places.join(", ")})" if places.any?
+              ["#{indent}if (#{name}.small(#{size})) #{name}.start = __builtin_alloca(#{name}.grow());",
+               "#{indent}::BareRuby::moving::receive#{"_all" if size}(#{[name, *places, *roots].join(", ")});"]
+            end
+
+            # Only a function that puts a string in the area of the exceptions tells its strings there from those of its
+            # caller, so no other function keeps the top. The area is empty when the program starts.
+            def receiving_places(node)
+              return [] unless @object_moves.raised_string?(@function)
+
+              [@function.equal?(@program) ? "0" : owner_top(@function), exception_kind?(node.received_region)]
             end
 
             # The callee moves its objects also when an exception leaves it.

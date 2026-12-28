@@ -50,7 +50,9 @@ module BareRuby
             }
             // A program that raises nothing takes no memory for exceptions.
             inline constexpr bool raising = %<raising>s;
-            inline bool raised(const void* object) { return raising && Region{&exception_area}.contains(object); }
+            inline bool raised(const void* object, std::size_t top) {
+              return raising && Region{&exception_area[top], sizeof(exception_area) - top}.contains(object);
+            }
             inline Region raised_after(std::size_t top) {
               return raising ? Region{&exception_area[top], exception_top - top} : Region{nullptr, 0};
             }
@@ -76,8 +78,6 @@ module BareRuby
               bool staying{};
               Record* first{};
               Record* last{};
-              std::size_t size{};
-              std::size_t contents{};
               std::size_t start{};
             };
             inline Moving current{};
@@ -85,11 +85,15 @@ module BareRuby
             unsigned char* unused_start();
             unsigned char* unused_end();
             inline std::size_t reverse_top = 0;
+            // The top for a function that puts no string in the area of the exceptions.
+            inline constexpr std::size_t no_top = sizeof(exception_area);
+            std::size_t received_size(std::size_t top, bool raising);
             struct Room {
               void* start{};
               std::size_t size{};
               std::size_t capacity{};
-              bool small(std::size_t needed = current.size + current.contents) { return (size = needed) > capacity; }
+              bool small() { return small(received_size(no_top, false)); }
+              bool small(std::size_t needed) { return (size = needed) > capacity; }
               // The stack grows toward the objects that wait in the unused memory.
               std::size_t grow() {
                 capacity = size > 2 * capacity ? size : 2 * capacity;
@@ -187,26 +191,35 @@ module BareRuby
             }
             template <typename... Roots>
             void leave(std::initializer_list<Region> regions, Roots&&... roots) {
-              current = {regions, true, false, nullptr, nullptr, 0, 0, reverse_top};
+              current = {regions, true, false, nullptr, nullptr, reverse_top};
               %<detaching>s(visit(roots), ...);
               run_all(Step::visit);
               current.collecting = false;
-              const Record* previous = nullptr;
-              for (Record* record = current.first; record != nullptr; previous = std::exchange(record, record->next)) {
-                if (record->size == 0) continue;
-                if (!alone(*record, previous)) current.size += aligned(record->size);
-                else if (!raised(previous->object)) current.contents += aligned(record->size);
-                record->place = reserve(record->size);
-              }
+              for (Record* record = current.first; record != nullptr; record = record->next)
+                if (record->size != 0) record->place = reserve(record->size);
               copy_all(roots...);
             }
-            // Bytes that move alone go to the memory where their string is.
-            inline void place_all(Room& room, bool raising) {
+            // Bytes that move alone go to the area of the exceptions when the function that receives them put their string
+            // there, above the top where the function started. The bytes for a string of a caller go to the room, since the
+            // function gives back what it takes in the area while the caller still has the string.
+            inline bool goes_to_exceptions(const Record& record, const Record* previous, std::size_t top, bool raising) {
+              return alone(record, previous) ? raised(previous->object, top) : raising;
+            }
+            inline std::size_t received_size(std::size_t top, bool raising) {
+              std::size_t size = 0;
+              const Record* previous = nullptr;
+              for (Record* record = current.first; record != nullptr; previous = std::exchange(record, record->next)) {
+                if (record->size == 0 || goes_to_exceptions(*record, previous, top, raising)) continue;
+                size += aligned(record->size);
+              }
+              return size;
+            }
+            inline void place_all(Room& room, std::size_t top, bool raising) {
               auto* place = static_cast<unsigned char*>(room.start);
               const Record* previous = nullptr;
               for (Record* record = current.first; record != nullptr; previous = std::exchange(record, record->next)) {
                 if (record->size == 0) continue;
-                if (alone(*record, previous) ? raised(previous->object) : raising) {
+                if (goes_to_exceptions(*record, previous, top, raising)) {
                   std::size_t alignment = record->run == run_bytes ? 1 : alignof(std::max_align_t);
                   record->place = allocate_exception_bytes(record->size, alignment);
                 } else {
@@ -216,8 +229,8 @@ module BareRuby
               }
             }
             template <typename... Roots>
-            void receive_all(Room& room, bool raising, Roots&... roots) {
-              place_all(room, raising);
+            void receive_all(Room& room, std::size_t top, bool raising, Roots&&... roots) {
+              place_all(room, top, raising);
               copy_all(roots...);
               run_all(Step::finish);
               reverse_top = current.start;
@@ -225,11 +238,7 @@ module BareRuby
             }
             template <typename... Roots>
             void receive(Room& room, Roots&&... roots) {
-              receive_all(room, false, roots...);
-            }
-            template <typename... Roots>
-            void receive_raised(Room& room, Roots&&... roots) {
-              receive_all(room, true, roots...);
+              receive_all(room, no_top, false, roots...);
             }
             }
           CPP
