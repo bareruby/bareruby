@@ -1705,15 +1705,15 @@ module BareRuby
               types = [non_nil_type(types.first), *types.drop(1)] if nilable
               first_type = types.first.to_s
               class_name = first_type.delete_prefix("#<Class:").delete_suffix(">").to_sym
-              message_types = types.drop(1)
+              message_types = types == [:String] ? types : types.drop(1)
               node.exception_class =
                 if types == [:String] then :RuntimeError
                 elsif first_type.start_with?("#<Class:") && ancestors(class_name).include?(:Exception) &&
-                      [[], [:String]].include?(message_types)
+                      [[], [:String], [:String?], [:nil]].include?(message_types)
                   class_name
                 end
               if node.exception_class
-                message_arguments = types.last == :String ? [[nil, :String]] : []
+                message_arguments = message_types.map { [nil, it] }
                 rows = lookup_method(node.exception_class, :initialize)
                 node.callee, parameters = resolve_call(node.exception_class, rows, message_arguments, nil)
                 mismatched = node.callee && !parameters
