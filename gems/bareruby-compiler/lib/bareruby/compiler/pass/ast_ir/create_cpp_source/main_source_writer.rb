@@ -200,7 +200,7 @@ module BareRuby
             def collect_nodes
               collect_blocks
               @structs = struct_names
-              @failures = chain(@root.failures).reject { it.body.after.body.before.failure_class }
+              @failures = chain(@root.failures).reject { it.body_scope.body.before.failure_class }
               @used_regions = identities(used_regions)
               @moved_strings = identities(moved_strings)
               @passed_variables = identities(passed_variables(@root))
@@ -334,13 +334,7 @@ module BareRuby
 
             def function?(node)
               node.is_a?(AST::MethodDefinitionNode) && FUNCTION_KINDS.include?(node.kind) &&
-                !self_variable(node.body.after).type.nil?
-            end
-
-            # An expanded call adds its own self to the scope around it, after the variables that the scope had.
-            def self_variable(scope)
-              variable = scope.variables.after
-              variable if variable in { name: :self }
+                !node.body_scope.self_variable.type.nil?
             end
 
             def function_name(name)
@@ -644,7 +638,7 @@ module BareRuby
             def enclosing_self(node)
               parent = node.parent
               scope = parent.is_a?(AST::MethodDefinitionNode) ? parent.body.after : parent
-              variable = self_variable(scope) if scope.is_a?(AST::ScopeNode)
+              variable = scope.self_variable if scope.is_a?(AST::ScopeNode)
               variable || enclosing_self(parent)
             end
 
@@ -674,7 +668,7 @@ module BareRuby
               regions = name_variables(variables(failure.region_parameters))
               parameters = regions.map { "#{parameter_type(it)} #{@names[it]}" }
               @method = failure
-              lines = framed_lines(failure, []) { failure_body_lines(failure.body.after.body) }
+              lines = framed_lines(failure, []) { failure_body_lines(failure.body_scope.body) }
               ["#{function_header(failure, parameters)} {", *lines, "}"]
             end
 
@@ -756,7 +750,7 @@ module BareRuby
             # The path of a definition has no types, so the full name of the class tells which class has the constant.
             # A class in a branch has no name, because InferTypes does not define it.
             def add_class(node)
-              type = self_variable(node.body.after).type
+              type = node.body_scope.self_variable.type
               return unless type
 
               owner = class_name(type)[/\A(.+)::/, 1]&.to_sym || :Object
@@ -807,7 +801,7 @@ module BareRuby
 
             def lexical_class(node, definitions = CLASS_DEFINITIONS)
               definition = node.each_ancestor.find { any_kind?(it, definitions) }
-              definition ? class_name(self_variable(definition.body.after).type) : :Object
+              definition ? class_name(definition.body_scope.self_variable.type) : :Object
             end
 
             def class_name(type) = non_nil_type(type).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
@@ -840,10 +834,10 @@ module BareRuby
             # Calls that pass different parameters call different copies of a method, so a parameter that no
             # argument of the program passes is a local variable that always takes its default value.
             def bound_variables(method)
-              return [self_variable(method.body.after), *parameters(method).map(&:variable)] if native?(method)
+              return [method.body_scope.self_variable, *parameters(method).map(&:variable)] if native?(method)
 
               passed = parameters(method).map(&:variable).select { @passed_variables.key?(it) }
-              [self_variable(method.body.after), *variables(method.region_parameters), *passed, *block_variable(method)]
+              [method.body_scope.self_variable, *variables(method.region_parameters), *passed, *block_variable(method)]
             end
 
             def block_variable(method) = chain(method.block_parameter).map(&:variable)
@@ -1000,7 +994,7 @@ module BareRuby
             def object_rooms = @rooms - @contents.values
 
             def local_variables(method)
-              variables(method.body.after.variables) - [*bound_variables(method), method.return_variable]
+              variables(method.body_scope.variables) - [*bound_variables(method), method.return_variable]
             end
 
             def method_lines(method, destination)
@@ -1009,7 +1003,7 @@ module BareRuby
                 chain(parameter.value) in [node] and ReachableCode::LITERALS.include?(node.class)
               end
               omitted = (literals | parameters(method)).reject { @passed_variables.key?(it.variable) }
-              callable_body_lines(method.body.after.body, omitted, destination)
+              callable_body_lines(method.body_scope.body, omitted, destination)
             end
 
             # The block gives the lines that set the parameters before the default values run.
@@ -1080,7 +1074,7 @@ module BareRuby
             # and temporaries after the body. The block gives the lines of the body.
             def scope_lines(scope, variables, indent)
               outer = [@self_variable, @temporaries]
-              @self_variable = self_variable(scope) || enclosing_self(scope.parent)
+              @self_variable = scope.self_variable || enclosing_self(scope.parent)
               @temporaries = []
               declarations = declaration_lines(variables, indent)
               statements = yield
@@ -1486,7 +1480,7 @@ module BareRuby
             end
 
             def failure_clause_lines(failure, indent)
-              type = struct_type(failure.callee.body.after.body.before.exception_class)
+              type = struct_type(failure.callee.body_scope.body.before.exception_class)
               ["#{indent}} catch (#{type}*) {", *receiving_lines(failure, [*raised_root], "#{indent}  "),
                "#{indent}  throw;"]
             end
@@ -3146,7 +3140,7 @@ module BareRuby
               receiver = receiver(node)
               return [] unless receiver
 
-              self_type = self_variable(path.first.body.after).type
+              self_type = path.first.body_scope.self_variable.type
               [[receiver, receiver, valueless?(self_type) && !checked ? self_type : expression_type(receiver)]]
             end
 
@@ -3246,12 +3240,12 @@ module BareRuby
               invocation(node, path.first, passed)
             end
 
-            def created_self(node, callee) = { self_variable(callee.body.after) => region_code(node.region) }
+            def created_self(node, callee) = { callee.body_scope.self_variable => region_code(node.region) }
 
             def passed_values(node, (callee, variables))
               receiver = receiver(node)
               values = variables.zip(passed_arguments(node).map { it.value.before })
-              receiver ? [[self_variable(callee.body.after), receiver], *values] : values
+              receiver ? [[callee.body_scope.self_variable, receiver], *values] : values
             end
 
             # A raise takes a class before the argument that it passes to initialize.
@@ -3449,7 +3443,7 @@ module BareRuby
             def way_code(part, callee, value, type)
               return value unless callee
 
-              variable = self_variable(callee.body.after)
+              variable = callee.body_scope.self_variable
               call = invocation(part, callee, { variable => (argument_code(value, type, variable.type) if value) })
               returned = callee.return_variable.type
               returned == :String ? call : named_text(call, returned, value, type)
@@ -4055,7 +4049,7 @@ module BareRuby
               receiver = node.receiver.before
               return argument_pairs(node) if receiver.terminal?
 
-              variable = self_variable(node.callee.body.after)
+              variable = node.callee.body_scope.self_variable
               type = native?(node.callee) ? variable.type : expression_type(receiver)
               [[variable, receiver, type], *argument_pairs(node)]
             end
