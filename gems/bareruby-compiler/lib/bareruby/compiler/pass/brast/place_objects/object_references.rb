@@ -250,15 +250,31 @@ module BareRuby
             end
 
             def refer(holder, objects)
+              return if holder.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) && value_type?(holder.type)
+
               referred = (@referred[holder] ||= {}.compare_by_identity)
               objects.each { referred[it] = true }
             end
 
             def keep(object, field, objects)
-              return if objects.empty?
+              return if objects.empty? || value_type?(part_type(object, field))
 
               kept = ((@contents[object] ||= {})[field] ||= {}.compare_by_identity)
               objects.each { kept[it] = true }
+            end
+
+            # A place of such a type never refers to an object. The analysis does not follow the order of assignments,
+            # so a variable that is always nil can seem to take what the assigned variable referred to earlier.
+            def value_type?(type) = !type.nil? && !self.class.reference?(type)
+
+            # The type of an element or an end. The target of the assignment tells the types of the other parts.
+            def part_type(object, field)
+              case [object, field]
+              in [Compiler::ASTIR::BareRubyAST::ArrayNode, :element] then object.type.to_s[/\AArray\[(.*)\]\z/, 1]
+              in [Compiler::ASTIR::BareRubyAST::RangeNode, :@begin] then object.type.to_s[/\ARange\[(.*), /, 1]
+              in [Compiler::ASTIR::BareRubyAST::RangeNode, :@end] then object.type.to_s[/, (.*)\]\z/, 1]
+              else nil
+              end
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every node that gives a value to a variable
@@ -315,10 +331,11 @@ module BareRuby
               end
             end
 
-            # An assignment in a method that nothing calls has no type and stores no object.
+            # An assignment in a method that nothing calls has no type and stores no object. A target of a value type
+            # stores no object either.
             def assign(target, objects)
               return refer(target.variable, objects) if local?(target)
-              return unless target.type
+              return unless self.class.reference?(target.type)
 
               keepers(target).each do |keeper|
                 (@variable_nodes[keeper] ||= {})[target.name] = target
