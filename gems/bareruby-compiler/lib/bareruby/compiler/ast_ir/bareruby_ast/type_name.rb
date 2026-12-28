@@ -26,6 +26,16 @@ module BareRuby
           def element(type) = non_nil(type).to_s.delete_prefix("Array[").delete_suffix("]").to_sym
 
           def range?(type) = type.start_with?("Range[")
+
+          # The type of an end can contain ", " inside its brackets, so split(", ") would also cut inside that type.
+          def ends(type)
+            names = non_nil(type).to_s.delete_prefix("Range[").delete_suffix("]")
+            comma = (0...names.size).find do |index|
+              left = names[0, index]
+              names[index, 2] == ", " && left.count("[({") == left.count("])}")
+            end
+            [names[0, comma].to_sym, names[(comma + 2)..].to_sym]
+          end
         end
       end
     end

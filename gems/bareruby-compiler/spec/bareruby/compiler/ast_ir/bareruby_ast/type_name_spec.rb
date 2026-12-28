@@ -148,4 +148,32 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TypeName do
       it { is_expected.to match([false, false, false]) }
     end
   end
+
+  describe ".ends" do
+    subject { described_class.ends(type) }
+
+    context "with the name of a range type" do
+      let(:type) { :"Range[Int32, Float]" }
+
+      it { is_expected.to match(%i[Int32 Float]) }
+    end
+
+    context "with the name of a range type that includes nil and has nil in its ends" do
+      let(:type) { :"Range[Int32?, nil]?" }
+
+      it { is_expected.to match(%i[Int32? nil]) }
+    end
+
+    context "with the name of a range type that has a comma inside the type of its right end" do
+      let(:type) { :"Range[Array[Int32], Proc[(Int32, Float) -> Bool]]" }
+
+      it { is_expected.to match([:"Array[Int32]", :"Proc[(Int32, Float) -> Bool]"]) }
+    end
+
+    context "with the name of a range type that has a comma inside the type of its left end" do
+      let(:type) { :"Range[Proc[(Int32, Float) -> Bool], Int32]" }
+
+      it { is_expected.to match([:"Proc[(Int32, Float) -> Bool]", :Int32]) }
+    end
+  end
 end
