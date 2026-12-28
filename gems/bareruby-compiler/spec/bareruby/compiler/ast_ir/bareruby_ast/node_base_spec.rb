@@ -199,6 +199,28 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     end
   end
 
+  describe "#loop?" do
+    subject { node.loop? }
+
+    context "with a WhileNode" do
+      let(:node) { ast::WhileNode.new(span:, begin_modifier: false) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a UntilNode" do
+      let(:node) { ast::UntilNode.new(span:, begin_modifier: false) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a ForNode" do
+      let(:node) { ast::ForNode.new(span:, variable: nil) }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
   describe "#insert_after" do
     context "when the receiver is the terminal node of an empty sub code block" do
       before { terminal_node.insert_after(new_node) }

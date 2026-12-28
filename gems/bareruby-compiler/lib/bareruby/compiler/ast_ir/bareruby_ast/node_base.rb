@@ -17,6 +17,7 @@ module BareRuby
           end
 
           def terminal? = false
+          def loop? = false
 
           def each_descendant(&)
             return to_enum(:each_descendant) unless block_given?
