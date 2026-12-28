@@ -806,9 +806,8 @@ module BareRuby
             end
 
             def lexical_class(node, definitions = CLASS_DEFINITIONS)
-              node = node.parent
-              node = node.parent until node.nil? || any_kind?(node, definitions)
-              node ? class_name(self_variable(node.body.after).type) : :Object
+              definition = node.each_ancestor.find { any_kind?(it, definitions) }
+              definition ? class_name(self_variable(definition.body.after).type) : :Object
             end
 
             def class_name(type) = non_nil_type(type).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
@@ -1134,7 +1133,7 @@ module BareRuby
             def run_regions(owner, chain)
               return moved_regions(owner) unless chain
 
-              moved_regions(owner).reject { inside?(it, owner) && !inside_chain?(it, chain) }
+              moved_regions(owner).reject { it.inside?(owner) && !inside_chain?(it, chain) }
             end
 
             # The regions of a chain are taken when the chain starts and given back on every way out of it other than an
@@ -1223,7 +1222,7 @@ module BareRuby
             end
 
             def moves_whole?(owner, region)
-              owner.equal?(@method) ? region.sub_code_block_name != :region_parameters : inside?(region, owner)
+              owner.equal?(@method) ? region.sub_code_block_name != :region_parameters : region.inside?(owner)
             end
 
             def place_codes(regions) = regions.map { region_code(it) }
@@ -1886,7 +1885,7 @@ module BareRuby
 
             # A return of the program has no target and leaves every loop.
             def crossed_loop_lines(target, held, indent)
-              crossed = @loops.select { |node, _regions, _chain| target.nil? || inside?(node, target) }
+              crossed = @loops.select { |node, _regions, _chain| target.nil? || node.inside?(target) }
               crossed.reverse.flat_map { |node, regions, chain| packing_lines(node, regions, chain, held, indent) }
             end
 
@@ -1901,7 +1900,7 @@ module BareRuby
             end
 
             def packs?(node, regions, chain)
-              return true if regions.any? { inside?(it, node) && !it.equal?(node.received_region) }
+              return true if regions.any? { it.inside?(node) && !it.equal?(node.received_region) }
 
               string_rooms(node, chain).any? || ends_exception?(node, chain)
             end
@@ -1916,7 +1915,7 @@ module BareRuby
 
             # The next run makes a new object in the same place, which is not in the list.
             def forgetting_lines(node, regions, indent)
-              left = regions.select { inside?(it, node) && !exception_kind?(it) && @object_moves.holder?(it.type) }
+              left = regions.select { it.inside?(node) && !exception_kind?(it) && @object_moves.holder?(it.type) }
               left.map { "#{indent}::BareRuby::moving::forget(#{region_code(it)}#{".array" if array?(it.type)});" }
             end
 
@@ -2165,7 +2164,7 @@ module BareRuby
 
             # A return of the program has no target and leaves every area.
             def area_exit_lines(target, indent)
-              area = @areas.find { target.nil? || inside?(it, target) }
+              area = @areas.find { target.nil? || it.inside?(target) }
               area ? [top_line(area, indent)] : []
             end
 
@@ -2174,13 +2173,8 @@ module BareRuby
             end
 
             def jump_value_lines(node, destination, indent)
-              area = @areas.find { inside?(it, node.target) }
+              area = @areas.find { it.inside?(node.target) }
               leaving_lines(area, destination, completes?(node.value), indent) { body_lines(node.value, it, indent) }
-            end
-
-            def inside?(node, ancestor)
-              node = node.parent until node.nil? || node.equal?(ancestor)
-              !node.nil?
             end
 
             def leave_code(target)
@@ -3915,8 +3909,8 @@ module BareRuby
 
             # A block has a yield and a block_given? of the method around it.
             def method_block(node)
-              node = node.parent until node.nil? || node.is_a?(AST::MethodDefinitionNode)
-              chain(node.block_parameter).first&.variable if node
+              method = node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
+              chain(method.block_parameter).first&.variable if method
             end
 
             def lowered_super(node, indent, value_used:)
