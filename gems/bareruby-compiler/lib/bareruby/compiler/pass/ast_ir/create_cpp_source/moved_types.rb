@@ -9,12 +9,10 @@ module BareRuby
         class CreateCppSource
           # MovedTypes tells the types of the objects that move and of the objects that lead to them. The environment of
           # a closure is one of these objects.
-          class MovedTypes # rubocop:disable Metrics/ClassLength -- one class follows every type to its members
+          class MovedTypes
             include CppTypes
 
             INSTANCE_VARIABLES = [AST::InstanceVariableReadNode, AST::InstanceVariableTargetNode].freeze
-
-            FRAMES = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode].freeze
 
             STORAGES = [AST::GlobalVariableTargetNode, AST::ClassVariableTargetNode, AST::ConstantTargetNode].freeze
 
@@ -83,7 +81,7 @@ module BareRuby
 
             # A return inside a loop takes the value of the method out of the loop.
             def value_types(owner)
-              return [owner.return_variable.type] if FRAMES.any? { owner.is_a?(it) }
+              return [owner.return_variable.type] if owner.frame?
               return [] if owner.parent.nil?
 
               [*(owner.type if owner.respond_to?(:type)), *value_types(owner.parent)]

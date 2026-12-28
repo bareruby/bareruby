@@ -17,8 +17,6 @@ module BareRuby
               AST::IntegerNode, AST::FloatNode, AST::SymbolNode, AST::TrueNode, AST::FalseNode, AST::NilNode
             ].freeze
 
-            CLASS_DEFINITIONS = [AST::ClassNode, AST::ModuleNode, AST::SingletonClassNode].freeze
-
             def initialize(root)
               @root = root
               @methods = {}.compare_by_identity
@@ -214,7 +212,7 @@ module BareRuby
               stop(node, "break from proc-closure") if proc_break?(node)
               stop(node, "unexpected return") if class_return?(node)
               target = node.target || program(node)
-              @targets[target] = true unless node.is_a?(AST::NextNode) && loop?(target)
+              @targets[target] = true unless node.is_a?(AST::NextNode) && target.loop?
               false
             end
 
@@ -222,7 +220,7 @@ module BareRuby
             def class_return?(node)
               return false unless node.is_a?(AST::ReturnNode) && node.target.nil?
 
-              node.each_ancestor.any? { |ancestor| CLASS_DEFINITIONS.any? { ancestor.is_a?(it) } }
+              node.each_ancestor.any?(&:class_definition?)
             end
 
             # The call that made the Proc has returned by the time its block runs, so the break has nothing to end.
@@ -234,10 +232,6 @@ module BareRuby
             end
 
             def program(node) = node.each_ancestor.find { it.is_a?(AST::ProgramNode) }
-
-            def loop?(node)
-              node.is_a?(AST::WhileNode) || node.is_a?(AST::UntilNode)
-            end
 
             def reach_begin(node)
               completed = reach_chain(node.statements)

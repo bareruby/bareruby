@@ -7,8 +7,6 @@ module BareRuby
         class CreateCppSource
           # RaisingCode tells which parts of the program an exception can leave.
           class RaisingCode
-            FRAMES = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode].freeze
-
             def initialize(root, reachable_code)
               @reachable_code = reachable_code
               @failures = root.failures.reject { it.body_scope.body.before.failure_class }
@@ -24,7 +22,7 @@ module BareRuby
             private
 
             def find_definitions(root)
-              natives, written = root.each_descendant.select { frame?(it) }.partition { native?(it) }
+              natives, written = root.each_descendant.select(&:frame?).partition { native?(it) }
               [*natives.select { it.raises.any? }, *@failures].each { @definitions[it] = true }
               find_raising(written.map { [it, nodes_in_frame(it)] })
             end
@@ -37,8 +35,6 @@ module BareRuby
             end
 
             def native?(node) = node.is_a?(AST::MethodDefinitionNode) && node.kind == :native_def
-
-            def frame?(node) = FRAMES.any? { node.is_a?(it) }
 
             def raising?(node)
               return false unless @reachable_code.visited?(node)
@@ -58,7 +54,7 @@ module BareRuby
 
             def nodes_in_frame(node)
               children = node.sub_code_blocks.each_value.flat_map(&:to_a)
-              children.flat_map { frame?(it) ? [] : [it, *nodes_in_frame(it)] }
+              children.flat_map { it.frame? ? [] : [it, *nodes_in_frame(it)] }
             end
           end
         end

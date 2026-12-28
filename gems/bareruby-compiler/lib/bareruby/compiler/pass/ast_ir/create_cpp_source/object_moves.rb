@@ -15,12 +15,8 @@ module BareRuby
               AST::FailureNode, AST::YieldNode, AST::ProcCallNode
             ].freeze
 
-            LOOPS = [AST::WhileNode, AST::UntilNode].freeze
-
             # A retry runs the code of its begin again.
-            OWNERS = [*LOOPS, AST::BeginNode].freeze
-
-            FRAMES = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode].freeze
+            OWNERS = [AST::WhileNode, AST::UntilNode, AST::BeginNode].freeze
 
             HOLDERS = [
               AST::InstanceVariableTargetNode, AST::PrimitiveCallNode, AST::ArrayNode, AST::RangeNode,
@@ -96,12 +92,12 @@ module BareRuby
             # A callee that moves nothing leaves no records. The record of an object in the list of the holders is then
             # still its link, so the caller must not read the records.
             def maybe_empty?(node)
-              holders.any? && callees(node).any? { |callee| FRAMES.none? { callee.is_a?(it) } || moves(callee).empty? }
+              holders.any? && callees(node).any? { !it.frame? || moves(it).empty? }
             end
 
             # The code around the string runs again while the function still has the bytes that it made before.
             def made_again?(node)
-              around = node.each_ancestor.find { |found| run_again?(found) || FRAMES.any? { found.is_a?(it) } }
+              around = node.each_ancestor.find { run_again?(it) || it.frame? }
               !around.nil? && run_again?(around)
             end
 
@@ -148,7 +144,7 @@ module BareRuby
               [*many, *one, *paths&.filter_map(&:callee)]
             end
 
-            def run_again?(node) = LOOPS.any? { node.is_a?(it) } || @retried.key?(node)
+            def run_again?(node) = node.loop? || @retried.key?(node)
 
             def string_region?(region) = !region.nil? && region.type == :String
 
@@ -165,9 +161,7 @@ module BareRuby
             end
 
             def nodes_in_frame(node)
-              node.sub_code_blocks.each_value.flat_map(&:to_a).flat_map do |child|
-                FRAMES.any? { child.is_a?(it) } ? [] : [child, *nodes_in_frame(child)]
-              end
+              node.sub_code_blocks.each_value.flat_map(&:to_a).flat_map { it.frame? ? [] : [it, *nodes_in_frame(it)] }
             end
 
             def destinations = @destinations ||= @moves.flat_map(&:destinations)
@@ -192,9 +186,7 @@ module BareRuby
               region.sub_code_block_name != :region_parameters && frame(region).equal?(frame)
             end
 
-            def frame(node)
-              node.each_ancestor.find { |ancestor| FRAMES.any? { ancestor.is_a?(it) } }
-            end
+            def frame(node) = node.each_ancestor.find(&:frame?)
 
             def descendants(node)
               children = node.sub_code_blocks.each_value.flat_map(&:to_a)
