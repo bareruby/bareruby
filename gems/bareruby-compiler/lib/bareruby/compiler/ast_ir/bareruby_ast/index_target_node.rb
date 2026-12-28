@@ -8,18 +8,7 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class IndexTargetNode < NodeBase
-          def initialize(span:)
-            super
-            @sub_code_blocks = {
-              receiver: SubCodeBlockTerminalNode.new(self, :receiver),
-              arguments: SubCodeBlockTerminalNode.new(self, :arguments)
-            }
-          end
-
-          def receiver = @sub_code_blocks[:receiver]
-          def arguments = @sub_code_blocks[:arguments]
-
-          def deconstruct_keys(_keys) = { span:, receiver:, arguments: }
+          sub_code_blocks :receiver, :arguments
         end
       end
     end
