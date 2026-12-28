@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
+  let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
   let(:coordinates) { { start_offset: 0, end_offset: 1, start_line: 1, end_line: 1, start_column: 0, end_column: 1 } }
   let(:span) { BareRuby::Compiler::ASTIR::BareRubyAST::Span.new(path: "main.rb", **coordinates) }
   let(:parent) { described_class.new(span:) }
@@ -9,6 +10,8 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
   let(:second_node) { described_class.new(span:) }
   let(:third_node) { described_class.new(span:) }
   let(:new_node) { described_class.new(span:) }
+  let(:names) { { name: :m, kind: :def, function: nil, namespace: nil } }
+  let(:method_definition) { ast::MethodDefinitionNode.new(span:, **names, forwarding: false, return_variable: nil) }
 
   before { parent.sub_code_blocks[:body] = terminal_node }
 
@@ -136,6 +139,63 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
       let(:ancestor) { third_node }
 
       it { is_expected.to be(false) }
+    end
+  end
+
+  describe "#enclosing_self_variable" do
+    subject { new_node.enclosing_self_variable }
+
+    let(:scope) { ast::ScopeNode.new(span:) }
+    let(:self_variable) { ast::VariableDefinitionNode.new(span:, name: :self) }
+    let(:method_scope) { ast::ScopeNode.new(span:) }
+    let(:method_self_variable) { ast::VariableDefinitionNode.new(span:, name: :self) }
+
+    before do
+      scope.variables.insert_before(self_variable)
+      method_scope.variables.insert_before(method_self_variable)
+      method_definition.body.insert_before(method_scope)
+      scope.body.insert_before(method_definition)
+    end
+
+    context "with a node in the scope of a program" do
+      before { scope.body.insert_before(new_node) }
+
+      it { is_expected.to equal(self_variable) }
+    end
+
+    context "with a node in the body of a method" do
+      before { method_scope.body.insert_before(new_node) }
+
+      it { is_expected.to equal(method_self_variable) }
+    end
+
+    context "with a node in the scope of a block" do
+      let(:block_scope) { ast::ScopeNode.new(span:) }
+
+      before do
+        block_scope.variables.insert_before(ast::VariableDefinitionNode.new(span:, name: :x))
+        block_scope.body.insert_before(new_node)
+        method_scope.body.insert_before(block_scope)
+      end
+
+      it { is_expected.to equal(method_self_variable) }
+    end
+
+    context "with the default value of a parameter" do
+      let(:parameter) { ast::ParameterNode.new(span:, variable: nil) }
+
+      before do
+        parameter.value.insert_before(new_node)
+        method_definition.positional_parameters.insert_before(parameter)
+      end
+
+      it { is_expected.to equal(method_self_variable) }
+    end
+
+    context "with the receiver of a method definition" do
+      before { method_definition.receiver.insert_before(new_node) }
+
+      it { is_expected.to equal(self_variable) }
     end
   end
 
@@ -347,7 +407,6 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     end
 
     context "when a node refers to a node outside the duplicated node" do
-      let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
       let(:referencing) { ast::ReturnNode.new(span:, target: new_node) }
 
       before { terminal_node.insert_before(referencing) }
@@ -356,7 +415,6 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     end
 
     context "when a node refers to a later node in the duplicated node" do
-      let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
       let(:referenced) { described_class.new(span:) }
       let(:copied_referencing) { copied_nodes[-2] }
       let(:copied_referenced) { copied_nodes[-1] }

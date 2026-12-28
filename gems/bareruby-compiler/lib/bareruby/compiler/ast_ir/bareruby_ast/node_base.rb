@@ -35,6 +35,16 @@ module BareRuby
 
           def inside?(ancestor) = equal?(ancestor) || each_ancestor.any? { it.equal?(ancestor) }
 
+          # A default value of a parameter is outside the body of the method, but self is the self of the body there.
+          def enclosing_self_variable
+            scope = parent
+            until scope.is_a?(ScopeNode) && scope.self_variable
+              scope = scope.parent
+              scope = scope.body_scope if scope.is_a?(MethodDefinitionNode)
+            end
+            scope.self_variable
+          end
+
           def replace(replacement)
             insert_before(replacement)
             detach
