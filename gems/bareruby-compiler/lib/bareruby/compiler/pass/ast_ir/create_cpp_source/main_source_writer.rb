@@ -1410,13 +1410,26 @@ module BareRuby
             # The chain may run again with the same region, so the variables go back to nil. The variables that have a
             # name already are the ones that hold a value before the environment is made.
             def environment_lines(environment, indent)
-              region = region_code(environment.regions.first)
+              choice, region = environment_region(environment, indent)
               name = region.delete_prefix("&")
               object, access = region == name ? ["*#{name}", "#{name}->"] : [name, "#{name}."]
               values = kept_values(environment).map { |member, value| "#{access}#{member} = #{value}" }
               variables = environment.variables.reject { unchanging?(it) || region?(it) }
               name_environment(environment, region, access, variables)
-              ["#{object} = #{struct_type(environment_type(environment))}{}", *values].map { "#{indent}#{it};" }
+              lines = ["#{object} = #{struct_type(environment_type(environment))}{}", *values]
+              [*choice, *lines.map { "#{indent}#{it};" }]
+            end
+
+            # The choice reads the variables before the environment takes their values.
+            def environment_region(environment, indent)
+              return [[], region_code(environment.regions.first)] if @object_moves.candidates(environment).empty?
+
+              choice = choice_line(environment, indent)
+              name = numbered("environment")
+              @temporaries << "#{struct_type(environment_type(environment))}* #{name}{};"
+              regions = environment.regions.map { region_code(it) }.join(", ")
+              chosen = "::BareRuby::moving::chosen({#{regions}}, #{@choices.fetch(environment)})"
+              [[choice, "#{indent}#{name} = #{chosen};"], name]
             end
 
             # The place that a jump goes to runs until the scope of this C++ object ends.
@@ -3984,9 +3997,10 @@ module BareRuby
               codes.uniq.map { held_code(it, type, holder.path, []) }
             end
 
-            # The path leads nowhere when a variable on it is nil or an array on it has no such element.
+            # The path leads nowhere when a variable on it is nil or an array on it has no such element. The region of a
+            # Proc is the one of its environment.
             def held_code(code, type, path, conditions)
-              return guarded_code(code, conditions) if path.empty?
+              return guarded_code(proc?(type) ? "#{operand(code)}.environment" : code, conditions) if path.empty?
 
               step, *rest = path
               type = non_nil_type(type)

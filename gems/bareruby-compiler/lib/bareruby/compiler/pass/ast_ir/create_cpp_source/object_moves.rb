@@ -123,6 +123,8 @@ module BareRuby
 
             # The regions of one candidate are passed together, one for each parameter that has a choice.
             def candidates(call)
+              return environment_candidates(call) if call.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
+
               arguments = call.sub_code_blocks[:region_arguments]
               return [] if arguments.nil?
 
@@ -131,6 +133,10 @@ module BareRuby
             end
 
             private
+
+            def environment_candidates(environment)
+              environment.regions.size > 1 ? environment.regions.map { [it] } : []
+            end
 
             def retried_begins
               retries = @nodes.grep(Compiler::ASTIR::BareRubyAST::RetryNode)

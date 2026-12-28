@@ -216,5 +216,28 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(files.fetch("main.cpp")).to include("struct Environment_4 {\n  int32_t sum_17{};\n};\n") }
       it { expect(files.fetch("moving.hpp")).not_to include("Proc") }
     end
+
+    context "with an expanded block that puts a lambda into each element of an array" do
+      let(:program_text) { <<~RUBY }
+        def count_up(n)
+          i = 0
+          while i < n
+            yield i
+            i += 1
+          end
+          nil
+        end
+        actions = [nil, nil, nil]
+        count_up(3) { |i| actions[i] = -> { i + 4 } }
+        i = 0
+        while i < 3
+          action = actions[i]
+          show(action.call) if action
+          i += 1
+        end
+      RUBY
+
+      it { is_expected.to eq("4\n5\n6\n") }
+    end
   end
 end
