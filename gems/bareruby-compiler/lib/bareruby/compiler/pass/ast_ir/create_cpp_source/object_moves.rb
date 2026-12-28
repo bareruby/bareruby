@@ -29,11 +29,13 @@ module BareRuby
 
             HOLDERS = [
               Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode, Compiler::ASTIR::BareRubyAST::PrimitiveCallNode,
-              Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode
+              Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode,
+              Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode
             ].freeze
 
             def initialize(root)
               @nodes = descendants(root)
+              @captors = captors
               @moves = @nodes.grep(Compiler::ASTIR::BareRubyAST::MovedRegionNode)
               @retried = retried_begins
               @rooms = rooms.to_h { [it, true] }.compare_by_identity
@@ -69,6 +71,20 @@ module BareRuby
             # A constant, a class variable, a global variable or an instance variable of a class keeps an object that
             # moves.
             def stored? = destinations.any?(Compiler::ASTIR::BareRubyAST::RootNode)
+
+            # A function lists what keeps a moved object outside its own frame, so an environment that the same function
+            # makes in a region of its own needs no place in the list.
+            def records?(store)
+              return false unless store.records_holder
+
+              environment = stored_environment(store)
+              environment.nil? || environment.regions.any? { !in_frame?(it, frame(store)) }
+            end
+
+            # The environment that keeps the variable of a captured target.
+            def stored_environment(store)
+              @captors[store.variable] if store.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode)
+            end
 
             # The callee moves the bytes of a string that it makes in a region of the caller.
             def receives?(node)
@@ -155,7 +171,26 @@ module BareRuby
               owners.filter_map(&:received_region)
             end
 
-            def stores = @nodes.select { |node| HOLDERS.any? { node.is_a?(it) } && node.records_holder }
+            def captors
+              environments = @nodes.grep(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
+              environments.flat_map { |found| found.variables.map { [it, found] } }.to_h.compare_by_identity
+            end
+
+            # An environment stands for the stores to its variables.
+            def stores
+              nodes = @nodes.select { |node| HOLDERS.any? { node.is_a?(it) } && records?(node) }
+              nodes.map { stored_environment(it) || it }
+            end
+
+            def in_frame?(region, frame)
+              region.sub_code_block_name != :region_parameters && frame(region).equal?(frame)
+            end
+
+            def frame(node)
+              node = node.parent
+              node = node.parent until node.nil? || FRAMES.any? { node.is_a?(it) }
+              node
+            end
 
             def descendants(node)
               children = node.sub_code_blocks.each_value.flat_map { chain(it) }

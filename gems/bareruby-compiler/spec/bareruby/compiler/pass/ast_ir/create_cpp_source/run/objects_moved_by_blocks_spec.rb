@@ -208,5 +208,65 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("n0\nn1\nn2\nn3\n") }
     end
+
+    context "with a block that adds objects to a list in a variable of the method around it" do
+      let(:program_text) { <<~RUBY }
+        def three_times(&block)
+          yield 1
+          yield 2
+          yield 3
+          nil
+        end
+        def build
+          list = nil
+          three_times { |n| list = Node.new(n, list) }
+          list
+        end
+        first = build
+        build
+        show_list(first)
+      RUBY
+
+      it { is_expected.to eq("3\n2\n1\n") }
+    end
+
+    context "with a block that adds text to a string in a variable of the method around it" do
+      let(:program_text) { <<~'RUBY' }
+        def twice(&block)
+          yield 1
+          yield 2
+          nil
+        end
+        def join(start)
+          text = start
+          twice { |n| text = "#{text}#{n}" }
+          text
+        end
+        first = join("a")
+        second = join("b")
+        show(first)
+        show(second)
+      RUBY
+
+      it { is_expected.to eq("a12\nb12\n") }
+    end
+
+    context "with a returned lambda whose variable refers to a list" do
+      let(:program_text) { <<~RUBY }
+        def keep(n)
+          list = nil
+          while 0 < n
+            list = Node.new(n, list)
+            n -= 1
+          end
+          -> { list }
+        end
+        first = keep(3)
+        keep(5)
+        show_list(first.call)
+      RUBY
+
+      it { is_expected.to eq("1\n2\n3\n") }
+    end
   end
 end

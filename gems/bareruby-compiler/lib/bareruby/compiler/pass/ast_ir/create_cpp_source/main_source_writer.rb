@@ -250,8 +250,6 @@ module BareRuby
               [@root.programs, *terminals].flat_map { environments(it) }.to_h { [environment_type(it), it] }
             end
 
-            def environment_type(environment) = :"Environment{#{environment.number}}"
-
             def method_block_parameters
               methods = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
               methods.flat_map { chain(it.block_parameter) }.to_h { [it.variable, it] }.compare_by_identity
@@ -453,11 +451,20 @@ module BareRuby
 
             def visited_members(type, members)
               types = if range?(type) then %w[begin end].zip(end_types(type))
-                      else
-                        owners = [type, *@native_headers.exposed_ancestors(type)]
-                        members.values_at(*owners).compact.flatten.map { [field_name(it.name), it.type] }.uniq
+                      elsif @environments.key?(type) then environment_members(@environments.fetch(type))
+                      else object_members(type, members)
                       end
               types.select { visited?(it.last) }.map(&:first)
+            end
+
+            def object_members(type, members)
+              owners = [type, *@native_headers.exposed_ancestors(type)]
+              members.values_at(*owners).compact.flatten.map { [field_name(it.name), it.type] }.uniq
+            end
+
+            def environment_members(environment)
+              keys = environment_keys(environment).select { @members.key?(it) && !region?(it) }
+              keys.map { [@members.fetch(it), key_type(it)] }
             end
 
             def visited?(type) = !valueless?(type) && instance?(type) && @object_moves.movable?(type)
@@ -3619,12 +3626,25 @@ module BareRuby
               [*lines, *codes.flat_map { code_lines(it, indent) }]
             end
 
-            # The object of a class has no address, and every move starts from its variables.
             def holding_code(target)
-              return unless target.is_a?(Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode)
+              case target
+              when Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode then captured_holding_code(target)
+              when Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode then member_holding_code(target)
+              end
+            end
+
+            # The object of a class has no address, and every move starts from its variables.
+            def member_holding_code(target)
               return if valueless?(@self_variable.type) || !target.records_holder
 
               listing_code(@names.fetch(@self_variable), @self_variable.type)
+            end
+
+            def captured_holding_code(target)
+              return unless @object_moves.records?(target)
+
+              environment = @object_moves.stored_environment(target)
+              listing_code(@names.fetch(environment), environment_type(environment))
             end
 
             # The program itself never ends, so it has no function that lists the objects.
