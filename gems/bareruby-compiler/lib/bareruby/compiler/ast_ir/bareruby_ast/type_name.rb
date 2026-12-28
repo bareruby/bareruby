@@ -38,6 +38,11 @@ module BareRuby
           end
 
           def proc?(type) = type.start_with?("Proc[")
+
+          def enclosing(type)
+            names = type.to_s.split("::")
+            (1...names.size).map { names.first(it).join("::").to_sym }
+          end
         end
       end
     end

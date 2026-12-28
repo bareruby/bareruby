@@ -192,4 +192,14 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TypeName do
       it { is_expected.to match([false, false, false]) }
     end
   end
+
+  describe ".enclosing" do
+    subject { types.map { described_class.enclosing(it) } }
+
+    context "with the names of a nested class and a class at the top level" do
+      let(:types) { %i[A::B::C A] }
+
+      it { is_expected.to match([%i[A A::B], []]) }
+    end
+  end
 end
