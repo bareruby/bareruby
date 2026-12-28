@@ -6957,6 +6957,60 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(variables).to eq([[self_variables.fetch(0), block_variable], [self_variables.fetch(1)]]) }
       end
 
+      context "with a block that returns from the method" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def make
+            Runner.new.run { return 1 }
+            2
+          end
+          make
+        RUBY
+
+        let(:running) { variable_id(make_scope, :running) }
+
+        it { expect(environment.fetch(:fields).fetch(:variables)).to eq([running]) }
+        it { expect(nodes_of_kind(tree, :return).map { it.fetch(:fields).fetch(:running_variable) }).to eq([running]) }
+      end
+
+      context "with a block that ends the call that takes it" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def make
+            Runner.new.run { break 1 }
+          end
+          make
+        RUBY
+
+        let(:running) { variable_id(make_scope, :running) }
+
+        it { expect(environment.fetch(:fields).fetch(:variables)).to eq([running]) }
+        it { expect(nodes_of_kind(tree, :break).map { it.fetch(:fields).fetch(:running_variable) }).to eq([running]) }
+      end
+
+      context "with a block that may run after the call that takes it" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}class LocalJumpError
+          end
+          def make
+            store { break }
+            nil
+          end
+          make
+          @block.call
+        RUBY
+
+        let(:steps) { nodes_of_kind(make, :statements).map { |node| children(node, :body).map { it.fetch(:kind) } } }
+
+        it { expect(steps).to include(%i[environment call]) }
+      end
+
+      context "with a block that returns from the program" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}Runner.new.run { return }
+        RUBY
+
+        it { expect(environment.fetch(:fields).fetch(:variables)).to eq([variable_id(program_scope, :running)]) }
+      end
+
       context "with a lambda that captures nothing" do
         let(:source) { <<~RUBY }
           #{closure_prelude}def make = -> { 1 }

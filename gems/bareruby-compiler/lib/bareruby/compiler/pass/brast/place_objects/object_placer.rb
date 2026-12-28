@@ -7,6 +7,7 @@ require_relative "holding_places"
 require_relative "loop_keepers"
 require_relative "object_references"
 require_relative "region_holder_builder"
+require_relative "running_variables"
 require_relative "stack_positions"
 require_relative "use_counter"
 
@@ -97,6 +98,7 @@ module BareRuby
               @escaped_stores = {}.compare_by_identity
               @used = {}.compare_by_identity
               @called = false
+              RunningVariables.new(root).add
               @environments = EnvironmentBuilder.new(root).build.environments
               @keepers = LoopKeepers.new
               @references = ObjectReferences.new(root)

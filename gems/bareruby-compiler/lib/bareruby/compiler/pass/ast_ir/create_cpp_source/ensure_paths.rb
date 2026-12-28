@@ -32,8 +32,8 @@ module BareRuby
 
             # A block that is written in place of a call is the source of all jumps in it to the same target.
             def crossed_by(jump)
-              kind = JUMPS.fetch(jump.class)
-              @clauses.find { it.kind == kind && it.target.equal?(jump.target) && inside?(jump, it.source) }
+              kind = JUMPS.fetch(jump.class) { jump.kind }
+              @clauses.find { it.kind == kind && same_target?(it, jump) && inside?(jump, it.source) }
             end
 
             def add_exit(clause, label, jump, destination)
@@ -42,6 +42,12 @@ module BareRuby
             end
 
             private
+
+            # A return of the program has no target.
+            def same_target?(clause, jump)
+              target = jump.target
+              clause.target.equal?(target) || (clause.target.nil? && target.is_a?(Compiler::ASTIR::BareRubyAST::ProgramNode))
+            end
 
             def inside?(node, ancestor)
               node = node.parent until node.nil? || node.equal?(ancestor)
