@@ -8,7 +8,7 @@ module BareRuby
       module BRAST
         class PlaceObjects
           # Gives each return and each break that leaves a block a variable of the place that it goes to. The block
-          # captures the variable, whose address tells one run of that place from another.
+          # captures the variable, which tells one run of that place from another and tells whether that run has ended.
           class RunningVariables
             NAME = :running
             FRAMES = [
@@ -52,10 +52,27 @@ module BareRuby
 
             def variable(jump)
               @variables[jump.target] ||=
-                add_variable(broken?(jump) ? scope(jump.target.parent) : jump.target.body.after, jump)
+                broken?(jump) ? break_variable(jump) : add_variable(jump.target.body.after, jump)
             end
 
             def broken?(jump) = jump.is_a?(Compiler::ASTIR::BareRubyAST::BreakNode)
+
+            # A block that runs later may outlive the call that took it while the scope around the call goes on, so
+            # every run of the call has a variable of its own.
+            def break_variable(jump)
+              call = jump.target.parent
+              variable = add_variable(scope(call), jump)
+              wrap(call, variable) unless jump.failures.after.terminal?
+              variable
+            end
+
+            def wrap(call, variable)
+              statements = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span: call.span)
+              statements.type = call.type
+              call.replace(statements)
+              environment = Compiler::ASTIR::BareRubyAST::EnvironmentNode.new(span: call.span, variables: [variable])
+              [environment, call].each { statements.body.insert_before(it) }
+            end
 
             def add_variable(scope, jump)
               variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: jump.span, name: NAME)

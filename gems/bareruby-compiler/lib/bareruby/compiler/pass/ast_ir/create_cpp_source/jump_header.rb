@@ -16,6 +16,11 @@ module BareRuby
               const bool* running;
             };
             inline Jump jump{};
+            struct Running {
+              bool* running;
+              explicit Running(bool* variable) : running(variable) { *running = true; }
+              ~Running() { *running = false; }
+            };
             }
           CPP
         end

@@ -490,5 +490,78 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("1002\n5\n71\n72\n73\n74\n") }
     end
+
+    context "with a jump to a call that may have ended" do
+      let(:program_text) { <<~RUBY }
+        def keep(&b)
+          $kept = b
+          0
+        end
+        def run(k)
+          keep { return 5 }
+          $kept.call if k == 1
+          6
+        end
+        show(run(1))
+        show(run(2))
+        begin
+          $kept.call
+        rescue LocalJumpError
+          show(1)
+        end
+        show(run(1))
+      RUBY
+
+      it { is_expected.to eq("5\n6\n1\n5\n") }
+    end
+
+    context "with break to a call that may have ended" do
+      let(:program_text) { <<~RUBY }
+        def hold(k, &b)
+          $kept = b
+          b.call(k) if k == 1
+          0
+        end
+        def run(k)
+          hold(k) { |x| break x + 20 }
+        end
+        show(run(1))
+        show(run(2))
+        begin
+          $kept.call(3)
+        rescue LocalJumpError
+          show(4)
+        end
+      RUBY
+
+      it { is_expected.to eq("21\n0\n4\n") }
+    end
+
+    context "with return that no call of its method can wait for" do
+      let(:program_text) { <<~RUBY }
+        def keep(&b)
+          $kept = b
+          0
+        end
+        def run = keep { return 5 }
+        run
+        $kept.call
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:45: unexpected return") }
+    end
+
+    context "with break that no call that takes its block can wait for" do
+      let(:program_text) { <<~RUBY }
+        def keep(&b)
+          $kept = b
+          0
+        end
+        keep { break }
+        $kept.call
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:45: break from proc-closure") }
+    end
   end
 end

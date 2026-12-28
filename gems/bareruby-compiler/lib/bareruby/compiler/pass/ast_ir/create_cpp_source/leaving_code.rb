@@ -27,6 +27,7 @@ module BareRuby
               collect_targets
               collect_calls
               follow_jumps
+              check_targets
             end
 
             def any? = @jumps.any?
@@ -68,11 +69,15 @@ module BareRuby
 
             def variable(target) = @variables.fetch(target)
 
+            # A block that may run after its target has ended reads the variable to know that.
+            def ending?(variable) = @ending.any? { it.equal?(variable) }
+
             private
 
             def collect_targets
               @variables = @jumps.to_h { [it.target, it.running_variable] }.compare_by_identity
               @numbers = @variables.keys.each.with_index(1).to_h.compare_by_identity
+              @ending = @jumps.reject { it.failures.after.terminal? }.map(&:running_variable).uniq(&:object_id)
             end
 
             def collect_calls
@@ -94,6 +99,17 @@ module BareRuby
             def passed_on(call)
               frame = frame(call)
               items(call).select { goes_on?(call, it) && !@leaving[frame].key?(it) }.map { [frame, it] }
+            end
+
+            # A jump always fails when no call that it can come out of is in the function of its target.
+            def check_targets
+              @jumps.each do |jump|
+                target = jump.target
+                next if @calls.any? { arrives?(it, target) && targets(it).include?(target) }
+
+                message = breaks?(target) ? "break from proc-closure" : "unexpected return"
+                raise Compiler::Error, "#{jump.span.path}:#{jump.span.start_line}: #{message}"
+              end
             end
 
             # The calls that pass a block to a method, under the variable for the block of the method.

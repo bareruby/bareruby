@@ -6986,6 +6986,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(nodes_of_kind(tree, :break).map { it.fetch(:fields).fetch(:running_variable) }).to eq([running]) }
       end
 
+      context "with a block that may run after the call that takes it" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}class LocalJumpError
+          end
+          def make
+            store { break }
+            nil
+          end
+          make
+          @block.call
+        RUBY
+
+        let(:steps) { nodes_of_kind(make, :statements).map { |node| children(node, :body).map { it.fetch(:kind) } } }
+
+        it { expect(steps).to include(%i[environment call]) }
+      end
+
       context "with a lambda that captures nothing" do
         let(:source) { <<~RUBY }
           #{closure_prelude}def make = -> { 1 }

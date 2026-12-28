@@ -1378,7 +1378,8 @@ module BareRuby
             end
 
             def opening_lines(terminal, indent)
-              [*region_lines(terminal, indent), *environments(terminal).flat_map { environment_lines(it, indent) }]
+              [*region_lines(terminal, indent),
+               *environments(terminal).flat_map { [*environment_lines(it, indent), *running_lines(it, indent)] }]
             end
 
             # The chain may run again with the same region, so the variables go back to nil. The variables that have a
@@ -1391,6 +1392,14 @@ module BareRuby
               variables = environment.variables.reject { unchanging?(it) || region?(it) }
               name_environment(environment, region, access, variables)
               ["#{object} = #{struct_type(environment_type(environment))}{}", *values].map { "#{indent}#{it};" }
+            end
+
+            # The place that a jump goes to runs until the scope of this C++ object ends.
+            def running_lines(environment, indent)
+              return [] unless jumps?
+
+              variables = environment.variables.select { @leaving_code.ending?(it) }
+              variables.map { "#{indent}::BareRuby::Running #{numbered("running")}{&#{@names.fetch(it)}};" }
             end
 
             def kept_values(environment)
@@ -1905,7 +1914,7 @@ module BareRuby
               destination = jump_value(node.target)
               held = crossing(node) ? held_destination(destination, node.value) : destination
               lines = held ? body_lines(node.value, held, indent) : effect_lines(node.value, indent)
-              [*lines, *gone_lines(node, held, indent)]
+              [*lines, *ended_target_lines(node, indent), *gone_lines(node, held, indent)]
             end
 
             def gone_lines(jump, held, indent)
@@ -1915,6 +1924,12 @@ module BareRuby
             end
 
             def running_code(jump) = "&#{@names.fetch(jump.running_variable)}"
+
+            def ended_target_lines(node, indent)
+              return [] unless @leaving_code.ending?(node.running_variable)
+
+              [check_line("!#{@names.fetch(node.running_variable)}", :LocalJumpError, indent, node)]
+            end
 
             def jump_value(target)
               type = @leaving_code.breaks?(target) ? expression_type(target.parent) : target.return_variable.type
