@@ -21,8 +21,14 @@ module BareRuby
             UNUSED_CHAINS = %i[predicate exceptions target variables ensure_clause ensure_clauses].freeze
             ELEMENT_CHAINS = %i[elements conditions rescue_clauses].freeze
 
+            CLASS_DEFINITIONS = [
+              Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode,
+              Compiler::ASTIR::BareRubyAST::SingletonClassNode
+            ].freeze
+
             MAIN = :main
             GLOBALS = :globals
+            OBJECT = :"#<Class:Object>"
 
             def self.reference?(type) = !type.nil? && !VALUE_TYPES.include?(type.to_s.delete_suffix("?"))
 
@@ -152,10 +158,11 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode,
                    Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode
                 [GLOBALS]
+              when Compiler::ASTIR::BareRubyAST::ConstantTargetNode
+                node.owners ? owner_classes(node) : assigned_classes(node)
               when Compiler::ASTIR::BareRubyAST::ClassVariableReadNode,
-                   Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode,
-                   Compiler::ASTIR::BareRubyAST::ConstantReadNode, Compiler::ASTIR::BareRubyAST::ConstantTargetNode
-                (node.owners || []).map { :"#<Class:#{it}>" }
+                   Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode, Compiler::ASTIR::BareRubyAST::ConstantReadNode
+                owner_classes(node)
               else []
               end
             end
@@ -174,6 +181,22 @@ module BareRuby
             end
 
             private
+
+            def owner_classes(node) = (node.owners || []).map { :"#<Class:#{it}>" }
+
+            # InferTypes gives no owners to a target that only writes, because the place of the target tells the class
+            # that keeps the constant.
+            def assigned_classes(target)
+              return receiver_classes(target.receiver) unless target.receiver.after.terminal?
+              return [OBJECT] if target.qualified
+
+              definition = target.parent
+              definition = definition.parent until definition.nil? || CLASS_DEFINITIONS.any? { definition.is_a?(it) }
+              [definition ? definition.body.after.variables.after.type : OBJECT]
+            end
+
+            # The value of a constant that can hold nil in place of its class has a ? at the end.
+            def receiver_classes(receiver) = last_value(receiver).map { it.to_s.delete_suffix("?").to_sym }
 
             def kept_contents(object)
               @kept[object] ||= kept_objects(fields(object).flat_map { contents(object, it) })

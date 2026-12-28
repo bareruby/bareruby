@@ -5892,6 +5892,39 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(children(holder, :base)).to match([include(fields: include(name: :$holder, type: :Holder?))]) }
       end
 
+      context "with an instance variable of an object that a constant refers to" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}HOLDER = Holder.new
+          while flag
+            HOLDER.rect.w
+            HOLDER.rect = Rect.new(1, 2)
+          end
+        RUBY
+
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(holders_of(site)).to eq([%i[HOLDER @rect]]) }
+      end
+
+      context "with constants of the same name in two classes" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}HOLDER = Holder.new
+          class Keeper
+            HOLDER ||= Holder.new
+            def holder = HOLDER
+          end
+          keeper = Keeper.new
+          while flag
+            HOLDER.rect.w
+            HOLDER.rect = Rect.new(1, 2)
+            keeper.holder.rect = HOLDER.rect
+          end
+        RUBY
+
+        let(:bases) { children(site, :region_holders).flat_map { children(it, :base) } }
+
+        it { expect(bases.map { it.fetch(:fields).fetch(:owners) }).to contain_exactly([:Object], [:Keeper]) }
+      end
+
       context "with a class variable" do
         let(:source) { <<~RUBY }
           #{keeping_prelude}class Keeper

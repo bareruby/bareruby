@@ -31,8 +31,8 @@ module BareRuby
               case name
               when /\A\$/ then [global_read(span, name), rest]
               when /\A@@/ then [class_variable_read(span, base, name), rest]
-              when /\A@/ then [constant_read(span, @references.class_constant(base)), path]
-              else [constant_read(span, @references.variable_node(base, name)), rest]
+              when /\A@/ then [class_read(span, base), path]
+              else [constant_read(span, base, name), rest]
               end
             end
 
@@ -56,10 +56,21 @@ module BareRuby
               read
             end
 
-            def constant_read(span, node)
+            def class_read(span, class_object)
+              constant = @references.class_constant(class_object)
+              owned_read(span, constant, constant.owners)
+            end
+
+            # A target that only writes has no owners, so the owner comes from the class that keeps the constant.
+            def constant_read(span, class_object, name)
+              owner = class_object[/\A#<Class:(.+)>\z/, 1].to_sym
+              owned_read(span, @references.variable_node(class_object, name), [owner])
+            end
+
+            def owned_read(span, node, owners)
               read = Compiler::ASTIR::BareRubyAST::ConstantReadNode.new(span:, name: node.name, qualified: false)
               read.type = node.type
-              read.owners = node.owners
+              read.owners = owners
               read
             end
           end
