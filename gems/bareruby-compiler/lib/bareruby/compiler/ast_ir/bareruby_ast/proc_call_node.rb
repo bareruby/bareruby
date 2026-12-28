@@ -20,6 +20,7 @@ module BareRuby
             @type = nil
             @sub_code_blocks = {
               arguments: SubCodeBlockTerminalNode.new(self, :arguments),
+              block: SubCodeBlockTerminalNode.new(self, :block),
               region_arguments: SubCodeBlockTerminalNode.new(self, :region_arguments),
               region_holders: SubCodeBlockTerminalNode.new(self, :region_holders),
               failures: SubCodeBlockTerminalNode.new(self, :failures)
@@ -27,12 +28,13 @@ module BareRuby
           end
 
           def arguments = @sub_code_blocks[:arguments]
+          def block = @sub_code_blocks[:block]
           def region_arguments = @sub_code_blocks[:region_arguments]
           def region_holders = @sub_code_blocks[:region_holders]
           def failures = @sub_code_blocks[:failures]
 
           def deconstruct_keys(_keys)
-            { span:, arguments:, region_arguments:, region_holders:, failures:, forwarding:, callees:,
+            { span:, arguments:, block:, region_arguments:, region_holders:, failures:, forwarding:, callees:,
               received_region:, type: }
           end
 

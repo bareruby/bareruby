@@ -185,6 +185,7 @@ module BareRuby
                   forwarding = (arguments in Prism::ArgumentsNode[arguments: [*, Prism::ForwardingArgumentsNode]])
                   proc_call = Compiler::ASTIR::BareRubyAST::ProcCallNode.new(span:, forwarding:)
                   arguments(arguments).each { proc_call.arguments.insert_before(it) }
+                  proc_call.block.insert_before(node(arguments.arguments.last)) if forwarding
                   proc_call
                 in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name: :raise_exception,
                                    arguments:]

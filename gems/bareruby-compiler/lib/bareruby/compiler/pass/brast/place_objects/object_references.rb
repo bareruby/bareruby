@@ -271,7 +271,10 @@ module BareRuby
                 bodies.each { refer(it.after.variables.after, last_value(node.body)) }
               when Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode
                 values = nodes(node.arguments).flat_map { last_value(it.value) }
-                (node.callees || []).each { |literal| parameters(literal).each { refer(it, values) } }
+                (node.callees || []).each do |literal|
+                  parameters(literal).each { refer(it, values) }
+                  give_block(node, literal)
+                end
               when Compiler::ASTIR::BareRubyAST::RescueNode
                 refer(node.variable, raised_objects) if node.variable
               end

@@ -1074,6 +1074,20 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_text) }
       end
 
+      context "with yields to blocks that take a block parameter" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}def inlined = yield(1)
+          def kept(&b) = yield(2)
+          def array = yield([3, 4])
+          show(inlined { |x, &b| b ? 100 : x })
+          show(kept { |x, &b| b ? 100 : x })
+          show(kept(&->(x, &b) { b ? 100 : x + 10 }))
+          show(array { |x, y, &b| b ? 100 : x + y })
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n2\n12\n7\n") }
+      end
+
       context "with yields to a block that may be nil or require a keyword" do
         let(:source) { <<~RUBY }
           #{block_prelude}module Kernel
