@@ -16,7 +16,7 @@ module BareRuby
 
             STORAGES = [AST::GlobalVariableTargetNode, AST::ClassVariableTargetNode, AST::ConstantTargetNode].freeze
 
-            LITERALS = [AST::ArrayNode, AST::RangeNode].freeze
+            ARRAY_AND_RANGE_LITERALS = [AST::ArrayNode, AST::RangeNode].freeze
 
             # The type of each instance variable, found by the type of its object and its name, and the type of each
             # captured variable, found by the type of its environment and the variable.
@@ -107,7 +107,7 @@ module BareRuby
 
             def holder_type(store)
               case store
-              when *LITERALS then store.type
+              when *ARRAY_AND_RANGE_LITERALS then store.type
               when AST::EnvironmentNode then environment_type(store)
               else self_type(store)
               end

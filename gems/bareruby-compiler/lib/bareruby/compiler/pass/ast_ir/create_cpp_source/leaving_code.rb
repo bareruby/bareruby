@@ -12,7 +12,7 @@ module BareRuby
           # the jumps of the block until a call tells which block it passes. Without that, a return in one block would
           # add checks to the calls that pass other blocks.
           class LeavingCode # rubocop:disable Metrics/ClassLength -- one class follows the jumps through the calls
-            FRAMES = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode, AST::ProgramNode].freeze
+            FRAMES_AND_PROGRAMS = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode, AST::ProgramNode].freeze
 
             def initialize(root, reachable_code)
               @nodes = descendants(root).select { reachable_code.visited?(it) }
@@ -198,7 +198,7 @@ module BareRuby
               block_variable(method) if method
             end
 
-            def frame(node) = enclosing(node, FRAMES)
+            def frame(node) = enclosing(node, FRAMES_AND_PROGRAMS)
 
             def enclosing(node, classes)
               node.each_ancestor.find { |ancestor| classes.any? { ancestor.is_a?(it) } }
