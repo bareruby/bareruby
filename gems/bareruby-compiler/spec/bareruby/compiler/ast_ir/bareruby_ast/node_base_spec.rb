@@ -110,6 +110,35 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     end
   end
 
+  describe "#inside?" do
+    subject { second_node.inside?(ancestor) }
+
+    let(:child_terminal_node) { BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode.new(first_node, :body) }
+
+    before do
+      [first_node, third_node].each { terminal_node.insert_before(it) }
+      child_terminal_node.insert_before(second_node)
+    end
+
+    context "with the node itself" do
+      let(:ancestor) { second_node }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with the parent of its parent" do
+      let(:ancestor) { parent }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a node beside its parent" do
+      let(:ancestor) { third_node }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
   describe "#insert_after" do
     context "when the receiver is the terminal node of an empty sub code block" do
       before { terminal_node.insert_after(new_node) }

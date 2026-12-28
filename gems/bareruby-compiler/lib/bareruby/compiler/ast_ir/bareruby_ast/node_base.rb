@@ -33,6 +33,8 @@ module BareRuby
             self
           end
 
+          def inside?(ancestor) = equal?(ancestor) || each_ancestor.any? { it.equal?(ancestor) }
+
           def replace(replacement)
             insert_before(replacement)
             detach
