@@ -314,5 +314,36 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("1\n2\n3\n") }
     end
+
+    context "with lambdas in a list that each replace the object of their own variable" do
+      let(:program_text) { <<~RUBY }
+        def cell(value)
+          node = Node.new(value)
+          ->(other) {
+            old = node.value
+            node = Node.new(other)
+            old
+          }
+        end
+        top = nil
+        i = 1
+        while i < 5
+          button = Button.new(i, top)
+          button.action = cell(i)
+          top = button
+          i += 1
+        end
+        button = top
+        while button
+          action = button.action
+          id = button.id
+          action.call(id + 4) if action && id
+          button = button.below
+        end
+        show_actions(top)
+      RUBY
+
+      it { is_expected.to eq("8\n7\n6\n5\n") }
+    end
   end
 end

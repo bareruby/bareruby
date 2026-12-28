@@ -1154,8 +1154,7 @@ module BareRuby
                 find_passed_regions
                 repeated = repeated_regions
                 repeated.each { repeat_region(it) }
-                found = find_holders
-                break if found.empty? && repeated.empty?
+                break if [repeated, find_holders, find_moved_captures].all?(&:empty?)
               end
             end
 
@@ -1184,6 +1183,33 @@ module BareRuby
               found = (@calls - @unbounded.keys).to_h { [it, holders(it)] }.compare_by_identity
               found.select! { |call, holders| holders.nil? || holders.size > @holders.fetch(call, []).size }
               found.each { |call, holders| holders ? @holders[call] = holders : @unbounded[call] = true }
+            end
+
+            # An environment keeps its pointer to a region outside its literal when a caller moves the environment, and
+            # the caller uses that region again. So the literal creates the object in its own frame and moves it.
+            def find_moved_captures
+              found = @calls.flat_map { |call| moved_captures(call).map { [call, it] } }
+              found.each { |call, parameter| (@repeated[call] ||= {}.compare_by_identity)[parameter] = true }
+            end
+
+            def moved_captures(call)
+              captured = @passed.fetch(call, {}).select do |parameter, _regions|
+                crossed_literals(call, parameter, region_flow(call, parameter)).any?
+              end
+              captured.select { |_, regions| regions.any? { moved_by_caller?(it, {}.compare_by_identity) } }.keys
+            end
+
+            # Whether a caller that passes the region, or a caller of that one, moves the object out of it.
+            def moved_by_caller?(region, visited)
+              return false if visited.key?(region)
+
+              visited[region] = true
+              method = @takers.fetch(region)
+              @calls.any? do |call|
+                next false unless methods_called(call).any? { it.equal?(method) }
+
+                moved_region?(call, region) || @passed.dig(call, region).to_a.any? { moved_by_caller?(it, visited) }
+              end
             end
 
             def moved_region?(call, parameter) = @unbounded.key?(call) || @repeated.dig(call, parameter)
