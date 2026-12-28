@@ -24,7 +24,7 @@ module BareRuby
               @returning = {}.compare_by_identity
               @runs = {}.compare_by_identity
               @captured = {}.compare_by_identity
-              @clauses = {}.compare_by_identity
+              @scopes = {}.compare_by_identity
               @assigned_in_literals = {}.compare_by_identity
               step
               frame.sub_code_blocks.each_value { chain(it) }
@@ -43,15 +43,19 @@ module BareRuby
               read?(@runs.fetch(node).flat_map { steps_after(it, @started.fetch(node)) }, variable)
             end
 
+            # Whether a run of a loop or of the statements of a begin can come after the node.
+            def runs_after?(loop_node, node)
+              later = steps_from(@following.fetch(@evaluated.fetch(node)))
+              @runs.fetch(loop_node).any? { |run| run.any? { later.key?(it) } }
+            end
+
             # A loop that every run leaves and a begin without retry never start again.
             def starts_again?(node) = @returning.fetch(node).any? { reachable_steps.key?(it) }
 
             private
 
-            # A block or a lambda can run at any time, so a variable that it reads can always be read later. The same
-            # goes for a variable outside the frame. The variable of a rescue clause ends with the clause.
             def read?(steps, variable)
-              return true if always_read?(variable)
+              return in_scope?(steps, variable) if @captured.key?(variable) || !inside?(variable)
 
               visited = {}
               until steps.empty?
@@ -59,19 +63,19 @@ module BareRuby
                 next if visited.key?(current)
 
                 visited[current] = true
-                return true if reads?(current, variable)
+                return true if @read[current].equal?(variable)
 
                 steps += @following.fetch(current) unless @written[current].equal?(variable)
               end
               false
             end
 
-            def always_read?(variable)
-              !inside?(variable) || (@captured.key?(variable) && !@clauses.key?(variable))
-            end
-
-            def reads?(step, variable)
-              @read[step].equal?(variable) || (@captured.key?(variable) && @clauses.fetch(variable).cover?(step))
+            # A block or a lambda can run at any time, so a variable that it reads can be read at every step of the
+            # scope of the variable. What keeps the block or the lambda after the scope has a variable of its own. A
+            # variable outside the frame and a captured variable of the whole frame have no scope here.
+            def in_scope?(steps, variable)
+              scope = @scopes[variable]
+              scope.nil? || steps.any? { scope.cover?(it) }
             end
 
             def inside?(variable)
@@ -85,17 +89,18 @@ module BareRuby
               following.select { it == start || !run.cover?(it) }
             end
 
-            def reachable_steps
-              @reachable_steps ||= {}.tap do |visited|
-                steps = [0]
-                until steps.empty?
-                  current = steps.shift
-                  next if visited.key?(current)
+            def reachable_steps = @reachable_steps ||= steps_from([0])
 
-                  visited[current] = true
-                  steps.concat(@following.fetch(current))
-                end
+            def steps_from(steps)
+              visited = {}
+              until steps.empty?
+                current, *steps = steps
+                next if visited.key?(current)
+
+                visited[current] = true
+                steps += @following.fetch(current)
               end
+              visited
             end
 
             def step
@@ -163,6 +168,7 @@ module BareRuby
                 loop_paths(node)
               when Compiler::ASTIR::BareRubyAST::ForNode then for_paths(node)
               when Compiler::ASTIR::BareRubyAST::BeginNode then begin_paths(node)
+              when Compiler::ASTIR::BareRubyAST::StatementsNode then statements_paths(node)
               when Compiler::ASTIR::BareRubyAST::RescueModifierNode
                 interrupted = interrupted_steps { chain(node.expression) }
                 branches([node.rescue_expression], from: interrupted) { chain(it) }
@@ -255,6 +261,22 @@ module BareRuby
               steps.each { @following.fetch(it) << @started.fetch(node) }
             end
 
+            # Every run of the statements of an expanded call makes the environment of its own variables.
+            def statements_paths(node)
+              nodes(node.body).each do |statement|
+                evaluate(statement)
+                start_scopes(statement.variables) if statement.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
+              end
+              environments = nodes(node.body).grep(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
+              end_scopes(environments.flat_map(&:variables))
+            end
+
+            def start_scopes(variables) = variables.each { @scopes[it] = (@following.size..) }
+
+            def end_scopes(variables)
+              variables.each { @scopes[it] = @scopes.fetch(it).begin...@following.size }
+            end
+
             # An exception can leave the statements at any step.
             def interrupted_steps
               before = @arriving
@@ -292,16 +314,12 @@ module BareRuby
                 chain(clause.statements)
               end
               ensure_paths(nodes(clause.ensure_clauses), steps, jumps)
-              release_exception(clause.variable) if clause.variable
+              end_scopes([clause.variable]) if clause.variable
             end
 
             def take_exception(variable)
               @written[step] = variable
-              @clauses[variable] = (@following.size..)
-            end
-
-            def release_exception(variable)
-              @clauses[variable] = @clauses.fetch(variable).begin...@following.size
+              start_scopes([variable])
             end
 
             # Every way out of the statements evaluates one of the clauses and goes on where it would go without them.
