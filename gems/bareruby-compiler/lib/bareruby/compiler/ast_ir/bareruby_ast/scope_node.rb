@@ -19,6 +19,11 @@ module BareRuby
           def variables = @sub_code_blocks[:variables]
           def body = @sub_code_blocks[:body]
 
+          def self_variable
+            variable = variables.first
+            variable if variable in { name: :self }
+          end
+
           def deconstruct_keys(_keys) = { span:, variables:, body: }
         end
       end
