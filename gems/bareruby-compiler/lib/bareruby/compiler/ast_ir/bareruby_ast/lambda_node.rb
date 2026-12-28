@@ -36,6 +36,7 @@ module BareRuby
           def body_scope = body.after
 
           def frame? = true
+          def block_literal? = true
 
           def deconstruct_keys(_keys)
             {

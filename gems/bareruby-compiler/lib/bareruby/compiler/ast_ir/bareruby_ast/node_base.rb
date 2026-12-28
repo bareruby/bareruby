@@ -20,6 +20,7 @@ module BareRuby
           def loop? = false
           def class_definition? = false
           def frame? = false
+          def block_literal? = false
 
           def each_descendant(&)
             return to_enum(:each_descendant) unless block_given?
