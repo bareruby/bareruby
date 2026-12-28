@@ -69,15 +69,7 @@ module BareRuby
               (own in { name: :self }) ? [own, *variables] : variables
             end
 
-            def parameter_variables(terminal)
-              variables = []
-              parameter = terminal.after
-              until parameter.terminal?
-                variables << parameter.variable
-                parameter = parameter.after
-              end
-              variables
-            end
+            def parameter_variables(terminal) = terminal.map(&:variable)
           end
         end
       end

@@ -36,13 +36,7 @@ module BareRuby
             def collect(node, frame)
               add(node, frame)
               frame = node if frame?(node)
-              node.sub_code_blocks.each_value do |terminal|
-                child = terminal.after
-                until child.terminal?
-                  collect(child, frame)
-                  child = child.after
-                end
-              end
+              node.sub_code_blocks.each_value { |terminal| terminal.each { collect(it, frame) } }
             end
 
             def add(node, frame)

@@ -172,15 +172,7 @@ module BareRuby
             def variables_read(node)
               return [node.variable] if node.is_a?(AST::LocalVariableReadNode)
 
-              node.sub_code_blocks.values.flat_map do |terminal|
-                variables = []
-                child = terminal.after
-                until child.terminal?
-                  variables.concat(variables_read(child))
-                  child = child.after
-                end
-                variables
-              end
+              node.sub_code_blocks.values.flat_map { |terminal| terminal.flat_map { variables_read(it) } }
             end
 
             def writes?(node, variable)

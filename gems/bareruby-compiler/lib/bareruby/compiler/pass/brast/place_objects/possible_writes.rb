@@ -38,11 +38,7 @@ module BareRuby
               write(node, created)
               called(node).each { enter(it, creates?(node, created)) }
               node.sub_code_blocks.each_value do |terminal|
-                child = terminal.after
-                until child.terminal?
-                  collect(child, created) unless child.is_a?(AST::MethodDefinitionNode)
-                  child = child.after
-                end
+                terminal.each { collect(it, created) unless it.is_a?(AST::MethodDefinitionNode) }
               end
             end
 

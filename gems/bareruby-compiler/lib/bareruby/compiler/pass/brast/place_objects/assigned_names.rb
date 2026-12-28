@@ -25,11 +25,7 @@ module BareRuby
               names[name] = true if name
               called(node).each { enter(it, names, visited) } unless visited.key?(node)
               node.sub_code_blocks.each_value do |terminal|
-                child = terminal.after
-                until child.terminal?
-                  collect(child, names, visited) unless child.is_a?(AST::MethodDefinitionNode)
-                  child = child.after
-                end
+                terminal.each { collect(it, names, visited) unless it.is_a?(AST::MethodDefinitionNode) }
               end
             end
 

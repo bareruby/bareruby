@@ -65,15 +65,7 @@ module BareRuby
               (0...arrays.map { length(it) }.max).to_a
             end
 
-            def length(array)
-              count = 0
-              element = array.elements.after
-              until element.terminal?
-                count += 1
-                element = element.after
-              end
-              count
-            end
+            def length(array) = array.elements.count
           end
         end
       end

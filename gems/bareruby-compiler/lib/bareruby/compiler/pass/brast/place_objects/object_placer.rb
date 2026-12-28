@@ -199,13 +199,7 @@ module BareRuby
                 @sources << node
                 add_literal_region(node, :String)
               end
-              node.sub_code_blocks.each_value do |terminal|
-                child = terminal.after
-                until child.terminal?
-                  collect(child)
-                  child = child.after
-                end
-              end
+              node.sub_code_blocks.each_value { |terminal| terminal.each { collect(it) } }
             end
 
             def literal?(node)
@@ -284,15 +278,7 @@ module BareRuby
             end
 
             def parameter_variables(method)
-              variables = []
-              [method.positional_parameters, method.keyword_parameters].each do |terminal|
-                parameter = terminal.after
-                until parameter.terminal?
-                  variables << parameter.variable
-                  parameter = parameter.after
-                end
-              end
-              variables
+              [method.positional_parameters, method.keyword_parameters].flat_map { it.map(&:variable) }
             end
 
             # The first search follows a block or a lambda only where it goes itself. The second one also follows it to
@@ -985,14 +971,10 @@ module BareRuby
               # An interpolated string calls to_s without arguments, and a FailureNode takes none.
               return [] unless call.sub_code_blocks.key?(:arguments)
 
-              values = []
-              argument = call.arguments.after
-              until argument.terminal?
-                values << argument.value.before if literal?(method) || !method.equal?(call.callee) ||
-                                                   argument.parameter.equal?(variable)
-                argument = argument.after
+              taking = call.arguments.select do |argument|
+                literal?(method) || !method.equal?(call.callee) || argument.parameter.equal?(variable)
               end
-              values
+              taking.map { it.value.before }
             end
 
             def block_values(call)
@@ -1038,13 +1020,7 @@ module BareRuby
               return [] unless begin_node.is_a?(AST::BeginNode)
               return [] unless node.sub_code_block_name == :statements
 
-              clauses = []
-              clause = begin_node.rescue_clauses.after
-              until clause.terminal?
-                clauses << clause if clause.exception_class && [nil, clause.exception_class].include?(type)
-                clause = clause.after
-              end
-              clauses
+              begin_node.rescue_clauses.select { it.exception_class && [nil, it.exception_class].include?(type) }
             end
 
             def leaves_frame?(node)
