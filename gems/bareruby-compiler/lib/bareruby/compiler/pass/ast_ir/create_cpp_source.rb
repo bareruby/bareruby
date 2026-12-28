@@ -2,6 +2,8 @@
 
 require_relative "create_cpp_source/array_header"
 require_relative "create_cpp_source/exception_header"
+require_relative "create_cpp_source/jump_header"
+require_relative "create_cpp_source/leaving_code"
 require_relative "create_cpp_source/main_source_writer"
 require_relative "create_cpp_source/moving_header"
 require_relative "create_cpp_source/native_headers"
@@ -79,6 +81,7 @@ module BareRuby
               "string.hpp" => (format(STRING_HEADER, string_parts(object_moves)) if writer.strings?),
               "symbol_table.hpp" => (SYMBOL_TABLE_HEADER if writer.symbols?),
               "proc.hpp" => (PROC_HEADER if writer.procs?),
+              "jump.hpp" => (JUMP_HEADER if writer.jumps?),
               "moving.hpp" => (moving_header(object_moves, raising) if object_moves.any?) }.compact
           end
 

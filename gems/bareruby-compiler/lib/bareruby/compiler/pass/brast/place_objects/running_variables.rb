@@ -1,0 +1,71 @@
+# frozen_string_literal: true
+
+require_relative "../../../ast_ir/bareruby_ast"
+
+module BareRuby
+  module Compiler
+    module Pass
+      module BRAST
+        class PlaceObjects
+          # Gives each return and each break that leaves a block a variable of the place that it goes to. The block
+          # captures the variable, whose address tells one run of that place from another.
+          class RunningVariables
+            NAME = :running
+            FRAMES = [
+              Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
+              Compiler::ASTIR::BareRubyAST::LambdaNode
+            ].freeze
+
+            def initialize(root)
+              @root = root
+              @variables = {}.compare_by_identity
+            end
+
+            def add
+              jumps(@root).each { it.running_variable = variable(it) if leaves_block?(it) }
+              self
+            end
+
+            private
+
+            def jumps(node)
+              nodes = node.sub_code_blocks.each_value.flat_map { chain(it) }
+              [*nodes.grep(Compiler::ASTIR::BareRubyAST::ReturnNode), *nodes.flat_map { jumps(it) }]
+            end
+
+            def leaves_block?(jump)
+              frame = frame(jump.parent)
+              frame.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && ![nil, frame].include?(jump.target)
+            end
+
+            def variable(jump)
+              @variables[jump.target] ||= add_variable(jump.target.body.after, jump)
+            end
+
+            def add_variable(scope, jump)
+              variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: jump.span, name: NAME)
+              variable.type = :Bool
+              scope.variables.insert_before(variable)
+              variable
+            end
+
+            def frame(node)
+              node = node.parent until node.nil? || FRAMES.any? { node.is_a?(it) }
+              node
+            end
+
+            def chain(terminal)
+              nodes = []
+              node = terminal.after
+              until node.terminal?
+                nodes << node
+                node = node.after
+              end
+              nodes
+            end
+          end
+        end
+      end
+    end
+  end
+end

@@ -97,5 +97,49 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("99\n5\n99\n6\n") }
     end
+
+    context "with return in a block that a method yields to" do
+      let(:program_text) { <<~RUBY }
+        def find(k)
+          twice(1) { |x| return x + 10 if x == k; show(x) }
+          0
+        end
+        show(find(1))
+        show(find(2))
+        show(find(3))
+      RUBY
+
+      it { is_expected.to eq("11\n1\n12\n1\n2\n0\n") }
+    end
+
+    context "with return without a value in a block" do
+      let(:program_text) { <<~RUBY }
+        def visit(k)
+          twice(1) { |x| return if x == k; show(x) }
+          show(9)
+        end
+        visit(2)
+        visit(3)
+      RUBY
+
+      it { is_expected.to eq("1\n1\n2\n9\n") }
+    end
+
+    context "with return in a block inside a lambda" do
+      let(:program_text) { <<~RUBY }
+        def run
+          f = lambda do |k|
+            twice(1) { |x| return x + 10 if x == k }
+            0
+          end
+          show(f.call(2))
+          show(f.call(5))
+          7
+        end
+        show(run)
+      RUBY
+
+      it { is_expected.to eq("12\n0\n7\n") }
+    end
   end
 end

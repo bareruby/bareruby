@@ -100,6 +100,8 @@ module BareRuby
               @native_headers = native_headers
               @object_moves = object_moves
               @raising_code = raising_code
+              @leaving_code = LeavingCode.new(root, reachable_code)
+              @jump_values = {}
               @program = nil
               @names = {}.compare_by_identity
               @members = {}.compare_by_identity
@@ -144,6 +146,8 @@ module BareRuby
             end
 
             def procs? = @literals.any?
+
+            def jumps? = @leaving_code.any?
 
             # The functions written by hand read and write the data members of these structs.
             def objects_header
@@ -272,7 +276,7 @@ module BareRuby
 
             def optional_headers
               headers = { "array.hpp" => arrays?, "string.hpp" => strings?, "symbol_table.hpp" => symbols?,
-                          "proc.hpp" => procs?, "moving.hpp" => @object_moves.any? }
+                          "proc.hpp" => procs?, "moving.hpp" => @object_moves.any?, "jump.hpp" => jumps? }
               headers.select { |_name, used| used }.keys
             end
 
@@ -378,10 +382,18 @@ module BareRuby
               functions = named_functions
               blocks = named_block_functions
               add_storages
-              lines = [*struct_lines, *storage_lines, *visit_lines]
+              lines = [*struct_lines, *storage_lines, *jump_value_lines_of_program, *visit_lines]
               lines.concat(callable_lines(failures, functions, blocks))
               qualify_storages
               ["namespace BareRuby::aot {", *lines, "}", *holder_lines]
+            end
+
+            # A jump waits for its target here, and only one jump waits at a time.
+            def jump_value_lines_of_program
+              return [] unless jumps?
+
+              values = @leaving_code.all_targets.filter_map { jump_value(it) }.uniq
+              values.map { |_, name, type| declaration(name.delete_prefix("::BareRuby::aot::"), type) }
             end
 
             def holder_lines
@@ -823,7 +835,7 @@ module BareRuby
             def parameter_variables(method) = bound_variables(method).reject { valueless?(it.type) }
 
             def function_header(method, parameters, name = @names.fetch(method))
-              attribute = "[[noreturn]] " if method.return_variable.type == :never
+              attribute = "[[noreturn]] " if method.return_variable.type == :never && !@leaving_code.left?(method)
               "#{attribute}#{return_type(method)} #{name}(#{parameters.join(", ")})"
             end
 
@@ -1451,6 +1463,7 @@ module BareRuby
 
             # A return at the top level ends only its file, so a C++ return, which would end the program, does not fit.
             def return_lines(node, indent)
+              return departing_lines(node, indent) if @leaving_code.leaves?(node)
               return program_return_lines(node, indent) unless node.target
 
               destination = jump_destination(node)
@@ -1536,7 +1549,8 @@ module BareRuby
 
             def initialize_lines(node, codes, indent)
               call = ["#{indent}#{initialize_code(node, codes)};"]
-              @object_moves.receives?(node) ? received_lines(node, call, [], indent) : call
+              call = received_lines(node, call, [], indent) if @object_moves.receives?(node)
+              call
             end
 
             # A region outside the exception area may still hold the exception that the same code created before.
@@ -1880,7 +1894,69 @@ module BareRuby
               ["#{indent}if (#{condition}) {", *lines, "#{indent}}"]
             end
 
+            # The jump goes to another function, so the value waits outside of the functions that return on the way.
+            def departing_lines(node, indent)
+              return effect_lines(node.value, indent) unless completes?(node.value)
+
+              destination = jump_value(node.target)
+              lines = destination ? body_lines(node.value, destination, indent) : effect_lines(node.value, indent)
+              [*lines, *departure_lines(node, destination, indent)]
+            end
+
+            def jump_value(target)
+              type = target.return_variable.type
+              return if type.nil? || valueless?(type)
+
+              [:assign, @jump_values[type] ||= "::BareRuby::aot::#{numbered("jump_value")}", type]
+            end
+
+            def departure_lines(jump, held, indent)
+              number = @leaving_code.number(jump.target)
+              ["#{indent}::BareRuby::jump = {#{number}};", *passing_lines(held, indent)]
+            end
+
+            # The function returns without a value of its own, and its caller goes on with the jump.
+            def passing_lines(held, indent)
+              area = @areas.first
+              type = @function.return_variable.type
+              [*returned_move_lines(held, indent), *(top_line(area, indent) if area),
+               "#{indent}return#{" {}" unless type.nil? || valueless?(type)};"]
+            end
+
+            # The lines after a call that a jump out of a block may end. The targets with the same lines share a branch.
+            # rubocop:disable-next Metrics/AbcSize -- one method writes the branches from the first to the last
+            def jumped_lines(node, indent)
+              ways = @leaving_code.targets(node).group_by { left_target_lines(it, "#{indent}  ") }
+              *others, last = ways.keys
+              # A call that never returns by itself always ends with a jump.
+              always = any_kind?(node, CALLS) && expression_type(node) == :never
+              return last.map { it.delete_prefix("  ") } if always && others.empty?
+
+              lines = others.flat_map { ["} else if (#{jump_test(ways.fetch(it))}) {", *it] }
+              lines += [always ? "} else {" : "} else if (::BareRuby::jump.target != 0) {", *last, "#{indent}}"]
+              ["#{indent}#{lines.first.delete_prefix("} else ")}", *lines.drop(1).map { it.sub(/\A}/, "#{indent}}") }]
+            end
+
+            def jump_test(targets)
+              targets.map { "::BareRuby::jump.target == #{@leaving_code.number(it)}" }.join(" || ")
+            end
+
+            def left_target_lines(target, indent)
+              value = jump_value(target)
+              target.equal?(@function) ? ended_function_lines(value, indent) : passing_lines(value, indent)
+            end
+
+            def ended_function_lines(value, indent)
+              area = @areas.first
+              top = area ? [top_line(area, indent)] : []
+              destination = return_destination(@function) || %i[return nil]
+              ["#{indent}::BareRuby::jump = {};", *returned_move_lines(value, indent), *top,
+               *held_value_lines(value, destination, indent)]
+            end
+
             def jump_lines(node, indent)
+              return departing_lines(node, indent) if @leaving_code.leaves?(node)
+
               destination = jump_destination(node)
               return ensured_jump_lines(node, destination, indent) if crossing(node)
 
@@ -2907,7 +2983,7 @@ module BareRuby
 
               lines, code = lowered_path(node, path, codes, indent, value_used: !destination.nil?)
               type = path_type(node, path)
-              lines, code = received(node, (type if destination), [lines, code], indent) if receiving?(node)
+              lines, code = finished(node, (type if destination), [lines, code], indent)
               [*lines, *value_lines(code, type, destination, indent)]
             end
 
@@ -3512,8 +3588,26 @@ module BareRuby
 
             def lowered_call(node, indent, value_used:)
               lowered = lowered_invocation(node, indent, value_used:)
-              receiving?(node) ? received(node, (expression_type(node) if value_used), lowered, indent) : lowered
+              finished(node, (expression_type(node) if value_used), lowered, indent)
             end
+
+            # Takes what the callee left before the next line runs.
+            def finished(node, type, lowered, indent)
+              return receiving?(node) ? received(node, type, lowered, indent) : lowered unless left?(node)
+
+              lines, code =
+                receiving?(node) ? received(node, type, lowered, indent) : called(node, type, lowered, indent)
+              [[*lines, *jumped_lines(node, indent)], (code if @reachable_code.completes?(node))]
+            end
+
+            def called(node, type, (lines, code), indent)
+              return [lines, code] if node.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
+
+              name = temporary([], type, "called") unless valueless?(type)
+              [[*lines, *code_lines([name, code].compact.join(" = "), indent)], name]
+            end
+
+            def left?(node) = @leaving_code.targets(node).any?
 
             # The objects that the callee moved are on the reverse stack until the caller gives them room, so nothing
             # runs between the call and that.
