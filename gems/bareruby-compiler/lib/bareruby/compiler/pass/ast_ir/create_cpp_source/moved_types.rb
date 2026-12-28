@@ -1,0 +1,93 @@
+# frozen_string_literal: true
+
+require_relative "cpp_types"
+
+module BareRuby
+  module Compiler
+    module Pass
+      module ASTIR
+        class CreateCppSource
+          # MovedTypes tells the types of the objects that move and of the objects that lead to them.
+          class MovedTypes
+            include CppTypes
+
+            INSTANCE_VARIABLES = [
+              Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
+              Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
+            ].freeze
+
+            LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
+
+            # The type of each instance variable, found by the type of its object and its name.
+            attr_reader :member_types
+
+            # The types of the objects that the program lists while it runs, since they take an object that moves.
+            attr_reader :holders
+
+            def initialize(nodes, moves, stores)
+              @nodes = nodes
+              @member_types = types_of_members
+              @moved_types = moves.filter_map { it.region.type }.map { non_nil_type(it) }.uniq
+              @types = holding_types(@moved_types)
+              @holders = holder_types(stores)
+            end
+
+            def any? = @types.any?
+
+            # An object of this type may leave the region where the program made it.
+            def moved?(type) = @moved_types.include?(type)
+
+            # A move visits the objects of these types, since they are moved or lead to an object that is.
+            def movable?(type) = !type.nil? && leads_to?(type, @types)
+
+            def holder?(type) = !type.nil? && @holders.include?(non_nil_type(type))
+
+            def arrays?
+              types = @nodes.filter_map { it.type if it.respond_to?(:type) }.uniq
+              types.any? { array?(it) && movable?(it) }
+            end
+
+            private
+
+            def holder_types(stores)
+              types = stores.map { |node| LITERALS.any? { node.is_a?(it) } ? node.type : self_type(node) }
+              types.map { non_nil_type(it) }.uniq.reject { class_value?(it) }.select { movable?(it) }
+            end
+
+            def types_of_members
+              variables = @nodes.select { |node| node.type if INSTANCE_VARIABLES.any? { node.is_a?(it) } }
+              variables.to_h { [[self_type(it), it.name], it.type] }
+            end
+
+            def self_type(node)
+              parent = node.parent
+              scope = parent.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) ? parent.body.after : parent
+              return self_type(parent) unless scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
+
+              case scope.variables.after
+              in { name: :self, type: } then type
+              else self_type(parent)
+              end
+            end
+
+            def holding_types(types)
+              holders = @member_types.filter_map { |(holder, _name), type| holder if leads_to?(type, types) }
+              (holders - types).empty? ? types : holding_types(types | holders)
+            end
+
+            def leads_to?(type, types)
+              type = non_nil_type(type)
+              types.include?(type) || part_types(type).any? { leads_to?(it, types) }
+            end
+
+            def part_types(type)
+              return [element_type(type)] if array?(type)
+
+              range?(type) ? end_types(type) : []
+            end
+          end
+        end
+      end
+    end
+  end
+end

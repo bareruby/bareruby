@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "cpp_types"
+require_relative "moved_types"
 
 module BareRuby
   module Compiler
@@ -9,14 +9,7 @@ module BareRuby
         class CreateCppSource
           # ObjectMoves tells which calls choose one of several regions for the objects that they create, and which
           # objects a method or a loop moves out of its regions.
-          class ObjectMoves # rubocop:disable Metrics/ClassLength -- one class tells everything about the moves
-            include CppTypes
-
-            INSTANCE_VARIABLES = [
-              Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
-              Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
-            ].freeze
-
+          class ObjectMoves
             RECEIVERS = [
               Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
               Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode,
@@ -38,25 +31,14 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode
             ].freeze
 
-            LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
-
             BLOCK_CALLS = [Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode].freeze
-
-            # The type of each instance variable, found by the type of its object and its name.
-            attr_reader :member_types
-
-            # The types of the objects that the program lists while it runs, since they take an object that moves.
-            attr_reader :holders
 
             def initialize(root)
               @nodes = descendants(root)
-              @member_types = types_of_members
               @moves = @nodes.grep(Compiler::ASTIR::BareRubyAST::MovedRegionNode)
               @retried = retried_begins
               @rooms = rooms.to_h { [it, true] }.compare_by_identity
-              @moved_types = @moves.filter_map { it.region.type }.map { non_nil_type(it) }.uniq
-              @types = holding_types(@moved_types)
-              @holders = holder_types
+              @types = MovedTypes.new(@nodes, @moves, stores)
             end
 
             def any?
@@ -65,16 +47,17 @@ module BareRuby
               @nodes.grep(Compiler::ASTIR::BareRubyAST::InterpolatedStringNode).any? { made_again?(it) }
             end
 
-            # An object of this type may leave the region where the program made it.
-            def moved?(type) = @moved_types.include?(type)
+            def member_types = @types.member_types
 
-            # A move visits the objects of these types, since they are moved or lead to an object that is.
-            def movable?(type) = !type.nil? && leads_to?(type, @types)
+            def holders = @types.holders
 
-            def movable_arrays?
-              types = @nodes.filter_map { it.type if it.respond_to?(:type) }.uniq
-              types.any? { array?(it) && movable?(it) }
-            end
+            def moved?(type) = @types.moved?(type)
+
+            def movable?(type) = @types.movable?(type)
+
+            def holder?(type) = @types.holder?(type)
+
+            def movable_arrays? = @types.arrays?
 
             def moves(owner) = chain(owner.moved_regions)
 
@@ -87,8 +70,6 @@ module BareRuby
             # A constant, a class variable, a global variable or an instance variable of a class keeps an object that
             # moves.
             def stored? = destinations.any?(Compiler::ASTIR::BareRubyAST::RootNode)
-
-            def holder?(type) = !type.nil? && @holders.include?(non_nil_type(type))
 
             # The callee moves the bytes of a string that it makes in a region of the caller.
             def receives?(node)
@@ -162,43 +143,7 @@ module BareRuby
               owners.filter_map(&:received_region)
             end
 
-            def holder_types
-              stores = @nodes.select { |node| HOLDERS.any? { node.is_a?(it) } && node.records_holder }
-              types = stores.map { |node| LITERALS.any? { node.is_a?(it) } ? node.type : self_type(node) }
-              types.map { non_nil_type(it) }.uniq.reject { class_value?(it) }.select { movable?(it) }
-            end
-
-            def types_of_members
-              variables = @nodes.select { |node| node.type if INSTANCE_VARIABLES.any? { node.is_a?(it) } }
-              variables.to_h { [[self_type(it), it.name], it.type] }
-            end
-
-            def self_type(node)
-              parent = node.parent
-              scope = parent.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) ? parent.body.after : parent
-              return self_type(parent) unless scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
-
-              case scope.variables.after
-              in { name: :self, type: } then type
-              else self_type(parent)
-              end
-            end
-
-            def holding_types(types)
-              holders = @member_types.filter_map { |(holder, _name), type| holder if leads_to?(type, types) }
-              (holders - types).empty? ? types : holding_types(types | holders)
-            end
-
-            def leads_to?(type, types)
-              type = non_nil_type(type)
-              types.include?(type) || part_types(type).any? { leads_to?(it, types) }
-            end
-
-            def part_types(type)
-              return [element_type(type)] if array?(type)
-
-              range?(type) ? end_types(type) : []
-            end
+            def stores = @nodes.select { |node| HOLDERS.any? { node.is_a?(it) } && node.records_holder }
 
             def descendants(node)
               children = node.sub_code_blocks.each_value.flat_map { chain(it) }
