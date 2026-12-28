@@ -292,8 +292,10 @@ module BareRuby
               end
             end
 
+            # An assignment in a method that nothing calls has no type and stores no object.
             def assign(target, objects)
               return refer(target.variable, objects) if local?(target)
+              return unless target.type
 
               keepers(target).each do |keeper|
                 (@variable_nodes[keeper] ||= {})[target.name] = target
