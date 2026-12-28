@@ -889,14 +889,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         def log = 1
         def maybe(c) = c ? 1 : nil
         def safe(c)
-          maybe(c)&.add((return 2; 0))
+          maybe(c)&.add((nil || (return 2); 0))
           3
         end
         def both(c)
-          maybe(c).add((return 4; 0))
+          maybe(c).add((nil || (return 4); 0))
           missing
         end
-        def picked(c) = log.add(maybe(c)&.add((return 5; 0)) ? 1 : 2)
+        def picked(c) = log.add(maybe(c)&.add((nil || (return 5); 0)) ? 1 : 2)
         safe(true)
         both(true)
         picked(true)

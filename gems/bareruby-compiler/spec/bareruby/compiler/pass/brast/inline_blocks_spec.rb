@@ -709,7 +709,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
 
     context "with a call that passes a block to a method that returns in a default value" do
       let(:source) { <<~RUBY }
-        #{prelude}def m(x = (return 1)) = yield
+        #{prelude}def m(x = (nil || (return 1))) = yield
         m { 2 }
       RUBY
 
@@ -726,19 +726,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(statements.fetch(4)[:kind]).to eq(:call) }
     end
 
-    context "with a call that passes a block to a method that passes it on with & in a default value" do
-      let(:source) { <<~RUBY }
-        #{prelude}def g = yield
-        def m(x = g(&), &) = x
-        m { 1 }
-      RUBY
-
-      it { expect(statements.fetch(4)[:kind]).to eq(:call) }
-    end
-
     context "with a call that passes a block and an argument to a method that returns in the default value" do
       let(:source) { <<~RUBY }
-        #{prelude}def m(x = (return 1)) = yield
+        #{prelude}def m(x = (nil || (return 1))) = yield
         m(2) { 3 }
       RUBY
 

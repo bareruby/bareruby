@@ -1116,7 +1116,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           range.end
         end
         def never(n)
-          [n, (return 6; n), n]
+          [n, (nil || (return 6); n), n]
           0
         end
         a = pick(1, true)
@@ -1302,12 +1302,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         class Object < BasicObject
         end
         class Array
-          def first = Primitive.array_element((return 1; 0))
-          def fill = Primitive.array_store((return 2; 0), 3)
+          def first = Primitive.array_element((nil || (return 1); 0))
+          def fill = Primitive.array_store((nil || (return 2); 0), 3)
         end
         class Object
           def ends(n)
-            (return n; n)..n
+            (nil || (return n); n)..n
             0
           end
         end

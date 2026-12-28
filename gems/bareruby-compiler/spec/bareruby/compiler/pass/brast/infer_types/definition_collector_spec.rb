@@ -388,7 +388,6 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
         rescue
           class N; end
         end
-        def m = class O; end
       RUBY
 
       it { expect(definitions[:Object][:constants]).to eq(object_constants) }

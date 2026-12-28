@@ -915,7 +915,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         class Class
           def new(...) = Primitive.new_instance(...)
           def maybe(n, c) = Primitive.new_instance(c ? (return nil) : n)
-          def copy(pin) = Primitive.new_instance((return pin))
+          def copy(pin) = Primitive.new_instance((nil || (return pin)))
         end
         class Pin
           attr_reader :number
