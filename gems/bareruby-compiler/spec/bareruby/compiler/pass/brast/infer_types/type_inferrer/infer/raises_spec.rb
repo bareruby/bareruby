@@ -6876,6 +6876,51 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(parameter_types).to eq(%i[nil String? String?]) }
     end
 
+    context "with raises of a class with messages that the types of its native initialize accept or reject" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+        end
+        class Text < Exception
+          Primitive.native_def :initialize, function: :initialize, returns: nil, parameters: { value: String }
+        end
+        class Code < Exception
+          Primitive.native_def :initialize, function: :initialize, returns: nil, parameters: { value: Int }
+        end
+        c = true
+        Primitive.raise_exception(Text, "a") if c
+        Primitive.raise_exception(Text, nil) if c
+        Primitive.raise_exception(Code, "a") if c
+        Primitive.raise_exception(Code, c ? "a" : nil) if c
+        Primitive.raise_exception(c ? Code : nil, "a") if c
+      RUBY
+
+      let(:raises) { nodes_of_kind(tree, :raise_exception) }
+      let(:exception_classes) { raises.map { |node| node[:fields].fetch(:exception_class) } }
+      let(:failure_classes) { raises.map { |node| node[:fields].fetch(:failure_class) } }
+
+      it { expect(exception_classes).to eq(%i[Text Text Code Code Code]) }
+      it { expect(failure_classes).to eq([nil, :TypeError, :TypeError, :TypeError, :TypeError]) }
+    end
+
+    context "with a rescue clause for a raise whose message a native initialize rejects" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+        end
+        class Code < Exception
+          Primitive.native_def :initialize, function: :initialize, returns: nil, parameters: { value: Int }
+        end
+        begin
+          Primitive.raise_exception(Code, "a")
+        rescue Code
+          nil
+        end
+      RUBY
+
+      let(:rescue_node) { nodes_of_kind(tree, :rescue).fetch(0) }
+
+      it { expect(rescue_node[:blocks][:statements][:reachable]).to be(false) }
+    end
+
     context "with a raise without arguments directly inside a rescue clause" do
       let(:source) { <<~RUBY }
         #{prelude}class Exception
