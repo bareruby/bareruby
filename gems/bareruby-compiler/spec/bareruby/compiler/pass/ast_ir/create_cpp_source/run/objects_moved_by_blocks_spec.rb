@@ -338,5 +338,26 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("2\n1\n3\n2\n1\n") }
     end
+
+    context "with a return in a block that takes a string through an ensure clause" do
+      let(:program_text) { <<~'RUBY' }
+        def each_pair(&block)
+          yield 1
+          yield 2
+        ensure
+          show(0)
+        end
+        def name_of(number)
+          each_pair { |n| return "n#{n}" if n == number }
+          "none"
+        end
+        first = name_of(1)
+        second = name_of(2)
+        show(first)
+        show(second)
+      RUBY
+
+      it { is_expected.to eq("0\n0\nn1\nn2\n") }
+    end
   end
 end
