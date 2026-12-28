@@ -14,6 +14,8 @@ module BareRuby
           def nilable(type) = type == :nil || nilable?(type) ? type : :"#{type}?"
 
           def integer?(type) = type.match?(/\AU?Int(?:8|16|32|64)\z/)
+
+          def singleton?(type) = type.start_with?("#<Class:")
         end
       end
     end

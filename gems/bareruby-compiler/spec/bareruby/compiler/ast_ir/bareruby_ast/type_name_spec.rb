@@ -58,4 +58,20 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TypeName do
       it { is_expected.to match([false, false, false]) }
     end
   end
+
+  describe ".singleton?" do
+    subject { types.map { described_class.singleton?(it) } }
+
+    context "with the names of singleton classes" do
+      let(:types) { %i[#<Class:Foo> #<Class:Foo>? #<Class:#<Class:Foo>>] }
+
+      it { is_expected.to match([true, true, true]) }
+    end
+
+    context "with the name of a class" do
+      let(:types) { %i[Foo] }
+
+      it { is_expected.to match([false]) }
+    end
+  end
 end
