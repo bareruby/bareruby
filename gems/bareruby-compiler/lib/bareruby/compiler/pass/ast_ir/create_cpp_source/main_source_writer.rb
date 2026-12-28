@@ -439,7 +439,22 @@ module BareRuby
               members = instance_variables
               types = @structs.keys.select { @object_moves.movable?(it) }
               functions = types.flat_map { visit_function(@structs.fetch(it), visited_members(it, members), "object.") }
-              [*functions, *(stored_visit_lines if @object_moves.stored?), *raised_visit_lines]
+              copies = @object_moves.movable_environments.flat_map { ended_copy_lines(it) }
+              [*functions, *copies, *(stored_visit_lines if @object_moves.stored?), *raised_visit_lines]
+            end
+
+            # An environment moves when the place that its jumps go to ends. A return copies it before the C++ object
+            # that tells the end of the place does its work.
+            def ended_copy_lines(environment)
+              return [] unless jumps?
+
+              variables = environment.variables.select { @leaving_code.ending?(it) }
+              return [] if variables.empty?
+
+              name = @structs.fetch(environment_type(environment))
+              ["void* copy_object(const #{name}& object, void* place) {",
+               "  auto* copy = static_cast<#{name}*>(std::memcpy(place, &object, sizeof(object)));",
+               *variables.map { "  copy->#{@members.fetch(it)} = false;" }, "  return copy;", "}"]
             end
 
             # A C++ catch clause for every class does not tell the class, so this function raises the exception again.

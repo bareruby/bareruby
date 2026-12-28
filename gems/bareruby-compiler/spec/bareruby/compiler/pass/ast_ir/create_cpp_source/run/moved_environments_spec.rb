@@ -345,5 +345,32 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("8\n7\n6\n5\n") }
     end
+
+    context "with blocks whose methods have ended before the program calls their returns" do
+      let(:program_text) { <<~RUBY }
+        def keep(&block) = block
+        def buttons(n)
+          button = Button.new(n)
+          block = keep { |x| return button if x == n; x }
+          button.action = block
+          return button if n == 1
+          button.below = buttons(n - 1)
+          show(block.call(9))
+          button
+        end
+        button = buttons(3)
+        while button
+          begin
+            action = button.action
+            action.call(button.id) if action
+          rescue LocalJumpError
+            show(button.id)
+          end
+          button = button.below
+        end
+      RUBY
+
+      it { is_expected.to eq("9\n9\n3\n2\n1\n") }
+    end
   end
 end
