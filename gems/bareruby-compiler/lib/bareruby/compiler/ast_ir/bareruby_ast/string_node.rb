@@ -7,14 +7,7 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class StringNode < NodeBase
-          attr_reader :value
-
-          def initialize(span:, value:)
-            super(span:)
-            @value = value
-          end
-
-          def deconstruct_keys(_keys) = { span:, value: }
+          value :value
         end
       end
     end

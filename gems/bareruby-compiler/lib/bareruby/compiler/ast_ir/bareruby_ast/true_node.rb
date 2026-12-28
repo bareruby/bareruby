@@ -7,7 +7,6 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class TrueNode < NodeBase
-          def deconstruct_keys(_keys) = { span: }
         end
       end
     end

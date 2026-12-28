@@ -7,16 +7,8 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class SymbolNode < NodeBase
-          attr_reader :value
-          attr_accessor :id
-
-          def initialize(span:, value:)
-            super(span:)
-            @value = value
-            @id = nil
-          end
-
-          def deconstruct_keys(_keys) = { span:, value:, id: }
+          value :value
+          value :id, keyword: false
         end
       end
     end
