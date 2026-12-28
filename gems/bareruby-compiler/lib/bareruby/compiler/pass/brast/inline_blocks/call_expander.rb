@@ -270,8 +270,8 @@ module BareRuby
 
             def literal_pairs(original, copy)
               pairs = original.block_literal? ? [[original, copy]] : []
-              terminals(original).zip(terminals(copy)).each do |original_terminal, copy_terminal|
-                original_terminal.zip(copy_terminal.to_a).each { pairs.concat(literal_pairs(*it)) }
+              original.sub_code_blocks.each do |name, terminal|
+                terminal.zip(copy.sub_code_blocks[name].to_a).each { pairs.concat(literal_pairs(*it)) }
               end
               pairs
             end
@@ -342,17 +342,13 @@ module BareRuby
 
             def all_nodes(node) = node.each_descendant.to_a
 
-            def terminals(node)
-              node.deconstruct_keys(nil).values.grep(AST::SubCodeBlockTerminalNode)
-            end
-
             def descendants(terminal)
               found = []
               terminal.each do |node|
                 next if self_scope?(node)
 
                 found << node
-                terminals(node).each { found.concat(descendants(it)) }
+                node.sub_code_blocks.each_value { found.concat(descendants(it)) }
               end
               found
             end

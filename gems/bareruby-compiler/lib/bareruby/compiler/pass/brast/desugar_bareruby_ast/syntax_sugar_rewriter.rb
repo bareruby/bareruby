@@ -25,11 +25,10 @@ module BareRuby
 
             private
 
-            # The sub code blocks come from deconstruct_keys instead of one case per node class,
+            # The traversal reads sub_code_blocks instead of having one case per node class,
             # so that a new node class does not need a change here.
             def rewrite_children(node, &rule)
-              terminals = node.deconstruct_keys(nil).values.grep(AST::SubCodeBlockTerminalNode)
-              terminals.each do |terminal|
+              node.sub_code_blocks.each_value do |terminal|
                 terminal.to_a.each do |child|
                   rewrite_children(child, &rule)
                   rewritten = rule.call(child)

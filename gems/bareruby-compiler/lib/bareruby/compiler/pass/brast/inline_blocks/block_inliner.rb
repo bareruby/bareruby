@@ -46,7 +46,7 @@ module BareRuby
             end
 
             def inline_children(node)
-              terminals(node).each do |terminal|
+              node.sub_code_blocks.each_value do |terminal|
                 child = terminal.after
                 until child.terminal?
                   child = expandable?(child) ? expand(child) : inline_children(child)
@@ -122,7 +122,7 @@ module BareRuby
 
                 found << [node, in_block]
                 inner = in_block || node.block_literal?
-                terminals(node).each { found.concat(body_nodes(it, inner)) }
+                node.sub_code_blocks.each_value { found.concat(body_nodes(it, inner)) }
               end
               found
             end
@@ -149,10 +149,6 @@ module BareRuby
 
             def self_scope?(node)
               node.is_a?(AST::ScopeNode) && (node.variables.after in { name: :self })
-            end
-
-            def terminals(node)
-              node.deconstruct_keys(nil).values.grep(AST::SubCodeBlockTerminalNode)
             end
 
             def recursive?(call)
