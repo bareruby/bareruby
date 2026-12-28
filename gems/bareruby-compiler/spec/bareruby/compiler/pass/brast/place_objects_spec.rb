@@ -5966,6 +5966,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(holders_of(site)).to eq([%i[Keeper @rect]]) }
       end
 
+      context "with an instance variable of a class whose constant can hold nil" do
+        let(:source) { <<~RUBY }
+          #{keeping_prelude}class Keeper
+            @holder = Holder.new
+            def self.holder = @holder
+          end
+          Keeper = nil if flag
+          while flag
+            Keeper.holder.rect.w
+            Keeper.holder.rect = Rect.new(1, 2)
+          end
+        RUBY
+
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(holders_of(site)).to eq([%i[Keeper @holder @rect]]) }
+      end
+
       context "with a method that creates an object and an object that it keeps" do
         let(:source) { <<~RUBY }
           #{keeping_prelude}def make

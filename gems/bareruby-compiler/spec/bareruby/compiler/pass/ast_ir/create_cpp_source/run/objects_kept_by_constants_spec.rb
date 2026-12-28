@@ -168,5 +168,46 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("0\n1\n2\n3\n") }
     end
+
+    context "with a constant that holds a class or nil" do
+      let(:program_text) { <<~RUBY }
+        class Keeper
+          @kept = Node.new(0)
+          def self.kept = @kept
+        end
+        Keeper = nil if 1 < 0
+        i = 0
+        while i < 3
+          i = i + 1
+          earlier = Keeper.kept.rest
+          Keeper.kept.rest = Node.new(i)
+          show(earlier.value)
+        end
+        show(Keeper.kept.rest.value)
+      RUBY
+
+      it { is_expected.to eq("0\n1\n2\n3\n") }
+    end
+
+    context "with a constant that holds a class whose own constant holds nil" do
+      let(:program_text) { <<~RUBY }
+        class Keeper
+          @kept = Node.new(0)
+          def self.kept = @kept
+        end
+        KEEPER = Keeper
+        Keeper = nil
+        i = 0
+        while i < 3
+          i = i + 1
+          earlier = KEEPER.kept.rest
+          KEEPER.kept.rest = Node.new(i)
+          show(earlier.value)
+        end
+        show(KEEPER.kept.rest.value)
+      RUBY
+
+      it { is_expected.to eq("0\n1\n2\n3\n") }
+    end
   end
 end

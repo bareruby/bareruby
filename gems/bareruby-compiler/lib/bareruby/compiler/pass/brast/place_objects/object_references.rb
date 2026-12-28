@@ -187,16 +187,13 @@ module BareRuby
             # InferTypes gives no owners to a target that only writes, because the place of the target tells the class
             # that keeps the constant.
             def assigned_classes(target)
-              return receiver_classes(target.receiver) unless target.receiver.after.terminal?
+              return last_value(target.receiver) unless target.receiver.after.terminal?
               return [OBJECT] if target.qualified
 
               definition = target.parent
               definition = definition.parent until definition.nil? || CLASS_DEFINITIONS.any? { definition.is_a?(it) }
               [definition ? definition.body.after.variables.after.type : OBJECT]
             end
-
-            # The value of a constant that can hold nil in place of its class has a ? at the end.
-            def receiver_classes(receiver) = last_value(receiver).map { it.to_s.delete_suffix("?").to_sym }
 
             def kept_contents(object)
               @kept[object] ||= kept_objects(fields(object).flat_map { contents(object, it) })
@@ -209,7 +206,7 @@ module BareRuby
             def collect(node)
               @nodes << node
               (@created[node.callee] ||= []) << node if creates?(node)
-              @classes[node.type] ||= node if class_constant?(node)
+              @classes[constant_class(node)] ||= node if class_constant?(node)
               node.sub_code_blocks.each_value { |terminal| nodes(terminal).each { collect(it) } }
             end
 
@@ -229,6 +226,9 @@ module BareRuby
             end
 
             def class_type?(type) = type.to_s.start_with?("#<Class:")
+
+            # The type has a ? at the end when the constant can hold nil in place of its class.
+            def constant_class(constant) = constant.type.to_s.delete_suffix("?").to_sym
 
             def references_size
               [@referred, *@contents.values].sum { |table| table.each_value.sum(&:size) }
@@ -334,7 +334,7 @@ module BareRuby
             def local?(target) = target.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode)
 
             def kept_value(node)
-              return [node.type] if class_constant?(node)
+              return [constant_class(node)] if class_constant?(node)
 
               keepers(node).flat_map { contents(it, node.name) }
             end
