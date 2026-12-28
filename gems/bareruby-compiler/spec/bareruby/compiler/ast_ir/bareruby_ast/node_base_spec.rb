@@ -299,6 +299,28 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     end
   end
 
+  describe "#block_call?" do
+    subject { node.block_call? }
+
+    context "with a YieldNode" do
+      let(:node) { ast::YieldNode.new(span:, block_parameter: nil) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a ProcCallNode" do
+      let(:node) { ast::ProcCallNode.new(span:, forwarding: false) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a SuperNode" do
+      let(:node) { ast::SuperNode.new(span:, forwarding: false) }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
   describe "#insert_after" do
     context "when the receiver is the terminal node of an empty sub code block" do
       before { terminal_node.insert_after(new_node) }

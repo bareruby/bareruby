@@ -21,6 +21,7 @@ module BareRuby
           def class_definition? = false
           def frame? = false
           def block_literal? = false
+          def block_call? = false
 
           def each_descendant(&)
             return to_enum(:each_descendant) unless block_given?
