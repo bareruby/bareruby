@@ -84,4 +84,26 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TypeName do
       it { is_expected.to match(%i[#<Class:Foo> #<Class:Foo::Bar> #<Class:#<Class:Foo>>]) }
     end
   end
+
+  describe ".class_of_singleton" do
+    subject { types.map { described_class.class_of_singleton(it) } }
+
+    context "with the names of a singleton class with and without nil" do
+      let(:types) { %i[#<Class:Foo> #<Class:Foo>?] }
+
+      it { is_expected.to match(%i[Foo Foo]) }
+    end
+
+    context "with the name of the singleton class of a singleton class" do
+      let(:types) { [:"#<Class:#<Class:Foo>>"] }
+
+      it { is_expected.to match([:"#<Class:Foo>"]) }
+    end
+
+    context "with the names of a class with and without nil" do
+      let(:types) { %i[Foo Foo?] }
+
+      it { is_expected.to match(%i[Foo Foo]) }
+    end
+  end
 end
