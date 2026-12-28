@@ -40,7 +40,7 @@ module BareRuby
             def evaluated_terminals = [*omitted_parameters.map(&:value), callee_scope.body]
 
             def omitted_parameters
-              passed = nodes(@call.arguments).map { duplicated(it.parameter) }
+              passed = @call.arguments.map { duplicated(it.parameter) }
               parameters.reject { passed.include?(it.variable) }
             end
 
@@ -83,13 +83,13 @@ module BareRuby
             def move_failures(last_write) = detach_chain(@call.failures).each { last_write.failures.insert_before(it) }
 
             def duplicated(variable)
-              index = nodes(@call.callee.body.after.variables).index { it.equal?(variable) }
-              nodes(callee_scope.variables).fetch(index)
+              index = @call.callee.body.after.variables.find_index { it.equal?(variable) }
+              callee_scope.variables.to_a.fetch(index)
             end
 
             def default_writes = omitted_parameters.map { write(it.variable, detach_chain(it.value)) }
 
-            def parameters = nodes(@definition.positional_parameters) + nodes(@definition.keyword_parameters)
+            def parameters = @definition.positional_parameters.to_a + @definition.keyword_parameters.to_a
 
             # A variable has no type when it takes only the values of calls without a callee.
             def nil_writes(variables)
@@ -100,7 +100,7 @@ module BareRuby
             def locals
               passed = parameters - omitted_parameters
               bound = [callee_scope.variables.after, *passed.map(&:variable), *unused_variables]
-              nodes(callee_scope.variables).reject { bound.include?(it) }
+              callee_scope.variables.reject { bound.include?(it) }
             end
 
             def receiver_values
@@ -130,7 +130,7 @@ module BareRuby
 
             # The other nodes keep their references because the expansion moves the variables of the copy.
             def restore_callees
-              variables = nodes(callee_scope.variables).zip(nodes(@call.callee.body.after.variables))
+              variables = callee_scope.variables.zip(@call.callee.body.after.variables.to_a)
               originals = [[@definition, @call.callee], *variables].to_h.compare_by_identity
               evaluated_nodes.each do |node|
                 case node
@@ -189,9 +189,9 @@ module BareRuby
             end
 
             def argument_parameters(yield_node, block)
-              arguments = nodes(yield_node.arguments)
+              arguments = yield_node.arguments.to_a
               positional = filled_parameters(block, arguments.count { it.name.nil? })
-              keywords = nodes(block.keyword_parameters)
+              keywords = block.keyword_parameters.to_a
               arguments.map do |argument|
                 [argument, argument.name ? keywords.find { it.variable.name == argument.name } : positional.shift]
               end
@@ -199,7 +199,7 @@ module BareRuby
 
             # Ruby gives values to the parameters without a default value first.
             def filled_parameters(block, count)
-              parameters = nodes(block.positional_parameters)
+              parameters = block.positional_parameters.to_a
               optional = parameters.reject { it.value.after.terminal? }
               omitted = optional.drop([count - (parameters.size - optional.size), 0].max)
               parameters.reject { |parameter| omitted.any? { it.equal?(parameter) } }
@@ -212,15 +212,15 @@ module BareRuby
 
             def parameter_writes(block, bound)
               terminals = [block.positional_parameters, block.keyword_parameters, block.block_parameter]
-              missing = terminals.flat_map { nodes(it) }.reject { |parameter| bound.any? { it.equal?(parameter) } }
+              missing = terminals.flat_map(&:to_a).reject { |parameter| bound.any? { it.equal?(parameter) } }
               missing.map { write(it.variable, parameter_values(it)) }
             end
 
             def block_locals(block, bound)
               terminals = [block.positional_parameters, block.keyword_parameters, block.block_parameter]
-              required = terminals.flat_map { nodes(it) }.select { it.value.after.terminal? }
+              required = terminals.flat_map(&:to_a).select { it.value.after.terminal? }
               assigned = [*bound, *required].map(&:variable)
-              nodes(block.body.after.variables) - [block.return_variable, *assigned]
+              block.body.after.variables.to_a - [block.return_variable, *assigned]
             end
 
             def parameter_values(parameter)
@@ -242,7 +242,7 @@ module BareRuby
             end
 
             def block_variables(block)
-              nodes(block.body.after.variables).reject { it.equal?(block.return_variable) }
+              block.body.after.variables.reject { it.equal?(block.return_variable) }
             end
 
             def move_block_variables(block)
@@ -261,7 +261,7 @@ module BareRuby
 
             def callee_variables
               unused = unused_variables
-              nodes(callee_scope.variables).reject { |variable| unused.any? { it.equal?(variable) } }
+              callee_scope.variables.reject { |variable| unused.any? { it.equal?(variable) } }
             end
 
             def move_variables
@@ -278,7 +278,7 @@ module BareRuby
             def literal_pairs(original, copy)
               pairs = literal?(original) ? [[original, copy]] : []
               terminals(original).zip(terminals(copy)).each do |original_terminal, copy_terminal|
-                nodes(original_terminal).zip(nodes(copy_terminal)).each { pairs.concat(literal_pairs(*it)) }
+                original_terminal.zip(copy_terminal.to_a).each { pairs.concat(literal_pairs(*it)) }
               end
               pairs
             end
@@ -353,7 +353,7 @@ module BareRuby
               node
             end
 
-            def all_nodes(node) = terminals(node).flat_map { nodes(it) }.flat_map { [it, *all_nodes(it)] }
+            def all_nodes(node) = terminals(node).flat_map(&:to_a).flat_map { [it, *all_nodes(it)] }
 
             def terminals(node)
               node.deconstruct_keys(nil).values.grep(AST::SubCodeBlockTerminalNode)
@@ -361,7 +361,7 @@ module BareRuby
 
             def descendants(terminal)
               found = []
-              nodes(terminal).each do |node|
+              terminal.each do |node|
                 next if self_scope?(node)
 
                 found << node
@@ -370,17 +370,7 @@ module BareRuby
               found
             end
 
-            def nodes(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
-            end
-
-            def detach_chain(terminal) = nodes(terminal).map(&:detach)
+            def detach_chain(terminal) = terminal.to_a.map(&:detach)
           end
         end
       end

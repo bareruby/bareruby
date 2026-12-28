@@ -71,12 +71,12 @@ module BareRuby
 
             # A call that its callee does not accept always fails, and expanding it would hide the failure.
             def accepted?(call)
-              nodes(call.arguments).all?(&:parameter) && omitted_parameters(call).none? { it.value.after.terminal? }
+              call.arguments.all?(&:parameter) && omitted_parameters(call).none? { it.value.after.terminal? }
             end
 
             def omitted_parameters(call)
-              passed = nodes(call.arguments).map(&:parameter)
-              parameters = nodes(call.callee.positional_parameters) + nodes(call.callee.keyword_parameters)
+              passed = call.arguments.map(&:parameter)
+              parameters = call.callee.positional_parameters.to_a + call.callee.keyword_parameters.to_a
               parameters.reject { passed.include?(it.variable) }
             end
 
@@ -91,18 +91,18 @@ module BareRuby
             end
 
             def binds?(block, yield_node)
-              arguments = nodes(yield_node.arguments)
+              arguments = yield_node.arguments.to_a
               accepts?(block, arguments.filter_map(&:name)) && !spreads?(block, arguments)
             end
 
             def accepts?(block, names)
-              required = nodes(block.keyword_parameters).to_h { [it.variable.name, it.value.after.terminal?] }
+              required = block.keyword_parameters.to_h { [it.variable.name, it.value.after.terminal?] }
               (names - required.keys).empty? && required.all? { |name, needed| !needed || names.include?(name) }
             end
 
             def spreads?(block, arguments)
               arguments.size == 1 && arguments.first.name.nil? &&
-                (nodes(block.positional_parameters).size >= 2 || block.trailing_comma)
+                (block.positional_parameters.count >= 2 || block.trailing_comma)
             end
 
             def inside?(node, ancestor)
@@ -122,7 +122,7 @@ module BareRuby
 
             def body_nodes(terminal, in_block)
               found = []
-              nodes(terminal).each do |node|
+              terminal.each do |node|
                 next if self_scope?(node)
 
                 found << [node, in_block]
@@ -137,7 +137,7 @@ module BareRuby
               when AST::ReturnNode then node.target.equal?(definition)
               when AST::YieldNode then in_block
               when AST::LocalVariableReadNode
-                nodes(definition.block_parameter).any? { it.variable.equal?(node.variable) }
+                definition.block_parameter.any? { it.variable.equal?(node.variable) }
               else reads_self?(node)
               end
             end
@@ -158,16 +158,6 @@ module BareRuby
 
             def terminals(node)
               node.deconstruct_keys(nil).values.grep(AST::SubCodeBlockTerminalNode)
-            end
-
-            def nodes(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
             end
 
             def recursive?(call)
