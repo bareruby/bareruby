@@ -1486,17 +1486,23 @@ module BareRuby
 
             def creating_raise_lines(node, indent)
               source = chain(node.arguments).first if node.nil_failure_class
-              # The check and the call of initialize both read a message that may be nil, so a temporary holds it.
-              reread = [source.value.before] if source&.parameter
-              lines, codes, evaluations = lowered_operands(raise_operands(node, source), indent, [*reread])
+              operands = raise_operands(node, source)
+              lines, codes, evaluations = lowered_operands(operands, indent, [*tested_message(node, source)])
               lines += evaluations.map { "#{indent}#{it};" }
               lines << nil_source_line(node, source, codes, indent) if source
               [*lines, *creation_lines(node, codes, indent)]
             end
 
+            # A test and the call of initialize both read a message that may be nil, so a temporary holds it.
+            def tested_message(node, source)
+              chain(node.arguments).last.value.before if source&.parameter || nil_paths?(node)
+            end
+
             # The value that is checked keeps its own type, since the type of the parameter has no value for a branch
             # that gives nil.
             def raise_operands(node, source)
+              return argument_operands(node) if nil_paths?(node)
+
               chain(node.arguments).map do |argument|
                 value = argument.value.before
                 type = argument.equal?(source) ? expression_type(value) : argument.parameter&.type
@@ -1512,16 +1518,14 @@ module BareRuby
 
             def creation_lines(node, codes, indent)
               region = region_code(node.region)
-              callee = node.callee
               lines = ["if (::BareRuby::handled != nullptr) std::terminate();",
                        *("*#{region} = #{struct_type(node.region.type)}{};" if reused_region?(node.region))]
-              codes = codes.merge(self_variable(callee.body.after) => region) if callee
-              calls = callee ? initialize_lines(node, codes, indent) : []
+              calls = node.callee ? initialize_lines(node, codes, indent) : []
               [*lines.map { "#{indent}#{it}" }, *calls, "#{indent}throw #{region};"]
             end
 
             def initialize_lines(node, codes, indent)
-              call = ["#{indent}#{invocation(node, node.callee, codes)};"]
+              call = ["#{indent}#{initialize_code(node, codes)};"]
               @object_moves.receives?(node) ? received_lines(node, call, [], indent) : call
             end
 
@@ -2797,7 +2801,7 @@ module BareRuby
             def nil_path(node) = call_path(node, node.nil_callee)
 
             def call_path(node, callee)
-              variables = argument_variables(callee, chain(node.arguments).map(&:name)) if callee
+              variables = argument_variables(callee, passed_arguments(node).map(&:name)) if callee
               [callee, variables] if variables
             end
 
@@ -2971,7 +2975,7 @@ module BareRuby
 
             # A super has no receiver of its own and passes the self of the method around it.
             def receiver(node)
-              return if node.is_a?(Compiler::ASTIR::BareRubyAST::SuperNode) || node.receiver.after.terminal?
+              return if !node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) || node.receiver.after.terminal?
 
               node.receiver.before
             end
@@ -2987,7 +2991,9 @@ module BareRuby
             end
 
             # The rows that take nil belong to the way where the receiver is not nil.
-            def nil_rows?(node, path) = path.first.equal?(node.callee) && chain(node.nil_argument_paths).any?
+            def nil_rows?(node, path) = path.first.equal?(node.callee) && nil_paths?(node)
+
+            def nil_paths?(node) = chain(node.nil_argument_paths).any?
 
             def nilable_argument(node, path)
               return unless nil_rows?(node, path)
@@ -3009,7 +3015,7 @@ module BareRuby
             end
 
             def value_tests(node, nil_path, codes)
-              arguments = chain(node.arguments).values_at(*nil_path.nil_arguments)
+              arguments = passed_arguments(node).values_at(*nil_path.nil_arguments)
               arguments.map { value_test(it.value.before, codes) }.join(" || ")
             end
 
@@ -3018,19 +3024,29 @@ module BareRuby
               typed_value(path_invocation(node, call_path(node, row), codes), row.return_variable.type, row_type(node))
             end
 
-            def row_type(node) = attribute_write?(node) ? :nil : node.type
+            def row_type(node) = attribute_write?(node) || any_kind?(node, CREATIONS) ? :nil : node.type
 
             def path_invocation(node, path, codes)
               values = passed_values(node, path)
               passed = values.to_h { |variable, value| [variable, passed_code(value, codes, variable.type)] }
               value = block_value(node)
-              invocation(node, path.first, value ? { **passed, value => codes[value] } : passed)
+              passed = { **passed, value => codes[value] } if value
+              passed = { **passed, **created_self(node, path.first) } if any_kind?(node, CREATIONS)
+              invocation(node, path.first, passed)
             end
+
+            def created_self(node, callee) = { self_variable(callee.body.after) => region_code(node.region) }
 
             def passed_values(node, (callee, variables))
               receiver = receiver(node)
-              values = variables.zip(chain(node.arguments).map { it.value.before })
+              values = variables.zip(passed_arguments(node).map { it.value.before })
               receiver ? [[self_variable(callee.body.after), receiver], *values] : values
+            end
+
+            # A raise takes a class before the argument that it passes to initialize.
+            def passed_arguments(node)
+              arguments = chain(node.arguments)
+              node.is_a?(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode) ? arguments.drop(1) : arguments
             end
 
             def passed_code(value, codes, type) = argument_code(codes[value], expression_type(value), type)
@@ -3069,15 +3085,17 @@ module BareRuby
             # The region may still hold the object that the same code created before, so its instance variables go back
             # to nil. The arguments may read that object, so they are evaluated before that.
             def new_instance_lines(node, indent)
-              lines, codes, evaluations = new_instance_operands(node, indent)
+              operands = nil_paths?(node) ? argument_operands(node) : argument_pairs(node)
+              lines, codes, evaluations = lowered_operands(operands, indent, [*changing_argument(node)])
               reset = "*#{region_code(node.region)} = #{struct_type(node.region.type)}{}"
-              [*lines, *[*evaluations, reset, invocation(node, node.callee, codes)].map { "#{indent}#{it};" }]
+              [*lines, *[*evaluations, reset, initialize_code(node, codes)].map { "#{indent}#{it};" }]
             end
 
-            def new_instance_operands(node, indent)
-              lines, codes, evaluations = lowered_operands(argument_pairs(node), indent, [*changing_argument(node)])
-              codes[self_variable(node.callee.body.after)] = region_code(node.region)
-              [lines, codes, evaluations]
+            # An argument that may be nil keeps its own type until a test of it chooses the row of a native initialize.
+            def initialize_code(node, codes)
+              return chosen_row_code(node, value_path(node), codes) if nil_paths?(node)
+
+              invocation(node, node.callee, { **codes, **created_self(node, node.callee) })
             end
 
             def changing_argument(node)

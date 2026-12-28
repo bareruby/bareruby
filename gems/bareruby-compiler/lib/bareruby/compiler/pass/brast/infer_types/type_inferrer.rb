@@ -1342,10 +1342,13 @@ module BareRuby
               mismatched = callee && !parameters
               @mismatched_callees << [new_instance, :callee] if mismatched
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
+              positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               @transfers.fetch(:blocks)[new_instance] =
                 proc_type?(block_type) ? proc_members(non_nil_type(block_type)) : []
               if parameters
-                raise_classes(@raised.fetch(callee, []), source: new_instance)
+                nil_path_rows = place_nil_argument_paths(new_instance, rows, instance_type, positional_types)
+                raise_classes([callee, *nil_path_rows].compact.flat_map { @raised.fetch(it, []) }, source: new_instance)
+                raise_failures([:TypeError], source: new_instance) unless nil_path_rows.all?
                 propagate_transfers(new_instance, callee)
               end
               return :never if mismatched
@@ -1719,7 +1722,10 @@ module BareRuby
                 failure = failure_class(rows, node.callee, parameters) if rows
                 @mismatched_callees << [node, :callee] if failure == :ArgumentError
                 argument_types.keys.last.parameter = parameters.first if parameters && message_arguments.any?
-                raise_classes(@raised.fetch(node.callee, []), source: node) if parameters
+                if parameters
+                  nil_path_rows = place_nil_argument_paths(node, rows, node.exception_class, message_types)
+                  raise_classes([node.callee, *nil_path_rows].compact.flat_map { @raised.fetch(it, []) }, source: node)
+                end
               end
               instance_name = class_of(non_nil_type(types.first)) if types.size == 1
               classes =
@@ -1737,7 +1743,8 @@ module BareRuby
               type_error = classes.empty? && argument_types.values.all? { it && it != :never }
               node.failure_class = failure || (:TypeError if type_error)
               node.nil_failure_class = (:TypeError if nilable)
-              raise_failures([:TypeError], source: node) if nilable && classes.any?
+              nil_failure = nilable || nil_path_rows&.include?(nil)
+              raise_failures([:TypeError], source: node) if nil_failure && classes.any?
               fail_with([:RuntimeError], node:) if types.empty? && @handled.rassoc(true).nil?
               :never
             end
