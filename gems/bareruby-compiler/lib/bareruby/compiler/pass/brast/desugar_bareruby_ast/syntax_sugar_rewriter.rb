@@ -53,16 +53,17 @@ module BareRuby
             end
 
             def rescue_modifier(node)
-              case node
-              in Compiler::ASTIR::BareRubyAST::RescueModifierNode[span:, expression:, rescue_expression:]
-                begin_node = Compiler::ASTIR::BareRubyAST::BeginNode.new(span:, else_present: false)
-                rescue_node = Compiler::ASTIR::BareRubyAST::RescueNode.new(span:, variable: nil)
-                move_chain(expression, begin_node.statements)
-                move_chain(rescue_expression, rescue_node.statements)
-                begin_node.rescue_clauses.insert_before(rescue_node)
-                begin_node
-              else node
-              end
+              return node unless node.is_a?(Compiler::ASTIR::BareRubyAST::RescueModifierNode)
+
+              node => { span:, expression:, rescue_expression: }
+              begin_node = Compiler::ASTIR::BareRubyAST::BeginNode.new(span:, else_present: false)
+              rescue_node = Compiler::ASTIR::BareRubyAST::RescueNode.new(span:, variable: nil)
+              move_chain(expression, begin_node.statements)
+              move_chain(rescue_expression, rescue_node.statements)
+              begin_node.rescue_clauses.insert_before(rescue_node)
+              replacements = { node => begin_node }.compare_by_identity
+              rewrite_children(rescue_node) { |child| child.tap { it.redirect_references(replacements) } }
+              begin_node
             end
 
             def inheritance(node)
