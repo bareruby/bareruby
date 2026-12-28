@@ -198,7 +198,7 @@ module BareRuby
               @nodes << node
               (@created[node.callee] ||= []) << node if creates?(node)
               @classes[constant_class(node)] ||= node if class_constant?(node)
-              node.sub_code_blocks.each_value { |terminal| nodes(terminal).each { collect(it) } }
+              node.sub_code_blocks.each_value { |terminal| terminal.each { collect(it) } }
             end
 
             def creates?(node)
@@ -223,16 +223,6 @@ module BareRuby
 
             def references_size
               [@referred, *@contents.values].sum { |table| table.each_value.sum(&:size) }
-            end
-
-            def nodes(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
             end
 
             def enclosing_method(node)
@@ -276,7 +266,7 @@ module BareRuby
                 assign(node.target.after, last_value(node.value))
               when AST::ParameterNode then refer(node.variable, last_value(node.value))
               when AST::ArrayNode
-                keep(node, :element, nodes(node.elements).flat_map { value(it) })
+                keep(node, :element, node.elements.flat_map { value(it) })
               when AST::RangeNode
                 keep(node, :@begin, last_value(node.left))
                 keep(node, :@end, last_value(node.right))
@@ -299,7 +289,7 @@ module BareRuby
                 bodies = methods_called(node).map(&:body).reject { it.after.terminal? }
                 bodies.each { refer(it.after.variables.after, last_value(node.body)) }
               when AST::YieldNode, AST::ProcCallNode
-                values = nodes(node.arguments).flat_map { last_value(it.value) }
+                values = node.arguments.flat_map { last_value(it.value) }
                 (node.callees || []).each do |literal|
                   parameters(literal).each { refer(it, values) }
                   give_block(node, literal)
@@ -352,7 +342,7 @@ module BareRuby
 
             def parameters(definition)
               terminals = [definition.positional_parameters, definition.keyword_parameters]
-              terminals.flat_map { nodes(it) }.map(&:variable)
+              terminals.flat_map(&:to_a).map(&:variable)
             end
 
             def give_arguments(call)
@@ -360,13 +350,13 @@ module BareRuby
                 next if method.body.after.terminal?
 
                 refer(method.body.after.variables.after, receiver_value(call))
-                nodes(call.arguments).each { give_argument(call, method, it) }
+                call.arguments.each { give_argument(call, method, it) }
                 give_block(call, method)
               end
             end
 
             def give_block(call, method)
-              nodes(method.block_parameter).each { refer(it.variable, block_value(call)) }
+              method.block_parameter.each { refer(it.variable, block_value(call)) }
             end
 
             # The tree keeps no parameter of nil_callee for an argument, so the argument can be any parameter.
@@ -430,14 +420,14 @@ module BareRuby
                 next [] if UNUSED_CHAINS.include?(name)
                 next last_value(terminal) unless ELEMENT_CHAINS.include?(name)
 
-                node.is_a?(AST::WhenNode) ? [] : nodes(terminal).flat_map { value(it) }
+                node.is_a?(AST::WhenNode) ? [] : terminal.flat_map { value(it) }
               end
               inner + objects_of(node)
             end
 
             # A raise of a class creates the exception, and other raises take an exception.
             def raised_value(node)
-              node.exception_class ? [node] : nodes(node.arguments).flat_map { last_value(it.value) }
+              node.exception_class ? [node] : node.arguments.flat_map { last_value(it.value) }
             end
 
             def raised_objects

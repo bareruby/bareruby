@@ -67,7 +67,7 @@ module BareRuby
               end
             end
 
-            def rescues?(begin_node) = nodes_in(begin_node.rescue_clauses).any?(&:exception_class)
+            def rescues?(begin_node) = begin_node.rescue_clauses.any?(&:exception_class)
 
             # An ensure clause that jumps out of its begin ends the exception. A rescue clause has its own copies of it.
             def cancels?(begin_node, ensures = begin_node.ensure_clause)
@@ -75,7 +75,7 @@ module BareRuby
             end
 
             def nodes_under(terminal)
-              nodes_in(terminal).flat_map { [it, *it.sub_code_blocks.values.flat_map { |inner| nodes_under(inner) }] }
+              terminal.flat_map { [it, *it.sub_code_blocks.values.flat_map { |inner| nodes_under(inner) }] }
             end
 
             def sized_regions(node)
@@ -91,7 +91,7 @@ module BareRuby
             def string_arguments(node)
               return [] unless node.sub_code_blocks.key?(:region_arguments)
 
-              nodes_in(node.region_arguments).map(&:region).select { it.type == :String }
+              node.region_arguments.map(&:region).select { it.type == :String }
             end
 
             def packing_loops = @nodes.select { it.sub_code_blocks.key?(:moved_regions) }
@@ -105,21 +105,11 @@ module BareRuby
 
             def regions_outside(loop_node) = moved_regions(loop_node).reject { inside?(it, loop_node) }
 
-            def moved_regions(loop_node) = nodes_in(loop_node.moved_regions).map(&:region)
+            def moved_regions(loop_node) = loop_node.moved_regions.map(&:region)
 
             def inside?(node, ancestor)
               node = node.parent until node.nil? || node.equal?(ancestor)
               !node.nil?
-            end
-
-            def nodes_in(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
             end
 
             def chain_of(node) = node.parent.sub_code_blocks.fetch(node.sub_code_block_name)

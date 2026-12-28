@@ -26,7 +26,7 @@ module BareRuby
             private
 
             def jumps(node)
-              nodes = node.sub_code_blocks.each_value.flat_map { chain(it) }
+              nodes = node.sub_code_blocks.each_value.flat_map(&:to_a)
               found = nodes.select { it.is_a?(AST::ReturnNode) || it.is_a?(AST::BreakNode) }
               [*found, *nodes.flat_map { jumps(it) }]
             end
@@ -95,16 +95,6 @@ module BareRuby
             def frame(node)
               node = node.parent until node.nil? || FRAMES.any? { node.is_a?(it) }
               node
-            end
-
-            def chain(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
             end
           end
         end

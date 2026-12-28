@@ -105,17 +105,7 @@ module BareRuby
               added
             end
 
-            def nodes(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
-            end
-
-            def chain(terminal) = nodes(terminal).each { evaluate(it) }
+            def chain(terminal) = terminal.each { evaluate(it) }
 
             def evaluate(node)
               case node
@@ -134,7 +124,7 @@ module BareRuby
                 assigned = node.is_a?(AST::LocalVariableTargetNode)
                 @assigned_in_literals[node.variable] = true if assigned
               end
-              node.sub_code_blocks.each_value { |terminal| nodes(terminal).each { capture(it) } }
+              node.sub_code_blocks.each_value { |terminal| terminal.each { capture(it) } }
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every node that leaves or joins a path
@@ -206,7 +196,7 @@ module BareRuby
 
             def case_paths(node)
               chain(node.predicate)
-              completed = nodes(node.conditions).grep(AST::WhenNode).flat_map { clause_end(it) }
+              completed = node.conditions.grep(AST::WhenNode).flat_map { clause_end(it) }
               chain(node.else_clause)
               @arriving += completed
             end
@@ -255,11 +245,11 @@ module BareRuby
 
             # Every run of the statements of an expanded call makes the environment of its own variables.
             def statements_paths(node)
-              nodes(node.body).each do |statement|
+              node.body.each do |statement|
                 evaluate(statement)
                 start_scopes(statement.variables) if statement.is_a?(AST::EnvironmentNode)
               end
-              environments = nodes(node.body).grep(AST::EnvironmentNode)
+              environments = node.body.grep(AST::EnvironmentNode)
               end_scopes(environments.flat_map(&:variables))
             end
 
@@ -281,7 +271,7 @@ module BareRuby
               @started[node] = step
               jumps = @jumps.size
               steps = interrupted_steps { rescued_paths(node) }
-              ensure_paths(nodes(node.ensure_clause), steps, jumps)
+              ensure_paths(node.ensure_clause.to_a, steps, jumps)
               start_again(node, jumps_to(node, :retry))
             end
 
@@ -289,7 +279,7 @@ module BareRuby
               raised = interrupted_steps { chain(node.statements) }
               @runs[node] = [@started.fetch(node)...@following.size]
               chain(node.else_clause) if node.else_clause
-              branches(nodes(node.rescue_clauses), from: raised) { rescue_run(node, it) }
+              branches(node.rescue_clauses.to_a, from: raised) { rescue_run(node, it) }
             end
 
             def rescue_run(node, clause)
@@ -305,7 +295,7 @@ module BareRuby
                 take_exception(clause.variable) if clause.variable
                 chain(clause.statements)
               end
-              ensure_paths(nodes(clause.ensure_clauses), steps, jumps)
+              ensure_paths(clause.ensure_clauses.to_a, steps, jumps)
               end_scopes([clause.variable]) if clause.variable
             end
 

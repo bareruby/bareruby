@@ -21,7 +21,7 @@ module BareRuby
             def maximum(method)
               count = 0
               [method.positional_parameters, method.keyword_parameters].each do |parameters|
-                nodes(parameters).each { count = optional(it.value, count) }
+                parameters.each { count = optional(it.value, count) }
               end
               chain(method.body, count)
               @maximum
@@ -29,19 +29,9 @@ module BareRuby
 
             private
 
-            def nodes(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
-            end
-
             # The count is nil where no path arrives.
             def chain(terminal, count)
-              nodes(terminal).each { count &&= evaluate(it, count) }
+              terminal.each { count &&= evaluate(it, count) }
               count
             end
 
@@ -112,7 +102,7 @@ module BareRuby
               count = chain(node.predicate, count)
               return if count.nil?
 
-              completed = nodes(node.conditions).grep(AST::WhenNode).map do |clause|
+              completed = node.conditions.grep(AST::WhenNode).map do |clause|
                 count = optional(clause.conditions, count)
                 chain(clause.statements, count)
               end
@@ -130,7 +120,7 @@ module BareRuby
             def begin_paths(node, count)
               completed, raised = highest_count(count) { chain(node.statements, count) }
               completed, highest = highest_count(raised) { completed && else_paths(node, completed) }
-              rescued = nodes(node.rescue_clauses).map { rescue_paths(it, raised) }
+              rescued = node.rescue_clauses.map { rescue_paths(it, raised) }
               [ensured(node.ensure_clause, completed, highest), *rescued].compact.max
             end
 
@@ -148,10 +138,9 @@ module BareRuby
 
             # Every way out of the statements evaluates the ensure clause, break and return too.
             def ensured(terminal, completed, highest)
-              clauses = nodes(terminal)
-              return completed if clauses.empty?
+              return completed if terminal.empty?
 
-              count = clauses.filter_map { chain(it.statements, highest) }.max
+              count = terminal.filter_map { chain(it.statements, highest) }.max
               @exits.transform_values! { [it, count].compact.max }
               completed && count
             end
