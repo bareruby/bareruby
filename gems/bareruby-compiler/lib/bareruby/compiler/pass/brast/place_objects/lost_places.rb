@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 require_relative "possible_writes"
 
 module BareRuby
@@ -48,7 +48,7 @@ module BareRuby
             end
 
             def referred_objects(base)
-              base.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) ? @references.objects_of(base) : [base]
+              base.is_a?(AST::VariableDefinitionNode) ? @references.objects_of(base) : [base]
             end
 
             # The objects that a caller of the frame can refer to.

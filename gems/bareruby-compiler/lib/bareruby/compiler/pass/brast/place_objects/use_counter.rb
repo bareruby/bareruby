@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 
 module BareRuby
   module Compiler
@@ -50,7 +50,7 @@ module BareRuby
             def evaluate(node, count)
               used = use(node, paths(node, count))
               # The path that goes on after the expression did not raise the exception.
-              return count if node.is_a?(Compiler::ASTIR::BareRubyAST::FailureNode)
+              return count if node.is_a?(AST::FailureNode)
 
               [used, @exits.delete(node)].compact.max
             end
@@ -67,26 +67,20 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength -- one case covers every node that leaves or joins a path
             def paths(node, count)
               case node
-              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then count
-              when Compiler::ASTIR::BareRubyAST::IfNode then branches(node, [node.statements, node.subsequent], count)
-              when Compiler::ASTIR::BareRubyAST::UnlessNode
-                branches(node, [node.statements, node.else_clause], count)
-              when Compiler::ASTIR::BareRubyAST::CaseNode then case_paths(node, count)
-              when Compiler::ASTIR::BareRubyAST::AndNode, Compiler::ASTIR::BareRubyAST::OrNode
-                shortened(node, :left, count)
-              when Compiler::ASTIR::BareRubyAST::AndWriteNode, Compiler::ASTIR::BareRubyAST::OrWriteNode
-                shortened(node, :target, count)
-              when Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode,
-                   Compiler::ASTIR::BareRubyAST::BlockNode, Compiler::ASTIR::BareRubyAST::LambdaNode
+              when AST::MethodDefinitionNode then count
+              when AST::IfNode then branches(node, [node.statements, node.subsequent], count)
+              when AST::UnlessNode then branches(node, [node.statements, node.else_clause], count)
+              when AST::CaseNode then case_paths(node, count)
+              when AST::AndNode, AST::OrNode then shortened(node, :left, count)
+              when AST::AndWriteNode, AST::OrWriteNode then shortened(node, :target, count)
+              when AST::WhileNode, AST::UntilNode, AST::BlockNode, AST::LambdaNode
                 node.sub_code_blocks.each_value.reduce(count) { |before, terminal| optional(terminal, before) }
-              when Compiler::ASTIR::BareRubyAST::ForNode then shortened(node, :collection, count)
-              when Compiler::ASTIR::BareRubyAST::BeginNode then begin_paths(node, count)
-              when Compiler::ASTIR::BareRubyAST::RescueModifierNode
+              when AST::ForNode then shortened(node, :collection, count)
+              when AST::BeginNode then begin_paths(node, count)
+              when AST::RescueModifierNode
                 completed, highest = highest_count(count) { chain(node.expression, count) }
                 [completed, chain(node.rescue_expression, highest)].compact.max
-              when Compiler::ASTIR::BareRubyAST::BreakNode, Compiler::ASTIR::BareRubyAST::NextNode,
-                   Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::RetryNode
-                leave(node, count)
+              when AST::BreakNode, AST::NextNode, AST::ReturnNode, AST::RetryNode then leave(node, count)
               else sequence(node, count)
               end
             end
@@ -99,7 +93,7 @@ module BareRuby
             end
 
             def safe_navigation?(node)
-              node in Compiler::ASTIR::BareRubyAST::CallNode[safe_navigation: true]
+              node in AST::CallNode[safe_navigation: true]
             end
 
             def branches(node, terminals, count)
@@ -118,7 +112,7 @@ module BareRuby
               count = chain(node.predicate, count)
               return if count.nil?
 
-              completed = nodes(node.conditions).grep(Compiler::ASTIR::BareRubyAST::WhenNode).map do |clause|
+              completed = nodes(node.conditions).grep(AST::WhenNode).map do |clause|
                 count = optional(clause.conditions, count)
                 chain(clause.statements, count)
               end

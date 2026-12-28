@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 
 module BareRuby
   module Compiler
@@ -46,16 +46,14 @@ module BareRuby
             end
 
             def add(node, frame)
-              (@variables[frame] ||= []) << node if node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              (@variables[frame] ||= []) << node if node.is_a?(AST::VariableDefinitionNode)
               (@calls[frame] ||= []) << node if call?(node)
             end
 
             def call?(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
-                   Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode,
-                   Compiler::ASTIR::BareRubyAST::ProcCallNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode,
-                   Compiler::ASTIR::BareRubyAST::FailureNode
+              when AST::CallNode, AST::SuperNode, AST::NewInstanceNode, AST::YieldNode, AST::ProcCallNode,
+                   AST::EmbeddedStatementsNode, AST::FailureNode
                 true
               else false
               end
@@ -63,8 +61,7 @@ module BareRuby
 
             def frame?(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
-                   Compiler::ASTIR::BareRubyAST::LambdaNode
+              when AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode
                 true
               else false
               end
@@ -72,9 +69,9 @@ module BareRuby
 
             def called(call)
               case call
-              when Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode
+              when AST::YieldNode, AST::ProcCallNode
                 call.callees || []
-              when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+              when AST::CallNode, AST::EmbeddedStatementsNode
                 [call.callee, call.nil_callee].compact
               else [call.callee].compact
               end

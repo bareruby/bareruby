@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 require_relative "../captured_variables"
 
 module BareRuby
@@ -34,7 +34,7 @@ module BareRuby
             def add_scope_environments(captured)
               captured.reject { @homes.key?(it) }.group_by(&:parent).each do |scope, variables|
                 ordered = variables.sort_by { position(it) }
-                environment = Compiler::ASTIR::BareRubyAST::EnvironmentNode.new(span: scope.span, variables: ordered)
+                environment = AST::EnvironmentNode.new(span: scope.span, variables: ordered)
                 statements(scope).after.insert_before(environment)
                 keep_variables(environment)
               end
@@ -42,7 +42,7 @@ module BareRuby
 
             # A rescue clause has a variable of its own for the exception.
             def statements(scope)
-              scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) ? scope.body : scope.statements
+              scope.is_a?(AST::ScopeNode) ? scope.body : scope.statements
             end
 
             def position(node)

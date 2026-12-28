@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 require_relative "evaluation_order"
 
 module BareRuby
@@ -49,8 +49,7 @@ module BareRuby
 
             def frame?(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
-                   Compiler::ASTIR::BareRubyAST::LambdaNode
+              when AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode
                 true
               else false
               end
@@ -58,9 +57,9 @@ module BareRuby
 
             def repeats?(node, name)
               case node
-              when Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode then true
-              when Compiler::ASTIR::BareRubyAST::ForNode then name == :statements
-              when Compiler::ASTIR::BareRubyAST::BeginNode then %i[statements rescue_clauses].include?(name)
+              when AST::WhileNode, AST::UntilNode then true
+              when AST::ForNode then name == :statements
+              when AST::BeginNode then %i[statements rescue_clauses].include?(name)
               else false
               end
             end

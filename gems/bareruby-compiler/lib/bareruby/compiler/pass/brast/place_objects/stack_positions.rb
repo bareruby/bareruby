@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 
 module BareRuby
   module Compiler
@@ -11,10 +11,8 @@ module BareRuby
           # objects that a call or a loop receives is known only when the program runs, so they are on the stack above
           # the frame.
           class StackPositions
-            JUMPS = [Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
-                     Compiler::ASTIR::BareRubyAST::NextNode].freeze
-            FRAMES = [Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
-                      Compiler::ASTIR::BareRubyAST::LambdaNode].freeze
+            JUMPS = [AST::ReturnNode, AST::BreakNode, AST::NextNode].freeze
+            FRAMES = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode].freeze
 
             # The nodes are the calls, the literals, and the loops that take a region.
             def initialize(root, nodes)
@@ -32,7 +30,7 @@ module BareRuby
 
             private
 
-            def exception_region?(region) = region.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
+            def exception_region?(region) = region.is_a?(AST::ExceptionRegionNode)
 
             # A loop that packs an exception region also gives back the rest of what the run put there.
             def keep_exception_regions(sized)
@@ -62,10 +60,9 @@ module BareRuby
             def handles_exceptions?(terminal)
               owner = terminal.parent
               case [owner, terminal.sub_code_block_name]
-              in [Compiler::ASTIR::BareRubyAST::BeginNode, :statements] then rescues?(owner) || cancels?(owner)
-              in [Compiler::ASTIR::BareRubyAST::BeginNode, :else_clause] then cancels?(owner)
-              in [Compiler::ASTIR::BareRubyAST::RescueNode, :statements]
-                cancels?(owner.parent, owner.ensure_clauses)
+              in [AST::BeginNode, :statements] then rescues?(owner) || cancels?(owner)
+              in [AST::BeginNode, :else_clause] then cancels?(owner)
+              in [AST::RescueNode, :statements] then cancels?(owner.parent, owner.ensure_clauses)
               else false
               end
             end
@@ -84,10 +81,8 @@ module BareRuby
             def sized_regions(node)
               regions =
                 case node
-                when Compiler::ASTIR::BareRubyAST::InterpolatedStringNode then [node.region]
-                when Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode,
-                     Compiler::ASTIR::BareRubyAST::EnvironmentNode
-                  []
+                when AST::InterpolatedStringNode then [node.region]
+                when AST::ArrayNode, AST::RangeNode, AST::EnvironmentNode then []
                 else [node.received_region, *string_arguments(node)]
                 end
               regions.compact

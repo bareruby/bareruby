@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 
 module BareRuby
   module Compiler
@@ -11,10 +11,7 @@ module BareRuby
           # captures the variable, which tells one run of that place from another and tells whether that run has ended.
           class RunningVariables
             NAME = :running
-            FRAMES = [
-              Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
-              Compiler::ASTIR::BareRubyAST::LambdaNode
-            ].freeze
+            FRAMES = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode].freeze
 
             def initialize(root)
               @root = root
@@ -30,10 +27,7 @@ module BareRuby
 
             def jumps(node)
               nodes = node.sub_code_blocks.each_value.flat_map { chain(it) }
-              found = nodes.select do |child|
-                child.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode) ||
-                  child.is_a?(Compiler::ASTIR::BareRubyAST::BreakNode)
-              end
+              found = nodes.select { it.is_a?(AST::ReturnNode) || it.is_a?(AST::BreakNode) }
               [*found, *nodes.flat_map { jumps(it) }]
             end
 
@@ -41,12 +35,12 @@ module BareRuby
               frame = frame(jump.parent)
               return jump.target.equal?(frame) && taken_by_call?(frame) if broken?(jump)
 
-              frame.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !jump.target.equal?(frame)
+              frame.is_a?(AST::BlockNode) && !jump.target.equal?(frame)
             end
 
             # A break from a block ends the call that takes the block, and one from a lambda ends the lambda.
             def taken_by_call?(frame)
-              frame.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) &&
+              frame.is_a?(AST::BlockNode) &&
                 !(frame.parent in { callee: { kind: :builtin_def, name: :proc | :lambda } })
             end
 
@@ -56,11 +50,11 @@ module BareRuby
               @variables[jump.target] ||= break_variable(jump)
             end
 
-            def broken?(jump) = jump.is_a?(Compiler::ASTIR::BareRubyAST::BreakNode)
+            def broken?(jump) = jump.is_a?(AST::BreakNode)
 
             def return_variable(jump)
               target = jump.target || program(jump)
-              scope = target.is_a?(Compiler::ASTIR::BareRubyAST::ProgramNode) ? target.scope : target.body
+              scope = target.is_a?(AST::ProgramNode) ? target.scope : target.body
               add_variable(scope.after, jump)
             end
 
@@ -74,27 +68,27 @@ module BareRuby
             end
 
             def wrap(call, variable)
-              statements = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span: call.span)
+              statements = AST::StatementsNode.new(span: call.span)
               statements.type = call.type
               call.replace(statements)
-              environment = Compiler::ASTIR::BareRubyAST::EnvironmentNode.new(span: call.span, variables: [variable])
+              environment = AST::EnvironmentNode.new(span: call.span, variables: [variable])
               [environment, call].each { statements.body.insert_before(it) }
             end
 
             def add_variable(scope, jump)
-              variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: jump.span, name: NAME)
+              variable = AST::VariableDefinitionNode.new(span: jump.span, name: NAME)
               variable.type = :Bool
               scope.variables.insert_before(variable)
               variable
             end
 
             def scope(node)
-              node = node.parent until node.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
+              node = node.parent until node.is_a?(AST::ScopeNode)
               node
             end
 
             def program(node)
-              node = node.parent until node.is_a?(Compiler::ASTIR::BareRubyAST::ProgramNode)
+              node = node.parent until node.is_a?(AST::ProgramNode)
               node
             end
 
