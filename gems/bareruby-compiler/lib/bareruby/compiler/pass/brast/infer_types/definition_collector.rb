@@ -21,12 +21,10 @@ module BareRuby
             end
 
             def collect
-              program = @root.programs.after
-              until program.terminal?
+              @root.programs.each do |program|
                 @lexical_classes = [:Object]
                 program.scope.after.variables.after.type = :Object
                 collect_statements(program.scope.after)
-                program = program.after
               end
               apply_parents
               link_body_self_parents
@@ -39,9 +37,7 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of definition statement
             def collect_statements(scope_node)
               class_span = (scope_node.parent.span if scope_node.parent.is_a?(AST::ClassNode))
-              statement = scope_node.body.after
-              until statement.terminal?
-                following = statement.after
+              scope_node.body.each do |statement|
                 case statement
                 in AST::MethodDefinitionNode
                   register_method(method_definition_target(statement), statement)
@@ -59,7 +55,6 @@ module BareRuby
                   replace_attribute(@lexical_classes.last, statement) if @lexical_classes.size > 1
                 else collect_values(statement)
                 end
-                statement = following
               end
             end
 
@@ -170,21 +165,18 @@ module BareRuby
             end
 
             def replace_undef_method(owner, call)
-              argument = call.arguments.after
-              until argument.terminal?
+              call.arguments.each do |argument|
                 attributes = { span: argument.span, name: argument.value.after.value, **UNDEF_METHOD }
                 definition = AST::MethodDefinitionNode.new(**attributes)
                 call.insert_before(definition)
                 register_method(owner, definition)
-                argument = argument.after
               end
               call.delete
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop places the reader and the writer of every name
             def replace_attribute(owner, call)
-              argument = call.arguments.after
-              until argument.terminal?
+              call.arguments.each do |argument|
                 name = argument.value.after.value
                 definitions = []
                 definitions << attribute_reader(argument.span, name) unless call.name == :attr_writer
@@ -193,7 +185,6 @@ module BareRuby
                   call.insert_before(definition)
                   register_method(owner, definition)
                 end
-                argument = argument.after
               end
               call.delete
             end
