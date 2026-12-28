@@ -343,7 +343,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           }
         }
         int32_t receiver_3(::BareRuby::aot::Object* self_21) {
-          return 3;
+          {
+            return 3;
+          }
         }
         int32_t assigned_4(::BareRuby::aot::Object* self_22) {
           return 4;
