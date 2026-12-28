@@ -24,18 +24,20 @@ module BareRuby
             @received_region = nil
             @sub_code_blocks = {
               arguments: SubCodeBlockTerminalNode.new(self, :arguments),
+              nil_argument_paths: SubCodeBlockTerminalNode.new(self, :nil_argument_paths),
               region_arguments: SubCodeBlockTerminalNode.new(self, :region_arguments),
               failures: SubCodeBlockTerminalNode.new(self, :failures)
             }
           end
 
           def arguments = @sub_code_blocks[:arguments]
+          def nil_argument_paths = @sub_code_blocks[:nil_argument_paths]
           def region_arguments = @sub_code_blocks[:region_arguments]
           def failures = @sub_code_blocks[:failures]
 
           def deconstruct_keys(_keys)
-            { span:, arguments:, region_arguments:, failures:, forwarding:, exception_class:, callee:,
-              failure_class:, nil_failure_class:, region:, received_region: }
+            { span:, arguments:, nil_argument_paths:, region_arguments:, failures:, forwarding:, exception_class:,
+              callee:, failure_class:, nil_failure_class:, region:, received_region: }
           end
 
           def redirect_references(copies)

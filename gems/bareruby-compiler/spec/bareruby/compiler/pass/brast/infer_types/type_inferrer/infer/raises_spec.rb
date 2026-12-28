@@ -6902,6 +6902,90 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(failure_classes).to eq([nil, :TypeError, :TypeError, :TypeError, :TypeError]) }
     end
 
+    context "with creations of classes with a message that may be nil and native rows of initialize" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Exception
+        end
+        class TypeError < Exception
+          def initialize = nil
+        end
+        class Text < Exception
+          Primitive.native_def :initialize, function: :initialize, returns: nil, parameters: { value: String }
+        end
+        class Name < Exception
+          Primitive.native_def :initialize, function: :initialize, returns: nil, parameters: { value: String }
+        end
+        class Note < Exception
+          Primitive.native_def :initialize, function: :initialize, returns: nil, parameters: { value: String }
+          Primitive.native_def :initialize, function: :initialize_nil, returns: nil, parameters: { value: nil }
+        end
+        c = true
+        Text.new(c ? "a" : nil)
+        Name.new("a")
+        Note.new(c ? "a" : nil)
+        Primitive.raise_exception(Text, c ? "a" : nil) if c
+        Primitive.raise_exception(Name, "a") if c
+        Primitive.raise_exception(Note, c ? "a" : nil) if c
+      RUBY
+
+      let(:methods) { nodes_of_kind(tree, :method_definition).to_h { |node| [node.fetch(:id), node[:fields]] } }
+      let(:functions) { methods.transform_values { |fields| fields[:function] } }
+      let(:failure_names) { children(tree, :failures).to_h { |node| [node.fetch(:id), node[:fields].fetch(:name)] } }
+      let(:creations) { %i[new_instance raise_exception].map { |kind| nodes_of_kind(program, kind) } }
+      let(:paths) { creations.map { |nodes| nodes.map { |node| children(node, :nil_argument_paths) } } }
+      let(:rows) { paths.flatten.map { |path| path[:fields] } }
+      let(:nil_rows) { rows.map { |fields| [fields.fetch(:nil_arguments), functions[fields[:callee]]] } }
+      let(:failures) { creations.map { |nodes| nodes.map { |node| children(node, :failures) } } }
+      let(:failure_ids) { failures.flatten.map { |node| node[:fields].fetch(:callee) } }
+
+      it { expect(paths.map { |nodes| nodes.map(&:size) }).to eq([[1, 0, 1], [1, 0, 1]]) }
+      it { expect(nil_rows).to eq([[[0], nil], [[0], :initialize_nil], [[0], nil], [[0], :initialize_nil]]) }
+      it { expect(failures.map { |nodes| nodes.map(&:size) }).to eq([[1, 0, 0], [1, 0, 0]]) }
+      it { expect(failure_names.values_at(*failure_ids)).to eq(%i[TypeError TypeError]) }
+    end
+
+    context "with rescue clauses for creations of classes with a message that may or may not be nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Exception
+        end
+        class TypeError < Exception
+          def initialize = nil
+        end
+        class Text < Exception
+          Primitive.native_def :initialize, function: :initialize, returns: nil, parameters: { value: String }
+        end
+        class Name < Exception
+          Primitive.native_def :initialize, function: :initialize, returns: nil, parameters: { value: String }
+        end
+        c = true
+        begin
+          Text.new(c ? "a" : nil)
+        rescue TypeError
+          nil
+        end
+        begin
+          Primitive.raise_exception(Text, c ? "a" : nil)
+        rescue TypeError
+          nil
+        end
+        begin
+          Name.new("a")
+        rescue TypeError
+          nil
+        end
+      RUBY
+
+      let(:rescues) { nodes_of_kind(tree, :rescue) }
+
+      it { expect(rescues.map { |node| node[:blocks][:statements][:reachable] }).to eq([true, true, false]) }
+    end
+
     context "with a rescue clause for a raise whose message a native initialize rejects" do
       let(:source) { <<~RUBY }
         #{prelude}class Exception
