@@ -38,6 +38,7 @@ module BareRuby
           end
 
           def empty? = after.terminal?
+          def last = (before unless empty?)
 
           private
 

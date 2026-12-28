@@ -107,4 +107,26 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode 
       it { is_expected.to be(false) }
     end
   end
+
+  describe "#last" do
+    subject { terminal_node.last }
+
+    let(:terminal_node) { described_class.new(parent, :body) }
+    let(:first_node) { BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase.new(span:) }
+    let(:second_node) { BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase.new(span:) }
+
+    before { nodes.each { terminal_node.insert_before(it) } }
+
+    context "without nodes" do
+      let(:nodes) { [] }
+
+      it { is_expected.to be_nil }
+    end
+
+    context "with two nodes" do
+      let(:nodes) { [first_node, second_node] }
+
+      it { is_expected.to equal(second_node) }
+    end
+  end
 end
