@@ -74,9 +74,7 @@ module BareRuby
             def namespace(row) = row.namespace || "BareRuby::#{class_name(row)}"
 
             # The self of a program is an instance of Object, and the self of the body of a class is the class.
-            def class_name(row)
-              row.parent.self_variable.type.to_s.delete_prefix("#<Class:").delete_suffix(">")
-            end
+            def class_name(row) = AST::TypeName.class_of_singleton(row.parent.self_variable.type)
 
             def declaration(row)
               passed = (variables(row) - [row.return_variable]).reject { valueless?(it.type) }

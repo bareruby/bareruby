@@ -48,7 +48,7 @@ module BareRuby
               return unless arguments.size == 1 && arguments.first.name.nil?
 
               type = value_type(arguments.first.value.before)
-              type if type&.start_with?("Array[")
+              type if type && AST::TypeName.array?(type)
             end
 
             def value_type(node)
@@ -64,8 +64,8 @@ module BareRuby
             # An index outside the array reads nil.
             def element_type(node)
               method = node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
-              type = method.body_scope.self_variable.type[/\AArray\[(.*)\]\??\z/, 1]
-              type.end_with?("?") ? type : "#{type}?"
+              element = AST::TypeName.element(method.body_scope.self_variable.type)
+              AST::TypeName.nilable(element).to_s
             end
 
             def bind(arguments)

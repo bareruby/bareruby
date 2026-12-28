@@ -147,7 +147,7 @@ module BareRuby
               type = block_type(node)
               return false if [nil, :nil].include?(type)
 
-              true unless type.end_with?("?")
+              true unless AST::TypeName.nilable?(type)
             end
 
             def block_type(node)
@@ -250,7 +250,7 @@ module BareRuby
               stop(clause, "class or module required for rescue clause")
             end
 
-            def class_value?(node) = (node in { type: Symbol => type }) && type.start_with?("#<Class:")
+            def class_value?(node) = (node in { type: Symbol => type }) && AST::TypeName.singleton?(type)
 
             def reach_rescue(clause)
               check_exceptions(clause)
@@ -347,7 +347,9 @@ module BareRuby
             end
 
             # The type of a safe navigation call includes nil where its receiver may be nil and skips the call.
-            def skippable?(node) = node.safe_navigation && (node.type == :nil || node.type&.end_with?("?"))
+            def skippable?(node)
+              node.safe_navigation && node.type && (node.type == :nil || AST::TypeName.nilable?(node.type))
+            end
 
             def reach_super(node)
               return false unless reach_chain(node.arguments) && reach_chain(node.block)
@@ -405,7 +407,7 @@ module BareRuby
             # fail. A string is its own text, so it has nil in the place of a method.
             def text_methods(node)
               ways = [[node.callee, node.failure_class]]
-              ways << [node.nil_callee, node.nil_failure_class] if node.type&.end_with?("?")
+              ways << [node.nil_callee, node.nil_failure_class] if node.type && AST::TypeName.nilable?(node.type)
               ways.reject(&:last).map(&:first)
             end
 
