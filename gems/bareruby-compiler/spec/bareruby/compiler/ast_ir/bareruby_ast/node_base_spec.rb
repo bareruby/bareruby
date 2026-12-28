@@ -86,6 +86,30 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     end
   end
 
+  describe "#each_ancestor" do
+    subject(:returned) { second_node.each_ancestor(&block) }
+
+    let(:child_terminal_node) { BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode.new(first_node, :body) }
+
+    before do
+      terminal_node.insert_before(first_node)
+      child_terminal_node.insert_before(second_node)
+    end
+
+    context "without a block" do
+      let(:block) { nil }
+
+      it { is_expected.to be_an(Enumerator) }
+      it { expect(returned.to_a).to match([first_node, parent]) }
+    end
+
+    context "with a block" do
+      let(:block) { :itself.to_proc }
+
+      it { is_expected.to equal(second_node) }
+    end
+  end
+
   describe "#insert_after" do
     context "when the receiver is the terminal node of an empty sub code block" do
       before { terminal_node.insert_after(new_node) }

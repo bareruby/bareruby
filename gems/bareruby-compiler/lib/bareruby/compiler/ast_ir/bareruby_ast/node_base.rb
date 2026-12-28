@@ -25,6 +25,14 @@ module BareRuby
             self
           end
 
+          def each_ancestor(&)
+            return to_enum(:each_ancestor) unless block_given?
+
+            node = self
+            yield node while (node = node.parent)
+            self
+          end
+
           def replace(replacement)
             insert_before(replacement)
             detach
