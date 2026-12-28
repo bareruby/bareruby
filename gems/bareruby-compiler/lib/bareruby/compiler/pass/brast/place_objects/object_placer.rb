@@ -1194,10 +1194,23 @@ module BareRuby
               return if creates_receiver?(call)
 
               places = flows.map { |parameter, flow| places_of(call, parameter, flow) }
-              listed_places(call, places.flatten(1).uniq) unless places.include?(nil)
+              listed_places(call, flows, places.flatten(1).uniq) unless places.include?(nil)
             end
 
-            def listed_places(call, places) = (places if places.empty? || lists_places?(call))
+            def listed_places(call, flows, places)
+              return places if places.empty?
+
+              places if lists_places?(call) && flows.none? { passes_to_recursion?(call, *it) }
+            end
+
+            # Whether the call passes a region of the method around it to a method that can call that method again. The
+            # method takes every region that the call chooses from, so a choice from several regions would need several
+            # more for each of them.
+            def passes_to_recursion?(call, parameter, flow)
+              method = home(call, parameter, flow)
+              _, reached, stored = flow
+              outlives?(method, reached, stored) && calls_method?(@takers.fetch(parameter), method)
+            end
 
             def lists_places?(call)
               !LITERALS.include?(call.class) && !call.is_a?(Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode)
