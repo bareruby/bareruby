@@ -1893,7 +1893,7 @@ module BareRuby
             def jump_destination(jump)
               target = jump.target
               return if target.nil? || repeats?(jump)
-              return @destinations.fetch(target) unless jump.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode)
+              return @destinations.fetch(target) unless any_kind?(target, CALLABLES)
 
               [:return, target.return_variable.type]
             end
