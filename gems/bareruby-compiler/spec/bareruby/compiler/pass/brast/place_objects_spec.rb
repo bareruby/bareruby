@@ -6089,6 +6089,62 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(moves_of(loop_node)).to eq(moved_regions.map { [it, [head]] }) }
       end
 
+      context "with a recursive call whose region the method around it takes" do
+        let(:source) { <<~RUBY }
+          #{list_prelude}def fill(flag, done)
+            if done
+              $rect = Rect.new(1, 2)
+            else
+              while flag
+                fill(flag, true)
+              end
+            end
+            nil
+          end
+          fill(flag, false)
+          $rect.w
+        RUBY
+
+        let(:fill) { nodes_of_kind(tree, :method_definition).find { it.fetch(:fields).fetch(:name) == :fill } }
+        let(:fill_call) { nodes_of_kind(loop_node, :call).fetch(0) }
+        let(:call_regions) { [*passed_regions(fill_call), fill_call.fetch(:fields).fetch(:received_region)] }
+
+        it { expect(region_ids_of_parameters(fill).size).to eq(1) }
+        it { expect(region_ids(loop_node, :statements)).to eq(call_regions) }
+        it { expect(moves_of(loop_node).map(&:first)).to eq([received_region, *call_regions]) }
+        it { expect(moves_of(fill).map(&:first)).to eq([received_region]) }
+        it { expect(holders_of(fill_call)).to be_empty }
+      end
+
+      context "with two methods that call each other in loops" do
+        let(:source) { <<~RUBY }
+          #{list_prelude}def fill(flag, done)
+            if done
+              $rect = Rect.new(1, 2)
+            else
+              while flag
+                refill(flag)
+              end
+            end
+            nil
+          end
+          def refill(flag)
+            while flag
+              fill(flag, true)
+            end
+          end
+          fill(flag, false)
+          $rect.w
+        RUBY
+
+        let(:loop_calls) { loops.map { nodes_of_kind(it, :call).fetch(0) } }
+        let(:received_ids) { loop_calls.map { it.fetch(:fields).fetch(:received_region) } }
+        let(:call_regions) { loop_calls.zip(received_ids).map { |call, id| [*passed_regions(call), id] } }
+
+        it { expect(loops.map { region_ids(it, :statements) }).to eq(call_regions) }
+        it { expect(loop_calls.map { holders_of(it) }).to all(be_empty) }
+      end
+
       context "with the statements that retry runs again" do
         let(:source) { <<~RUBY }
           #{list_prelude}class Exception
