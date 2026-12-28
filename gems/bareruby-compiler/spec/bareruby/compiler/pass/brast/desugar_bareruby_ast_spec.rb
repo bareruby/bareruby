@@ -384,6 +384,40 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
       end
     end
 
+    context "with a rescue modifier whose rescue expression retries" do
+      let(:source) { "1 rescue (2; retry)" }
+
+      let(:begin_node) { statements.fetch(0) }
+      let(:retry_node) { nodes_of_kind(tree, :retry).fetch(0) }
+
+      it { expect(retry_node[:fields].fetch(:target)).to eql(begin_node.fetch(:id)) }
+    end
+
+    context "with a rescue modifier that retries in the rescue expression of another one that retries" do
+      let(:source) { "1 rescue ((2 rescue retry); retry)" }
+
+      let(:begin_nodes) { nodes_of_kind(tree, :begin) }
+      let(:retry_nodes) { nodes_of_kind(tree, :retry) }
+      let(:retry_targets) { retry_nodes.map { it[:fields].fetch(:target) } }
+
+      it { expect(retry_targets).to match([begin_nodes.fetch(1).fetch(:id), begin_nodes.fetch(0).fetch(:id)]) }
+    end
+
+    context "with a rescue modifier whose rescue expression retries the begin of a rescue clause in it" do
+      let(:source) { <<~RUBY }
+        1 rescue begin
+          2
+        rescue
+          retry
+        end
+      RUBY
+
+      let(:inner_begin_node) { nodes_of_kind(tree, :begin).fetch(1) }
+      let(:retry_node) { nodes_of_kind(tree, :retry).fetch(0) }
+
+      it { expect(retry_node[:fields].fetch(:target)).to eql(inner_begin_node.fetch(:id)) }
+    end
+
     context "with a class with a superclass whose body reads a constant" do
       let(:source) { <<~RUBY }
         class A < B

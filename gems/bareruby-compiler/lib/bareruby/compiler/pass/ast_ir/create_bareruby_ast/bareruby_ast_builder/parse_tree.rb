@@ -383,7 +383,9 @@ module BareRuby
                 in Prism::RescueModifierNode[expression:, rescue_expression:]
                   rescue_modifier = Compiler::ASTIR::BareRubyAST::RescueModifierNode.new(span:)
                   statements(expression).each { rescue_modifier.expression.insert_before(it) }
+                  @jump_targets << rescue_modifier
                   statements(rescue_expression).each { rescue_modifier.rescue_expression.insert_before(it) }
+                  @jump_targets.pop
                   rescue_modifier
                 in Prism::CallNode[name:, receiver:, arguments:, block:]
                   safe_navigation = prism_node.safe_navigation?
@@ -640,7 +642,7 @@ module BareRuby
                   in Prism::BreakNode | Prism::NextNode
                     [ast::WhileNode, ast::UntilNode, ast::ForNode, ast::BlockNode, ast::LambdaNode]
                   in Prism::ReturnNode then [ast::MethodDefinitionNode, ast::LambdaNode]
-                  in Prism::RetryNode then [ast::BeginNode]
+                  in Prism::RetryNode then [ast::BeginNode, ast::RescueModifierNode]
                   end
                 @jump_targets.rfind { target_classes.include?(it.class) }
               end

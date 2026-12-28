@@ -6682,6 +6682,52 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       it { expect(retry_node[:fields].fetch(:target)).to eql(begin_node.fetch(:id)) }
     end
 
+    context "with a retry in the rescue expression of a rescue modifier" do
+      let(:source) { "1 rescue retry" }
+
+      let(:rescue_modifier_node) { statements.fetch(0) }
+      let(:retry_node) { nodes_of_kind(tree, :retry).fetch(0) }
+
+      it { expect(retry_node[:fields].fetch(:target)).to eql(rescue_modifier_node.fetch(:id)) }
+    end
+
+    context "with a retry in the rescue expression of a rescue modifier in a block" do
+      let(:source) { "[1].each { 1 rescue retry }" }
+
+      let(:rescue_modifier_node) { nodes_of_kind(tree, :rescue_modifier).fetch(0) }
+      let(:retry_node) { nodes_of_kind(tree, :retry).fetch(0) }
+
+      it { expect(retry_node[:fields].fetch(:target)).to eql(rescue_modifier_node.fetch(:id)) }
+    end
+
+    context "with a retry in the rescue expression of a rescue modifier in a rescue clause" do
+      let(:source) { <<~RUBY }
+        begin
+        rescue
+          1 rescue retry
+        end
+      RUBY
+
+      let(:rescue_modifier_node) { nodes_of_kind(tree, :rescue_modifier).fetch(0) }
+      let(:retry_node) { nodes_of_kind(tree, :retry).fetch(0) }
+
+      it { expect(retry_node[:fields].fetch(:target)).to eql(rescue_modifier_node.fetch(:id)) }
+    end
+
+    context "with a retry before the rescue of a rescue modifier in a rescue clause" do
+      let(:source) { <<~RUBY }
+        begin
+        rescue
+          retry rescue 1
+        end
+      RUBY
+
+      let(:begin_node) { statements.fetch(0) }
+      let(:retry_node) { nodes_of_kind(tree, :retry).fetch(0) }
+
+      it { expect(retry_node[:fields].fetch(:target)).to eql(begin_node.fetch(:id)) }
+    end
+
     context "with a begin expression that rescues an exception" do
       let(:source) { "begin; 1; rescue; 2; #{ending}end" }
 
