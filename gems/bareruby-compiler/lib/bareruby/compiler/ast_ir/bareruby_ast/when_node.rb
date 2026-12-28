@@ -8,18 +8,7 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class WhenNode < NodeBase
-          def initialize(span:)
-            super
-            @sub_code_blocks = {
-              conditions: SubCodeBlockTerminalNode.new(self, :conditions),
-              statements: SubCodeBlockTerminalNode.new(self, :statements)
-            }
-          end
-
-          def conditions = @sub_code_blocks[:conditions]
-          def statements = @sub_code_blocks[:statements]
-
-          def deconstruct_keys(_keys) = { span:, conditions:, statements: }
+          sub_code_blocks :conditions, :statements
         end
       end
     end

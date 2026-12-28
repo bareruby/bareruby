@@ -8,21 +8,8 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class OrNode < NodeBase
-          attr_accessor :type
-
-          def initialize(span:)
-            super
-            @type = nil
-            @sub_code_blocks = {
-              left: SubCodeBlockTerminalNode.new(self, :left),
-              right: SubCodeBlockTerminalNode.new(self, :right)
-            }
-          end
-
-          def left = @sub_code_blocks[:left]
-          def right = @sub_code_blocks[:right]
-
-          def deconstruct_keys(_keys) = { span:, left:, right:, type: }
+          sub_code_blocks :left, :right
+          value :type, keyword: false
         end
       end
     end

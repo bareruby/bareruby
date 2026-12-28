@@ -8,20 +8,7 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class UnlessNode < NodeBase
-          def initialize(span:)
-            super
-            @sub_code_blocks = {
-              predicate: SubCodeBlockTerminalNode.new(self, :predicate),
-              statements: SubCodeBlockTerminalNode.new(self, :statements),
-              else_clause: SubCodeBlockTerminalNode.new(self, :else_clause)
-            }
-          end
-
-          def predicate = @sub_code_blocks[:predicate]
-          def statements = @sub_code_blocks[:statements]
-          def else_clause = @sub_code_blocks[:else_clause]
-
-          def deconstruct_keys(_keys) = { span:, predicate:, statements:, else_clause: }
+          sub_code_blocks :predicate, :statements, :else_clause
         end
       end
     end

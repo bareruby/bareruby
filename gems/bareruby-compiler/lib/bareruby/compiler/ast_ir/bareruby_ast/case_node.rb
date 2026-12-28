@@ -8,23 +8,8 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class CaseNode < NodeBase
-          attr_accessor :type
-
-          def initialize(span:)
-            super
-            @type = nil
-            @sub_code_blocks = {
-              predicate: SubCodeBlockTerminalNode.new(self, :predicate),
-              conditions: SubCodeBlockTerminalNode.new(self, :conditions),
-              else_clause: SubCodeBlockTerminalNode.new(self, :else_clause)
-            }
-          end
-
-          def predicate = @sub_code_blocks[:predicate]
-          def conditions = @sub_code_blocks[:conditions]
-          def else_clause = @sub_code_blocks[:else_clause]
-
-          def deconstruct_keys(_keys) = { span:, predicate:, conditions:, else_clause:, type: }
+          sub_code_blocks :predicate, :conditions, :else_clause
+          value :type, keyword: false
         end
       end
     end
