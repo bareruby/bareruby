@@ -8,21 +8,11 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class ConstantTargetNode < NodeBase
-          attr_reader :name, :qualified
-          attr_accessor :type, :owners
-
-          def initialize(span:, name:, qualified:)
-            super(span:)
-            @name = name
-            @qualified = qualified
-            @type = nil
-            @owners = nil
-            @sub_code_blocks = { receiver: SubCodeBlockTerminalNode.new(self, :receiver) }
-          end
-
-          def receiver = @sub_code_blocks[:receiver]
-
-          def deconstruct_keys(_keys) = { span:, receiver:, name:, qualified:, type:, owners: }
+          sub_code_blocks :receiver
+          value :name
+          value :qualified
+          value :type, keyword: false
+          value :owners, keyword: false
         end
       end
     end

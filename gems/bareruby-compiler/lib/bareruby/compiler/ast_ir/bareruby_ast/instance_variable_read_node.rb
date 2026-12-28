@@ -7,16 +7,8 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class InstanceVariableReadNode < NodeBase
-          attr_reader :name
-          attr_accessor :type
-
-          def initialize(span:, name:)
-            super(span:)
-            @name = name
-            @type = nil
-          end
-
-          def deconstruct_keys(_keys) = { span:, name:, type: }
+          value :name
+          value :type, keyword: false
         end
       end
     end
