@@ -36,6 +36,8 @@ module BareRuby
             end
             [names[0, comma].to_sym, names[(comma + 2)..].to_sym]
           end
+
+          def proc?(type) = type.start_with?("Proc[")
         end
       end
     end

@@ -176,4 +176,20 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TypeName do
       it { is_expected.to match([:"Proc[(Int32, Float) -> Bool]", :Int32]) }
     end
   end
+
+  describe ".proc?" do
+    subject { types.map { described_class.proc?(it) } }
+
+    context "with the names of a Proc type, a Proc type without a signature, and a Proc type that includes nil" do
+      let(:types) { [:"Proc[(Int32) -> Bool]", :"Proc[]", :"Proc[(Int32) -> Bool]?"] }
+
+      it { is_expected.to match([true, true, true]) }
+    end
+
+    context "with the names of other types" do
+      let(:types) { [:Int32, :"#<Class:Proc>", :"Array[Proc[(Int32) -> Bool]]"] }
+
+      it { is_expected.to match([false, false, false]) }
+    end
+  end
 end
