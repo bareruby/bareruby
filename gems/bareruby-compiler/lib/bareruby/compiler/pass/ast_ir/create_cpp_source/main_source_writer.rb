@@ -3776,9 +3776,11 @@ module BareRuby
             def lowered_block_call(node, indent)
               arguments = argument_operands(node)
               literals = reached_literals(node)
-              lines, codes, evaluations = lowered_operands(arguments, indent, reread_values(node, arguments, literals))
-              calls = literals.map { block_call_code(node, it, codes) }
-              [lines, comma_code([*evaluations, *block_checks(node), chosen_block_code(node, literals, calls)])]
+              reread = [*reread_values(node, arguments, literals), *chosen_after(node)]
+              lines, codes, evaluations = lowered_operands(arguments, indent, reread)
+              choosing_call(node, lines, [*evaluations, *block_checks(node)], indent) do
+                [chosen_block_code(node, literals, literals.map { block_call_code(node, it, codes) })]
+              end
             end
 
             def proc_creation?(node) = (node in { callee: { kind: :builtin_def, name: :proc | :lambda } })
@@ -3852,7 +3854,7 @@ module BareRuby
             end
 
             def outer_arguments(node, literal)
-              regions = region_codes(node).values_at(*variables(literal.region_parameters))
+              regions = region_codes(node, @choices[node]).values_at(*variables(literal.region_parameters))
               literal.environment ? [environment_argument(node, literal), *regions] : regions
             end
 

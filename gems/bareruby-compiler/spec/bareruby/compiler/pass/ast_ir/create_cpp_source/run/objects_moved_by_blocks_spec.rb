@@ -1,0 +1,124 @@
+# frozen_string_literal: true
+
+require "tmpdir"
+require_relative "../../../../../../support/cpp_compiler"
+
+RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
+  include CppCompiler
+
+  describe "#run" do
+    subject(:output) { program_output({ **files, "native.cpp" => native_text }) }
+
+    around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
+
+    before { File.write("main.rb", "#{core_text}#{program_text}") }
+
+    let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
+    let(:desugared_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
+    let(:typed_ast) { BareRuby::Compiler::Pass::BRAST::InferTypes.new(desugared_ast).run.result }
+    let(:inlined_ast) { BareRuby::Compiler::Pass::BRAST::InlineBlocks.new(typed_ast).run.result }
+    let(:converted_ast) { BareRuby::Compiler::Pass::BRAST::ConvertSymbolsToIDs.new(inlined_ast).run.result }
+    let(:bareruby_ast) { BareRuby::Compiler::Pass::BRAST::PlaceObjects.new(converted_ast).run.result }
+    let(:files) { described_class.new(bareruby_ast).run.result }
+
+    let(:core_text) { <<~RUBY }
+      class BasicObject
+        def initialize = nil
+      end
+      class Object < BasicObject
+        def raise(...) = Primitive.raise_exception(...)
+        Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        Primitive.native_def :show, function: :show_text, returns: nil, parameters: { value: String }
+      end
+      class Class
+        def new(...) = Primitive.new_instance(...)
+      end
+      class Proc
+        def call(...) = Primitive.proc_call(...)
+      end
+      class NilClass
+        def nil? = true
+      end
+      class String
+      end
+      class Integer
+        Primitive.native_def :to_s, function: :digit, returns: String, parameters: { self: Int }
+        Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+        Primitive.native_def :-, function: :minus, returns: Int, parameters: { self: Int, other: Int }
+        Primitive.native_def :==, function: :same, returns: Bool, parameters: { self: Int, other: Int }
+        Primitive.native_def :<, function: :less, returns: Bool, parameters: { self: Int, other: Int }
+      end
+      class Exception
+        attr_reader :message
+        def initialize(message = nil) = @message = message
+      end
+      class StandardError < Exception
+      end
+      class ArgumentError < StandardError
+      end
+      class RuntimeError < StandardError
+      end
+      class NameError < StandardError
+      end
+      class NoMethodError < NameError
+      end
+      class TypeError < StandardError
+      end
+      class LocalJumpError < StandardError
+      end
+      class Node
+        attr_accessor :value, :rest
+        def initialize(value, rest = nil)
+          @value = value
+          @rest = rest
+        end
+      end
+      def show_list(node)
+        while node
+          show(node.value)
+          node = node.rest
+        end
+      end
+    RUBY
+    let(:native_text) { <<~CPP }
+      #include "main.native.hpp"
+      #include <cstdio>
+      void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+      #if __has_include("string.hpp")
+      void BareRuby::Object::show_text(BareRuby::String* text) {
+        std::fwrite(text->bytes, 1, text->length, stdout);
+        std::printf("\\n");
+      }
+      BareRuby::String* BareRuby::Integer::digit(int32_t value) {
+        static const char digits[] = "0123456789";
+        static BareRuby::String texts[10];
+        texts[value] = {digits + value, 1};
+        return &texts[value];
+      }
+      #endif
+      int32_t BareRuby::Integer::plus(int32_t value, int32_t other) { return value + other; }
+      int32_t BareRuby::Integer::minus(int32_t value, int32_t other) { return value - other; }
+      bool BareRuby::Integer::same(int32_t value, int32_t other) { return value == other; }
+      bool BareRuby::Integer::less(int32_t value, int32_t other) { return value < other; }
+    CPP
+
+    context "with a loop that keeps the object of the last yield during the next one" do
+      let(:program_text) { <<~RUBY }
+        def each_pair(&block)
+          i = 0
+          last = nil
+          while i < 4
+            node = yield i
+            show(last.value) if last
+            last = node
+            i += 1
+          end
+          last
+        end
+        show(each_pair { |x| Node.new(x) }.value)
+      RUBY
+
+      it { is_expected.to eq("0\n1\n2\n3\n") }
+    end
+  end
+end

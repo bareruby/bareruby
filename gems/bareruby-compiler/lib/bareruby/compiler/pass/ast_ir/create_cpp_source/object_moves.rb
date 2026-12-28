@@ -31,8 +31,6 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode
             ].freeze
 
-            BLOCK_CALLS = [Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode].freeze
-
             def initialize(root)
               @nodes = descendants(root)
               @moves = @nodes.grep(Compiler::ASTIR::BareRubyAST::MovedRegionNode)
@@ -107,7 +105,7 @@ module BareRuby
             # The regions of one candidate are passed together, one for each parameter that has a choice.
             def candidates(call)
               arguments = call.sub_code_blocks[:region_arguments]
-              return [] if arguments.nil? || BLOCK_CALLS.any? { call.is_a?(it) }
+              return [] if arguments.nil?
 
               regions = chain(arguments).group_by(&:parameter).values.select { it.size > 1 }
               regions.map { |choices| choices.map(&:region) }.transpose
