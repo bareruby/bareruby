@@ -16,7 +16,7 @@ module BareRuby
             #include <type_traits>
             #include <utility>
             #include "exception.hpp"
-            namespace BareRuby::moving {
+            %<include>snamespace BareRuby::moving {
             struct Room;
             struct Region {
               const void* start;
@@ -144,7 +144,7 @@ module BareRuby
             }
             template <typename T>
             void visit(T&) {}
-            template <typename T>
+            %<blocks>stemplate <typename T>
             void visit_reference(T*& reference) {
               Record*& record = static_cast<Movable&>(*reference).record;
               if (!current.collecting) {
@@ -158,7 +158,7 @@ module BareRuby
               if constexpr (std::is_base_of_v<Movable, T>)
                 if (reference != nullptr) visit_reference(reference);
             }
-            inline void run_all(Step step) {
+            %<environments>sinline void run_all(Step step) {
               for (Record* record = current.first; record != nullptr; record = record->next)
                 if (step != Step::copy || record->size != 0) record->run(*record, step);
             }
@@ -242,6 +242,21 @@ module BareRuby
             }
             }
           CPP
+
+          # The parts of a program whose moves follow a Proc to its environment. The program knows the type that each
+          # number of a literal stands for, so it defines the visit of a Proc.
+          MOVING_BLOCKS = {
+            include: "#include \"proc.hpp\"\n",
+            blocks: "void visit(Proc& block);\n",
+            environments: <<~CPP
+              template <typename T>
+              void visit_environment(Proc& block) {
+                T* environment = static_cast<T*>(block.environment);
+                visit(environment);
+                block.environment = environment;
+              }
+            CPP
+          }.freeze
 
           # The objects outside the running functions that keep a moved object. The pointer that a move uses links them
           # while nothing moves, so the list takes no other memory.

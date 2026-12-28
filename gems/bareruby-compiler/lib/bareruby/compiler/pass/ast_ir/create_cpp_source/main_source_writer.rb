@@ -104,6 +104,7 @@ module BareRuby
               @raising_code = raising_code
               @leaving_code = LeavingCode.new(root, reachable_code)
               @jump_values = {}
+              @empty_values = {}
               @running_names = {}.compare_by_identity
               @clause_runs = {}.compare_by_identity
               @program = nil
@@ -250,8 +251,6 @@ module BareRuby
               [@root.programs, *terminals].flat_map { environments(it) }.to_h { [environment_type(it), it] }
             end
 
-            def environment_type(environment) = :"Environment{#{environment.number}}"
-
             def method_block_parameters
               methods = descendants(@root.programs).grep(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
               methods.flat_map { chain(it.block_parameter) }.to_h { [it.variable, it] }.compare_by_identity
@@ -389,7 +388,7 @@ module BareRuby
               lines = [*struct_lines, *storage_lines, *jump_value_lines_of_program, *visit_lines]
               lines.concat(callable_lines(failures, functions, blocks))
               qualify_storages
-              ["namespace BareRuby::aot {", *lines, "}", *holder_lines]
+              ["namespace BareRuby::aot {", *lines, "}", *holder_lines, *block_visit_lines]
             end
 
             # A jump waits for its target here, and only one jump waits at a time.
@@ -397,7 +396,14 @@ module BareRuby
               return [] unless jumps?
 
               values = @leaving_code.all_targets.filter_map { jump_value(it) }.uniq
-              values.map { |_, name, type| declaration(name.delete_prefix("::BareRuby::aot::"), type) }
+              values.flat_map { |_, name, type| [declaration(name.delete_prefix("::BareRuby::aot::"), type), *empty_line(type)] }
+            end
+
+            def empty_line(type)
+              return unless visited?(type)
+
+              @empty_values[type] = numbered("empty_value")
+              declaration(@empty_values.fetch(type), type)
             end
 
             def holder_lines
@@ -410,12 +416,45 @@ module BareRuby
               ["namespace BareRuby::moving {", *steps, "}"]
             end
 
+            # The number of its literal tells the environment that a Proc refers to.
+            def block_visit_lines
+              environments = @object_moves.movable_environments
+              return [] if environments.empty?
+
+              cases = environments.flat_map { block_visit_cases(it) }
+              ["namespace BareRuby::moving {", "void visit(Proc& block) {", "  switch (block.literal) {", *cases, "  }",
+               "}", "}"]
+            end
+
+            def block_visit_cases(environment)
+              numbers = @literals.select { |literal, _number| literal.environment.equal?(environment) }.values
+              return [] if numbers.empty?
+
+              type = struct_type(environment_type(environment))
+              [*numbers.map { "    case #{it}:" }, "      return visit_environment<#{type}>(block);"]
+            end
+
             # A move follows the references in every object that it reaches.
             def visit_lines
               members = instance_variables
               types = @structs.keys.select { @object_moves.movable?(it) }
               functions = types.flat_map { visit_function(@structs.fetch(it), visited_members(it, members), "object.") }
-              [*functions, *(stored_visit_lines if @object_moves.stored?), *raised_visit_lines]
+              copies = @object_moves.movable_environments.flat_map { ended_copy_lines(it) }
+              [*functions, *copies, *(stored_visit_lines if @object_moves.stored?), *raised_visit_lines]
+            end
+
+            # An environment moves when the place that its jumps go to ends. A return copies it before the C++ object
+            # that tells the end of the place does its work.
+            def ended_copy_lines(environment)
+              return [] unless jumps?
+
+              variables = environment.variables.select { @leaving_code.ending?(it) }
+              return [] if variables.empty?
+
+              name = @structs.fetch(environment_type(environment))
+              ["void* copy_object(const #{name}& object, void* place) {",
+               "  auto* copy = static_cast<#{name}*>(std::memcpy(place, &object, sizeof(object)));",
+               *variables.map { "  copy->#{@members.fetch(it)} = false;" }, "  return copy;", "}"]
             end
 
             # A C++ catch clause for every class does not tell the class, so this function raises the exception again.
@@ -453,14 +492,26 @@ module BareRuby
 
             def visited_members(type, members)
               types = if range?(type) then %w[begin end].zip(end_types(type))
-                      else
-                        owners = [type, *@native_headers.exposed_ancestors(type)]
-                        members.values_at(*owners).compact.flatten.map { [field_name(it.name), it.type] }.uniq
+                      elsif @environments.key?(type) then environment_members(@environments.fetch(type))
+                      else object_members(type, members)
                       end
               types.select { visited?(it.last) }.map(&:first)
             end
 
-            def visited?(type) = !valueless?(type) && instance?(type) && @object_moves.movable?(type)
+            def object_members(type, members)
+              owners = [type, *@native_headers.exposed_ancestors(type)]
+              members.values_at(*owners).compact.flatten.map { [field_name(it.name), it.type] }.uniq
+            end
+
+            def environment_members(environment)
+              keys = environment_keys(environment).select { @members.key?(it) && !region?(it) }
+              members = keys.map { [@members.fetch(it), key_type(it)] }
+              environment.outer ? [*members, ["outer", environment_type(environment.outer)]] : members
+            end
+
+            def visited?(type)
+              !valueless?(type) && (instance?(type) || proc?(type)) && @object_moves.movable?(type)
+            end
 
             def callable_lines(failures, functions, blocks)
               declarations = [*failures.map { failure_declaration(it) }, *functions.map { function_declaration(it) },
@@ -864,7 +915,7 @@ module BareRuby
             def block_function_lines(literal, binding)
               with_own_names do
                 @areas = []
-                @method = nil
+                @method = literal
                 names = block_parameter_names(literal, binding)
                 parameters = block_parameter_types(literal, binding).zip(names).map { it.join(" ") }
                 lines = block_body_lines(literal, binding, names.last)
@@ -979,7 +1030,7 @@ module BareRuby
               return false if @object_moves.holders.empty?
               return true if @frame_regions.any? || object_rooms.any?
 
-              !definition.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && @object_moves.moves(definition).any?
+              @object_moves.moves(definition).any?
             end
 
             # The bytes of strings keep no object.
@@ -1251,11 +1302,7 @@ module BareRuby
             def destination_codes(destination)
               return ["&::BareRuby::aot::#{@stored_root}"] if destination.is_a?(Compiler::ASTIR::BareRubyAST::RootNode)
 
-              # The variables in the environment of a block have no function that visits them.
-              case destination.type
-              in type if visited?(type) then [@names.fetch(destination)]
-              in type unless proc?(type) then []
-              end
+              visited?(destination.type) ? [@names.fetch(destination)] : []
             end
 
             # An exception that leaves the lines of the block first moves the objects that the owner still keeps. The
@@ -1295,6 +1342,15 @@ module BareRuby
 
             def moved_roots(owner, held) = [*held_root(held), *root_codes(@object_moves.moves(owner))]
 
+            # The call may end with a jump, whose value waits outside of the functions. Without a jump on its way, the
+            # variable still has the value of an earlier jump, whose object may be gone.
+            def waiting_roots(node)
+              values = @leaving_code.targets(node).group_by { jump_value(it) }
+              values.select { |value, _targets| value && visited?(value.last) }.map do |(_, name, type), targets|
+                "(#{jump_test(targets)} ? #{name} : ::BareRuby::aot::#{@empty_values.fetch(type)})"
+              end
+            end
+
             def held_root(held) = (held[1] if held && visited?(held.last))
 
             def leaving_code(places, roots)
@@ -1306,7 +1362,8 @@ module BareRuby
               places = receiving_places(node)
               size = "::BareRuby::moving::received_size(#{places.join(", ")})" if places.any?
               ["#{indent}if (#{name}.small(#{size})) #{name}.start = __builtin_alloca(#{name}.grow());",
-               "#{indent}::BareRuby::moving::receive#{"_all" if size}(#{[name, *places, *roots].join(", ")});"]
+               "#{indent}#{"if (::BareRuby::moving::current.first != nullptr) " if @object_moves.maybe_empty?(node)}" \
+               "::BareRuby::moving::receive#{"_all" if size}(#{[name, *places, *roots].join(", ")});"]
             end
 
             # Only a function that puts a string in the area of the exceptions tells its strings there from those of its
@@ -1319,7 +1376,7 @@ module BareRuby
 
             # The callee moves its objects also when an exception leaves it.
             def received_lines(node, call, roots, indent)
-              receiving = receiving_lines(node, roots, indent)
+              receiving = receiving_lines(node, [*roots, *waiting_roots(node)], indent)
               return [*call, *receiving] unless @raising_code.calls_raising?(node)
 
               [*caught_lines(call, receiving_lines(node, [*raised_root], indent), indent), *receiving]
@@ -1341,8 +1398,11 @@ module BareRuby
               [*regions, *parts.flat_map { exception_regions(it) }]
             end
 
+            # The writer makes an environment with the other parts of its scope, so its region is always in use.
             def exception_region?(node)
-              exception_kind?(node) && (node.type.nil? || @used_regions.key?(node))
+              return false unless exception_kind?(node)
+
+              node.type.nil? || @environments.key?(node.type) || @used_regions.key?(node)
             end
 
             def used_regions
@@ -1385,13 +1445,27 @@ module BareRuby
             # The chain may run again with the same region, so the variables go back to nil. The variables that have a
             # name already are the ones that hold a value before the environment is made.
             def environment_lines(environment, indent)
-              region = region_code(environment.regions.first)
+              choice, region = environment_region(environment, indent)
               name = region.delete_prefix("&")
               object, access = region == name ? ["*#{name}", "#{name}->"] : [name, "#{name}."]
               values = kept_values(environment).map { |member, value| "#{access}#{member} = #{value}" }
               variables = environment.variables.reject { unchanging?(it) || region?(it) }
               name_environment(environment, region, access, variables)
-              ["#{object} = #{struct_type(environment_type(environment))}{}", *values].map { "#{indent}#{it};" }
+              lines = ["#{object} = #{struct_type(environment_type(environment))}{}", *values,
+                       *environment_holding_code(environment, region)]
+              [*choice, *lines.map { "#{indent}#{it};" }]
+            end
+
+            # The choice reads the variables before the environment takes their values.
+            def environment_region(environment, indent)
+              return [[], region_code(environment.regions.first)] if @object_moves.candidates(environment).empty?
+
+              choice = choice_line(environment, indent)
+              name = numbered("environment")
+              @temporaries << "#{struct_type(environment_type(environment))}* #{name}{};"
+              regions = environment.regions.map { region_code(it) }.join(", ")
+              chosen = "::BareRuby::moving::chosen({#{regions}}, #{@choices.fetch(environment)})"
+              [[choice, "#{indent}#{name} = #{chosen};"], name]
             end
 
             # The place that a jump goes to runs until the scope of this C++ object ends.
@@ -3618,12 +3692,29 @@ module BareRuby
               [*lines, *codes.flat_map { code_lines(it, indent) }]
             end
 
-            # The object of a class has no address, and every move starts from its variables.
             def holding_code(target)
-              return unless target.is_a?(Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode)
+              case target
+              when Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode then captured_holding_code(target)
+              when Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode then member_holding_code(target)
+              end
+            end
+
+            # The object of a class has no address, and every move starts from its variables.
+            def member_holding_code(target)
               return if valueless?(@self_variable.type) || !target.records_holder
 
               listing_code(@names.fetch(@self_variable), @self_variable.type)
+            end
+
+            def captured_holding_code(target)
+              return unless @object_moves.records?(target)
+
+              environment = @object_moves.stored_environment(target)
+              listing_code(@names.fetch(environment), environment_type(environment))
+            end
+
+            def environment_holding_code(environment, region)
+              listing_code(region, environment_type(environment)) if @object_moves.records?(environment)
             end
 
             # The program itself never ends, so it has no function that lists the objects.
@@ -3775,9 +3866,11 @@ module BareRuby
             def lowered_block_call(node, indent)
               arguments = argument_operands(node)
               literals = reached_literals(node)
-              lines, codes, evaluations = lowered_operands(arguments, indent, reread_values(node, arguments, literals))
-              calls = literals.map { block_call_code(node, it, codes) }
-              [lines, comma_code([*evaluations, *block_checks(node), chosen_block_code(node, literals, calls)])]
+              reread = [*reread_values(node, arguments, literals), *chosen_after(node)]
+              lines, codes, evaluations = lowered_operands(arguments, indent, reread)
+              choosing_call(node, lines, [*evaluations, *block_checks(node)], indent) do
+                [chosen_block_code(node, literals, literals.map { block_call_code(node, it, codes) })]
+              end
             end
 
             def proc_creation?(node) = (node in { callee: { kind: :builtin_def, name: :proc | :lambda } })
@@ -3851,7 +3944,7 @@ module BareRuby
             end
 
             def outer_arguments(node, literal)
-              regions = region_codes(node).values_at(*variables(literal.region_parameters))
+              regions = region_codes(node, @choices[node]).values_at(*variables(literal.region_parameters))
               literal.environment ? [environment_argument(node, literal), *regions] : regions
             end
 
@@ -3944,9 +4037,10 @@ module BareRuby
               codes.uniq.map { held_code(it, type, holder.path, []) }
             end
 
-            # The path leads nowhere when a variable on it is nil or an array on it has no such element.
+            # The path leads nowhere when a variable on it is nil or an array on it has no such element. The region of a
+            # Proc is the one of its environment.
             def held_code(code, type, path, conditions)
-              return guarded_code(code, conditions) if path.empty?
+              return guarded_code(proc?(type) ? "#{operand(code)}.environment" : code, conditions) if path.empty?
 
               step, *rest = path
               type = non_nil_type(type)

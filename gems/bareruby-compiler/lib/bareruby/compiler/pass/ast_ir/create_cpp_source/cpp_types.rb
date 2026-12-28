@@ -49,6 +49,8 @@ module BareRuby
 
             def proc?(type) = type.start_with?("Proc[")
 
+            def environment_type(environment) = :"Environment{#{environment.number}}"
+
             def nilable?(type) = type.end_with?("?")
 
             def non_nil_type(type) = type.to_s.delete_suffix("?").to_sym

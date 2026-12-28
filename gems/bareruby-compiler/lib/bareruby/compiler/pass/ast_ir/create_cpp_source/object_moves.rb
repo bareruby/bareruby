@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "cpp_types"
+require_relative "moved_types"
 
 module BareRuby
   module Compiler
@@ -10,17 +10,11 @@ module BareRuby
           # ObjectMoves tells which calls choose one of several regions for the objects that they create, and which
           # objects a method or a loop moves out of its regions.
           class ObjectMoves # rubocop:disable Metrics/ClassLength -- one class tells everything about the moves
-            include CppTypes
-
-            INSTANCE_VARIABLES = [
-              Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
-              Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
-            ].freeze
-
             RECEIVERS = [
               Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
               Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode,
-              Compiler::ASTIR::BareRubyAST::RaiseExceptionNode, Compiler::ASTIR::BareRubyAST::FailureNode
+              Compiler::ASTIR::BareRubyAST::RaiseExceptionNode, Compiler::ASTIR::BareRubyAST::FailureNode,
+              Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode
             ].freeze
 
             LOOPS = [Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode].freeze
@@ -35,28 +29,17 @@ module BareRuby
 
             HOLDERS = [
               Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode, Compiler::ASTIR::BareRubyAST::PrimitiveCallNode,
-              Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode
+              Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode,
+              Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode, Compiler::ASTIR::BareRubyAST::EnvironmentNode
             ].freeze
-
-            LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
-
-            BLOCK_CALLS = [Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode].freeze
-
-            # The type of each instance variable, found by the type of its object and its name.
-            attr_reader :member_types
-
-            # The types of the objects that the program lists while it runs, since they take an object that moves.
-            attr_reader :holders
 
             def initialize(root)
               @nodes = descendants(root)
-              @member_types = types_of_members
+              @captors = captors
               @moves = @nodes.grep(Compiler::ASTIR::BareRubyAST::MovedRegionNode)
               @retried = retried_begins
               @rooms = rooms.to_h { [it, true] }.compare_by_identity
-              @moved_types = @moves.filter_map { it.region.type }.map { non_nil_type(it) }.uniq
-              @types = holding_types(@moved_types)
-              @holders = holder_types
+              @types = MovedTypes.new(@nodes, @moves, stores)
             end
 
             def any?
@@ -65,16 +48,19 @@ module BareRuby
               @nodes.grep(Compiler::ASTIR::BareRubyAST::InterpolatedStringNode).any? { made_again?(it) }
             end
 
-            # An object of this type may leave the region where the program made it.
-            def moved?(type) = @moved_types.include?(type)
+            def member_types = @types.member_types
 
-            # A move visits the objects of these types, since they are moved or lead to an object that is.
-            def movable?(type) = !type.nil? && leads_to?(type, @types)
+            def holders = @types.holders
 
-            def movable_arrays?
-              types = @nodes.filter_map { it.type if it.respond_to?(:type) }.uniq
-              types.any? { array?(it) && movable?(it) }
-            end
+            def moved?(type) = @types.moved?(type)
+
+            def movable?(type) = @types.movable?(type)
+
+            def holder?(type) = @types.holder?(type)
+
+            def movable_arrays? = @types.arrays?
+
+            def movable_environments = @types.movable_environments
 
             def moves(owner) = chain(owner.moved_regions)
 
@@ -88,13 +74,35 @@ module BareRuby
             # moves.
             def stored? = destinations.any?(Compiler::ASTIR::BareRubyAST::RootNode)
 
-            def holder?(type) = !type.nil? && @holders.include?(non_nil_type(type))
+            # A function lists what keeps a moved object outside its own frame, so an environment that the same function
+            # makes in a region of its own needs no place in the list.
+            def records?(store)
+              return false unless store.records_holder
+
+              environment = stored_environment(store)
+              environment.nil? || environment.regions.any? { !in_frame?(it, frame(store)) }
+            end
+
+            # An environment takes the values of its variables when the program makes it, and later from the targets
+            # that write its variables.
+            def stored_environment(store)
+              case store
+              when Compiler::ASTIR::BareRubyAST::EnvironmentNode then store
+              when Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode then @captors[store.variable]
+              end
+            end
 
             # The callee moves the bytes of a string that it makes in a region of the caller.
             def receives?(node)
               return false unless RECEIVERS.any? { node.is_a?(it) }
 
               !node.received_region.nil? || passed_strings(node).any?
+            end
+
+            # A callee that moves nothing leaves no records. The record of an object in the list of the holders is then
+            # still its link, so the caller must not read the records.
+            def maybe_empty?(node)
+              holders.any? && callees(node).any? { |callee| FRAMES.none? { callee.is_a?(it) } || moves(callee).empty? }
             end
 
             # The code around the string runs again while the function still has the bytes that it made before.
@@ -119,8 +127,10 @@ module BareRuby
 
             # The regions of one candidate are passed together, one for each parameter that has a choice.
             def candidates(call)
+              return environment_candidates(call) if call.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
+
               arguments = call.sub_code_blocks[:region_arguments]
-              return [] if arguments.nil? || BLOCK_CALLS.any? { call.is_a?(it) }
+              return [] if arguments.nil?
 
               regions = chain(arguments).group_by(&:parameter).values.select { it.size > 1 }
               regions.map { |choices| choices.map(&:region) }.transpose
@@ -128,9 +138,20 @@ module BareRuby
 
             private
 
+            def environment_candidates(environment)
+              environment.regions.size > 1 ? environment.regions.map { [it] } : []
+            end
+
             def retried_begins
               retries = @nodes.grep(Compiler::ASTIR::BareRubyAST::RetryNode)
               retries.to_h { [it.target, true] }.compare_by_identity
+            end
+
+            def callees(node)
+              many = node.respond_to?(:callees) ? node.callees.to_a : []
+              one = %i[callee nil_callee].filter_map { node.public_send(it) if node.respond_to?(it) }
+              paths = node.sub_code_blocks[:nil_argument_paths]
+              [*many, *one, *(chain(paths).filter_map(&:callee) if paths)]
             end
 
             def run_again?(node) = LOOPS.any? { node.is_a?(it) } || @retried.key?(node)
@@ -162,42 +183,25 @@ module BareRuby
               owners.filter_map(&:received_region)
             end
 
-            def holder_types
-              stores = @nodes.select { |node| HOLDERS.any? { node.is_a?(it) } && node.records_holder }
-              types = stores.map { |node| LITERALS.any? { node.is_a?(it) } ? node.type : self_type(node) }
-              types.map { non_nil_type(it) }.uniq.reject { class_value?(it) }.select { movable?(it) }
+            def captors
+              environments = @nodes.grep(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
+              environments.flat_map { |found| found.variables.map { [it, found] } }.to_h.compare_by_identity
             end
 
-            def types_of_members
-              variables = @nodes.select { |node| node.type if INSTANCE_VARIABLES.any? { node.is_a?(it) } }
-              variables.to_h { [[self_type(it), it.name], it.type] }
+            # An environment stands for the stores to its variables.
+            def stores
+              nodes = @nodes.select { |node| HOLDERS.any? { node.is_a?(it) } && records?(node) }
+              nodes.map { stored_environment(it) || it }
             end
 
-            def self_type(node)
-              parent = node.parent
-              scope = parent.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) ? parent.body.after : parent
-              return self_type(parent) unless scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
-
-              case scope.variables.after
-              in { name: :self, type: } then type
-              else self_type(parent)
-              end
+            def in_frame?(region, frame)
+              region.sub_code_block_name != :region_parameters && frame(region).equal?(frame)
             end
 
-            def holding_types(types)
-              holders = @member_types.filter_map { |(holder, _name), type| holder if leads_to?(type, types) }
-              (holders - types).empty? ? types : holding_types(types | holders)
-            end
-
-            def leads_to?(type, types)
-              type = non_nil_type(type)
-              types.include?(type) || part_types(type).any? { leads_to?(it, types) }
-            end
-
-            def part_types(type)
-              return [element_type(type)] if array?(type)
-
-              range?(type) ? end_types(type) : []
+            def frame(node)
+              node = node.parent
+              node = node.parent until node.nil? || FRAMES.any? { node.is_a?(it) }
+              node
             end
 
             def descendants(node)

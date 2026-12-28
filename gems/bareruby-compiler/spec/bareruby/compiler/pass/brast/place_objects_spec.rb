@@ -6234,7 +6234,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           $read.call
         RUBY
 
-        it { expect(destinations).to match([contain_exactly(tree.fetch(:id), rect)]) }
+        it { expect(destinations).to eq([[tree.fetch(:id)]]) }
       end
 
       context "with an expanded block after a loop that packs its objects" do
@@ -8011,6 +8011,31 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         RUBY
 
         it { expect(moves_of(block)).to eq([[site_regions.fetch(0), [tree.fetch(:id)]]]) }
+      end
+
+      context "with a captured variable of a method whose caller moves the environment" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}class Entry
+            def initialize(change, rest)
+              @change = change
+              @rest = rest
+            end
+          end
+          def changer(v)
+            rect = Rect.new(v, 1)
+            proc { rect = Rect.new(v, 2) }
+          end
+          flag = true
+          entry = nil
+          while flag
+            change = changer(1)
+            change.call
+            entry = Entry.new(change, entry)
+          end
+        RUBY
+
+        it { expect(region_ids(children(block, :body).fetch(0), :body)).to eq(site_regions) }
+        it { expect(moves_of(block)).to eq([[site_regions.fetch(0), []]]) }
       end
 
       context "with the environment of a closure in the body of a closure that calls itself" do
