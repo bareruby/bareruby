@@ -120,5 +120,59 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("0\n1\n2\n3\n") }
     end
+
+    context "with a block that returns a list of any length" do
+      let(:program_text) { <<~RUBY }
+        def give(&block) = yield 4
+        list = give do |n|
+          made = nil
+          while 0 < n
+            made = Node.new(n, made)
+            n -= 1
+          end
+          made
+        end
+        show_list(list)
+      RUBY
+
+      it { is_expected.to eq("1\n2\n3\n4\n") }
+    end
+
+    context "with a lambda that returns an object of its caller where another one returns a list" do
+      let(:program_text) { <<~RUBY }
+        def count_down(n)
+          n < 1 ? nil : Node.new(n, count_down(n - 1))
+        end
+        def show_each(holder)
+          holder.rest = count_down(1)
+          i = 0
+          while i < 3
+            action = i == 0 ? ->(n) { count_down(n) } : ->(n) { n == 4 ? nil : holder }
+            show_list(action.call(i + 2))
+            i += 1
+          end
+        end
+        show_each(Node.new(9))
+      RUBY
+
+      it { is_expected.to eq("2\n1\n9\n1\n") }
+    end
+
+    context "with a lambda that returns the list of a recursive method" do
+      let(:program_text) { <<~RUBY }
+        def count_down(n)
+          return nil if n == 0
+          Node.new(n, count_down(n - 1))
+        end
+        def call_twice(make)
+          list = make.call(3)
+          make.call(5)
+          list
+        end
+        show_list(call_twice(->(n) { count_down(n) }))
+      RUBY
+
+      it { is_expected.to eq("3\n2\n1\n") }
+    end
   end
 end

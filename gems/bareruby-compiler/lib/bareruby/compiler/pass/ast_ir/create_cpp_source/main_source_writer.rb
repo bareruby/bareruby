@@ -864,7 +864,7 @@ module BareRuby
             def block_function_lines(literal, binding)
               with_own_names do
                 @areas = []
-                @method = nil
+                @method = literal
                 names = block_parameter_names(literal, binding)
                 parameters = block_parameter_types(literal, binding).zip(names).map { it.join(" ") }
                 lines = block_body_lines(literal, binding, names.last)
@@ -979,7 +979,7 @@ module BareRuby
               return false if @object_moves.holders.empty?
               return true if @frame_regions.any? || object_rooms.any?
 
-              !definition.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && @object_moves.moves(definition).any?
+              @object_moves.moves(definition).any?
             end
 
             # The bytes of strings keep no object.
