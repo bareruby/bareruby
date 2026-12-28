@@ -1719,7 +1719,7 @@ module BareRuby
                 message_arguments = message_types.map { [nil, it] }
                 rows = lookup_method(node.exception_class, :initialize)
                 node.callee, parameters = resolve_call(node.exception_class, rows, message_arguments, nil)
-                failure = failure_class(rows, node.callee, parameters) if rows
+                failure = failure_class(rows, node.callee, parameters)
                 @mismatched_callees << [node, :callee] if failure == :ArgumentError
                 argument_types.keys.last.parameter = parameters.first if parameters && message_arguments.any?
                 if parameters

@@ -1600,6 +1600,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
     context "with a rescue clause that names a constant that holds an exception class and then nil" do
       let(:source) { <<~RUBY }
         #{prelude}class Exception
+          def initialize = nil
         end
         class StandardError < Exception
         end

@@ -394,7 +394,7 @@ module BareRuby
 
               message = "exception class/object expected"
               message = "no definition of 'initialize' accepts this call" if node.exception_class
-              stop(node, message) if node.failure_class == :TypeError
+              stop(node, message) if %i[NoMethodError TypeError].include?(node.failure_class)
               names = message_names(node)
               stop(node, mismatch(node.callee, names)) if node.failure_class == :ArgumentError
               reach_method(node.callee, names) if node.callee
