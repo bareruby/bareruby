@@ -129,4 +129,33 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode 
       it { is_expected.to equal(second_node) }
     end
   end
+
+  describe "#each_descendant" do
+    subject(:returned) { terminal_node.each_descendant(&block) }
+
+    let(:terminal_node) { described_class.new(parent, :body) }
+    let(:child_terminal_node) { described_class.new(first_node, :body) }
+    let(:first_node) { BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase.new(span:) }
+    let(:second_node) { BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase.new(span:) }
+    let(:child_node) { BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase.new(span:) }
+
+    before do
+      first_node.sub_code_blocks[:body] = child_terminal_node
+      child_terminal_node.insert_before(child_node)
+      [first_node, second_node].each { terminal_node.insert_before(it) }
+    end
+
+    context "without a block" do
+      let(:block) { nil }
+
+      it { is_expected.to be_an(Enumerator) }
+      it { expect(returned.to_a).to match([first_node, child_node, second_node]) }
+    end
+
+    context "with a block" do
+      let(:block) { :itself.to_proc }
+
+      it { is_expected.to equal(terminal_node) }
+    end
+  end
 end

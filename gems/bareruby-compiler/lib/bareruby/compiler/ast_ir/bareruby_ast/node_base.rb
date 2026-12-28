@@ -21,12 +21,7 @@ module BareRuby
           def each_descendant(&)
             return to_enum(:each_descendant) unless block_given?
 
-            sub_code_blocks.each_value do |terminal_node|
-              terminal_node.each do |node|
-                yield node
-                node.each_descendant(&)
-              end
-            end
+            sub_code_blocks.each_value { it.each_descendant(&) }
             self
           end
 

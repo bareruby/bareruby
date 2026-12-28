@@ -37,6 +37,15 @@ module BareRuby
             self
           end
 
+          def each_descendant(&)
+            return to_enum(:each_descendant) unless block_given?
+
+            each do |node|
+              yield node
+              node.each_descendant(&)
+            end
+          end
+
           def empty? = after.terminal?
           def last = (before unless empty?)
 
