@@ -1306,7 +1306,8 @@ module BareRuby
               places = receiving_places(node)
               size = "::BareRuby::moving::received_size(#{places.join(", ")})" if places.any?
               ["#{indent}if (#{name}.small(#{size})) #{name}.start = __builtin_alloca(#{name}.grow());",
-               "#{indent}::BareRuby::moving::receive#{"_all" if size}(#{[name, *places, *roots].join(", ")});"]
+               "#{indent}#{"if (::BareRuby::moving::current.first != nullptr) " if @object_moves.maybe_empty?(node)}" \
+               "::BareRuby::moving::receive#{"_all" if size}(#{[name, *places, *roots].join(", ")});"]
             end
 
             # Only a function that puts a string in the area of the exceptions tells its strings there from those of its

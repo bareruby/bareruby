@@ -9,7 +9,7 @@ module BareRuby
         class CreateCppSource
           # ObjectMoves tells which calls choose one of several regions for the objects that they create, and which
           # objects a method or a loop moves out of its regions.
-          class ObjectMoves
+          class ObjectMoves # rubocop:disable Metrics/ClassLength -- one class tells everything about the moves
             RECEIVERS = [
               Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
               Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode,
@@ -78,6 +78,12 @@ module BareRuby
               !node.received_region.nil? || passed_strings(node).any?
             end
 
+            # A callee that moves nothing leaves no records. The record of an object in the list of the holders is then
+            # still its link, so the caller must not read the records.
+            def maybe_empty?(node)
+              holders.any? && callees(node).any? { |callee| FRAMES.none? { callee.is_a?(it) } || moves(callee).empty? }
+            end
+
             # The code around the string runs again while the function still has the bytes that it made before.
             def made_again?(node)
               node = node.parent until node.nil? || run_again?(node) || FRAMES.any? { node.is_a?(it) }
@@ -112,6 +118,13 @@ module BareRuby
             def retried_begins
               retries = @nodes.grep(Compiler::ASTIR::BareRubyAST::RetryNode)
               retries.to_h { [it.target, true] }.compare_by_identity
+            end
+
+            def callees(node)
+              many = node.respond_to?(:callees) ? node.callees.to_a : []
+              one = %i[callee nil_callee].filter_map { node.public_send(it) if node.respond_to?(it) }
+              paths = node.sub_code_blocks[:nil_argument_paths]
+              [*many, *one, *(chain(paths).filter_map(&:callee) if paths)]
             end
 
             def run_again?(node) = LOOPS.any? { node.is_a?(it) } || @retried.key?(node)

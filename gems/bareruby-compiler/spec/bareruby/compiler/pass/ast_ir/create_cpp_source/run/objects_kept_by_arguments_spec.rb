@@ -255,5 +255,32 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("0\n3\n2\n1\n8\n3\n2\n1\n") }
     end
+
+    context "with a loop that calls a method which makes nodes for a node but returns its argument for nil" do
+      let(:program_text) { <<~RUBY }
+        class NilClass
+          def pick(n, holder) = holder
+        end
+        class Node
+          def pick(n, holder) = overwrite(n)
+        end
+        def show_each(holder)
+          holder.rest = overwrite(1)
+          i = 0
+          while i < 2
+            maker = i == 0 ? holder : nil
+            node = maker.pick(2, holder)
+            while node
+              show(node.value)
+              node = node.rest
+            end
+            i += 1
+          end
+        end
+        show_each(Node.new(9, nil))
+      RUBY
+
+      it { is_expected.to eq("2\n1\n9\n1\n") }
+    end
   end
 end
