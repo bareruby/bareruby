@@ -74,7 +74,7 @@ module BareRuby
             def keepers(node)
               return @references.keepers(node) unless node.is_a?(AST::PrimitiveCallNode)
 
-              @references.objects_of(@references.self_variable(node))
+              @references.objects_of(node.enclosing_self_variable)
             end
 
             # DesugarBareRubyAST turns @a ||= b into @a || (@a = b).

@@ -133,21 +133,12 @@ module BareRuby
               end
             end
 
-            def self_variable(node)
-              scope = node.parent
-              until scope.is_a?(AST::ScopeNode) && (scope.variables.after in { name: :self })
-                scope = scope.parent
-                scope = scope.body.after if scope.is_a?(AST::MethodDefinitionNode)
-              end
-              scope.variables.after
-            end
-
             # The objects that keep the variable that the node reads or writes.
             # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of variable
             def keepers(node)
               case node
               when AST::InstanceVariableReadNode, AST::InstanceVariableTargetNode
-                objects_of(self_variable(node))
+                objects_of(node.enclosing_self_variable)
               when AST::GlobalVariableReadNode, AST::GlobalVariableTargetNode
                 [GLOBALS]
               when AST::ConstantTargetNode
@@ -182,7 +173,7 @@ module BareRuby
               return [OBJECT] if target.qualified
 
               definition = target.each_ancestor.find { |ancestor| CLASS_DEFINITIONS.any? { ancestor.is_a?(it) } }
-              [definition ? definition.body.after.variables.after.type : OBJECT]
+              [definition ? definition.body_scope.variables.after.type : OBJECT]
             end
 
             def kept_contents(object)
@@ -319,7 +310,7 @@ module BareRuby
 
             def store_element(call)
               objects = last_value(call.arguments)
-              objects_of(self_variable(call)).each { keep(it, :element, objects) }
+              objects_of(call.enclosing_self_variable).each { keep(it, :element, objects) }
             end
 
             def local?(target) = target.is_a?(AST::LocalVariableTargetNode)
@@ -333,7 +324,7 @@ module BareRuby
             def primitive_value(call)
               return nested_value(call) unless call.name == :array_element
 
-              objects_of(self_variable(call)).flat_map { contents(it, :element) }
+              objects_of(call.enclosing_self_variable).flat_map { contents(it, :element) }
             end
 
             def parameters(definition)
@@ -345,7 +336,7 @@ module BareRuby
               methods_called(call).each do |method|
                 next if method.body.after.terminal?
 
-                refer(method.body.after.variables.after, receiver_value(call))
+                refer(method.body_scope.variables.after, receiver_value(call))
                 call.arguments.each { give_argument(call, method, it) }
                 give_block(call, method)
               end
@@ -382,7 +373,7 @@ module BareRuby
               return value(call) if creates_receiver?(call)
               return last_value(call.receiver) if call.is_a?(AST::CallNode) && !call.receiver.after.terminal?
 
-              objects_of(self_variable(call))
+              objects_of(call.enclosing_self_variable)
             end
 
             def last_value(terminal) = terminal.after.terminal? ? [] : value(terminal.before)

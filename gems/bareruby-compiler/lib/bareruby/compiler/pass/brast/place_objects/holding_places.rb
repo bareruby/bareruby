@@ -239,7 +239,7 @@ module BareRuby
             end
 
             def main_variable(call)
-              variable = @references.self_variable(call)
+              variable = call.enclosing_self_variable
               variable if @references.objects_of(variable) == [ObjectReferences::MAIN] && nameable?(call, variable)
             end
           end

@@ -147,9 +147,9 @@ module BareRuby
                 (@variables[enclosing_method(node)] ||= []) << node
               when AST::LocalVariableReadNode then (@reads[node.variable] ||= []) << node
               when AST::InstanceVariableReadNode
-                (@reads[self_variable(node)] ||= []) << node if ObjectReferences.reference?(node.type)
+                (@reads[node.enclosing_self_variable] ||= []) << node if ObjectReferences.reference?(node.type)
               when AST::PrimitiveCallNode
-                (@reads[self_variable(node)] ||= []) << node if node.name == :array_element
+                (@reads[node.enclosing_self_variable] ||= []) << node if node.name == :array_element
               when AST::RaiseExceptionNode
                 @raises << node if @running_raises.include?(node)
                 if node.exception_class
@@ -176,7 +176,7 @@ module BareRuby
                 @permanent[node] = true
               when AST::CallNode, AST::SuperNode
                 @sources << node
-                (@reads[self_variable(node)] ||= []) << node unless receiver(node)
+                (@reads[node.enclosing_self_variable] ||= []) << node unless receiver(node)
                 @calls << node
                 add_created_region(node.callee) if creates?(node)
               when AST::EmbeddedStatementsNode, AST::FailureNode
@@ -212,7 +212,7 @@ module BareRuby
 
             # The variable that refers to the block or the lambda that the node calls.
             def closure(node)
-              node.is_a?(AST::YieldNode) ? node.block_parameter : self_variable(node)
+              node.is_a?(AST::YieldNode) ? node.block_parameter : node.enclosing_self_variable
             end
 
             # The method, the block, or the lambda around the node.
@@ -245,15 +245,6 @@ module BareRuby
             # These nodes call initialize of the object that they create.
             def creates_receiver?(call)
               call.is_a?(AST::NewInstanceNode) || call.is_a?(AST::RaiseExceptionNode)
-            end
-
-            def self_variable(node)
-              scope = node.parent
-              until scope.is_a?(AST::ScopeNode) && (scope.variables.after in { name: :self })
-                scope = scope.parent
-                scope = scope.body.after if scope.is_a?(AST::MethodDefinitionNode)
-              end
-              scope.variables.after
             end
 
             # A literal refers to its environment and to the environments around that one, so whatever refers to the
@@ -868,7 +859,7 @@ module BareRuby
                 in AST::LocalVariableTargetNode[variable:]
                   [[owner], [owner, variable], [], []]
                 in AST::InstanceVariableTargetNode
-                  [[owner], [owner], [whole_container(self_variable(owner))], []]
+                  [[owner], [owner], [whole_container(owner.enclosing_self_variable)], []]
                 in AST::GlobalVariableTargetNode | AST::ClassVariableTargetNode | AST::ConstantTargetNode
                   [[owner], [owner], [whole_container(@root)], []]
                 else [[owner], [owner], [], []]
@@ -905,7 +896,7 @@ module BareRuby
                    AST::RaiseExceptionNode[exception_class: Symbol]
                   [call.callee]
                 in AST::PrimitiveCallNode[name: :array_store]
-                  return [[call], [whole_container(self_variable(call))], []]
+                  return [[call], [whole_container(call.enclosing_self_variable)], []]
                 else return [[call], [], []]
                 end
               returned = false
@@ -936,7 +927,7 @@ module BareRuby
             end
 
             def passed_variables(call, method, argument)
-              return [method.body.after.variables.after] unless argument
+              return [method.body_scope.variables.after] unless argument
               return block_variables(method) unless argument.is_a?(AST::ArgumentNode)
               return [argument.parameter].compact if !literal?(method) && method.equal?(call.callee)
 
@@ -958,10 +949,10 @@ module BareRuby
               return [closure(call)] if variable.equal?(CLOSURE)
               return [] unless variable.is_a?(AST::VariableDefinitionNode)
 
-              if !literal?(method) && variable.equal?(method.body.after.variables.after)
+              if !literal?(method) && variable.equal?(method.body_scope.variables.after)
                 return [call] if creates_receiver?(call)
 
-                return [receiver(call) || self_variable(call)]
+                return [receiver(call) || call.enclosing_self_variable]
               end
               return block_values(call) if block_variables(method).any? { it.equal?(variable) }
               # An interpolated string calls to_s without arguments, and a FailureNode takes none.
@@ -1044,11 +1035,11 @@ module BareRuby
             end
 
             def add_created_region(method)
-              new_instance = method.body.after.body.before
+              new_instance = method.body_scope.body.before
               return if new_instance.region
 
               # Not the type of the value of new, which is never when initialize never returns.
-              type = self_variable(new_instance).type[/\A#<Class:(.+)>\z/, 1].to_sym
+              type = new_instance.enclosing_self_variable.type[/\A#<Class:(.+)>\z/, 1].to_sym
               new_instance.region = make_region(new_instance.span, type)
               @created[new_instance.region] = new_instance
               @takers[new_instance.region] = method
@@ -1685,7 +1676,7 @@ module BareRuby
             def declare_in_method(method, call, type, flow)
               _, _, stored = flow
               region = region_in_frame(call, type, flow)
-              insert_region(method.body.after.body, region)
+              insert_region(method.body_scope.body, region)
               add_moved_region(method, region, permanent_destinations(stored))
               region
             end

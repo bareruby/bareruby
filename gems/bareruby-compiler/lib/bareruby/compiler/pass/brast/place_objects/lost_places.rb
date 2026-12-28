@@ -63,7 +63,7 @@ module BareRuby
             # A variable that a literal captures needs no place here, because a region that it leads to is outside the
             # literal.
             def given_variables(frame)
-              own = frame.body.after.variables.after
+              own = frame.body_scope.variables.after
               parameters = [frame.positional_parameters, frame.keyword_parameters, frame.block_parameter]
               variables = parameters.flat_map { parameter_variables(it) }
               (own in { name: :self }) ? [own, *variables] : variables
