@@ -8094,6 +8094,44 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(holders_of(clause_site)).to eq([[last.fetch(:id)]]) }
       end
 
+      context "with an object that an ensure clause creates after retry" do
+        let(:source) { <<~RUBY }
+          #{raising_prelude}rect = nil
+          begin
+            rect.w
+            Primitive.raise_exception(FirstError)
+          rescue FirstError
+            retry if flag
+          ensure
+            last = rect
+            rect = Rect.new(1, 2)
+            last.w
+          end
+          rect.w
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(clause_site)]) }
+        it { expect(holders_of(clause_site)).to be_empty }
+      end
+
+      context "with a list that an ensure clause makes longer after retry" do
+        let(:source) { <<~RUBY }
+          #{raising_prelude}head = nil
+          begin
+            head.link
+            Primitive.raise_exception(FirstError)
+          rescue FirstError
+            retry if flag
+          ensure
+            head = Node.new(head)
+          end
+          head.link
+        RUBY
+
+        it { expect(region_declarations(program_scope, :body)).to match([region_of(clause_site, :Node)]) }
+        it { expect(moves_of(begin_node)).to be_empty }
+      end
+
       context "with a list that a rescue clause makes longer before retry" do
         let(:source) { <<~RUBY }
           #{raising_prelude}head = nil
