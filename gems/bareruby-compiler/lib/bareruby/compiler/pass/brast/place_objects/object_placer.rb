@@ -1694,15 +1694,34 @@ module BareRuby
             # that the next run or the nodes after the loop read lead to more of them.
             def move_in_loop(loop_node, region, flow)
               _, reached, stored = flow
-              frame = @keepers.enclosing_frame(loop_node)
-              variables = reached.keys.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
-              variables.select! { @keepers.enclosing_frame(it).equal?(frame) }
-              kept = variables.select { used_after_run?(loop_node, it) }
+              kept = frame_variables(loop_node, reached).select { used_after_run?(loop_node, it) }
               add_moved_region(loop_node, region, permanent_destinations(stored) | kept)
             end
 
+            def frame_variables(node, reached)
+              frame = @keepers.enclosing_frame(node)
+              variables = reached.keys.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              variables.select { @keepers.enclosing_frame(it).equal?(frame) }
+            end
+
             def used_after_run?(loop_node, variable)
+              read_after_run?(loop_node, variable) || referred_after_run?(loop_node, variable)
+            end
+
+            def read_after_run?(loop_node, variable)
               @keepers.order(loop_node).read_after_run?(loop_node, variable)
+            end
+
+            # The generated program does not follow a Proc to its environment, so the list also has the variables of the
+            # environments that something can refer to after the run.
+            def referred_after_run?(loop_node, variable)
+              environment = @environments.find { |found| found.variables.any? { it.equal?(variable) } }
+              return false unless environment && @keepers.order(loop_node).runs_after?(loop_node, environment)
+
+              _, reached, stored, raised = flow([environment], [])
+              return true if permanent?(stored, raised) || outlives?(definition(environment), reached, stored)
+
+              raised.any? || frame_variables(loop_node, reached).any? { read_after_run?(loop_node, it) }
             end
 
             def permanent_destinations(stored) = stored.key?(@root) ? [@root] : []

@@ -6008,6 +6008,154 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
+    context "with an object that a captured variable of an expanded block refers to in a loop" do
+      let(:capture_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+          Primitive.builtin_def :lambda, returns: Proc, parameters: {}
+        end
+        class NilClass
+          def w = 0
+          def link = nil
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Node
+          attr_reader :link
+          def initialize(link)
+            @link = link
+          end
+        end
+        class Runner
+          def run
+            @running = true
+            yield
+            nil
+          end
+        end
+        def once = yield
+        flag = true
+      RUBY
+      let(:while_node) { nodes_of_kind(tree, :while).fetch(0) }
+      let(:site) { nodes_of_kind(while_node, :call).find { it.fetch(:fields).fetch(:name) == :new } }
+      let(:rect) { variable_id(program_scope, :rect) }
+      let(:destinations) { moves_of(while_node).map(&:last).uniq }
+
+      context "with a call that creates the next object after the expanded block" do
+        let(:source) { <<~RUBY }
+          #{capture_prelude}while flag
+            once do
+              rect = $kept
+              Runner.new.run { rect.w }
+            end
+            $kept = Rect.new(1, 2)
+          end
+        RUBY
+
+        let(:site) { nodes_of_kind(while_node, :call).select { it.fetch(:fields).fetch(:name) == :new }.last }
+
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(holders_of(site)).to eq([[:$kept]]) }
+      end
+
+      context "with a call that creates the next object before the expanded block" do
+        let(:source) { <<~RUBY }
+          #{capture_prelude}while flag
+            $kept = Rect.new(1, 2)
+            once do
+              rect = $kept
+              Runner.new.run { rect.w }
+            end
+          end
+        RUBY
+
+        it { expect(region_choices_of(site).size).to eq(2) }
+        it { expect(holders_of(site)).to eq([[:$kept]]) }
+      end
+
+      context "with a call that creates the next object in the expanded block" do
+        let(:source) { <<~RUBY }
+          #{capture_prelude}while flag
+            once do
+              rect = $kept
+              $kept = Rect.new(1, 2)
+              Runner.new.run { rect.w }
+            end
+          end
+        RUBY
+
+        it { expect(region_choices_of(site).size).to eq(3) }
+        it { expect(holders_of(site)).to contain_exactly([rect], [:$kept]) }
+      end
+
+      context "with a lambda that a part of the run calls after the expanded block" do
+        let(:source) { <<~RUBY }
+          #{capture_prelude}while flag
+            if flag
+              read = nil
+              once do
+                rect = $kept
+                read = lambda { rect.w }
+              end
+              read.call
+            end
+            $kept = Rect.new(1, 2)
+          end
+        RUBY
+
+        it { expect(holders_of(site)).to eq([[:$kept]]) }
+      end
+
+      context "with a loop that adds an object to a list" do
+        let(:source) { <<~RUBY }
+          #{capture_prelude}list = nil
+          while flag
+            once do
+              node = list
+              Runner.new.run { node.link }
+            end
+            list = Node.new(list)
+          end
+          list.link
+        RUBY
+
+        let(:list) { variable_id(program_scope, :list) }
+
+        it { expect(destinations).to eq([[list]]) }
+      end
+
+      context "with a lambda that a global variable keeps after the expanded block" do
+        let(:source) { <<~RUBY }
+          #{capture_prelude}while flag
+            $kept = Rect.new(1, 2)
+            once do
+              rect = $kept
+              $read = lambda { rect.w }
+            end
+          end
+          $read.call
+        RUBY
+
+        it { expect(destinations).to match([contain_exactly(tree.fetch(:id), rect)]) }
+      end
+
+      context "with an expanded block after a loop that packs its objects" do
+        let(:source) { <<~RUBY }
+          #{capture_prelude}while flag
+            $kept = Rect.new(1, 2)
+          end
+          once do
+            rect = $kept
+            $read = lambda { rect.w }
+          end
+          $read.call
+        RUBY
+
+        it { expect(destinations).to eq([[tree.fetch(:id)]]) }
+      end
+    end
+
     context "with objects that no fixed number of places keeps in a loop" do
       let(:list_prelude) { <<~RUBY }
         #{prelude}class Object
