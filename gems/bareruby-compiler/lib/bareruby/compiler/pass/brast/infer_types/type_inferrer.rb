@@ -166,14 +166,13 @@ module BareRuby
                 clauses = {}.compare_by_identity
                 outside = []
                 references.each do |reference|
-                  clause = reference
-                  until clause.nil? || (clause.is_a?(AST::RescueNode) && clause.variable.equal?(variable))
-                    clause = clause.parent
+                  clause = [reference, *reference.each_ancestor].find do |node|
+                    node.is_a?(AST::RescueNode) && node.variable.equal?(variable)
                   end
                   clause ? (clauses[clause] ||= []) << reference : outside << reference
                 end
                 direct = clauses.keys.map(&:parent).uniq
-                next unless outside.all? { |reference| direct.any? { inside?(reference, it.ensure_clause.after) } }
+                next unless outside.all? { |reference| direct.any? { reference.inside?(it.ensure_clause.after) } }
 
                 clauses.each do |clause, clause_references|
                   definition = AST::VariableDefinitionNode.new(span: variable.span, name: variable.name)
@@ -204,11 +203,11 @@ module BareRuby
                 scope.variables.each do |variable|
                   refs = references.fetch(variable, [])
                   fallback, specialized = refs.partition do |reference|
-                    cleanup_bodies.any? { |body| inside?(reference, body.ensure_clause.after) }
+                    cleanup_bodies.any? { |body| reference.inside?(body.ensure_clause.after) }
                   end
                   targets = clause_targets(variable, specialized)
                   fallback_covered = fallback.all? do |reference|
-                    targets&.keys&.any? { inside?(reference, it.parent.ensure_clause.after) }
+                    targets&.keys&.any? { reference.inside?(it.parent.ensure_clause.after) }
                   end
                   next unless fallback_covered && targets&.keys&.all? { assigned_before_reads?(variable, it) }
 
@@ -431,10 +430,7 @@ module BareRuby
             def proc_type?(type_name) = type_name&.start_with?("Proc{")
 
             def array_type(array)
-              method_definition = array.parent
-              until method_definition.nil? || method_definition.is_a?(AST::MethodDefinitionNode)
-                method_definition = method_definition.parent
-              end
+              method_definition = array.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
               site = [array.span, site_key(@instance_keys[method_definition])]
               number = @array_sites[site] ||= (@array_spans << array.span).size - 1
               @array_element_types[number] ||= { numbers: [number], type: nil }
@@ -605,7 +601,7 @@ module BareRuby
 
             def record_transfers(owner, completions)
               transfers = completions.map do |completion|
-                visible = completion.table.reject { |variable, _| inside?(variable, owner) }
+                visible = completion.table.reject { |variable, _| variable.inside?(owner) }
                 [completion.with(table: visible), @transfers.fetch(:origins).fetch(completion, [])]
               end.uniq
               summaries = @transfers.fetch(:summaries)
@@ -626,7 +622,7 @@ module BareRuby
                 next unless bindings.all? { |_, block| blocks.include?(block) }
 
                 if call.is_a?(AST::YieldNode) || (call.is_a?(AST::SuperNode) && call.block.after.terminal?)
-                  method = Enumerator.produce(call.parent, &:parent).find { it.is_a?(AST::MethodDefinitionNode) }
+                  method = call.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
                   remaining << [method, owner] if call.is_a?(AST::YieldNode)
                   remaining.concat(bindings.map { |_, block| [method, block] }) if call.is_a?(AST::SuperNode)
                 end
@@ -727,9 +723,7 @@ module BareRuby
                 node.type = infer_short_circuit(node)
               in AST::CaseNode then node.type = infer_case(node)
               in AST::CaseSubjectNode
-                case_node = node.parent
-                case_node = case_node.parent until case_node.is_a?(AST::CaseNode)
-                @subject_types[case_node]
+                @subject_types[node.each_ancestor.find { it.is_a?(AST::CaseNode) }]
               in AST::StatementsNode then node.type = infer_statements(node.body)
               in AST::BeginNode then node.type = infer_begin(node)
               in AST::RetryNode then infer_retry(node)
@@ -758,9 +752,7 @@ module BareRuby
               block = @deferred_blocks.last
               return false unless block
 
-              node = variable.parent
-              node = node.parent until node.nil? || node.equal?(block)
-              node.nil?
+              !variable.inside?(block)
             end
 
             # rubocop:disable-next Metrics/AbcSize -- one method finds the owners of a read and adds the error of reading before every owner is assigned
@@ -969,7 +961,7 @@ module BareRuby
               orphaned =
                 case node
                 in AST::ReturnNode if target
-                  @deferred_blocks.any? { inside?(node, it) && inside?(it, target) && !lambda_literal?(it) }
+                  @deferred_blocks.any? { node.inside?(it) && it.inside?(target) && !lambda_literal?(it) }
                 in AST::BreakNode if target.is_a?(AST::BlockNode)
                   @deferred_blocks.any? { it.equal?(target) } && !lambda_literal?(target) &&
                   !(target.parent in { callee: { kind: :builtin_def, name: :proc } })
@@ -1198,10 +1190,7 @@ module BareRuby
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the method around a super, its owner and the next method after the owner and binds the arguments to it
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the method around a super, its owner and the next method after the owner and binds the arguments to it
             def infer_super(super_node)
-              method_definition = super_node.parent
-              until method_definition.nil? || method_definition.is_a?(AST::MethodDefinitionNode)
-                method_definition = method_definition.parent
-              end
+              method_definition = super_node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
               argument_types = infer_arguments(super_node)
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
               block = super_node.block.after
@@ -1343,7 +1332,7 @@ module BareRuby
               pending.each { route_completion(it) }
               retries, exits = leaving.partition { it.kind == :retry && it.target.equal?(node) }
               retry_tables = retries.map do |retry_exit|
-                retry_exit.table.reject { |variable, _| inside?(variable, node) }
+                retry_exit.table.reject { |variable, _| variable.inside?(node) }
               end
               join_loop_table(node, retry_tables)
               endings = ensured_exits(node, exits).flat_map { |key, completions| infer_ensure(node, key, completions) }
@@ -1368,8 +1357,8 @@ module BareRuby
             # class that leave the same chain cannot have a copy of the ensure clause for each call.
             def ensured_exits(node, exits)
               exits.group_by do |completion|
-                left = completion.source
-                left = left.parent until left.equal?(node) || left.parent.equal?(node)
+                source = completion.source
+                left = [source, *source.each_ancestor].find { it.equal?(node) || it.parent.equal?(node) }
                 owner = left.is_a?(AST::RescueNode) ? left : node
                 place = completion.kind == :exception ? left.sub_code_block_name : completion.source
                 [owner, completion.kind, place, completion.target, completion.exception_class]
@@ -1482,15 +1471,13 @@ module BareRuby
               outgoing
             end
 
-            # rubocop:disable-next Metrics/MethodLength -- keep dead jumps out of the cleanup pipeline
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity -- preserve type contributions from unreachable jumps without running cleanup
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- preserve type contributions from unreachable jumps without running cleanup
             def route_completion(completion)
               destination = @completions.last
               if destination.nil? && %i[return break next].include?(completion.kind)
                 target = completion.target
-                ancestor = Enumerator.produce(completion.source.parent, &:parent).find do |parent|
-                  parent.nil? || parent.equal?(target) ||
-                    (parent.is_a?(AST::BeginNode) && !parent.ensure_clause.after.terminal?)
+                ancestor = completion.source.each_ancestor.find do |node|
+                  node.equal?(target) || (node.is_a?(AST::BeginNode) && !node.ensure_clause.after.terminal?)
                 end
                 destination = @completions.rfind(&:itself) if ancestor.equal?(target)
               end
@@ -1759,8 +1746,7 @@ module BareRuby
             def infer_yield(yield_node)
               argument_types = infer_arguments(yield_node)
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
-              method_definition = yield_node.parent
-              method_definition = method_definition.parent until method_definition.is_a?(AST::MethodDefinitionNode)
+              method_definition = yield_node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
               members = yielded_members(method_definition)
               yield_node.callees = callees(members)
               accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
@@ -1830,18 +1816,13 @@ module BareRuby
             def retarget_returns(block, node)
               node.sub_code_blocks.each_value do |terminal_node|
                 terminal_node.each do |child|
-                  child.target = block if child.is_a?(AST::ReturnNode) && !inside?(child.target, block)
+                  child.target = block if child.is_a?(AST::ReturnNode) && !child.target&.inside?(block)
                   unless child in AST::MethodDefinitionNode | AST::LambdaNode
                     retarget_returns(block, child)
                   end
                 end
               end
               nil
-            end
-
-            def inside?(node, block)
-              node = node.parent until node.nil? || node.equal?(block)
-              !node.nil?
             end
 
             def infer_lambda(lambda_node)
