@@ -111,6 +111,12 @@ module BareRuby
               nodes_in_frame(owner).select { |node| made_strings(node).any? { strings.key?(it) } }
             end
 
+            # The function puts a string, or the objects that a callee moved, in the area of the exceptions.
+            def raised_string?(function)
+              regions = nodes_in_frame(function).grep(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
+              regions.any? { it.type.nil? || string_region?(it) }
+            end
+
             # The regions of one candidate are passed together, one for each parameter that has a choice.
             def candidates(call)
               arguments = call.sub_code_blocks[:region_arguments]
