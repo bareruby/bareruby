@@ -718,10 +718,15 @@ module BareRuby
 
             # A constant that names a class always has a value, since its class exists from the start of the program.
             # It has no storage until name_storage finds an assignment that may give it nil.
+            #
+            # The path of a definition has no types, so the full name of the class tells which class has the constant.
+            # A class in a branch has no name, because InferTypes does not define it.
             def add_class(node)
-              path = node.constant_path.after
               type = self_variable(node.body.after).type
-              @storages[[constant_owner(path, node), path.name]] = Storage.new(nil, type, "true")
+              return unless type
+
+              owner = class_name(type)[/\A(.+)::/, 1]&.to_sym || :Object
+              @storages[[owner, node.constant_path.after.name]] = Storage.new(nil, type, "true")
             end
 
             # The type of an assignment to a class variable covers every class it may write to, so the storage of
@@ -762,8 +767,8 @@ module BareRuby
               end
             end
 
-            def constant_owner(target, node = target)
-              return lexical_class(node) unless target.qualified
+            def constant_owner(target)
+              return lexical_class(target) unless target.qualified
 
               target.receiver.after.terminal? ? :Object : class_name(chain_type(target.receiver))
             end
