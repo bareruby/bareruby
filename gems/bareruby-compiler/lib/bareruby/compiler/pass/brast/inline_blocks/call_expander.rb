@@ -83,7 +83,7 @@ module BareRuby
             def move_failures(last_write) = detach_chain(@call.failures).each { last_write.failures.insert_before(it) }
 
             def duplicated(variable)
-              index = @call.callee.body.after.variables.find_index { it.equal?(variable) }
+              index = @call.callee.body_scope.variables.find_index { it.equal?(variable) }
               callee_scope.variables.to_a.fetch(index)
             end
 
@@ -109,14 +109,7 @@ module BareRuby
               detach_chain(@call.receiver)
             end
 
-            def enclosing_self
-              scope = @call.parent
-              until self_scope?(scope)
-                scope = scope.parent
-                scope = scope.body.after if scope.is_a?(AST::MethodDefinitionNode)
-              end
-              scope.variables.after
-            end
+            def enclosing_self = @call.enclosing_self_variable
 
             def self_scope?(node)
               node.is_a?(AST::ScopeNode) && (node.variables.after in { name: :self })
@@ -130,7 +123,7 @@ module BareRuby
 
             # The other nodes keep their references because the expansion moves the variables of the copy.
             def restore_callees
-              variables = callee_scope.variables.zip(@call.callee.body.after.variables.to_a)
+              variables = callee_scope.variables.zip(@call.callee.body_scope.variables.to_a)
               originals = [[@definition, @call.callee], *variables].to_h.compare_by_identity
               evaluated_nodes.each do |node|
                 case node
@@ -220,7 +213,7 @@ module BareRuby
               terminals = [block.positional_parameters, block.keyword_parameters, block.block_parameter]
               required = terminals.flat_map(&:to_a).select { it.value.after.terminal? }
               assigned = [*bound, *required].map(&:variable)
-              block.body.after.variables.to_a - [block.return_variable, *assigned]
+              block.body_scope.variables.to_a - [block.return_variable, *assigned]
             end
 
             def parameter_values(parameter)
@@ -229,7 +222,7 @@ module BareRuby
             end
 
             def body_statements(definition)
-              statements = detach_chain(definition.body.after.body)
+              statements = detach_chain(definition.body_scope.body)
               statements.empty? ? [nil_node] : statements
             end
 
@@ -242,12 +235,12 @@ module BareRuby
             end
 
             def block_variables(block)
-              block.body.after.variables.reject { it.equal?(block.return_variable) }
+              block.body_scope.variables.reject { it.equal?(block.return_variable) }
             end
 
             def move_block_variables(block)
               variables = block_variables(block)
-              detach_chain(block.body.after.variables)
+              detach_chain(block.body_scope.variables)
               variables.each { @scope.variables.insert_before(it) }
             end
 

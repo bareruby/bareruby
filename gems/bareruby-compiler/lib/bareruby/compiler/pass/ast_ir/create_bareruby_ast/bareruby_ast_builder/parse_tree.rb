@@ -659,7 +659,7 @@ module BareRuby
                 return parameter.variable unless parameter.terminal?
 
                 variable = AST::VariableDefinitionNode.new(span: nil, name: nil)
-                method_definition.body.after.variables.insert_before(variable)
+                method_definition.body_scope.variables.insert_before(variable)
                 parameter = AST::ParameterNode.new(span: nil, variable:)
                 method_definition.block_parameter.insert_before(parameter)
                 variable

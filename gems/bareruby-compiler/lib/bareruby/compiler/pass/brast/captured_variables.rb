@@ -55,7 +55,7 @@ module BareRuby
             when AST::CallNode then call_variables(node)
             when AST::SuperNode then super_variables(node)
             when AST::InstanceVariableReadNode, AST::InstanceVariableTargetNode, AST::PrimitiveCallNode
-              [self_variable(node)]
+              [node.enclosing_self_variable]
             else []
             end
           end
@@ -67,28 +67,19 @@ module BareRuby
             case call.callee
             in { kind: :builtin_def, name: :proc | :lambda } then []
             in { kind: :builtin_def, name: :block_given? } then method_block(call)
-            else [self_variable(call)]
+            else [call.enclosing_self_variable]
             end
           end
 
           # A super without a block hands on the block of the method around it.
           def super_variables(node)
-            [self_variable(node), *(method_block(node) if node.block.after.terminal?)]
+            [node.enclosing_self_variable, *(method_block(node) if node.block.after.terminal?)]
           end
 
           def method_block(node)
             definition = node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
             parameter = definition&.block_parameter&.after
             parameter.nil? || parameter.terminal? ? [] : [parameter.variable]
-          end
-
-          def self_variable(node)
-            scope = node.parent
-            until scope.is_a?(AST::ScopeNode) && (scope.variables.after in { name: :self })
-              scope = scope.parent
-              scope = scope.body.after if scope.is_a?(AST::MethodDefinitionNode)
-            end
-            scope.variables.after
           end
         end
       end

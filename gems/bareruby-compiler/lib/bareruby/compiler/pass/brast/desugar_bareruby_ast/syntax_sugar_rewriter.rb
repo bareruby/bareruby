@@ -65,7 +65,7 @@ module BareRuby
             end
 
             def inheritance(node)
-              return node unless node in AST::ClassNode[span:, superclass:, body:]
+              return node unless node in AST::ClassNode[span:, superclass:]
               return node if superclass.after.terminal?
 
               call = AST::CallNode.new(span:, name: :include, safe_navigation: false,
@@ -73,7 +73,7 @@ module BareRuby
               argument = AST::ArgumentNode.new(span:, name: nil)
               move_chain(superclass, argument.value)
               call.arguments.insert_before(argument)
-              body.after.body.insert_after(call)
+              node.body_scope.body.insert_after(call)
               node
             end
 

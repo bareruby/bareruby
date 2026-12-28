@@ -81,7 +81,7 @@ module BareRuby
             end
 
             # An expanded call does not evaluate the default value of a parameter that it passes an argument for.
-            def evaluated_terminals(call) = [*omitted_parameters(call).map(&:value), call.callee.body.after.body]
+            def evaluated_terminals(call) = [*omitted_parameters(call).map(&:value), call.callee.body_scope.body]
 
             def block_expandable?(block, call) = yields(call).all? { binds?(block, it) }
 
