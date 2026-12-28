@@ -60,8 +60,7 @@ module BareRuby
 
             # rubocop:disable-next Metrics/MethodLength -- one method either collects the node or walks the blocks it always evaluates
             def collect_values(node)
-              case node
-              in AST::ClassNode | AST::ModuleNode | AST::SingletonClassNode
+              if node.class_definition?
                 collect_definition(node)
               else
                 evaluated_blocks(node).each do |terminal|

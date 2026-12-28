@@ -11,7 +11,7 @@ module BareRuby
           class TypeInferrer # rubocop:disable Metrics/ClassLength
             INT_WIDTH = 32
             INT_NAMES = { Int: :"Int#{INT_WIDTH}", Byte: :UInt8, Int?: :"Int#{INT_WIDTH}?", Byte?: :UInt8? }.freeze
-            LITERALS = [
+            IMMEDIATE_LITERALS = [
               AST::IntegerNode, AST::FloatNode, AST::SymbolNode, AST::TrueNode,
               AST::FalseNode, AST::NilNode
             ].freeze
@@ -235,7 +235,7 @@ module BareRuby
                 node = reference
                 until node.nil? || node.equal?(variable.parent)
                   parent = node.parent
-                  in_block ||= parent.is_a?(AST::BlockNode) || parent.is_a?(AST::LambdaNode)
+                  in_block ||= parent&.block_literal?
                   if parent.is_a?(AST::RescueNode) && %i[statements ensure_clauses].include?(node.sub_code_block_name)
                     chain << [parent, in_block]
                   end
@@ -876,7 +876,7 @@ module BareRuby
             def lexical_classes(node)
               parent = node.parent
               return [] if parent.nil?
-              return lexical_classes(parent) unless parent in AST::ClassNode | AST::ModuleNode | AST::SingletonClassNode
+              return lexical_classes(parent) unless parent.class_definition?
 
               body_self = parent.body_scope.variables.after.type.to_s
               [body_self.delete_prefix("#<Class:").delete_suffix(">").to_sym, *lexical_classes(parent)]
@@ -2123,7 +2123,9 @@ module BareRuby
                 parameter = terminal_node.after
                 until parameter.terminal?
                   value = parameter.value.after
-                  literal_keywords << parameter if keyword && LITERALS.include?(value.class) && value.after.terminal?
+                  if keyword && IMMEDIATE_LITERALS.include?(value.class) && value.after.terminal?
+                    literal_keywords << parameter
+                  end
                   parameters << parameter
                   parameter = parameter.after
                 end
