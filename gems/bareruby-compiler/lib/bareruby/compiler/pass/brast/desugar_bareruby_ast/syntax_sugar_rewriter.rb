@@ -30,12 +30,10 @@ module BareRuby
             def rewrite_children(node, &rule)
               terminals = node.deconstruct_keys(nil).values.grep(AST::SubCodeBlockTerminalNode)
               terminals.each do |terminal|
-                child = terminal.after
-                until child.terminal?
+                terminal.to_a.each do |child|
                   rewrite_children(child, &rule)
                   rewritten = rule.call(child)
                   child.replace(rewritten) unless rewritten.equal?(child)
-                  child = rewritten.after
                 end
               end
             end
@@ -128,12 +126,10 @@ module BareRuby
               index = target_node.is_a?(AST::IndexTargetNode)
               index_variables = []
               if index
-                index_argument = target_node.arguments.after
-                until index_argument.terminal?
+                target_node.arguments.to_a.each do |index_argument|
                   index_write, index_variable = temporary(node, index_argument.value)
                   statements.body.insert_before(index_write)
                   index_variables << [index_argument.name, index_variable]
-                  index_argument = index_argument.after
                 end
               end
               reader_name = index ? :[] : target_node.name
@@ -186,12 +182,10 @@ module BareRuby
               index = target_node.is_a?(AST::IndexTargetNode)
               index_variables = []
               if index
-                index_argument = target_node.arguments.after
-                until index_argument.terminal?
+                target_node.arguments.to_a.each do |index_argument|
                   index_write, index_variable = temporary(node, index_argument.value)
                   statements.body.insert_before(index_write)
                   index_variables << [index_argument.name, index_variable]
-                  index_argument = index_argument.after
                 end
               end
               reader_name = index ? :[] : target_node.name
@@ -233,11 +227,7 @@ module BareRuby
                 AST::GlobalVariableReadNode.new(span:, name:)
               in AST::ConstantTargetNode[name:, qualified:, receiver:]
                 read = AST::ConstantReadNode.new(span:, name:, qualified:)
-                receiver_node = receiver.after
-                until receiver_node.terminal?
-                  read.receiver.insert_before(receiver_node.duplicate)
-                  receiver_node = receiver_node.after
-                end
+                receiver.to_a.each { read.receiver.insert_before(it.duplicate) }
                 read
               end
             end
@@ -259,12 +249,7 @@ module BareRuby
             end
 
             def move_chain(from_terminal, to_terminal)
-              node = from_terminal.after
-              until node.terminal?
-                following = node.after
-                to_terminal.insert_before(node.detach)
-                node = following
-              end
+              from_terminal.to_a.each { to_terminal.insert_before(it.detach) }
               nil
             end
           end

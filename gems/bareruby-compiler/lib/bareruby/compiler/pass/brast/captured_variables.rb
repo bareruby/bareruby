@@ -24,14 +24,7 @@ module BareRuby
 
           def each_node(node, &)
             yield node
-            node.sub_code_blocks.each_value do |terminal|
-              child = terminal.after
-              until child.terminal?
-                following = child.after
-                each_node(child, &)
-                child = following
-              end
-            end
+            node.sub_code_blocks.each_value { |terminal| terminal.each { each_node(it, &) } }
           end
 
           def find_captures(root)

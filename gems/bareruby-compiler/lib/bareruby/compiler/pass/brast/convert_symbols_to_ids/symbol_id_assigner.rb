@@ -22,13 +22,7 @@ module BareRuby
 
             def assign_children(node)
               node.id = @ids[node.value] ||= @ids.size + 1 if node.is_a?(AST::SymbolNode)
-              terminals(node).each do |terminal|
-                child = terminal.after
-                until child.terminal?
-                  assign_children(child)
-                  child = child.after
-                end
-              end
+              terminals(node).each { |terminal| terminal.each { assign_children(it) } }
             end
 
             def terminals(node)

@@ -456,15 +456,13 @@ module BareRuby
                                       method_definition&.keyword_parameters].compact
                   parameter_chains.each do |terminal_node|
                     keyword = terminal_node.equal?(method_definition.keyword_parameters)
-                    parameter = terminal_node.after
-                    until parameter.terminal?
+                    terminal_node.each do |parameter|
                       variable = parameter.variable
                       argument_name = (variable.name if keyword)
                       argument = AST::ArgumentNode.new(span:, name: argument_name)
                       read = AST::LocalVariableReadNode.new(span:, variable:)
                       argument.value.insert_before(read)
                       super_node.arguments.insert_before(argument)
-                      parameter = parameter.after
                     end
                   end
                   statements(block).each { super_node.block.insert_before(it) }
