@@ -37,6 +37,8 @@ module BareRuby
             self
           end
 
+          def empty? = after.terminal?
+
           private
 
           def initialize_copy(source)

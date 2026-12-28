@@ -87,4 +87,24 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode 
       it { is_expected.to match([first_node, second_node]) }
     end
   end
+
+  describe "#empty?" do
+    subject { terminal_node.empty? }
+
+    let(:terminal_node) { described_class.new(parent, :body) }
+
+    before { nodes.each { terminal_node.insert_before(it) } }
+
+    context "without nodes" do
+      let(:nodes) { [] }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a node" do
+      let(:nodes) { [BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase.new(span:)] }
+
+      it { is_expected.to be(false) }
+    end
+  end
 end
