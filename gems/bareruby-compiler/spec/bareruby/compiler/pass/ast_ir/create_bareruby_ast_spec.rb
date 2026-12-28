@@ -6587,7 +6587,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         end
       RUBY
 
-      it { expect { tree }.to raise_error(BareRuby::Compiler::Error, "main.rb:3: Invalid retry") }
+      it { expect { tree }.to raise_error(BareRuby::Compiler::Error, /\Amain\.rb:3: Invalid retry/) }
     end
 
     context "with a retry in a lambda in a rescue clause" do
@@ -6598,7 +6598,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         end
       RUBY
 
-      it { expect { tree }.to raise_error(BareRuby::Compiler::Error, "main.rb:3: Invalid retry") }
+      it { expect { tree }.to raise_error(BareRuby::Compiler::Error, /\Amain\.rb:3: Invalid retry/) }
     end
 
     context "with a retry in a for loop in a rescue clause" do
@@ -6611,7 +6611,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         end
       RUBY
 
-      it { expect { tree }.to raise_error(BareRuby::Compiler::Error, "main.rb:4: Invalid retry") }
+      it { expect { tree }.to raise_error(BareRuby::Compiler::Error, /\Amain\.rb:4: Invalid retry/) }
     end
 
     context "with a retry in an ensure clause in a rescue clause" do
@@ -6625,7 +6625,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         end
       RUBY
 
-      it { expect { tree }.to raise_error(BareRuby::Compiler::Error, "main.rb:5: Invalid retry") }
+      it { expect { tree }.to raise_error(BareRuby::Compiler::Error, /\Amain\.rb:5: Invalid retry/) }
     end
 
     context "with a retry in a rescue clause in a block in a rescue clause" do
@@ -7400,6 +7400,25 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         expect(integer_node2[:fields].fetch(:value)).to eql(2)
         expect(populated_blocks(integer_node2)).to be_empty
       end
+    end
+
+    context "with an assignment to a constant in a method" do
+      let(:source) { <<~RUBY }
+        def never
+          KEPT = 1
+        end
+      RUBY
+
+      it { expect { tree }.to raise_error(BareRuby::Compiler::Error, "main.rb:2: dynamic constant assignment") }
+    end
+
+    context "with a method definition without an end" do
+      let(:source) { <<~RUBY }
+        def unclosed
+          1
+      RUBY
+
+      it { expect { tree }.to raise_error(BareRuby::Compiler::Error, /\Amain\.rb:1: expected an `end`/) }
     end
 
     context "with parenthesized statements as an argument" do

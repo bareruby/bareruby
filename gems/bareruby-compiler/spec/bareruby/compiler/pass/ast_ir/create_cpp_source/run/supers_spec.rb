@@ -142,7 +142,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             x = super(if a then return 5 else 6 end, b)
             x ? 1 : 2
           end
-          def self.stop(n) = super((return n; 0))
+          def self.stop(n) = super((nil || (return n); 0))
         end
         y = Memo.pick(false, true)
         z = Memo.stop(7)

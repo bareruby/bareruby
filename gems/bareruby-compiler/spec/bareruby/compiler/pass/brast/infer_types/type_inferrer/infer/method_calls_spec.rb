@@ -2010,7 +2010,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         #{prelude}def k(v) = v
         t = true
         while t
-          k((break; 2))
+          k((nil || (break); 2))
         end
       RUBY
 
@@ -2030,7 +2030,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       let(:local_variable_read_node2) { children(while_node, :predicate).fetch(0) }
       let(:argument_node) { children(k_call, :arguments).fetch(0) }
       let(:statements_node) { children(argument_node, :value).fetch(0) }
-      let(:break_node) { children(statements_node, :body).fetch(0) }
+      let(:or_node) { children(statements_node, :body).fetch(0) }
+      let(:nil_node) { children(or_node, :left).fetch(0) }
+      let(:break_node) { children(or_node, :right).fetch(0) }
       let(:integer_node) { children(statements_node, :body).fetch(1) }
 
       it do # rubocop:disable Metrics/BlockLength
@@ -2173,6 +2175,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(statements_node[:blocks][:body][:reachable]).to be_nil
         expect(children(statements_node, :body).size).to eq(2)
 
+        expect(or_node[:kind]).to eq(:or)
+        expect(or_node[:line]).to eql(8)
+        expect(or_node[:fields].compact.size).to eq(1)
+        expect(or_node[:fields].fetch(:type)).to eq(:never)
+        expect(populated_blocks(or_node).keys).to contain_exactly(:left, :right)
+        expect(or_node[:blocks][:left][:reachable]).to be_nil
+        expect(children(or_node, :left).size).to eq(1)
+
+        expect(nil_node[:kind]).to eq(:nil)
+        expect(nil_node[:line]).to eql(8)
+        expect(nil_node[:fields].compact).to be_empty
+        expect(populated_blocks(nil_node)).to be_empty
+        expect(or_node[:blocks][:right][:reachable]).to be(true)
+        expect(children(or_node, :right).size).to eq(1)
+
         expect(break_node[:kind]).to eq(:break)
         expect(break_node[:line]).to eql(8)
         expect(break_node[:fields].compact.size).to eq(1)
@@ -2189,7 +2206,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
     context "with a method that returns a value that never ends" do
       let(:source) { <<~RUBY }
-        #{prelude}def m = (return (return 1; 2))
+        #{prelude}def m = (return (nil || (return 1); 2))
         r = m
       RUBY
 
@@ -2200,7 +2217,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       let(:write_r) { statements.fetch(3) }
       let(:variable_definition_node) { children(m_method_scope, :variables).fetch(0) }
       let(:return_node) { children(m_method_scope, :body).fetch(0) }
-      let(:return_node2) { children(return_node, :value).fetch(0) }
+      let(:or_node) { children(return_node, :value).fetch(0) }
+      let(:nil_node) { children(or_node, :left).fetch(0) }
+      let(:return_node2) { children(or_node, :right).fetch(0) }
       let(:integer_node) { children(return_node2, :value).fetch(0) }
       let(:integer_node2) { children(return_node, :value).fetch(1) }
       let(:local_variable_target_node) { children(write_r, :target).fetch(0) }
@@ -2265,6 +2284,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(return_node[:blocks][:value][:reachable]).to be_nil
         expect(children(return_node, :value).size).to eq(2)
 
+        expect(or_node[:kind]).to eq(:or)
+        expect(or_node[:line]).to eql(5)
+        expect(or_node[:fields].compact.size).to eq(1)
+        expect(or_node[:fields].fetch(:type)).to eq(:never)
+        expect(populated_blocks(or_node).keys).to contain_exactly(:left, :right)
+        expect(or_node[:blocks][:left][:reachable]).to be_nil
+        expect(children(or_node, :left).size).to eq(1)
+
+        expect(nil_node[:kind]).to eq(:nil)
+        expect(nil_node[:line]).to eql(5)
+        expect(nil_node[:fields].compact).to be_empty
+        expect(populated_blocks(nil_node)).to be_empty
+        expect(or_node[:blocks][:right][:reachable]).to be(true)
+        expect(children(or_node, :right).size).to eq(1)
+
         expect(return_node2[:kind]).to eq(:return)
         expect(return_node2[:line]).to eql(5)
         expect(return_node2[:fields].compact.size).to eq(1)
@@ -2315,7 +2349,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
     context "with a parameter whose default value never ends and that is read in the body" do
       let(:source) { <<~RUBY }
-        #{prelude}def m(v = (return 1; 2)) = v
+        #{prelude}def m(v = (nil || (return 1); 2)) = v
         r = m
       RUBY
 
@@ -2326,7 +2360,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       let(:r_definition) { variable_definitions.fetch(1) }
       let(:write_r) { statements.fetch(3) }
       let(:parameter_node) { children(m_method, :positional_parameters).fetch(0) }
-      let(:return_node) { children(parameter_node, :value).fetch(0) }
+      let(:or_node) { children(parameter_node, :value).fetch(0) }
+      let(:nil_node) { children(or_node, :left).fetch(0) }
+      let(:return_node) { children(or_node, :right).fetch(0) }
       let(:integer_node) { children(return_node, :value).fetch(0) }
       let(:integer_node2) { children(parameter_node, :value).fetch(1) }
       let(:variable_definition_node) { children(m_method_scope, :variables).fetch(0) }
@@ -2370,6 +2406,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(populated_blocks(parameter_node).keys).to contain_exactly(:value)
         expect(parameter_node[:blocks][:value][:reachable]).to be_nil
         expect(children(parameter_node, :value).size).to eq(2)
+
+        expect(or_node[:kind]).to eq(:or)
+        expect(or_node[:line]).to eql(5)
+        expect(or_node[:fields].compact.size).to eq(1)
+        expect(or_node[:fields].fetch(:type)).to eq(:never)
+        expect(populated_blocks(or_node).keys).to contain_exactly(:left, :right)
+        expect(or_node[:blocks][:left][:reachable]).to be_nil
+        expect(children(or_node, :left).size).to eq(1)
+
+        expect(nil_node[:kind]).to eq(:nil)
+        expect(nil_node[:line]).to eql(5)
+        expect(nil_node[:fields].compact).to be_empty
+        expect(populated_blocks(nil_node)).to be_empty
+        expect(or_node[:blocks][:right][:reachable]).to be(true)
+        expect(children(or_node, :right).size).to eq(1)
 
         expect(return_node[:kind]).to eq(:return)
         expect(return_node[:line]).to eql(5)

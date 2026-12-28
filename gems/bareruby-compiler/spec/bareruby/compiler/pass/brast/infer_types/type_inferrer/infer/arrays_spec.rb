@@ -273,7 +273,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
     context "with an array literal whose element returns from the method" do
       let(:source) { <<~RUBY }
         #{prelude}def f
-          r = [(return 1)]
+          r = [(nil || (return 1))]
           3
         end
         a = f
@@ -290,7 +290,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       let(:local_variable_target_node) { children(write_node, :target).fetch(0) }
       let(:array_node) { children(write_node, :value).fetch(0) }
       let(:statements_node) { children(array_node, :elements).fetch(0) }
-      let(:return_node) { children(statements_node, :body).fetch(0) }
+      let(:or_node) { children(statements_node, :body).fetch(0) }
+      let(:nil_node) { children(or_node, :left).fetch(0) }
+      let(:return_node) { children(or_node, :right).fetch(0) }
       let(:integer_node) { children(return_node, :value).fetch(0) }
       let(:integer_node2) { children(f_method_scope, :body).fetch(1) }
       let(:local_variable_target_node2) { children(write_a, :target).fetch(0) }
@@ -382,6 +384,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(populated_blocks(statements_node).keys).to contain_exactly(:body)
         expect(statements_node[:blocks][:body][:reachable]).to be_nil
         expect(children(statements_node, :body).size).to eq(1)
+
+        expect(or_node[:kind]).to eq(:or)
+        expect(or_node[:line]).to eql(6)
+        expect(or_node[:fields].compact.size).to eq(1)
+        expect(or_node[:fields].fetch(:type)).to eq(:never)
+        expect(populated_blocks(or_node).keys).to contain_exactly(:left, :right)
+        expect(or_node[:blocks][:left][:reachable]).to be_nil
+        expect(children(or_node, :left).size).to eq(1)
+
+        expect(nil_node[:kind]).to eq(:nil)
+        expect(nil_node[:line]).to eql(6)
+        expect(nil_node[:fields].compact).to be_empty
+        expect(populated_blocks(nil_node)).to be_empty
+        expect(or_node[:blocks][:right][:reachable]).to be(true)
+        expect(children(or_node, :right).size).to eq(1)
 
         expect(return_node[:kind]).to eq(:return)
         expect(return_node[:line]).to eql(6)

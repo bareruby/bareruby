@@ -236,22 +236,22 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         end
         def log = 1
         def each_one = yield
-        def argument(n) = missing(log, n, (return 2; 0), missing)
-        def receiver = (return 3; 0).missing
+        def argument(n) = missing(log, n, (nil || (return 2); 0), missing)
+        def receiver = (nil || (return 3); 0).missing
         def assigned
-          x = (return 4; 0)
+          x = (nil || (return 4); 0)
           missing
         end
         def expanded(n) = missing(each_one { return n })
-        def left = (return 5; 0) && missing
+        def left = (nil || (return 5); 0) && missing
         def predicate
-          if (return 6; 0) then missing else missing end
+          if (nil || (return 6); 0) then missing else missing end
         end
         def chosen(c)
           x = 0
           if c
             x = 1
-          elsif (return 7; 0)
+          elsif (nil || (return 7); 0)
             missing
           else
             missing
@@ -261,35 +261,35 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         def picked(c)
           case
           when c then 1
-          when (return 8; 0), missing then missing
+          when (nil || (return 8); 0), missing then missing
           else missing
           end
         end
         def second(c)
           case
-          when c, (return 9; 0) then 1
+          when c, (nil || (return 9); 0) then 1
           when missing then missing
           else missing
           end
         end
         def looped
-          while (return 10; 0)
+          while (nil || (return 10); 0)
             missing
           end
           missing
         end
         def stopped
-          while (break; 0)
+          while (nil || (break); 0)
             missing
           end
           11
         end
-        def omitted(n = (return 12; 0)) = missing
+        def omitted(n = (nil || (return 12); 0)) = missing
         def returned
-          return (return 13; 0)
+          return (nil || (return 13); 0)
         end
         class Memo
-          def self.get = (@@value ||= (return 14; 0))
+          def self.get = (@@value ||= (nil || (return 14); 0))
           def self.set = @@value = 15
         end
         argument(1)
