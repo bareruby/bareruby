@@ -353,7 +353,7 @@ module BareRuby
               node
             end
 
-            def all_nodes(node) = terminals(node).flat_map(&:to_a).flat_map { [it, *all_nodes(it)] }
+            def all_nodes(node) = node.each_descendant.to_a
 
             def terminals(node)
               node.deconstruct_keys(nil).values.grep(AST::SubCodeBlockTerminalNode)

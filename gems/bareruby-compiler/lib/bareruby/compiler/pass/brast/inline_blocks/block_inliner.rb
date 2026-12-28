@@ -105,11 +105,6 @@ module BareRuby
                 (block.positional_parameters.count >= 2 || block.trailing_comma)
             end
 
-            def inside?(node, ancestor)
-              node = node.parent until node.nil? || node.equal?(ancestor)
-              !node.nil?
-            end
-
             def callee_expandable?(call)
               definition = call.callee
               parameter = definition.block_parameter.after
@@ -161,7 +156,7 @@ module BareRuby
             end
 
             def recursive?(call)
-              inside?(call, call.callee) || @expanding.any? { it.equal?(call.callee) }
+              call.inside?(call.callee) || @expanding.any? { it.equal?(call.callee) }
             end
 
             def expand(call)

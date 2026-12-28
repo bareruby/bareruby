@@ -30,7 +30,7 @@ module BareRuby
           def find_captures(root)
             each_node(root) do |node|
               @environments << node if node.is_a?(AST::EnvironmentNode)
-              @captured[node] = variables_used_in(node).reject { inside?(it, node) } if literal?(node)
+              @captured[node] = variables_used_in(node).reject { it.inside?(node) } if literal?(node)
             end
           end
 
@@ -42,11 +42,6 @@ module BareRuby
 
           def literal?(node)
             node.is_a?(AST::BlockNode) || node.is_a?(AST::LambdaNode)
-          end
-
-          def inside?(node, ancestor)
-            node = node.parent until node.nil? || node.equal?(ancestor)
-            !node.nil?
           end
 
           # rubocop:disable-next Metrics/MethodLength -- one case covers every node that uses a variable
@@ -82,8 +77,8 @@ module BareRuby
           end
 
           def method_block(node)
-            node = node.parent until node.nil? || node.is_a?(AST::MethodDefinitionNode)
-            parameter = node&.block_parameter&.after
+            definition = node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
+            parameter = definition&.block_parameter&.after
             parameter.nil? || parameter.terminal? ? [] : [parameter.variable]
           end
 
