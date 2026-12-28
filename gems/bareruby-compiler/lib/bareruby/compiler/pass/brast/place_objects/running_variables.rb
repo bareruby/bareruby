@@ -11,7 +11,6 @@ module BareRuby
           # captures the variable, which tells one run of that place from another and tells whether that run has ended.
           class RunningVariables
             NAME = :running
-            FRAMES = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode].freeze
 
             def initialize(root)
               @root = root
@@ -86,7 +85,7 @@ module BareRuby
 
             def program(jump) = jump.each_ancestor.find { it.is_a?(AST::ProgramNode) }
 
-            def frame(jump) = jump.each_ancestor.find { |ancestor| FRAMES.any? { ancestor.is_a?(it) } }
+            def frame(jump) = jump.each_ancestor.find(&:frame?)
           end
         end
       end

@@ -12,7 +12,6 @@ module BareRuby
           # the frame.
           class StackPositions
             JUMPS = [AST::ReturnNode, AST::BreakNode, AST::NextNode].freeze
-            FRAMES = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode].freeze
 
             # The nodes are the calls, the literals, and the loops that take a region.
             def initialize(root, nodes)
@@ -118,10 +117,8 @@ module BareRuby
             # The end of a function and the end of the program give back the stack without a record.
             def ends_frame?(terminal)
               owner = terminal.parent
-              owner.equal?(@root) || frame?(owner) || frame?(owner.parent)
+              owner.equal?(@root) || owner.frame? || owner.parent.frame?
             end
-
-            def frame?(node) = FRAMES.include?(node.class)
           end
         end
       end

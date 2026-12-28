@@ -21,8 +21,6 @@ module BareRuby
             UNUSED_CHAINS = %i[predicate exceptions target variables ensure_clause ensure_clauses].freeze
             ELEMENT_CHAINS = %i[elements conditions rescue_clauses].freeze
 
-            CLASS_DEFINITIONS = [AST::ClassNode, AST::ModuleNode, AST::SingletonClassNode].freeze
-
             MAIN = :main
             GLOBALS = :globals
             OBJECT = :"#<Class:Object>"
@@ -172,7 +170,7 @@ module BareRuby
               return last_value(target.receiver) unless target.receiver.after.terminal?
               return [OBJECT] if target.qualified
 
-              definition = target.each_ancestor.find { |ancestor| CLASS_DEFINITIONS.any? { ancestor.is_a?(it) } }
+              definition = target.each_ancestor.find(&:class_definition?)
               [definition ? definition.body_scope.variables.after.type : OBJECT]
             end
 

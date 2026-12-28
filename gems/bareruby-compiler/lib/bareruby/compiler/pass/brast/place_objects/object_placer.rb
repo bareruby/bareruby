@@ -20,7 +20,7 @@ module BareRuby
           # ObjectPlacer stays one class because the search for the returned and stored parameters, the check of the
           # rescued exceptions, and the placement of the regions follow a value through the same tables.
           class ObjectPlacer # rubocop:disable Metrics/ClassLength
-            LITERALS = [AST::ArrayNode, AST::RangeNode, AST::InterpolatedStringNode].freeze
+            OBJECT_LITERALS = [AST::ArrayNode, AST::RangeNode, AST::InterpolatedStringNode].freeze
             ELEMENT_CHAINS = %i[elements conditions rescue_clauses parts].freeze
             CLAUSE_CHAINS = %i[rescue_clauses ensure_clauses].freeze
             # Stands for every variable outside a block or a lambda that keeps an object from inside it.
@@ -190,7 +190,7 @@ module BareRuby
               when AST::NewInstanceNode, AST::YieldNode, AST::ProcCallNode
                 @sources << node
                 @calls << node
-                (@results[closure(node)] ||= []) << node if literal_call?(node)
+                (@results[closure(node)] ||= []) << node if node.block_call?
               when AST::ArrayNode, AST::RangeNode
                 @sources << node
                 # A literal in a method that nothing calls has no type and creates no object.
@@ -202,14 +202,6 @@ module BareRuby
               node.sub_code_blocks.each_value { |terminal| terminal.each { collect(it) } }
             end
 
-            def literal?(node)
-              node.is_a?(AST::BlockNode) || node.is_a?(AST::LambdaNode)
-            end
-
-            def literal_call?(node)
-              node.is_a?(AST::YieldNode) || node.is_a?(AST::ProcCallNode)
-            end
-
             # The variable that refers to the block or the lambda that the node calls.
             def closure(node)
               node.is_a?(AST::YieldNode) ? node.block_parameter : node.enclosing_self_variable
@@ -219,12 +211,12 @@ module BareRuby
             # The flows ask for the definition of every source again and again, and each_ancestor.find would make an
             # Enumerator each time.
             def definition(node)
-              node.each_ancestor { return it if it.is_a?(AST::MethodDefinitionNode) || literal?(it) }
+              node.each_ancestor { return it if it.frame? }
               nil
             end
 
             # A literal is a value itself, so its scope stands for the value that its body gives.
-            def result(definition) = literal?(definition) ? definition.body.after : definition
+            def result(definition) = definition.block_literal? ? definition.body.after : definition
 
             def receiver(call)
               terminal =
@@ -413,7 +405,7 @@ module BareRuby
             # What keeps a value of the definition after a run of it. Whatever can call a block or a lambda refers to
             # it, but has no name for the variables outside it, so those become one key.
             def kept_outside(definition, reached, stored)
-              return stored unless literal?(definition)
+              return stored unless definition&.block_literal?
 
               stores, kept = stored.partition { |keeper, _| outside?(keeper, definition) }
               escapes = reached.keys.reject { it.inside?(definition) }
@@ -477,7 +469,7 @@ module BareRuby
             end
 
             def handling_clause(node)
-              until leaves_frame?(node) || node.parent.nil?
+              until node.frame? || node.parent.nil?
                 name = node.sub_code_block_name
                 node = node.parent
                 return node if node.is_a?(AST::RescueNode) && name == :statements
@@ -526,7 +518,7 @@ module BareRuby
             def store(containers, stored)
               with_earlier_containers(containers).flat_map do |node, objects|
                 sources = container_sources(node, objects)
-                literals = sources.select { literal?(it) }
+                literals = sources.select(&:block_literal?)
                 keepers, values = kept_values(sources.product([objects]) + stores_outside(literals))
                 add_objects(stored, keepers)
                 values + literals.flat_map { @escapes.fetch(it, {}).keys }
@@ -846,7 +838,7 @@ module BareRuby
               in [AST::WhileNode | AST::UntilNode | AST::ForNode, :statements] |
                  [AST::NextNode[target: AST::WhileNode | AST::UntilNode | AST::ForNode], _]
                 [[], [], [], []]
-              in [AST::NextNode | AST::ReturnNode | AST::BreakNode, _] if literal?(owner.target)
+              in [AST::NextNode | AST::ReturnNode | AST::BreakNode, _] if owner.target&.block_literal?
                 literal_destinations(owner)
               in [_, :predicate | :conditions | :parts] then [[owner], [], [], []]
               in [AST::EmbeddedStatementsNode, _] then [[owner.parent], *pass(owner, nil)]
@@ -929,7 +921,7 @@ module BareRuby
             def passed_variables(call, method, argument)
               return [method.body_scope.variables.after] unless argument
               return block_variables(method) unless argument.is_a?(AST::ArgumentNode)
-              return [argument.parameter].compact if !literal?(method) && method.equal?(call.callee)
+              return [argument.parameter].compact if !method.block_literal? && method.equal?(call.callee)
 
               # The tree keeps no parameter of nil_callee or of a literal for an argument, so the argument can be any
               # parameter.
@@ -949,7 +941,7 @@ module BareRuby
               return [closure(call)] if variable.equal?(CLOSURE)
               return [] unless variable.is_a?(AST::VariableDefinitionNode)
 
-              if !literal?(method) && variable.equal?(method.body_scope.variables.after)
+              if !method.block_literal? && variable.equal?(method.body_scope.variables.after)
                 return [call] if creates_receiver?(call)
 
                 return [receiver(call) || call.enclosing_self_variable]
@@ -959,7 +951,7 @@ module BareRuby
               return [] unless call.sub_code_blocks.key?(:arguments)
 
               taking = call.arguments.select do |argument|
-                literal?(method) || !method.equal?(call.callee) || argument.parameter.equal?(variable)
+                method.block_literal? || !method.equal?(call.callee) || argument.parameter.equal?(variable)
               end
               taking.map { it.value.before }
             end
@@ -980,7 +972,7 @@ module BareRuby
                 clauses.concat(taking)
                 return [clauses, [], []] if type && taking.any?
 
-                return [clauses, [], [exception]] if leaves_frame?(node.parent)
+                return [clauses, [], [exception]] if node.parent.frame?
 
                 node = node.parent
               end
@@ -1008,10 +1000,6 @@ module BareRuby
               return [] unless node.sub_code_block_name == :statements
 
               begin_node.rescue_clauses.select { it.exception_class && [nil, it.exception_class].include?(type) }
-            end
-
-            def leaves_frame?(node)
-              node.is_a?(AST::MethodDefinitionNode) || node.is_a?(AST::BlockNode) || node.is_a?(AST::LambdaNode)
             end
 
             def innermost_chain(nodes) = nodes.map { enclosing_chains(it) }.reduce(:&).first
@@ -1170,7 +1158,7 @@ module BareRuby
             end
 
             def lists_places?(call)
-              !LITERALS.include?(call.class) && !call.is_a?(AST::EmbeddedStatementsNode)
+              !OBJECT_LITERALS.include?(call.class) && !call.is_a?(AST::EmbeddedStatementsNode)
             end
 
             def places_of(call, parameter, flow)
@@ -1227,7 +1215,7 @@ module BareRuby
               _, reached, stored = flow
               crossed = []
               literal = definition(call)
-              while literal?(literal) && keeping_environments([literal], [nil, reached, stored]).any?
+              while literal&.block_literal? && keeping_environments([literal], [nil, reached, stored]).any?
                 crossed << literal
                 literal = definition(literal)
               end
@@ -1345,7 +1333,7 @@ module BareRuby
             end
 
             def takes_own_region?(node)
-              node.is_a?(AST::EnvironmentNode) || LITERALS.include?(node.class) || creates_exception?(node)
+              node.is_a?(AST::EnvironmentNode) || OBJECT_LITERALS.include?(node.class) || creates_exception?(node)
             end
 
             def creates_exception?(node)
@@ -1355,7 +1343,7 @@ module BareRuby
             def methods_called(call)
               return [call.callee].compact if call.is_a?(AST::RaiseExceptionNode)
               return [call] if takes_own_region?(call)
-              return call.callees || [] if literal_call?(call)
+              return call.callees || [] if call.block_call?
 
               case call
               when AST::CallNode, AST::EmbeddedStatementsNode
@@ -1391,7 +1379,7 @@ module BareRuby
 
             # The value of a block or a lambda that nothing uses keeps no object.
             def returned?(method, reached)
-              reached.key?(result(method)) && (!literal?(method) || @used.key?(result(method)))
+              reached.key?(result(method)) && (!method.block_literal? || @used.key?(result(method)))
             end
 
             def moved_keepers(method) = @moved[method] ||= {}.compare_by_identity

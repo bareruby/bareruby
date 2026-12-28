@@ -35,7 +35,7 @@ module BareRuby
 
             def collect(node, frame)
               add(node, frame)
-              frame = node if frame?(node)
+              frame = node if node.frame?
               node.sub_code_blocks.each_value { |terminal| terminal.each { collect(it, frame) } }
             end
 
@@ -48,14 +48,6 @@ module BareRuby
               case node
               when AST::CallNode, AST::SuperNode, AST::NewInstanceNode, AST::YieldNode, AST::ProcCallNode,
                    AST::EmbeddedStatementsNode, AST::FailureNode
-                true
-              else false
-              end
-            end
-
-            def frame?(node)
-              case node
-              when AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode
                 true
               else false
               end

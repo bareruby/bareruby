@@ -41,19 +41,11 @@ module BareRuby
 
             def enclosing_frame(node)
               node = node.parent
-              node = node.parent until node.parent.nil? || frame?(node)
+              node = node.parent until node.parent.nil? || node.frame?
               node
             end
 
             private
-
-            def frame?(node)
-              case node
-              when AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode
-                true
-              else false
-              end
-            end
 
             def repeats?(node, name)
               case node
