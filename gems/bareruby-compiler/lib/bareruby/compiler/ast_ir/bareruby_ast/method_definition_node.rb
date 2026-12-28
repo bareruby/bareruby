@@ -43,6 +43,7 @@ module BareRuby
           def moved_regions = @sub_code_blocks[:moved_regions]
           def raises = @sub_code_blocks[:raises]
           def body = @sub_code_blocks[:body]
+          def body_scope = body.after
 
           def deconstruct_keys(_keys)
             {
