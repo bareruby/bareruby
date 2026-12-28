@@ -9719,5 +9719,145 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_declarations(read_scope, :body)).to include(label_region) }
       end
     end
+
+    context "with raises that never run" do
+      let(:raise_prelude) { <<~RUBY }
+        #{prelude}class String
+          def size = 1
+        end
+        class Integer
+          def to_s = "1"
+        end
+        class NilClass
+          def size = 0
+        end
+        class Exception
+          def initialize(message = nil)
+            @message = message
+          end
+          def message = @message
+        end
+        class StandardError < Exception
+        end
+        class SensorError < StandardError
+        end
+        class TypeError < StandardError
+        end
+        class Label
+          def initialize = nil
+          def name=(name)
+            @name = name
+          end
+          def name = @name
+        end
+        flag = true
+        $label = Label.new
+      RUBY
+      let(:loop_text) { <<~RUBY }
+        while flag
+          $label.name.size
+          $label.name = "label \#{"a".size}"
+        end
+      RUBY
+      let(:loop_node) { nodes_of_kind(program, :while).fetch(0) }
+      let(:string) { nodes_of_kind(loop_node, :interpolated_string).fetch(0) }
+      let(:read) { nodes_of_kind(tree, :method_definition).find { it.fetch(:fields).fetch(:name) == :read } }
+      let(:read_scope) { children(read, :body).fetch(0) }
+
+      context "with a raise in a method that nothing calls" do
+        let(:source) { <<~RUBY }
+          #{raise_prelude}def fail_to_read = Primitive.raise_exception(SensorError, "error")
+          #{loop_text}
+        RUBY
+
+        it { expect(region_declarations(loop_node, :statements)).to include(raised_region_of(string, :String)) }
+      end
+
+      context "with a raise after a return" do
+        let(:source) { <<~RUBY }
+          #{raise_prelude}$error = SensorError.new("error")
+          def read
+            return nil
+            Primitive.raise_exception($error)
+          end
+          read
+          #{loop_text}
+        RUBY
+
+        it { expect(region_declarations(loop_node, :statements)).to include(raised_region_of(string, :String)) }
+      end
+
+      context "with a call that never runs and whose exception keeps the object of the strings" do
+        let(:source) { <<~RUBY }
+          #{raise_prelude}class Object
+            Primitive.native_def :show, function: :show, returns: nil, parameters: { text: String }
+          end
+          class TypeError
+            def initialize = @label = $label
+          end
+          def read
+            return nil
+            show($label.name)
+          end
+          read
+          #{loop_text}
+        RUBY
+
+        it { expect(region_declarations(loop_node, :statements)).to include(raised_region_of(string, :String)) }
+      end
+
+      context "with a raise that never runs and that takes a string of its method" do
+        let(:source) { <<~RUBY }
+          #{raise_prelude}def read(name)
+            text = "text \#{name.size}"
+            text.size
+            return nil
+            Primitive.raise_exception(SensorError, text)
+          end
+          read("a")
+        RUBY
+
+        let(:string) { nodes_of_kind(read, :interpolated_string).fetch(0) }
+
+        it { expect(region_declarations(read_scope, :body)).to include(raised_region_of(string, :String)) }
+      end
+
+      context "with another raise that runs" do
+        let(:source) { <<~RUBY }
+          #{raise_prelude}def fail_to_read = Primitive.raise_exception(SensorError, "error")
+          begin
+            Primitive.raise_exception(SensorError, "a")
+          rescue SensorError => e
+            e.message.size
+          end
+          #{loop_text}
+        RUBY
+
+        it { expect(region_declarations(loop_node, :statements)).to include(raised_region_of(string, :String)) }
+      end
+    end
+
+    context "with a call that CreateCppSource reports as an error" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize(message) = @message = message
+        end
+        class NoMethodError < Exception
+        end
+        class SensorError < Exception
+        end
+        class Integer
+          def to_s = "1"
+        end
+        def fail_to_read(n) = Primitive.raise_exception(SensorError, "error \#{n}")
+        fail_to_read(1) if Rect.new(1, 2).wide?
+        1.unknown
+      RUBY
+
+      let(:string) { nodes_of_kind(tree, :interpolated_string).fetch(0) }
+      let(:exception_regions) { nodes_of_kind(tree, :exception_region) }
+
+      it { expect(exception_regions).to include(created_exception_region_of(string, :String)) }
+    end
   end
 end

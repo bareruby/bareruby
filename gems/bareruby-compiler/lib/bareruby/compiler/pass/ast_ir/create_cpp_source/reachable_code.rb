@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "block_binding"
+
 module BareRuby
   module Compiler
     module Pass

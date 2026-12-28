@@ -7,6 +7,7 @@ require_relative "holding_places"
 require_relative "loop_keepers"
 require_relative "object_references"
 require_relative "region_holder_builder"
+require_relative "running_raises"
 require_relative "running_variables"
 require_relative "stack_positions"
 require_relative "use_counter"
@@ -58,6 +59,7 @@ module BareRuby
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one line makes each table that the placement reads
             def initialize(root)
               @root = root
+              @running_raises = RunningRaises.new(root)
               @order = {}.compare_by_identity
               @reads = {}.compare_by_identity
               @sources = []
@@ -158,7 +160,7 @@ module BareRuby
               when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode
                 (@reads[self_variable(node)] ||= []) << node if node.name == :array_element
               when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
-                @raises << node
+                @raises << node if @running_raises.include?(node)
                 if node.exception_class
                   @sources << node
                   add_raised_region(node)
@@ -811,8 +813,7 @@ module BareRuby
               case carrier
               when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::ScopeNode
                 [[], [], [], []]
-              when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
-                [[], *join([pass(carrier, nil), throw_from(carrier, carrier)])]
+              when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then raise_destinations(carrier)
               # The clause stands for the exception that it takes, and its own value goes straight to the begin.
               when Compiler::ASTIR::BareRubyAST::RescueNode then clause_destinations(carrier)
               when Compiler::ASTIR::BareRubyAST::VariableDefinitionNode then variable_destinations(carrier)
@@ -823,6 +824,13 @@ module BareRuby
                 [read, carriers, *pass(carrier, nil).drop(1)]
               else value_destinations(carrier)
               end
+            end
+
+            # A raise that the program never runs takes no exception out of its method.
+            def raise_destinations(raise_node)
+              return [[], [], [], []] unless @running_raises.include?(raise_node)
+
+              [[], *join([pass(raise_node, nil), throw_from(raise_node, raise_node)])]
             end
 
             # The ensure clause after a rescue clause can read the variable of the rescue clause from its environment.
