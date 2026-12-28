@@ -8,6 +8,8 @@ module BareRuby
           module_function
 
           def nilable?(type) = type.end_with?("?")
+
+          def non_nil(type) = type.to_s.delete_suffix("?").to_sym
         end
       end
     end

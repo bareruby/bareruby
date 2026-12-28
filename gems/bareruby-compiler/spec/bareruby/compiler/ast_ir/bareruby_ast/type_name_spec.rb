@@ -16,4 +16,20 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TypeName do
       it { is_expected.to match([false, false, false]) }
     end
   end
+
+  describe ".non_nil" do
+    subject { types.map { described_class.non_nil(it) } }
+
+    context "with the names of types that include nil" do
+      let(:types) { %i[Int32? Array[Int32?]?] }
+
+      it { is_expected.to match(%i[Int32 Array[Int32?]]) }
+    end
+
+    context "with the names of types that do not end with a question mark" do
+      let(:types) { %i[Int32 nil] }
+
+      it { is_expected.to match(%i[Int32 nil]) }
+    end
+  end
 end
