@@ -1,10 +1,14 @@
 # frozen_string_literal: true
 
+require_relative "node_fields"
+
 module BareRuby
   module Compiler
     module ASTIR
       class BareRubyAST
         class NodeBase
+          extend NodeFields::ClassMethods
+
           attr_reader :span, :parent, :sub_code_block_name, :before, :after, :sub_code_blocks
 
           def initialize(span:)
