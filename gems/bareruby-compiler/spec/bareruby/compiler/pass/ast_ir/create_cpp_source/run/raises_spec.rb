@@ -109,6 +109,110 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:15: wrong number of arguments (given 0, expected 2)") }
     end
 
+    context "with a raise with a string that a native initialize does not take" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Code < StandardError
+          Primitive.native_def :initialize, function: :initialize, returns: nil, parameters: { value: Int }
+        end
+        Primitive.raise_exception(Code, "a")
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:13: no definition of 'initialize' accepts this call") }
+    end
+
+    context "with a raise with nil that a native initialize does not take" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Code < StandardError
+          Primitive.native_def :initialize, function: :initialize, returns: nil, parameters: { value: Int }
+        end
+        Primitive.raise_exception(Code, nil)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:13: no definition of 'initialize' accepts this call") }
+    end
+
+    context "with a raise with a message that may be nil and that a native initialize does not take" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Code < StandardError
+          Primitive.native_def :initialize, function: :initialize, returns: nil, parameters: { value: Int }
+        end
+        c = true
+        Primitive.raise_exception(Code, c ? "a" : nil)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:14: no definition of 'initialize' accepts this call") }
+    end
+
+    context "with a raise of a class that may be nil with a string that a native initialize does not take" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Code < StandardError
+          Primitive.native_def :initialize, function: :initialize, returns: nil, parameters: { value: Int }
+        end
+        c = true
+        Primitive.raise_exception(c ? Code : nil, "a")
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:14: no definition of 'initialize' accepts this call") }
+    end
+
+    context "with a raise of a string that the native initialize of RuntimeError does not take" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Code < StandardError
+          Primitive.native_def :initialize, function: :initialize, returns: nil, parameters: { value: Int }
+        end
+        class RuntimeError < Code
+        end
+        Primitive.raise_exception("a")
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:15: no definition of 'initialize' accepts this call") }
+    end
+
     context "with an exception that nothing takes" do
       let(:source) { <<~RUBY }
         class BasicObject

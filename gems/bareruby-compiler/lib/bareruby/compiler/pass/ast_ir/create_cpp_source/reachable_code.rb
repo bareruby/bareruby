@@ -392,7 +392,9 @@ module BareRuby
             def reach_raise(node)
               return false unless reach_chain(node.arguments)
 
-              stop(node, "exception class/object expected") if node.failure_class == :TypeError
+              message = "exception class/object expected"
+              message = "no definition of 'initialize' accepts this call" if node.exception_class
+              stop(node, message) if node.failure_class == :TypeError
               names = message_names(node)
               stop(node, mismatch(node.callee, names)) if node.failure_class == :ArgumentError
               reach_method(node.callee, names) if node.callee

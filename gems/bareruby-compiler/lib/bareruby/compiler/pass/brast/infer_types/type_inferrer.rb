@@ -1716,8 +1716,8 @@ module BareRuby
                 message_arguments = message_types.map { [nil, it] }
                 rows = lookup_method(node.exception_class, :initialize)
                 node.callee, parameters = resolve_call(node.exception_class, rows, message_arguments, nil)
-                mismatched = node.callee && !parameters
-                @mismatched_callees << [node, :callee] if mismatched
+                failure = failure_class(rows, node.callee, parameters) if rows
+                @mismatched_callees << [node, :callee] if failure == :ArgumentError
                 argument_types.keys.last.parameter = parameters.first if parameters && message_arguments.any?
                 raise_classes(@raised.fetch(node.callee, []), source: node) if parameters
               end
@@ -1728,16 +1728,14 @@ module BareRuby
                 elsif instance_name && ancestors(instance_name).include?(:Exception) then [instance_name]
                 else []
                 end
-              classes = [] if mismatched
+              classes = [] if failure
               origin = if node.exception_class then :new
                        elsif types.empty? then :current
                        else :unknown
                        end
               raise_classes(classes.map { [it, origin] }, source: node)
               type_error = classes.empty? && argument_types.values.all? { it && it != :never }
-              node.failure_class = if mismatched then :ArgumentError
-                                   elsif type_error then :TypeError
-                                   end
+              node.failure_class = failure || (:TypeError if type_error)
               node.nil_failure_class = (:TypeError if nilable)
               raise_failures([:TypeError], source: node) if nilable && classes.any?
               fail_with([:RuntimeError], node:) if types.empty? && @handled.rassoc(true).nil?
