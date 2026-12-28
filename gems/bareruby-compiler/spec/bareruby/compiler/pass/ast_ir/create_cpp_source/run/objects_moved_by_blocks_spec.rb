@@ -174,5 +174,39 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("3\n2\n1\n") }
     end
+
+    context "with yields that give the strings that a block makes" do
+      let(:program_text) { <<~'RUBY' }
+        def collect(&block)
+          first = yield 1
+          second = yield 2
+          show(first)
+          show(second)
+          first
+        end
+        show(collect { |n| "n#{n}" })
+      RUBY
+
+      it { is_expected.to eq("n1\nn2\nn1\n") }
+    end
+
+    context "with a loop that keeps the string of the last yield during the next one" do
+      let(:program_text) { <<~'RUBY' }
+        def collect(&block)
+          i = 0
+          last = nil
+          while i < 4
+            text = yield i
+            show(last) if last
+            last = text
+            i += 1
+          end
+          last
+        end
+        show(collect { |n| "n#{n}" } || "none")
+      RUBY
+
+      it { is_expected.to eq("n0\nn1\nn2\nn3\n") }
+    end
   end
 end
