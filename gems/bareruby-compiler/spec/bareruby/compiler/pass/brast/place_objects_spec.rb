@@ -5983,6 +5983,103 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(holders_of(site)).to eq([%i[Keeper @holder @rect]]) }
       end
 
+      context "with a place that takes nil from a variable that referred to an object before" do
+        let(:nil_prelude) { <<~RUBY }
+          #{keeping_prelude}class Box
+            def initialize(item) = @item = item
+          end
+          $holder = Holder.new
+          rect = $holder.rect
+          rect = nil
+        RUBY
+
+        context "with a local variable that is always nil" do
+          let(:source) { <<~RUBY }
+            #{nil_prelude}kept = rect
+            while flag
+              $holder.rect.w
+              $holder.rect = Rect.new(1, 2)
+              kept
+            end
+          RUBY
+
+          it { expect(region_choices_of(site).size).to eq(2) }
+          it { expect(holders_of(site)).to eq([%i[$holder @rect]]) }
+        end
+
+        context "with an instance variable that is always nil" do
+          let(:source) { <<~RUBY }
+            #{nil_prelude}$box = Box.new(rect)
+            while flag
+              $holder.rect.w
+              $holder.rect = Rect.new(1, 2)
+            end
+          RUBY
+
+          it { expect(region_choices_of(site).size).to eq(2) }
+          it { expect(holders_of(site)).to eq([%i[$holder @rect]]) }
+        end
+
+        context "with an element of an array that is always nil" do
+          let(:source) { <<~RUBY }
+            #{nil_prelude}$kept = [rect]
+            while flag
+              $holder.rect.w
+              $holder.rect = Rect.new(1, 2)
+            end
+          RUBY
+
+          it { expect(region_choices_of(site).size).to eq(2) }
+          it { expect(holders_of(site)).to eq([%i[$holder @rect]]) }
+        end
+
+        context "with the beginning of a range that is always nil" do
+          let(:source) { <<~RUBY }
+            #{nil_prelude}$kept = (rect..1)
+            while flag
+              $holder.rect.w
+              $holder.rect = Rect.new(1, 2)
+            end
+          RUBY
+
+          it { expect(region_choices_of(site).size).to eq(2) }
+          it { expect(holders_of(site)).to eq([%i[$holder @rect]]) }
+        end
+
+        context "with the end of a range that is always nil" do
+          let(:source) { <<~RUBY }
+            #{nil_prelude}$kept = (1..rect)
+            while flag
+              $holder.rect.w
+              $holder.rect = Rect.new(1, 2)
+            end
+          RUBY
+
+          it { expect(region_choices_of(site).size).to eq(2) }
+          it { expect(holders_of(site)).to eq([%i[$holder @rect]]) }
+        end
+
+        context "with a parameter that the loop assigns after an instance variable of its object that is always nil" do
+          let(:source) { <<~RUBY }
+            #{nil_prelude}def replace(box, flag)
+              while flag
+                $holder.rect.w
+                rect = $holder.rect
+                $holder.rect = Rect.new(1, 2)
+                rect = nil
+                box = Box.new(rect)
+              end
+            end
+            replace(Box.new(nil), flag)
+          RUBY
+
+          let(:site) { nodes_of_kind(while_node, :call).find { method_name.call(it) == :new } }
+
+          it { expect(moves_of(while_node)).to be_empty }
+          it { expect(holders_of(site)).to eq([%i[$holder @rect]]) }
+        end
+      end
+
       context "with a method that creates an object and an object that it keeps" do
         let(:source) { <<~RUBY }
           #{keeping_prelude}def make
