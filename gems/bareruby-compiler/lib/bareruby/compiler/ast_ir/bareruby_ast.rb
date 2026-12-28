@@ -75,6 +75,7 @@ require_relative "bareruby_ast/singleton_class_node"
 require_relative "bareruby_ast/block_node"
 require_relative "bareruby_ast/lambda_node"
 require_relative "bareruby_ast/parameter_node"
+require_relative "bareruby_ast/type_name"
 
 module BareRuby
   module Compiler
