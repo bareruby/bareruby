@@ -1180,7 +1180,7 @@ module BareRuby
             # one region more than those places. The number changes what the callers pass, as a moved region does.
             def find_holders
               found = (@calls - @unbounded.keys).to_h { [it, holders(it)] }.compare_by_identity
-              found.select! { |call, holders| holders.nil? || holders.size >= region_count(call) }
+              found.select! { |call, holders| holders.nil? || holders.size > @holders.fetch(call, []).size }
               found.each { |call, holders| holders ? @holders[call] = holders : @unbounded[call] = true }
             end
 
@@ -1190,7 +1190,8 @@ module BareRuby
             def holders(call)
               flows = []
               each_region(call) { flows << [it, region_flow(call, it)] }
-              return [] unless flows.any? { |parameter, flow| kept_by_run?(call, parameter, flow) }
+              flows.select! { |parameter, flow| kept_by_run?(call, parameter, flow) }
+              return flows if flows.empty?
               return if creates_receiver?(call)
 
               places = flows.map { |parameter, flow| places_of(call, parameter, flow) }
@@ -1416,7 +1417,7 @@ module BareRuby
 
               # The method around a loop gets the objects that the loop packs, and it moves them to its own caller.
               repeated = @unbounded.key?(call) || @repeated.dig(call, parameter)
-              regions = passed_regions(call, method, parameter) unless repeated
+              regions = passed_regions(call, method, parameter, flow) unless repeated
               keepers = repeated ? [moved_keepers(method)] : regions.map { @kept.fetch(it) }
               keepers.each { keep(it, method, reached, stored, raised) }
             end
@@ -1498,8 +1499,8 @@ module BareRuby
 
             # A recursive call passes a region that the method around it already takes, because a new region for every
             # call would add region parameters without end.
-            def passed_regions(call, method, parameter)
-              regions = added_regions(call, method, parameter)
+            def passed_regions(call, method, parameter, flow)
+              regions = added_regions(call, method, parameter, region_count(call, parameter, flow))
               regions.each do |region|
                 take_region(method, region)
                 give_region(call, parameter, region)
@@ -1507,15 +1508,19 @@ module BareRuby
               (@passed[call] ||= {}.compare_by_identity)[parameter] = regions
             end
 
-            def added_regions(call, method, parameter)
+            def added_regions(call, method, parameter, count)
               added = (@added[call] ||= {}.compare_by_identity)
               regions = added[parameter] ||=
                 [origin_region(method, parameter) || shared_region(method, parameter)].compact
-              regions << add_region(call, method, parameter) until regions.size >= region_count(call)
-              regions
+              regions << add_region(call, method, parameter) until regions.size >= count
+              regions.first(count)
             end
 
-            def region_count(call) = @unbounded.key?(call) ? 1 : @holders.fetch(call, []).size + 1
+            # A caller passes a free region to every run of a method, a block, or a lambda, so only an object that a
+            # loop or a captured variable keeps needs several regions.
+            def region_count(call, parameter, flow)
+              kept_by_run?(call, parameter, flow) ? @holders.fetch(call, []).size + 1 : 1
+            end
 
             def give_region(call, parameter, region)
               givers = (@givers[region] ||= [])
@@ -1618,9 +1623,8 @@ module BareRuby
               flow = region_flow(call, parameter)
               return [pack_region(call, parameter.type, flow)] if @unbounded.key?(call)
 
-              count = kept_by_run?(call, parameter, flow) ? region_count(call) : 1
               crossed = crossed_literals(call, parameter, flow)
-              Array.new(count) { declare_region(call, parameter.type, flow, crossed) }
+              Array.new(region_count(call, parameter, flow)) { declare_region(call, parameter.type, flow, crossed) }
             end
 
             # At the end of every run, a loop packs the objects that the next run or the nodes after the loop can read,

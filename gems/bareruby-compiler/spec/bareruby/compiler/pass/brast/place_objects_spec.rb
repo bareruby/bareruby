@@ -7503,6 +7503,81 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_declarations(program_scope, :body)).to include(*region_choices_of(call_named.call(:watch))) }
       end
 
+      context "with a call that creates an object for a captured variable and one for a global variable" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}def make(v)
+            $rect = Rect.new(v, 1)
+            Rect.new(v, 2)
+          end
+          def last_of(runner)
+            last = nil
+            runner.run { |v| last = make(v) }
+            last.w
+          end
+          last_of(Runner.new)
+          $rect.w
+        RUBY
+
+        let(:site) { nodes_of_kind(block, :call).fetch(0) }
+        let(:scope) { children(definition_named.call(:last_of), :body).fetch(0) }
+        let(:self_id) { variable_id(scope, :self) }
+        let(:last) { variable_id(scope, :last) }
+        let(:captured_regions) { site_regions.drop(1) }
+
+        it { expect(region_ids_of_parameters(block)).to eq(site_regions.first(1)) }
+        it { expect(environment.fetch(:fields).fetch(:variables)).to eq([self_id, last, *captured_regions]) }
+        it { expect(holders_of(site)).to eq([[last]]) }
+      end
+
+      context "with a call that creates an object for self and one that only the block reads" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}class Watcher
+            def make(v)
+              @last = Rect.new(v, 1)
+              Rect.new(v, 2)
+            end
+            def watch(runner)
+              runner.run { |v| make(v).w }
+            end
+          end
+          Watcher.new.watch(Runner.new)
+        RUBY
+
+        let(:site) { nodes_of_kind(block, :call).find { it.fetch(:fields).fetch(:name) == :make } }
+        let(:watch) { definition_named.call(:watch) }
+        let(:self_id) { variable_id(children(watch, :body).fetch(0), :self) }
+        let(:block_scope) { children(block, :body).fetch(0) }
+
+        it { expect(region_ids_of_parameters(watch)).to eq(site_regions.first(2)) }
+        it { expect(region_ids(block_scope, :body)).to eq(site_regions.drop(2)) }
+        it { expect(holders_of(site)).to eq([[self_id, :@last]]) }
+      end
+
+      context "with a call that stores one object in a captured parameter and one in a global variable" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}class Holder
+            attr_accessor :rect
+          end
+          def put(holder, v)
+            holder.rect = Rect.new(v, 1)
+            $rect = Rect.new(v, 2)
+            nil
+          end
+          def fill(runner, holder)
+            runner.run { |v| put(holder, v) }
+          end
+          fill(Runner.new, Holder.new)
+          $rect.w
+        RUBY
+
+        let(:site) { nodes_of_kind(block, :call).fetch(0) }
+        let(:block_scope) { children(block, :body).fetch(0) }
+
+        it { expect(region_ids(block_scope, :body)).to eq(site_regions) }
+        it { expect(moves_of(block)).to eq(site_regions.zip([[], [tree.fetch(:id)]])) }
+        it { expect(holders_of(site)).to be_empty }
+      end
+
       context "with a value of the block that the caller of the method reads" do
         let(:source) { <<~RUBY }
           #{body_prelude}Runner.new.result { |v| Rect.new(v, 2) }.w
