@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 require_relative "../captured_variables"
 require_relative "call_expander"
 
@@ -13,11 +13,11 @@ module BareRuby
           # is expanding around that call.
           class BlockInliner # rubocop:disable Metrics/ClassLength
             SELF_READERS = [
-              Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
-              Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode,
-              Compiler::ASTIR::BareRubyAST::SuperNode,
-              Compiler::ASTIR::BareRubyAST::NewInstanceNode,
-              Compiler::ASTIR::BareRubyAST::ProcCallNode
+              AST::InstanceVariableReadNode,
+              AST::InstanceVariableTargetNode,
+              AST::SuperNode,
+              AST::NewInstanceNode,
+              AST::ProcCallNode
             ].freeze
 
             def initialize(root)
@@ -39,7 +39,7 @@ module BareRuby
               captured = captures.variables.to_h { [it, true] }.compare_by_identity
               captures.environments.each do |environment|
                 variables = environment.variables.select { captured.key?(it) }
-                kept = Compiler::ASTIR::BareRubyAST::EnvironmentNode.new(span: environment.span, variables:)
+                kept = AST::EnvironmentNode.new(span: environment.span, variables:)
                 environment.insert_before(kept) if variables.any?
                 environment.delete
               end
@@ -57,15 +57,15 @@ module BareRuby
             end
 
             def expandable?(node)
-              return false unless node in Compiler::ASTIR::BareRubyAST::CallNode[
-                callee: Compiler::ASTIR::BareRubyAST::MethodDefinitionNode[kind: :def],
+              return false unless node in AST::CallNode[
+                callee: AST::MethodDefinitionNode[kind: :def],
                 nil_callee: nil,
                 nil_failure_class: nil | :NoMethodError,
                 safe_navigation: false
               ]
 
               block = node.block.after
-              block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node) && accepted?(node) &&
+              block.is_a?(AST::BlockNode) && !recursive?(node) && accepted?(node) &&
                 callee_expandable?(node) && block_expandable?(block, node)
             end
 
@@ -87,7 +87,7 @@ module BareRuby
 
             def yields(call)
               found = evaluated_terminals(call).flat_map { body_nodes(it, false) }
-              found.map(&:first).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
+              found.map(&:first).grep(AST::YieldNode)
             end
 
             def binds?(block, yield_node)
@@ -126,8 +126,7 @@ module BareRuby
                 next if self_scope?(node)
 
                 found << [node, in_block]
-                inner = in_block || node.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) ||
-                        node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
+                inner = in_block || node.is_a?(AST::BlockNode) || node.is_a?(AST::LambdaNode)
                 terminals(node).each { found.concat(body_nodes(it, inner)) }
               end
               found
@@ -135,9 +134,9 @@ module BareRuby
 
             def stops?(node, definition, in_block)
               case node
-              when Compiler::ASTIR::BareRubyAST::ReturnNode then node.target.equal?(definition)
-              when Compiler::ASTIR::BareRubyAST::YieldNode then in_block
-              when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode
+              when AST::ReturnNode then node.target.equal?(definition)
+              when AST::YieldNode then in_block
+              when AST::LocalVariableReadNode
                 nodes(definition.block_parameter).any? { it.variable.equal?(node.variable) }
               else reads_self?(node)
               end
@@ -145,20 +144,20 @@ module BareRuby
 
             def reads_self?(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode
+              when AST::PrimitiveCallNode
                 %i[array_element array_store].include?(node.name)
-              when Compiler::ASTIR::BareRubyAST::CallNode
+              when AST::CallNode
                 node.name == :block_given? && node.receiver.after.terminal?
               else SELF_READERS.any? { node.is_a?(it) }
               end
             end
 
             def self_scope?(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (node.variables.after in { name: :self })
+              node.is_a?(AST::ScopeNode) && (node.variables.after in { name: :self })
             end
 
             def terminals(node)
-              node.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode)
+              node.deconstruct_keys(nil).values.grep(AST::SubCodeBlockTerminalNode)
             end
 
             def nodes(terminal)

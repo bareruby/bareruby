@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../ast_ir/bareruby_ast"
+require_relative "../../pass"
 
 module BareRuby
   module Compiler
@@ -36,7 +36,7 @@ module BareRuby
 
           def find_captures(root)
             each_node(root) do |node|
-              @environments << node if node.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
+              @environments << node if node.is_a?(AST::EnvironmentNode)
               @captured[node] = variables_used_in(node).reject { inside?(it, node) } if literal?(node)
             end
           end
@@ -48,7 +48,7 @@ module BareRuby
           end
 
           def literal?(node)
-            node.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) || node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
+            node.is_a?(AST::BlockNode) || node.is_a?(AST::LambdaNode)
           end
 
           def inside?(node, ancestor)
@@ -59,18 +59,14 @@ module BareRuby
           # rubocop:disable-next Metrics/MethodLength -- one case covers every node that uses a variable
           def variables_of(node)
             case node
-            when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode,
-                 Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode, Compiler::ASTIR::BareRubyAST::ForNode,
-                 Compiler::ASTIR::BareRubyAST::RescueNode
+            when AST::LocalVariableReadNode, AST::LocalVariableTargetNode, AST::ForNode, AST::RescueNode
               [node.variable].compact
-            when Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode
+            when AST::ReturnNode, AST::BreakNode
               [node.running_variable].compact
-            when Compiler::ASTIR::BareRubyAST::YieldNode then [node.block_parameter]
-            when Compiler::ASTIR::BareRubyAST::CallNode then call_variables(node)
-            when Compiler::ASTIR::BareRubyAST::SuperNode then super_variables(node)
-            when Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
-                 Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode,
-                 Compiler::ASTIR::BareRubyAST::PrimitiveCallNode
+            when AST::YieldNode then [node.block_parameter]
+            when AST::CallNode then call_variables(node)
+            when AST::SuperNode then super_variables(node)
+            when AST::InstanceVariableReadNode, AST::InstanceVariableTargetNode, AST::PrimitiveCallNode
               [self_variable(node)]
             else []
             end
@@ -93,16 +89,16 @@ module BareRuby
           end
 
           def method_block(node)
-            node = node.parent until node.nil? || node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+            node = node.parent until node.nil? || node.is_a?(AST::MethodDefinitionNode)
             parameter = node&.block_parameter&.after
             parameter.nil? || parameter.terminal? ? [] : [parameter.variable]
           end
 
           def self_variable(node)
             scope = node.parent
-            until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
+            until scope.is_a?(AST::ScopeNode) && (scope.variables.after in { name: :self })
               scope = scope.parent
-              scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              scope = scope.body.after if scope.is_a?(AST::MethodDefinitionNode)
             end
             scope.variables.after
           end
