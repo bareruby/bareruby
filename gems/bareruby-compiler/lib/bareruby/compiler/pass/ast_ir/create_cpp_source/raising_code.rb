@@ -7,10 +7,7 @@ module BareRuby
         class CreateCppSource
           # RaisingCode tells which parts of the program an exception can leave.
           class RaisingCode
-            FRAMES = [
-              Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
-              Compiler::ASTIR::BareRubyAST::LambdaNode
-            ].freeze
+            FRAMES = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode].freeze
 
             def initialize(root, reachable_code)
               @reachable_code = reachable_code
@@ -39,15 +36,13 @@ module BareRuby
               find_raising(others) if raising.any?
             end
 
-            def native?(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) && node.kind == :native_def
-            end
+            def native?(node) = node.is_a?(AST::MethodDefinitionNode) && node.kind == :native_def
 
             def frame?(node) = FRAMES.any? { node.is_a?(it) }
 
             def raising?(node)
               return false unless @reachable_code.visited?(node)
-              return true if node.is_a?(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode)
+              return true if node.is_a?(AST::RaiseExceptionNode)
 
               calls_raising?(node) || failures_of(node).any? { @failures.include?(it.callee) }
             end

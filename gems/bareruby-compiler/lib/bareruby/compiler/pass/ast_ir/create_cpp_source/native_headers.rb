@@ -50,14 +50,14 @@ module BareRuby
             end
 
             def rows(node)
-              return [node] if node in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode[kind: :native_def]
+              return [node] if node in AST::MethodDefinitionNode[kind: :native_def]
 
               node.sub_code_blocks.each_value.flat_map { |terminal| nodes(terminal).flat_map { rows(it) } }
             end
 
             def class_nodes(node)
               inner = node.sub_code_blocks.each_value.flat_map { nodes(it) }.flat_map { class_nodes(it) }
-              node.is_a?(Compiler::ASTIR::BareRubyAST::ClassNode) ? [node, *inner] : inner
+              node.is_a?(AST::ClassNode) ? [node, *inner] : inner
             end
 
             def nodes(terminal)

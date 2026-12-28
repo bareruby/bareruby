@@ -9,8 +9,7 @@ module BareRuby
           # tells which of the copies runs on a way.
           class EnsurePaths
             JUMPS = {
-              Compiler::ASTIR::BareRubyAST::ReturnNode => :return, Compiler::ASTIR::BareRubyAST::BreakNode => :break,
-              Compiler::ASTIR::BareRubyAST::NextNode => :next, Compiler::ASTIR::BareRubyAST::RetryNode => :retry
+              AST::ReturnNode => :return, AST::BreakNode => :break, AST::NextNode => :next, AST::RetryNode => :retry
             }.freeze
 
             # Each exit has the copy that a jump runs, the label before the copy, the jump and the place of its value.
@@ -46,7 +45,7 @@ module BareRuby
             # A return of the program has no target.
             def same_target?(clause, jump)
               target = jump.target
-              clause.target.equal?(target) || (clause.target.nil? && target.is_a?(Compiler::ASTIR::BareRubyAST::ProgramNode))
+              clause.target.equal?(target) || (clause.target.nil? && target.is_a?(AST::ProgramNode))
             end
 
             def inside?(node, ancestor)

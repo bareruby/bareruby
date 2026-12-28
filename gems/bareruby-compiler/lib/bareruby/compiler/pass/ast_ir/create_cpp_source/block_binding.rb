@@ -13,7 +13,7 @@ module BareRuby
 
             # A block takes any number of positional arguments, unless it is the block of a lambda.
             def self.loose?(definition)
-              definition.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) &&
+              definition.is_a?(AST::BlockNode) &&
                 !(definition.parent in { callee: { kind: :builtin_def, name: :lambda } })
             end
 
@@ -53,10 +53,9 @@ module BareRuby
 
             def value_type(node)
               case node
-              in Compiler::ASTIR::BareRubyAST::WriteNode then value_type(node.value.before)
-              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_store]
-                value_type(node.arguments.before.value.before)
-              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_element] then element_type(node)
+              in AST::WriteNode then value_type(node.value.before)
+              in AST::PrimitiveCallNode[name: :array_store] then value_type(node.arguments.before.value.before)
+              in AST::PrimitiveCallNode[name: :array_element] then element_type(node)
               in { type: } then type
               else nil
               end
@@ -64,7 +63,7 @@ module BareRuby
 
             # An index outside the array reads nil.
             def element_type(node)
-              node = node.parent until node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              node = node.parent until node.is_a?(AST::MethodDefinitionNode)
               type = nodes(node.body.after.variables).find { it.name == :self }.type[/\AArray\[(.*)\]\??\z/, 1]
               type.end_with?("?") ? type : "#{type}?"
             end
@@ -80,7 +79,7 @@ module BareRuby
             # A yield has no way to pass a block.
             def bind_block(call, literal)
               passed = call.sub_code_blocks[:block]&.after
-              return [] unless passed.is_a?(Compiler::ASTIR::BareRubyAST::BlockArgumentNode)
+              return [] unless passed.is_a?(AST::BlockArgumentNode)
 
               nodes(literal.block_parameter).map { [it.variable, passed.expression.before] }
             end

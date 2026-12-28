@@ -12,10 +12,7 @@ module BareRuby
           # the jumps of the block until a call tells which block it passes. Without that, a return in one block would
           # add checks to the calls that pass other blocks.
           class LeavingCode # rubocop:disable Metrics/ClassLength -- one class follows the jumps through the calls
-            FRAMES = [
-              Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
-              Compiler::ASTIR::BareRubyAST::LambdaNode, Compiler::ASTIR::BareRubyAST::ProgramNode
-            ].freeze
+            FRAMES = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode, AST::ProgramNode].freeze
 
             def initialize(root, reachable_code)
               @nodes = descendants(root).select { reachable_code.visited?(it) }
@@ -34,7 +31,7 @@ module BareRuby
 
             def leaves?(jump)
               case jump
-              when Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode
+              when AST::ReturnNode, AST::BreakNode
                 !jump.running_variable.nil?
               else false
               end
@@ -47,7 +44,7 @@ module BareRuby
             # Tells whether a jump may leave the function.
             def left?(function) = @leaving[function].any?
 
-            def target(jump) = jump.target || enclosing(jump, [Compiler::ASTIR::BareRubyAST::ProgramNode])
+            def target(jump) = jump.target || enclosing(jump, [AST::ProgramNode])
 
             # The targets of the jumps that the call may end with.
             def targets(call)
@@ -65,8 +62,7 @@ module BareRuby
             def repeated?(target) = @reached.fetch(target).key?(home(target))
 
             def breaks?(target)
-              target.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) &&
-                !(target.parent in { callee: { kind: :builtin_def, name: :lambda } })
+              target.is_a?(AST::BlockNode) && !(target.parent in { callee: { kind: :builtin_def, name: :lambda } })
             end
 
             def variable(target) = @variables.fetch(target)
@@ -86,7 +82,7 @@ module BareRuby
               @calls = @nodes.select { callees(it).any? }
               @called = @calls.group_by { frame(it) }.compare_by_identity
               @passing_calls = passing_calls
-              @assigned = @nodes.grep(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode).map(&:variable)
+              @assigned = @nodes.grep(AST::LocalVariableTargetNode).map(&:variable)
               @reached = @numbers.keys.to_h { [it, frames_from(home(it))] }.compare_by_identity
             end
 
@@ -147,7 +143,7 @@ module BareRuby
             def home(target) = breaks?(target) ? frame(target.parent) : target
 
             def items(call)
-              return [call.block_parameter] if call.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode)
+              return [call.block_parameter] if call.is_a?(AST::YieldNode)
 
               callees(call).flat_map do |callee|
                 own = block_variable(callee)
@@ -158,16 +154,16 @@ module BareRuby
             def passed_items(call)
               block = call.sub_code_blocks[:block]&.after
               case block
-              when Compiler::ASTIR::BareRubyAST::BlockNode then @leaving[block].keys
-              when Compiler::ASTIR::BareRubyAST::BlockArgumentNode then handed_items(block.expression.before)
-              else call.is_a?(Compiler::ASTIR::BareRubyAST::SuperNode) ? [method_block(call)].compact : []
+              when AST::BlockNode then @leaving[block].keys
+              when AST::BlockArgumentNode then handed_items(block.expression.before)
+              else call.is_a?(AST::SuperNode) ? [method_block(call)].compact : []
               end
             end
 
             # The value of any other expression, and of a variable that the method assigns, can be any block.
             def handed_items(value)
               variable = method_block(value)
-              return all_targets unless value.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode)
+              return all_targets unless value.is_a?(AST::LocalVariableReadNode)
 
               value.variable.equal?(variable) && !assigned?(variable) ? [variable] : all_targets
             end
@@ -192,13 +188,13 @@ module BareRuby
             end
 
             def block_variable(callee)
-              return unless callee.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+              return unless callee.is_a?(AST::MethodDefinitionNode)
 
               chain(callee.block_parameter).first&.variable
             end
 
             def method_block(node)
-              method = enclosing(node, [Compiler::ASTIR::BareRubyAST::MethodDefinitionNode])
+              method = enclosing(node, [AST::MethodDefinitionNode])
               block_variable(method) if method
             end
 
