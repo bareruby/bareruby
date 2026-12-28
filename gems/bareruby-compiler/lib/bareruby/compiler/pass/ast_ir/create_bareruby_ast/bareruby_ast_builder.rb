@@ -28,8 +28,15 @@ module BareRuby
             private
 
             def add_source(bareruby_ast, path)
-              prism_program = Prism.parse_file(path).value
-              parse_tree = ParseTree.new(bareruby_ast, path, prism_program)
+              parse_result = Prism.parse_file(path)
+              if parse_result.failure?
+                # The first element is not always the first in the source. A missing end follows the error at the end of
+                # the file.
+                error = parse_result.errors.min_by { it.location.start_offset }
+                raise Compiler::Error, "#{path}:#{error.location.start_line}: #{error.message}"
+              end
+
+              parse_tree = ParseTree.new(bareruby_ast, path, parse_result.value)
               bareruby_ast.root.programs.insert_before(parse_tree.program_node)
             end
           end
