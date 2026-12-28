@@ -10,6 +10,8 @@ module BareRuby
           def nilable?(type) = type.end_with?("?")
 
           def non_nil(type) = type.to_s.delete_suffix("?").to_sym
+
+          def nilable(type) = type == :nil || nilable?(type) ? type : :"#{type}?"
         end
       end
     end

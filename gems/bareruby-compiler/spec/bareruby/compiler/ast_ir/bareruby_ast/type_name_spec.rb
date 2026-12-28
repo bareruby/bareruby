@@ -32,4 +32,14 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TypeName do
       it { is_expected.to match(%i[Int32 nil]) }
     end
   end
+
+  describe ".nilable" do
+    subject { types.map { described_class.nilable(it) } }
+
+    context "with the names of a type, a type that includes nil, and nil" do
+      let(:types) { %i[Int32 Int32? nil] }
+
+      it { is_expected.to match(%i[Int32? Int32? nil]) }
+    end
+  end
 end
