@@ -11,7 +11,7 @@ module BareRuby
 
             def initialize(root, reachable_code)
               @reachable_code = reachable_code
-              @failures = root.failures.reject { it.body.after.body.before.failure_class }
+              @failures = root.failures.reject { it.body_scope.body.before.failure_class }
               @definitions = {}.compare_by_identity
               find_definitions(root)
             end

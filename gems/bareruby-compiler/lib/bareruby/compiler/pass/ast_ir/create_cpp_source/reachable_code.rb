@@ -59,7 +59,7 @@ module BareRuby
             def chain(terminal) = terminal.reject { declaration?(it) }
 
             def reach_failures
-              raises = chain(@root.failures).map { it.body.after.body.before }
+              raises = chain(@root.failures).map { it.body_scope.body.before }
               raises.select { it.callee && it.failure_class.nil? }.each { reach_method(it.callee, []) }
             end
 

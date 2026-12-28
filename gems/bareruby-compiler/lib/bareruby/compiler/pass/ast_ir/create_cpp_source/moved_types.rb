@@ -131,13 +131,9 @@ module BareRuby
 
             def self_type(node)
               parent = node.parent
-              scope = parent.is_a?(AST::MethodDefinitionNode) ? parent.body.after : parent
-              return self_type(parent) unless scope.is_a?(AST::ScopeNode)
-
-              case scope.variables.after
-              in { name: :self, type: } then type
-              else self_type(parent)
-              end
+              scope = parent.is_a?(AST::MethodDefinitionNode) ? parent.body_scope : parent
+              self_variable = scope.self_variable if scope.is_a?(AST::ScopeNode)
+              self_variable ? self_variable.type : self_type(parent)
             end
 
             def holding_types(types)

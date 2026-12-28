@@ -75,8 +75,7 @@ module BareRuby
 
             # The self of a program is an instance of Object, and the self of the body of a class is the class.
             def class_name(row)
-              scope = row.parent
-              scope.variables.first.type.to_s.delete_prefix("#<Class:").delete_suffix(">")
+              row.parent.self_variable.type.to_s.delete_prefix("#<Class:").delete_suffix(">")
             end
 
             def declaration(row)
@@ -85,7 +84,7 @@ module BareRuby
               "#{return_type(row)} #{row.function}(#{types.join(", ")});"
             end
 
-            def variables(row) = row.body.after.variables.to_a
+            def variables(row) = row.body_scope.variables.to_a
 
             def instance?(type) = exposed?(non_nil_type(type))
 
