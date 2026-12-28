@@ -391,5 +391,80 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("11\n1\n5\n") }
     end
+
+    context "with jumps through ensure clauses and rescue clauses" do
+      let(:program_text) { <<~RUBY }
+        def guard(n)
+          yield n
+          yield n + 1
+          0
+        rescue StandardError
+          show(1000)
+          0
+        ensure
+          show(50)
+        end
+        def pass(n, &b)
+          guard(n, &b)
+        ensure
+          show(60)
+        end
+        def find(k)
+          begin
+            pass(1) do |x|
+              begin
+                return x + 10 if x == k
+              ensure
+                show(40)
+              end
+            end
+          ensure
+            show(70)
+          end
+          9
+        end
+        show(find(1))
+        show(find(5))
+        show(pass(2) { |x| break x + 20 if x == 3 })
+      RUBY
+
+      it { is_expected.to eq("40\n50\n60\n70\n11\n40\n40\n50\n60\n70\n9\n50\n60\n23\n") }
+    end
+
+    context "with jumps in ensure clauses that take the place of a waiting jump" do
+      let(:program_text) { <<~RUBY }
+        def replace
+          twice(1) { |x| begin; return 1; ensure; return 2; end }
+          3
+        end
+        def cancel
+          i = 0
+          while i < 3
+            i = i + 1
+            begin
+              twice(i) { |x| return x }
+            ensure
+              break if i == 1
+            end
+          end
+          5
+        end
+        def keep
+          twice(1) do |x|
+            begin
+              return 6
+            ensure
+              show(twice(7) { |y| begin; return 8; ensure; break y; end })
+            end
+          end
+          9
+        end
+        show(replace)
+        show(cancel)
+        show(keep)
+      RUBY
+
+      it { is_expected.to eq("2\n5\n7\n6\n") }
+    end
   end
 end

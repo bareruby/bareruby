@@ -32,7 +32,7 @@ module BareRuby
 
             # A block that is written in place of a call is the source of all jumps in it to the same target.
             def crossed_by(jump)
-              kind = JUMPS.fetch(jump.class)
+              kind = JUMPS.fetch(jump.class) { jump.kind }
               @clauses.find { it.kind == kind && it.target.equal?(jump.target) && inside?(jump, it.source) }
             end
 

@@ -1899,8 +1899,15 @@ module BareRuby
               return effect_lines(node.value, indent) unless completes?(node.value)
 
               destination = jump_value(node.target)
-              lines = destination ? body_lines(node.value, destination, indent) : effect_lines(node.value, indent)
-              [*lines, *departure_lines(node, destination, indent)]
+              held = crossing(node) ? held_destination(destination, node.value) : destination
+              lines = held ? body_lines(node.value, held, indent) : effect_lines(node.value, indent)
+              [*lines, *gone_lines(node, held, indent)]
+            end
+
+            def gone_lines(jump, held, indent)
+              return leave_lines(jump, held, indent) if crossing(jump)
+
+              departure_lines(jump, held, indent)
             end
 
             def jump_value(target)
@@ -1945,9 +1952,22 @@ module BareRuby
               breaks = @leaving_code.breaks?(target)
               return broken_lines(target, result, indent) if breaks && @leaving_code.arrives?(node, target)
 
-              value = jump_value(target)
-              target.equal?(@function) ? ended_function_lines(value, indent) : passing_lines(value, indent)
+              jump = PassingJump.new(node, breaks ? :break : :return, target)
+              _, clause = crossing(jump)
+              return arriving_lines(jump, jump_value(target), true, indent) unless clause
+
+              held_jump_lines(jump, clause, indent)
             end
+
+            # The statements of an ensure clause may jump too, so the value of the jump waits in a variable.
+            def held_jump_lines(jump, clause, indent)
+              value = jump_value(jump.target)
+              held = held_destination(value, clause.statements)
+              lines = held ? value_lines(value[1], value.last, held, indent) : []
+              [*lines, "#{indent}::BareRuby::jump = {};", *leave_lines(jump, held, indent)]
+            end
+
+            def ends_function?(jump) = jump.kind == :return && jump.target.equal?(@function)
 
             def broken_lines(target, result, indent)
               value = jump_value(target)
@@ -1956,12 +1976,25 @@ module BareRuby
               lines
             end
 
-            def ended_function_lines(value, indent)
+            # After the last ensure clause of the function, or when the function has none on the way.
+            def arriving_lines(jump, value, waiting, indent)
+              return ended_function_lines(value, waiting, indent) if ends_function?(jump)
+
+              waiting ? passing_lines(value, indent) : resumed_lines(jump, value, indent)
+            end
+
+            def resumed_lines(jump, held, indent)
+              value = jump_value(jump.target)
+              lines = value ? value_lines(held[1], held.last, value, indent) : []
+              [*lines, *departure_lines(jump, value, indent)]
+            end
+
+            def ended_function_lines(value, waiting, indent)
               area = @areas.first
+              lines = waiting ? ["#{indent}::BareRuby::jump = {};"] : []
               top = area ? [top_line(area, indent)] : []
               destination = return_destination(@function) || %i[return nil]
-              ["#{indent}::BareRuby::jump = {};", *returned_move_lines(value, indent), *top,
-               *held_value_lines(value, destination, indent)]
+              [*lines, *returned_move_lines(value, indent), *top, *held_value_lines(value, destination, indent)]
             end
 
             def jump_lines(node, indent)
@@ -2017,12 +2050,19 @@ module BareRuby
 
             def arrival_lines(jump, held, indent)
               return retry_lines(jump, indent) if jump.is_a?(Compiler::ASTIR::BareRubyAST::RetryNode)
+              return left_arrival_lines(jump, held, indent) if jump.is_a?(PassingJump) || @leaving_code.leaves?(jump)
 
               destination = jump_destination(jump)
               lines = [*area_exit_lines(jump.target, indent), *held_value_lines(held, destination, indent)]
               return [*returned_move_lines(held, indent), *lines] if return_destination?(destination)
 
               [*lines, *crossed_loop_lines(jump.target, destination, indent), "#{indent}#{jump_code(jump)};"]
+            end
+
+            def left_arrival_lines(jump, held, indent)
+              return resumed_lines(jump, held, indent) unless jump.is_a?(PassingJump)
+
+              arriving_lines(jump, held, false, indent)
             end
 
             def retry_lines(node, indent)
