@@ -7,17 +7,18 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class NodeBase
+          include NodeFields
           extend NodeFields::ClassMethods
 
           attr_reader :span, :parent, :sub_code_block_name, :before, :after, :sub_code_blocks
 
-          def initialize(span:)
+          def initialize(span:, **)
             @span = span
             @parent = nil
             @sub_code_block_name = nil
             @before = nil
             @after = nil
-            @sub_code_blocks = {}
+            initialize_fields(**)
           end
 
           def terminal? = false
@@ -98,8 +99,6 @@ module BareRuby
             copies.each_value { it.redirect_references(copies) }
             copy
           end
-
-          def redirect_references(_copies) = nil
 
           protected
 
