@@ -6478,7 +6478,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(return_value2[:kind]).to eq(:variable_definition)
         expect(return_value2[:line]).to be_nil
-        expect(return_value2[:fields].compact).to be_empty
+        expect(return_value2[:fields].compact.size).to eq(1)
+        expect(return_value2[:fields].fetch(:type)).to eq(:"Proc[(never, k: never) -> never]")
         expect(populated_blocks(return_value2)).to be_empty
         expect(y3_method_scope[:blocks][:body][:reachable]).to be_nil
         expect(children(y3_method_scope, :body).size).to eq(1)
@@ -6629,7 +6630,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(return_value5[:kind]).to eq(:variable_definition)
         expect(return_value5[:line]).to be_nil
-        expect(return_value5[:fields].compact).to be_empty
+        expect(return_value5[:fields].compact.size).to eq(1)
+        expect(return_value5[:fields].fetch(:type)).to eq(:"Proc[(never, k: never) -> never]")
         expect(populated_blocks(return_value5)).to be_empty
         expect(y4_method_scope[:blocks][:body][:reachable]).to be_nil
         expect(children(y4_method_scope, :body).size).to eq(1)
@@ -6801,7 +6803,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(return_value8[:kind]).to eq(:variable_definition)
         expect(return_value8[:line]).to be_nil
-        expect(return_value8[:fields].compact).to be_empty
+        expect(return_value8[:fields].compact.size).to eq(1)
+        expect(return_value8[:fields].fetch(:type)).to eq(:"Proc[(never) -> never]")
         expect(populated_blocks(return_value8)).to be_empty
         expect(y5_method_scope[:blocks][:body][:reachable]).to be_nil
         expect(children(y5_method_scope, :body).size).to eq(1)
@@ -7149,7 +7152,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(return_value4[:kind]).to eq(:variable_definition)
         expect(return_value4[:line]).to be_nil
-        expect(return_value4[:fields].compact).to be_empty
+        expect(return_value4[:fields].compact.size).to eq(1)
+        expect(return_value4[:fields].fetch(:type)).to eq(:"Proc[(never, j: never) -> Int32]")
         expect(populated_blocks(return_value4)).to be_empty
         expect(y6_method2_scope[:blocks][:body][:reachable]).to be_nil
         expect(children(y6_method2_scope, :body).size).to eq(1)
@@ -7231,7 +7235,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(return_value6[:kind]).to eq(:variable_definition)
         expect(return_value6[:line]).to be_nil
-        expect(return_value6[:fields].compact).to be_empty
+        expect(return_value6[:fields].compact.size).to eq(1)
+        expect(return_value6[:fields].fetch(:type)).to eq(:"Proc[(never) -> Int32]")
         expect(populated_blocks(return_value6)).to be_empty
         expect(y6_method3_scope[:blocks][:body][:reachable]).to be_nil
         expect(children(y6_method3_scope, :body).size).to eq(1)

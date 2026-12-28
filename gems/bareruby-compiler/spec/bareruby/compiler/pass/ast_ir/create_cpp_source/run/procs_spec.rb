@@ -400,6 +400,70 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("5\n100\n200\n300\n") }
       end
+
+      context "with Procs that no call runs" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}class Array
+            def [](i) = Primitive.array_element(i)
+          end
+          class Button
+            def on(&b) = @handler = b
+            def handler = @handler
+          end
+          def add(n) = ->(x) { x + n }
+          def id(f) = f
+          f = proc { |x| x }
+          $f = ->(x) { x }
+          show($f ? 1 : 2)
+          fs = [->(x) { x }, add(1)]
+          show(fs[0] ? 1 : 2)
+          show(fs[1] ? 1 : 2)
+          show(fs[2] ? 1 : 2)
+          b = Button.new
+          b.on { |x| x }
+          show(b.handler ? 1 : 2)
+          show(id(f) ? 1 : 2)
+          f = nil if 0 < 1
+          show(f ? 1 : 2)
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n1\n1\n2\n1\n1\n2\n") }
+      end
+
+      context "with a proc whose only call never runs and passes a keyword it does not take" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}f = proc { |x| x }
+          show(f ? 1 : 2)
+          f.call(1, k: 2) if false
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n") }
+      end
+
+      context "with a proc that no call runs and that keeps arrays of its parameter in variables outside it" do
+        let(:source) { <<~RUBY }
+          #{proc_prelude}class Array
+            def [](i) = Primitive.array_element(i)
+            def []=(i, v)
+              Primitive.array_store(i, v)
+            end
+          end
+          a = nil
+          b = [nil]
+          $c = nil
+          f = proc do |x|
+            a = [x]
+            b[0] = [x]
+            $c = [[x]]
+          end
+          show(f ? 1 : 2)
+          show(a ? 1 : 2)
+          show(b[0] ? 1 : 2)
+          show($c ? 1 : 2)
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n2\n2\n2\n") }
+      end
     end
   end
 end

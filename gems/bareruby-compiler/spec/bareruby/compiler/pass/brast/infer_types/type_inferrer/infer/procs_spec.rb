@@ -7265,5 +7265,88 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(types).to match([:"#{proc_type}?", proc_type, proc_type, :"Array[Int64]", :Int64?]) }
     end
+
+    context "with Procs that no call runs" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Array
+          def [](i) = Primitive.array_element(i)
+        end
+        def keep(&b) = b
+        f = proc { |x| x }
+        g = ->(x, k:) { 1 }
+        h = keep { |x| ->(y) { x } }
+        i = proc { unknown }
+        j = [->(x) { x }]
+        k = j[0]
+        $f = ->(x) { x }
+        l = $f
+      RUBY
+
+      let(:types) { variable_definitions.drop(1).map { it[:fields].fetch(:type) } }
+      let(:proc_type) { :"Proc[(never) -> never]" }
+      let(:keyword_type) { :"Proc[(never, k: never) -> Int32]" }
+      let(:nested_type) { :"Proc[(never) -> #{proc_type}]" }
+      let(:kept_types) { [:"Array[#{proc_type}]", :"#{proc_type}?", :"#{proc_type}?"] }
+
+      it { expect(types).to match([proc_type, keyword_type, nested_type, :"Proc[() -> never]", *kept_types]) }
+    end
+
+    context "with Procs that take none of the arguments of their calls" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        f = ->(x) { x }
+        f.call(1, 2)
+        g = proc { |x| x }
+        g.call(1, k: 2)
+      RUBY
+
+      let(:types) { variable_definitions.drop(1).map { it[:fields].fetch(:type) } }
+
+      it { expect(types).to match([:"Proc[(never) -> never]", :"Proc[(never) -> never]"]) }
+    end
+
+    context "with a Proc that only a block that no call runs calls" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        f = ->(x) { x }
+        g = ->(y) { f.call(y) }
+      RUBY
+
+      let(:types) { variable_definitions.drop(1).map { it[:fields].fetch(:type) } }
+
+      it { expect(types).to match([:"Proc[(never) -> never]", :"Proc[(never) -> never]"]) }
+    end
+
+    context "with a Proc that no call runs and that assigns arrays of its parameter to variables outside it" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Array
+          def []=(i, v)
+            Primitive.array_store(i, v)
+          end
+        end
+        a = nil
+        b = [nil]
+        f = ->(x) do
+          a = [x]
+          b[0] = [[x]]
+          [x]
+        end
+      RUBY
+
+      let(:types) { variable_definitions.drop(1).map { it[:fields].fetch(:type) } }
+      let(:array_types) { [:"Array[never]?", :"Array[Array[Array[never]]?]"] }
+
+      it { expect(types).to match([*array_types, :"Proc[(never) -> Array[never]]"]) }
+    end
   end
 end

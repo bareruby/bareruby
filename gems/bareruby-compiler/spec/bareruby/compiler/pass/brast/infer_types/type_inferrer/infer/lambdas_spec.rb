@@ -1773,7 +1773,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
         expect(return_value12[:kind]).to eq(:variable_definition)
         expect(return_value12[:line]).to be_nil
-        expect(return_value12[:fields].compact).to be_empty
+        expect(return_value12[:fields].compact.size).to eq(1)
+        expect(return_value12[:fields].fetch(:type)).to eq(:"Proc[(never) -> never]")
         expect(populated_blocks(return_value12)).to be_empty
         expect(two_method_scope[:blocks][:body][:reachable]).to be_nil
         expect(children(two_method_scope, :body).size).to eq(1)
