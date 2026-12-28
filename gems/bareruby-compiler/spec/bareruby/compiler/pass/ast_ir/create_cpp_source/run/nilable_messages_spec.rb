@@ -118,5 +118,54 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("type error\nfirst!\n") }
     end
+
+    context "with a method that raises a class with its parameter, which may be nil" do
+      let(:program_text) { <<~RUBY }
+        def fail_with(text) = Primitive.raise_exception(RuntimeError, text)
+        def try(label)
+          fail_with(label.text)
+        rescue RuntimeError => e
+          show(e.message || "no message")
+        end
+        label = Label.new
+        try(label)
+        label.text = "first"
+        try(label)
+      RUBY
+
+      it { is_expected.to eq("no message\nfirst\n") }
+    end
+
+    context "with a raise of a class with nil" do
+      let(:program_text) { <<~RUBY }
+        begin
+          Primitive.raise_exception(RuntimeError, nil)
+        rescue RuntimeError => e
+          show(e.message || "no message")
+        end
+      RUBY
+
+      it { is_expected.to eq("no message\n") }
+    end
+
+    context "with a raise of a class that may be nil with a message that may be nil" do
+      let(:program_text) { <<~RUBY }
+        def try(label, known)
+          Primitive.raise_exception(known ? RuntimeError : nil, label.text)
+        rescue RuntimeError => e
+          show(e.message || "no message")
+        rescue TypeError
+          show("type error")
+        end
+        label = Label.new
+        try(label, false)
+        try(label, true)
+        label.text = "first"
+        try(label, false)
+        try(label, true)
+      RUBY
+
+      it { is_expected.to eq("type error\nno message\ntype error\nfirst\n") }
+    end
   end
 end

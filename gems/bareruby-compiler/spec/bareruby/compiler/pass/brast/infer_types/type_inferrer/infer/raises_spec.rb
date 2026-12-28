@@ -6851,6 +6851,31 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       end
     end
 
+    context "with raises of a class with a message that is nil or may be nil" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize(message) = nil
+        end
+        class Foo < Exception
+        end
+        c = true
+        Primitive.raise_exception(Foo, nil) if c
+        Primitive.raise_exception(Foo, c ? "a" : nil) if c
+        Primitive.raise_exception(c ? Foo : nil, c ? "a" : nil) if c
+      RUBY
+
+      let(:raises) { nodes_of_kind(tree, :raise_exception) }
+      let(:exception_classes) { raises.map { |node| node[:fields].fetch(:exception_class) } }
+      let(:failure_classes) { raises.map { |node| node[:fields].values_at(:failure_class, :nil_failure_class) } }
+      let(:parameters) { raises.map { |node| children(node, :arguments).fetch(1)[:fields].fetch(:parameter) } }
+      let(:variables) { nodes_of_kind(tree, :variable_definition).to_h { |node| [node.fetch(:id), node] } }
+      let(:parameter_types) { variables.values_at(*parameters).map { |node| node[:fields].fetch(:type) } }
+
+      it { expect(exception_classes).to eq(%i[Foo Foo Foo]) }
+      it { expect(failure_classes).to eq([[nil, nil], [nil, nil], [nil, :TypeError]]) }
+      it { expect(parameter_types).to eq(%i[nil String? String?]) }
+    end
+
     context "with a raise without arguments directly inside a rescue clause" do
       let(:source) { <<~RUBY }
         #{prelude}class Exception
