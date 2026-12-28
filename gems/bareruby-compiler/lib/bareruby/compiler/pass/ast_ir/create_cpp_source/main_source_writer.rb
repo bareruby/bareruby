@@ -280,23 +280,18 @@ module BareRuby
             end
 
             # A declaration in a chain is not one of the statements or elements of the chain.
+            #
+            # The writer reads the chains of the whole tree many times and most of them are empty, so an empty chain
+            # returns first and the test of a node is a lookup of its class.
             def chain(terminal)
-              nodes(terminal).reject { any_kind?(it, DECLARATIONS) }
+              return [] if terminal.empty?
+
+              terminal.reject { DECLARATIONS.include?(it.class) }
             end
 
-            def environments(terminal) = nodes(terminal).grep(AST::EnvironmentNode)
+            def environments(terminal) = terminal.grep(AST::EnvironmentNode)
 
-            def variables(terminal) = nodes(terminal).grep(AST::VariableDefinitionNode)
-
-            def nodes(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
-            end
+            def variables(terminal) = terminal.grep(AST::VariableDefinitionNode)
 
             # Nothing runs after a node that does not complete, so it is the last one written.
             def evaluated(terminal)
@@ -684,13 +679,13 @@ module BareRuby
             end
 
             def failure_body_lines(body)
-              regions = name_regions(nodes(body).select { exception_kind?(it) && it.type })
+              regions = name_regions(body.select { exception_kind?(it) && it.type })
               lines = run_lines(@method, [body], "  ") { creation_lines(body.before, {}, "  ") }
               [*region_lines(body, "  "), *regions.map { "  #{allocation(it)}" }, *lines]
             end
 
             def failure_code(class_name, node)
-              call = nodes(node.failures).find { it.callee.name == class_name && @names.key?(it.callee) }
+              call = node.failures.find { it.callee.name == class_name && @names.key?(it.callee) }
               return "::BareRuby::aot::#{@names.fetch(call.callee)}(#{failure_arguments(call).join(", ")})" if call
 
               @terminates = true
@@ -752,7 +747,7 @@ module BareRuby
             end
 
             def descendants(terminal)
-              chain(terminal).flat_map { [it, *it.sub_code_blocks.each_value.flat_map { |block| descendants(block) }] }
+              chain(terminal).flat_map { [it, *it.sub_code_blocks.values.flat_map { |block| descendants(block) }] }
             end
 
             # A constant that names a class always has a value, since its class exists from the start of the program.
@@ -1360,7 +1355,7 @@ module BareRuby
             def exception_regions(terminal)
               return [] if skipped?(terminal)
 
-              regions = nodes(terminal).select { exception_region?(it) && !@names.key?(it) }
+              regions = terminal.select { exception_region?(it) && !@names.key?(it) }
               parts = chain(terminal).grep_v(AST::MethodDefinitionNode).flat_map do |node|
                 node.sub_code_blocks.except(*STATEMENT_CHAINS).values
               end
@@ -1886,8 +1881,7 @@ module BareRuby
 
             # The run before the condition ended with a move out of the regions of the body.
             def tested_regions(node)
-              body = nodes(node.statements)
-              moved_regions(node).reject { |region| body.any? { it.equal?(region) } }
+              moved_regions(node).reject { |region| node.statements.any? { it.equal?(region) } }
             end
 
             # A return of the program has no target and leaves every loop.
@@ -4060,7 +4054,7 @@ module BareRuby
             end
 
             def takes_region?(terminal)
-              nodes(terminal).any? { exception_region?(it) || it.is_a?(AST::EnvironmentNode) }
+              terminal.any? { exception_region?(it) || it.is_a?(AST::EnvironmentNode) }
             end
 
             def call_operands(node)
