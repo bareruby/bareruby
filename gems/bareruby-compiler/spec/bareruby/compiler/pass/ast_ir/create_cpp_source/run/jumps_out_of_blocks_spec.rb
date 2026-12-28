@@ -197,5 +197,105 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("99\n0\n102\n103\n") }
     end
+
+    context "with jumps through methods that pass on their block" do
+      let(:program_text) { <<~RUBY }
+        def pass(n, &b)
+          r = give(n, &b)
+          show(98)
+          r
+        end
+        def again(n, &b)
+          c = b
+          pass(n) { |x| yield x }
+          pass(n, &c)
+        end
+        def find(k)
+          again(k) { |x| return x + 10 if x == 1; x }
+          0
+        end
+        show(find(1))
+        show(find(2))
+        show(again(3) { |x| break x + 20 })
+      RUBY
+
+      it { is_expected.to eq("11\n99\n98\n99\n98\n0\n23\n") }
+    end
+
+    context "with a block that one of two calls of the same method jumps out of" do
+      let(:program_text) { <<~RUBY }
+        def pass(n, &b) = give(n, &b)
+        def plain(n) = pass(n) { |x| x + 1 }
+        def find(n)
+          pass(n) { |x| return x + 50 }
+          0
+        end
+        show(plain(1))
+        show(find(2))
+        show(plain(3))
+      RUBY
+
+      it { is_expected.to eq("99\n2\n52\n99\n4\n") }
+    end
+
+    context "with & that passes one of two procs" do
+      let(:program_text) { <<~RUBY }
+        def pick(k)
+          a = proc { |x| return x + 100 if x == k; x }
+          b = proc { |x| return x + 200 if x == k; x + 5 }
+          show(give(1, &(k < 5 ? a : b)))
+          give(7, &(k < 5 ? b : a))
+        end
+        show(pick(1))
+        show(pick(7))
+        show(pick(3))
+      RUBY
+
+      it { is_expected.to eq("101\n99\n6\n107\n99\n1\n99\n12\n") }
+    end
+
+    context "with supers that hand on the block or give another one" do
+      let(:program_text) { <<~RUBY }
+        class Base
+          def go(n) = yield(n)
+        end
+        class Child < Base
+          def go(n, &b)
+            show(super(n) { |x| break 70 if x == 3; b.call(x) })
+            super
+          end
+        end
+        def run(k) = Child.new.go(k) { |x| return 80 if x == 2; break 81 if x == 4; x }
+        show(run(1))
+        show(run(2))
+        show(run(3))
+        show(run(4))
+      RUBY
+
+      it { is_expected.to eq("1\n1\n80\n70\n3\n81\n") }
+    end
+
+    # One C++ function of initialize runs both blocks.
+    context "with new that is called with a block that jumps and with one that does not" do
+      let(:program_text) { <<~RUBY }
+        class Item
+          def initialize(n)
+            yield(n)
+            show(9)
+          end
+        end
+        def make(k)
+          Item.new(k) { |x| show(x) }
+          Item.new(k + 1) { |x| return x + 50 if x == 2; show(x) }
+          0
+        end
+        show(make(1))
+        show(make(2))
+      RUBY
+      let(:checked_calls) { files.fetch("main.cpp").scan(/new_\d+\([^\n]*\n *if \(::BareRuby::jump\.target != 0\)/) }
+
+      it { is_expected.to eq("1\n9\n52\n2\n9\n3\n9\n0\n") }
+      it { expect(checked_calls.size).to eq(1) }
+    end
   end
 end

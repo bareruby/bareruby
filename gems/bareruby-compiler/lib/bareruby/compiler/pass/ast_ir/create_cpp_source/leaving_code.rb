@@ -7,7 +7,11 @@ module BareRuby
         class CreateCppSource
           # LeavingCode tells which jumps out of a block may go through each call. The target of a jump is the node that
           # it goes to: the block whose call a break ends, or the method or the lambda that a return ends.
-          class LeavingCode
+          #
+          # A method is written once for all blocks of one type, so the variable for the block of the method stands for
+          # the jumps of the block until a call tells which block it passes. Without that, a return in one block would
+          # add checks to the calls that pass other blocks.
+          class LeavingCode # rubocop:disable Metrics/ClassLength -- one class follows the jumps through the calls
             FRAMES = [
               Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
               Compiler::ASTIR::BareRubyAST::LambdaNode, Compiler::ASTIR::BareRubyAST::ProgramNode
@@ -46,7 +50,7 @@ module BareRuby
             def targets(call)
               return [] unless any?
 
-              @passing[call] ||= items(call).select { passes?(call, it) }
+              @passing[call] ||= resolve(items(call)).select { passes?(call, it) }
             end
 
             # A break ends the call that takes the block, and a return ends the method or the lambda.
@@ -68,6 +72,8 @@ module BareRuby
             def collect_calls
               @calls = @nodes.select { callees(it).any? }
               @called = @calls.group_by { frame(it) }.compare_by_identity
+              @passing_calls = passing_calls
+              @assigned = @nodes.grep(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode).map(&:variable)
               @reached = @numbers.keys.to_h { [it, frames_from(home(it))] }.compare_by_identity
             end
 
@@ -84,6 +90,13 @@ module BareRuby
               items(call).select { goes_on?(call, it) && !@leaving[frame].key?(it) }.map { [frame, it] }
             end
 
+            # The calls that pass a block to a method, under the variable for the block of the method.
+            def passing_calls
+              table = Hash.new { |calls, variable| calls[variable] = [] }.compare_by_identity
+              @calls.each { |call| callees(call).each { table[block_variable(it)] << call if block_variable(it) } }
+              table
+            end
+
             def frames_from(frame)
               reached = {}.compare_by_identity
               waiting = [frame]
@@ -96,6 +109,8 @@ module BareRuby
             end
 
             def goes_on?(call, item)
+              return true unless @numbers.key?(item)
+
               passes?(call, item) && !home(item).equal?(frame(call))
             end
 
@@ -107,13 +122,60 @@ module BareRuby
 
             def home(target) = breaks?(target) ? frame(target.parent) : target
 
-            def items(call) = callees(call).flat_map { @leaving[it].keys }.uniq(&:object_id)
+            def items(call)
+              return [call.block_parameter] if call.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode)
+
+              callees(call).flat_map do |callee|
+                own = block_variable(callee)
+                @leaving[callee].keys.flat_map { it.equal?(own) ? passed_items(call) : [it] }
+              end.uniq(&:object_id)
+            end
+
+            def passed_items(call)
+              block = call.sub_code_blocks[:block]&.after
+              case block
+              when Compiler::ASTIR::BareRubyAST::BlockNode then @leaving[block].keys
+              when Compiler::ASTIR::BareRubyAST::BlockArgumentNode then handed_items(block.expression.before)
+              else call.is_a?(Compiler::ASTIR::BareRubyAST::SuperNode) ? [method_block(call)].compact : []
+              end
+            end
+
+            # The value of any other expression, and of a variable that the method assigns, can be any block.
+            def handed_items(value)
+              variable = method_block(value)
+              return all_targets unless value.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode)
+
+              value.variable.equal?(variable) && !assigned?(variable) ? [variable] : all_targets
+            end
+
+            def assigned?(variable) = @assigned.any? { it.equal?(variable) }
+
+            def resolve(items, followed = {}.compare_by_identity)
+              items.flat_map do |item|
+                next [item] if @numbers.key?(item)
+                next [] if followed.key?(item)
+
+                followed[item] = true
+                @passing_calls.fetch(item, []).flat_map { resolve(passed_items(it), followed) }
+              end.uniq(&:object_id)
+            end
 
             def callees(node)
               many = node.respond_to?(:callees) ? node.callees.to_a : []
               one = %i[callee nil_callee].filter_map { node.public_send(it) if node.respond_to?(it) }
               paths = node.sub_code_blocks[:nil_argument_paths]
               [*many, *one, *(chain(paths).filter_map(&:callee) if paths)]
+            end
+
+            def block_variable(callee)
+              return unless callee.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
+
+              chain(callee.block_parameter).first&.variable
+            end
+
+            def method_block(node)
+              method = enclosing(node, [Compiler::ASTIR::BareRubyAST::MethodDefinitionNode])
+              block_variable(method) if method
             end
 
             def frame(node) = enclosing(node, FRAMES)
