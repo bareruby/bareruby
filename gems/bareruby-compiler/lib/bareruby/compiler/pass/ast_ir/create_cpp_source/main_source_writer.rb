@@ -26,17 +26,15 @@ module BareRuby
               AST::BeginNode, AST::InterpolatedStringNode
             ].freeze
             CALLS = [AST::CallNode, AST::SuperNode, AST::NewInstanceNode, AST::YieldNode, AST::ProcCallNode].freeze
-            LITERALS = [AST::ArrayNode, AST::RangeNode].freeze
-            CREATIONS = [*LITERALS, AST::NewInstanceNode, AST::RaiseExceptionNode, AST::InterpolatedStringNode].freeze
+            ARRAY_AND_RANGE_LITERALS = [AST::ArrayNode, AST::RangeNode].freeze
+            CREATIONS = [
+              *ARRAY_AND_RANGE_LITERALS, AST::NewInstanceNode, AST::RaiseExceptionNode, AST::InterpolatedStringNode
+            ].freeze
             CONSTANT_NODES = [
               AST::IntegerNode, AST::FloatNode, AST::TrueNode, AST::FalseNode, AST::NilNode, AST::SymbolNode,
               AST::StringNode
             ].freeze
-            OPERATIONS = [*CALLS, *LITERALS, AST::PrimitiveCallNode].freeze
-            BLOCK_LITERALS = [AST::BlockNode, AST::LambdaNode].freeze
-            # The bodies of these nodes are written in functions of their own.
-            CALLABLES = [AST::MethodDefinitionNode, *BLOCK_LITERALS].freeze
-            BLOCK_CALLS = [AST::YieldNode, AST::ProcCallNode].freeze
+            OPERATIONS = [*CALLS, *ARRAY_AND_RANGE_LITERALS, AST::PrimitiveCallNode].freeze
             FUNCTION_KINDS = %i[def attr_reader attr_writer].freeze
             INSTANCE_VARIABLES = [AST::InstanceVariableReadNode, AST::InstanceVariableTargetNode].freeze
             STORAGE_TARGETS = [
@@ -239,7 +237,7 @@ module BareRuby
 
             # The number 0 is the one of nil.
             def numbered_literals
-              literals = descendants(@root.programs).select { any_kind?(it, BLOCK_LITERALS) }
+              literals = descendants(@root.programs).select(&:block_literal?)
               literals.select { @reachable_code.visited?(it) }.each.with_index(1).to_h.compare_by_identity
             end
 
@@ -329,8 +327,6 @@ module BareRuby
             end
 
             def any_kind?(node, classes) = classes.any? { node.is_a?(it) }
-
-            def class_definition?(node) = any_kind?(node, CLASS_DEFINITIONS)
 
             def function?(node)
               node.is_a?(AST::MethodDefinitionNode) && FUNCTION_KINDS.include?(node.kind) &&
@@ -721,7 +717,7 @@ module BareRuby
             end
 
             def block_functions
-              calls = descendants(@root.programs).select { any_kind?(it, BLOCK_CALLS) }
+              calls = descendants(@root.programs).select(&:block_call?)
               reached = calls.select { @reachable_code.visited?(it) }
               bindings = reached.flat_map { |node| called_literals(node).map { [it, BlockBinding.new(node, it)] } }
               bindings.uniq { |literal, binding| [literal, binding.variant] }
@@ -1545,8 +1541,7 @@ module BareRuby
               node = node.parent
               return name == :statements if node.is_a?(AST::RescueNode)
 
-              limits = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode]
-              !node.nil? && !any_kind?(node, limits) && handler?(node)
+              !node.nil? && !node.frame? && handler?(node)
             end
 
             def creating_raise_lines(node, indent)
@@ -1613,8 +1608,8 @@ module BareRuby
             # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case writes every kind of compound node
             def compound_lines(node, destination, indent)
               case node
-              in _ if loop?(node) then loop_lines(node, destination, indent)
-              in _ if class_definition?(node) then class_lines(node, destination, indent)
+              in _ if node.loop? then loop_lines(node, destination, indent)
+              in _ if node.class_definition? then class_lines(node, destination, indent)
               in AST::StatementsNode then block_lines(node, destination, indent)
               in AST::BeginNode then begin_lines(node, destination, indent)
               in AST::IfNode then if_lines(node, destination, indent)
@@ -1805,8 +1800,6 @@ module BareRuby
             end
 
             def compound?(node) = any_kind?(node, COMPOUNDS) || branching_call?(node)
-
-            def loop?(node) = any_kind?(node, LOOPS)
 
             # A loop whose value is used tests its condition inside the body, since the value of a loop that
             # its condition ends is nil and has to be written before the loop is left. A condition that needs
@@ -2097,12 +2090,12 @@ module BareRuby
             def jump_destination(jump)
               target = jump.target
               return if target.nil? || repeats?(jump)
-              return @destinations.fetch(target) unless any_kind?(target, CALLABLES)
+              return @destinations.fetch(target) unless target.frame?
 
               [:return, target.return_variable.type]
             end
 
-            def repeats?(jump) = jump.is_a?(AST::NextNode) && loop?(jump.target)
+            def repeats?(jump) = jump.is_a?(AST::NextNode) && jump.target.loop?
 
             def jump_code(jump) = repeats?(jump) ? "continue" : leave_code(jump.target || @program)
 
@@ -2172,7 +2165,7 @@ module BareRuby
             end
 
             def leave_code(target)
-              return "break" if loop?(target)
+              return "break" if target.loop?
 
               "goto #{@labels[target] ||= "end_#{@labels.size + 1}"}"
             end
@@ -2613,7 +2606,7 @@ module BareRuby
               in AST::CallNode then call(node)
               in AST::LambdaNode then literal_code(node)
               in AST::SuperNode | AST::YieldNode | AST::ProcCallNode then lowered_call(node, nil, value_used: true).last
-              in _ if any_kind?(node, LITERALS) then lowered_literal(node, nil).last
+              in _ if any_kind?(node, ARRAY_AND_RANGE_LITERALS) then lowered_literal(node, nil).last
               in AST::PrimitiveCallNode then lowered_primitive(node, nil).last
               in AST::IfNode then if_expression(node)
               in AST::CaseNode then case_expression(node)
@@ -3271,7 +3264,7 @@ module BareRuby
               in AST::InterpolatedStringNode then lowered_string(node, indent)
               in _ unless @reachable_code.completes?(node) then interrupted(node, indent)
               in _ if any_kind?(node, CALLS) then lowered_call(node, indent, value_used: true)
-              in _ if any_kind?(node, LITERALS) then lowered_literal(node, indent)
+              in _ if any_kind?(node, ARRAY_AND_RANGE_LITERALS) then lowered_literal(node, indent)
               in AST::PrimitiveCallNode then lowered_primitive(node, indent)
               in AST::WriteNode then [write_lines(node, indent), written_value(node)]
               in AST::ConstantReadNode[receiver:] then [body_lines(receiver, nil, indent), constant_code(node)]
@@ -3782,7 +3775,7 @@ module BareRuby
               in _ if block_query?(node) then [[], block_query_code(node)]
               in _ if proc_creation?(node) then lowered_proc(node, indent, value_used:)
               in AST::SuperNode then lowered_super(node, indent, value_used:)
-              in _ if any_kind?(node, BLOCK_CALLS) then lowered_block_call(node, indent)
+              in _ if node.block_call? then lowered_block_call(node, indent)
               in _ if skipped_call?(node) then lowered(node.receiver.before, indent)
               else lowered_method_call(node, indent, value_used:)
               end
@@ -4027,9 +4020,10 @@ module BareRuby
 
             def stepwise_in?(terminal) = chain(terminal).any? { stepwise?(it) }
 
+            # The body of a frame is written in a function of its own.
             def stepwise?(node)
               return true if any_kind?(node, STEPS) || !@reachable_code.completes?(node) || separate_step?(node)
-              return false if any_kind?(node, CALLABLES)
+              return false if node.frame?
 
               node.sub_code_blocks.each_value.any? { !skipped?(it) && (stepwise_in?(it) || takes_region?(it)) }
             end
