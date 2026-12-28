@@ -105,7 +105,7 @@ module BareRuby
                   opened
                 else class_name(definition_node)
                 end
-              definition_node.body.after.variables.after.type = :"#<Class:#{owner}>"
+              definition_node.body_scope.variables.after.type = :"#<Class:#{owner}>"
               @lexical_classes.push(owner)
               collect_statements(definition_node.body.after)
               @lexical_classes.pop

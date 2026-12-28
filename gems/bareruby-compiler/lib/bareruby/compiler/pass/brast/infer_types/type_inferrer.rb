@@ -88,7 +88,7 @@ module BareRuby
             def resolve_native_types
               native_rows(@root).each do |row|
                 classes = lexical_classes(row)
-                row.body.after.variables.each { it.type = native_type(it.type, classes) }
+                row.body_scope.variables.each { it.type = native_type(it.type, classes) }
               end
               nil
             end
@@ -393,7 +393,7 @@ module BareRuby
             end
 
             def opened_class(class_node)
-              self_type = class_node.body.after.variables.after.type
+              self_type = class_node.body_scope.variables.after.type
               self_type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
             end
 
@@ -878,7 +878,7 @@ module BareRuby
               return [] if parent.nil?
               return lexical_classes(parent) unless parent in AST::ClassNode | AST::ModuleNode | AST::SingletonClassNode
 
-              body_self = parent.body.after.variables.after.type.to_s
+              body_self = parent.body_scope.variables.after.type.to_s
               [body_self.delete_prefix("#<Class:").delete_suffix(">").to_sym, *lexical_classes(parent)]
             end
 
@@ -1201,7 +1201,7 @@ module BareRuby
                 else nil
                 end
               if method_definition
-                self_type = method_definition.body.after.variables.after.type
+                self_type = method_definition.body_scope.variables.after.type
                 original, = @instances.find { |_, instances| instances.values.any? { it.equal?(method_definition) } }
                 owner, = @definitions.find { |_, entry| entry[:methods][original.name]&.any? { it.equal?(original) } }
                 rows = lookup_method(self_type, original.name, after: owner)
@@ -1790,7 +1790,7 @@ module BareRuby
               @deferred_blocks << block if deferred
               handled = @handled
               @handled = []
-              body_type, exits = collect_completions { infer_statements(block.body.after.body) }
+              body_type, exits = collect_completions { infer_statements(block.body_scope.body) }
               @handled = handled
               exceptions, transfers = exits.partition { it.kind == :exception }
               widen_raised(block, exceptions.map { [it.exception_class, it.exception_origin] })
@@ -2046,7 +2046,7 @@ module BareRuby
               names = Array.new([key[1].size - declared_count, 0].max) + key[2].map(&:first)
               variables = names.map { AST::VariableDefinitionNode.new(span: nil, name: it) }
               names.zip(variables) do |name, variable|
-                method_definition.body.after.variables.insert_before(variable)
+                method_definition.body_scope.variables.insert_before(variable)
                 chain = name ? method_definition.keyword_parameters : method_definition.positional_parameters
                 chain.insert_before(AST::ParameterNode.new(span: nil, variable:))
               end
@@ -2196,7 +2196,7 @@ module BareRuby
                 end
                 next unless declared.size == argument_types.size
 
-                self_declared = row.body.after.variables.after.type
+                self_declared = row.body_scope.variables.after.type
                 pairs = (self_declared ? [[self_type, self_declared]] : []) + argument_types.zip(declared)
                 row_grades = []
                 pairs.each do |actual_type, expected|
