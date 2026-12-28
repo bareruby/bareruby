@@ -25,7 +25,7 @@ module BareRuby
             GLOBALS = :globals
             OBJECT = :"#<Class:Object>"
 
-            def self.reference?(type) = !type.nil? && !VALUE_TYPES.include?(type.to_s.delete_suffix("?"))
+            def self.reference?(type) = !type.nil? && !VALUE_TYPES.include?(AST::TypeName.non_nil(type).to_s)
 
             # rubocop:disable-next Metrics/MethodLength -- one line makes each table that the nodes fill
             def initialize(root)
@@ -162,7 +162,7 @@ module BareRuby
 
             private
 
-            def owner_classes(node) = (node.owners || []).map { :"#<Class:#{it}>" }
+            def owner_classes(node) = (node.owners || []).map { AST::TypeName.singleton_of(it) }
 
             # InferTypes gives no owners to a target that only writes, because the place of the target tells the class
             # that keeps the constant.
@@ -204,10 +204,10 @@ module BareRuby
               node.is_a?(AST::ConstantReadNode) && class_type?(node.type)
             end
 
-            def class_type?(type) = type.to_s.start_with?("#<Class:")
+            def class_type?(type) = !type.nil? && AST::TypeName.singleton?(type)
 
             # The type has a ? at the end when the constant can hold nil in place of its class.
-            def constant_class(constant) = constant.type.to_s.delete_suffix("?").to_sym
+            def constant_class(constant) = AST::TypeName.non_nil(constant.type)
 
             def references_size
               [@referred, *@contents.values].sum { |table| table.each_value.sum(&:size) }
@@ -236,9 +236,9 @@ module BareRuby
             # The type of an element or an end. The target of the assignment tells the types of the other parts.
             def part_type(object, field)
               case [object, field]
-              in [AST::ArrayNode, :element] then object.type.to_s[/\AArray\[(.*)\]\z/, 1]
-              in [AST::RangeNode, :@begin] then object.type.to_s[/\ARange\[(.*), /, 1]
-              in [AST::RangeNode, :@end] then object.type.to_s[/, (.*)\]\z/, 1]
+              in [AST::ArrayNode[type: Symbol => type], :element] then AST::TypeName.element(type)
+              in [AST::RangeNode[type: Symbol => type], :@begin] then AST::TypeName.ends(type).first
+              in [AST::RangeNode[type: Symbol => type], :@end] then AST::TypeName.ends(type).last
               else nil
               end
             end

@@ -168,7 +168,7 @@ module BareRuby
               when AST::ScopeNode
                 if node.variables.after in { name: :self, type: }
                   @sources << node.variables.after
-                  permanent = enclosing_method(node).nil? || type.to_s.start_with?("#<Class:")
+                  permanent = enclosing_method(node).nil? || (type && AST::TypeName.singleton?(type))
                   @permanent[node.variables.after] = true if permanent
                 end
               when AST::GlobalVariableReadNode, AST::ClassVariableReadNode, AST::ConstantReadNode
@@ -987,7 +987,7 @@ module BareRuby
               return exception.exception_class if exception.exception_class
 
               case exception.arguments.after.value.before
-              in { type: Symbol => type } then type.name.delete_suffix("?").to_sym
+              in { type: Symbol => type } then AST::TypeName.non_nil(type)
               else nil
               end
             end
@@ -1027,7 +1027,7 @@ module BareRuby
               return if new_instance.region
 
               # Not the type of the value of new, which is never when initialize never returns.
-              type = new_instance.enclosing_self_variable.type[/\A#<Class:(.+)>\z/, 1].to_sym
+              type = AST::TypeName.class_of_singleton(new_instance.enclosing_self_variable.type)
               new_instance.region = make_region(new_instance.span, type)
               @created[new_instance.region] = new_instance
               @takers[new_instance.region] = method

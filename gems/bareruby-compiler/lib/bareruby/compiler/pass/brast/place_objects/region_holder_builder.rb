@@ -63,7 +63,7 @@ module BareRuby
 
             # A target that only writes has no owners, so the owner comes from the class that keeps the constant.
             def constant_read(span, class_object, name)
-              owner = class_object[/\A#<Class:(.+)>\z/, 1].to_sym
+              owner = AST::TypeName.class_of_singleton(class_object)
               owned_read(span, @references.variable_node(class_object, name), [owner])
             end
 
