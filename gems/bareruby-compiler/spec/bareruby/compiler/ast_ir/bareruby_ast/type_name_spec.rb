@@ -42,4 +42,20 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TypeName do
       it { is_expected.to match(%i[Int32? Int32? nil]) }
     end
   end
+
+  describe ".integer?" do
+    subject { types.map { described_class.integer?(it) } }
+
+    context "with the names of the integer types" do
+      let(:types) { %i[Int8 Int16 Int32 Int64 UInt8 UInt16 UInt32 UInt64] }
+
+      it { is_expected.to match([true, true, true, true, true, true, true, true]) }
+    end
+
+    context "with the names of other types" do
+      let(:types) { %i[Int32? Integer Float] }
+
+      it { is_expected.to match([false, false, false]) }
+    end
+  end
 end

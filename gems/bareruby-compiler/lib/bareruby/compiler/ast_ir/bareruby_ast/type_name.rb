@@ -12,6 +12,8 @@ module BareRuby
           def non_nil(type) = type.to_s.delete_suffix("?").to_sym
 
           def nilable(type) = type == :nil || nilable?(type) ? type : :"#{type}?"
+
+          def integer?(type) = type.match?(/\AU?Int(?:8|16|32|64)\z/)
         end
       end
     end
