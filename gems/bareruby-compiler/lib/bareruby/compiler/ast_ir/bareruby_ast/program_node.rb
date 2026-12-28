@@ -8,17 +8,8 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class ProgramNode < NodeBase
-          attr_reader :path
-
-          def initialize(span:, path:)
-            super(span:)
-            @path = path
-            @sub_code_blocks = { scope: SubCodeBlockTerminalNode.new(self, :scope) }
-          end
-
-          def scope = @sub_code_blocks[:scope]
-
-          def deconstruct_keys(_keys) = { span:, path:, scope: }
+          sub_code_blocks :scope
+          value :path
         end
       end
     end

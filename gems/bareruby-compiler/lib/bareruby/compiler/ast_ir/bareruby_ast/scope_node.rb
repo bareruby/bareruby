@@ -8,23 +8,12 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class ScopeNode < NodeBase
-          def initialize(span:)
-            super
-            @sub_code_blocks = {
-              variables: SubCodeBlockTerminalNode.new(self, :variables),
-              body: SubCodeBlockTerminalNode.new(self, :body)
-            }
-          end
-
-          def variables = @sub_code_blocks[:variables]
-          def body = @sub_code_blocks[:body]
+          sub_code_blocks :variables, :body
 
           def self_variable
             variable = variables.first
             variable if variable in { name: :self }
           end
-
-          def deconstruct_keys(_keys) = { span:, variables:, body: }
         end
       end
     end
