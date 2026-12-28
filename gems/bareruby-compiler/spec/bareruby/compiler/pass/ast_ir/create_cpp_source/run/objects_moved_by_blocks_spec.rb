@@ -292,5 +292,51 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("5\n9\n2\n1\n0\n") }
     end
+
+    context "with a return in a block that gives a list of any length" do
+      let(:program_text) { <<~RUBY }
+        def each_pair(&block)
+          yield 2
+          yield 3
+        end
+        def list_of(size)
+          each_pair do |n|
+            list = nil
+            i = 0
+            while i < n
+              list = Node.new(i, list)
+              i += 1
+            end
+            return list if n == size
+          end
+          nil
+        end
+        first = list_of(2)
+        second = list_of(3)
+        show_list(first)
+        show_list(second)
+      RUBY
+
+      it { is_expected.to eq("1\n0\n2\n1\n0\n") }
+    end
+
+    context "with a break in a block that gives a list of any length" do
+      let(:program_text) { <<~RUBY }
+        def each_pair(&block)
+          yield 2
+          yield 3
+          nil
+        end
+        def count_down(n)
+          n < 1 ? nil : Node.new(n, count_down(n - 1))
+        end
+        first = each_pair { |n| break count_down(n) if n == 2 }
+        second = each_pair { |n| break count_down(n) if n == 3 }
+        show_list(first)
+        show_list(second)
+      RUBY
+
+      it { is_expected.to eq("2\n1\n3\n2\n1\n") }
+    end
   end
 end

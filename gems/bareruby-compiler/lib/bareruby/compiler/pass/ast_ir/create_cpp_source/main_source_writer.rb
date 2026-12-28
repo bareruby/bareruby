@@ -104,6 +104,7 @@ module BareRuby
               @raising_code = raising_code
               @leaving_code = LeavingCode.new(root, reachable_code)
               @jump_values = {}
+              @empty_values = {}
               @running_names = {}.compare_by_identity
               @clause_runs = {}.compare_by_identity
               @program = nil
@@ -395,7 +396,14 @@ module BareRuby
               return [] unless jumps?
 
               values = @leaving_code.all_targets.filter_map { jump_value(it) }.uniq
-              values.map { |_, name, type| declaration(name.delete_prefix("::BareRuby::aot::"), type) }
+              values.flat_map { |_, name, type| [declaration(name.delete_prefix("::BareRuby::aot::"), type), *empty_line(type)] }
+            end
+
+            def empty_line(type)
+              return unless visited?(type)
+
+              @empty_values[type] = numbered("empty_value")
+              declaration(@empty_values.fetch(type), type)
             end
 
             def holder_lines
@@ -1319,6 +1327,15 @@ module BareRuby
 
             def moved_roots(owner, held) = [*held_root(held), *root_codes(@object_moves.moves(owner))]
 
+            # The call may end with a jump, whose value waits outside of the functions. Without a jump on its way, the
+            # variable still has the value of an earlier jump, whose object may be gone.
+            def waiting_roots(node)
+              values = @leaving_code.targets(node).group_by { jump_value(it) }
+              values.select { |value, _targets| value && visited?(value.last) }.map do |(_, name, type), targets|
+                "(#{jump_test(targets)} ? #{name} : ::BareRuby::aot::#{@empty_values.fetch(type)})"
+              end
+            end
+
             def held_root(held) = (held[1] if held && visited?(held.last))
 
             def leaving_code(places, roots)
@@ -1344,7 +1361,7 @@ module BareRuby
 
             # The callee moves its objects also when an exception leaves it.
             def received_lines(node, call, roots, indent)
-              receiving = receiving_lines(node, roots, indent)
+              receiving = receiving_lines(node, [*roots, *waiting_roots(node)], indent)
               return [*call, *receiving] unless @raising_code.calls_raising?(node)
 
               [*caught_lines(call, receiving_lines(node, [*raised_root], indent), indent), *receiving]
