@@ -24,6 +24,8 @@ module BareRuby
           def array?(type) = type.start_with?("Array[")
 
           def element(type) = non_nil(type).to_s.delete_prefix("Array[").delete_suffix("]").to_sym
+
+          def range?(type) = type.start_with?("Range[")
         end
       end
     end

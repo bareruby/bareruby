@@ -132,4 +132,20 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TypeName do
       it { is_expected.to match(%i[Int32? Int32? Array[Float]]) }
     end
   end
+
+  describe ".range?" do
+    subject { types.map { described_class.range?(it) } }
+
+    context "with the names of a range type with and without nil" do
+      let(:types) { [:"Range[Int32, Float]", :"Range[Int32, Float]?"] }
+
+      it { is_expected.to match([true, true]) }
+    end
+
+    context "with the names of other types" do
+      let(:types) { [:Int32, :"#<Class:Range>", :"Array[Range[Int32, Float]]"] }
+
+      it { is_expected.to match([false, false, false]) }
+    end
+  end
 end
