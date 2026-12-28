@@ -127,13 +127,12 @@ module BareRuby
 
             def class_constant(owners, name) = owners.filter_map { @definitions.dig(it, :constants, name) }.first
 
-            # rubocop:disable-next Metrics/AbcSize -- resolve each row before recording the exception provenance
             def collect_native_raises
               rows = @definitions.values.flat_map { it[:methods].values.flatten }.select { it.kind == :native_def }
               rows.each do |row|
                 @raised[row] = []
                 row.raises.each do |constant|
-                  exception_class = infer_node(constant).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                  exception_class = AST::TypeName.class_of_singleton(infer_node(constant))
                   @raised[row] << [exception_class, :unknown]
                 end
               end
@@ -393,8 +392,7 @@ module BareRuby
             end
 
             def opened_class(class_node)
-              self_type = class_node.body_scope.variables.after.type
-              self_type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+              AST::TypeName.class_of_singleton(class_node.body_scope.variables.after.type)
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method writes the element of an Array type and the parameters and the return value of a Proc type
@@ -775,7 +773,7 @@ module BareRuby
                   [*lexical, *ancestors(lexical.first || :Object), *(ancestors(:Object) if module_body)]
                 elsif node.receiver.after.terminal? then ancestors(:Object)
                 else
-                  base = non_nil_type(receiver_type).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                  base = AST::TypeName.class_of_singleton(non_nil_type(receiver_type))
                   base == :Object ? ancestors(base) : ancestors(base).take_while { it != :Object }
                 end
               candidates = search.uniq.select do |owner|
@@ -788,7 +786,7 @@ module BareRuby
             def constant_type(owners, name)
               types = owners.map do |owner|
                 class_constant = @definitions.dig(owner, :constants, name)
-                @constant_types[[owner, name]] || (:"#<Class:#{class_constant}>" if class_constant)
+                @constant_types[[owner, name]] || (AST::TypeName.singleton_of(class_constant) if class_constant)
               end
               types.reduce { |type_name, other| least_upper_bound(type_name, other) }
             end
@@ -796,9 +794,9 @@ module BareRuby
             def constant_write_owner(target, receiver_type)
               return lexical_classes(target).first || :Object unless target.qualified
               return :Object if target.receiver.after.terminal?
-              return unless receiver_type&.start_with?("#<Class:")
+              return unless receiver_type && AST::TypeName.singleton?(receiver_type)
 
-              non_nil_type(receiver_type).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+              AST::TypeName.class_of_singleton(receiver_type)
             end
 
             def widen_constant(owner, name, type_name)
@@ -854,7 +852,7 @@ module BareRuby
             end
 
             def class_variable_owners(node)
-              base = lexical_classes(node).find { !it.start_with?("#<Class:") }
+              base = lexical_classes(node).find { !AST::TypeName.singleton?(it) }
               ancestors(base).select { @class_variable_types.key?([it, node.name]) }
             end
 
@@ -878,8 +876,8 @@ module BareRuby
               return [] if parent.nil?
               return lexical_classes(parent) unless parent.class_definition?
 
-              body_self = parent.body_scope.variables.after.type.to_s
-              [body_self.delete_prefix("#<Class:").delete_suffix(">").to_sym, *lexical_classes(parent)]
+              body_self = parent.body_scope.variables.after.type
+              [AST::TypeName.class_of_singleton(body_self), *lexical_classes(parent)]
             end
 
             def reachable_sides(type, terminal)
@@ -887,7 +885,7 @@ module BareRuby
 
               last = terminal.before
               true_side = type != :nil && !last.is_a?(AST::FalseNode)
-              false_side = (%i[nil never Bool].include?(type) || type.end_with?("?")) &&
+              false_side = (%i[nil never Bool].include?(type) || AST::TypeName.nilable?(type)) &&
                            !last.is_a?(AST::TrueNode)
               [true_side, false_side]
             end
@@ -1046,7 +1044,7 @@ module BareRuby
                 type
               in AST::ClassVariableTargetNode => target
                 type = infer_statements(write.value)
-                base = lexical_classes(target).find { !it.start_with?("#<Class:") }
+                base = lexical_classes(target).find { !AST::TypeName.singleton?(it) }
                 widen_class_variable(base, target.name, nil) if base
                 target.owners = class_variable_owners(target)
                 raise_failures([:RuntimeError], source: write) if target.owners.size > 1
@@ -1086,7 +1084,7 @@ module BareRuby
                 end
                 least_upper_bound(or_write ? non_nil_type(current_type) : falsy_type(current_type), value_type)
               in AST::ClassVariableTargetNode => target
-                base = lexical_classes(target).find { !it.start_with?("#<Class:") }
+                base = lexical_classes(target).find { !AST::TypeName.singleton?(it) }
                 widen_class_variable(base, target.name, nil) if or_write && base
                 target.owners = class_variable_owners(target)
                 failures = [(:NameError if !or_write && target.owners.any?), (:RuntimeError if target.owners.size > 1)]
@@ -1120,7 +1118,7 @@ module BareRuby
                 receiver_type = infer_node(receiver)
               end
               safe_navigation = call.safe_navigation
-              nilable = receiver_type&.end_with?("?")
+              nilable = receiver_type && AST::TypeName.nilable?(receiver_type)
               value_type = nilable || safe_navigation ? non_nil_type(receiver_type) : receiver_type
               argument_types =
                 if safe_navigation then infer_safe_navigation(call.arguments, receiver_type) { infer_arguments(call) }
@@ -1170,7 +1168,7 @@ module BareRuby
               failures << nil if safe_navigation && value_type != receiver_type
               nil_path_rows.each { failures << (:TypeError unless it) }
               if (callee in { kind: :builtin_def, name: :proc }) && block.is_a?(AST::BlockArgumentNode)
-                failures << (:ArgumentError if block_type&.end_with?("?"))
+                failures << (:ArgumentError if block_type && AST::TypeName.nilable?(block_type))
               end
               raise_failures(failures.compact.uniq, source: call) if failures.include?(nil)
               mismatched = accepted.empty? && !(callee || call.nil_callee).nil?
@@ -1259,7 +1257,7 @@ module BareRuby
                 scope = scope.parent
                 scope = scope.body.after if scope.is_a?(AST::MethodDefinitionNode)
               end
-              instance_type = scope.variables.after.type.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+              instance_type = AST::TypeName.class_of_singleton(scope.variables.after.type)
               argument_types = infer_arguments(new_instance)
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
               block = new_instance.block.after
@@ -1499,11 +1497,7 @@ module BareRuby
             end
 
             def rescued_classes(rescue_node)
-              class_names = []
-              rescue_node.exceptions.each do |exception|
-                exception_type = non_nil_type(infer_node(exception)).to_s
-                class_names << exception_type.delete_prefix("#<Class:").delete_suffix(">").to_sym
-              end
+              class_names = rescue_node.exceptions.map { AST::TypeName.class_of_singleton(non_nil_type(infer_node(it))) }
               class_names.empty? ? [:StandardError] : class_names
             end
 
@@ -1622,14 +1616,15 @@ module BareRuby
             def infer_raise_exception(node)
               argument_types = infer_arguments(node)
               types = argument_types.values
-              nilable = types.first&.end_with?("?")
+              nilable = types.first && AST::TypeName.nilable?(types.first)
               types = [non_nil_type(types.first), *types.drop(1)] if nilable
-              first_type = types.first.to_s
-              class_name = first_type.delete_prefix("#<Class:").delete_suffix(">").to_sym
+              first_type = types.first
+              class_name = AST::TypeName.class_of_singleton(first_type)
               message_types = types == [:String] ? types : types.drop(1)
               node.exception_class =
                 if types == [:String] then :RuntimeError
-                elsif first_type.start_with?("#<Class:") && ancestors(class_name).include?(:Exception) &&
+                elsif first_type && AST::TypeName.singleton?(first_type) &&
+                      ancestors(class_name).include?(:Exception) &&
                       [[], [:String], [:String?], [:nil]].include?(message_types)
                   class_name
                 end
@@ -1680,7 +1675,9 @@ module BareRuby
               end
               array_type = scope.variables.after.type
               argument_types = infer_arguments(primitive_call)
-              raise_failures([:TypeError], source: primitive_call) if argument_types.values.first&.end_with?("?")
+              index_type = argument_types.values.first
+              nilable = index_type && AST::TypeName.nilable?(index_type)
+              raise_failures([:TypeError], source: primitive_call) if nilable
               array = array_type?(array_type)
               if primitive_call.name == :array_element
                 element_type = array_element_type(array_type) if array
@@ -1698,7 +1695,9 @@ module BareRuby
               node.nil_argument_paths.after.delete until node.nil_argument_paths.after.terminal?
               return [] unless node.callee&.kind == :native_def
 
-              nilable = positional_types.each_index.select { positional_types[it]&.end_with?("?") }
+              nilable = positional_types.each_index.select do |index|
+                positional_types[index] && AST::TypeName.nilable?(positional_types[index])
+              end
               selected = []
               (1..nilable.size).flat_map { nilable.combination(it).to_a }.each do |nil_arguments|
                 types = positional_types.dup
@@ -1717,11 +1716,12 @@ module BareRuby
             def infer_embedded_statements(embedded)
               type = infer_statements(embedded.body)
               embedded.type = type
-              value_type = type&.end_with?("?") ? non_nil_type(type) : type
+              nilable = type && AST::TypeName.nilable?(type)
+              value_type = nilable ? non_nil_type(type) : type
               string = value_type && [value_type, *ancestors(class_of(value_type))].include?(:String)
               rows = lookup_method(value_type, :to_s) if value_type && !string
               embedded.callee, parameters = resolve_call(value_type, rows, [], nil)
-              nil_rows = lookup_method(:nil, :to_s) if type&.end_with?("?")
+              nil_rows = lookup_method(:nil, :to_s) if nilable
               embedded.nil_callee, nil_parameters = resolve_call(:nil, nil_rows, [], nil)
               @mismatched_callees << [embedded, :callee] if embedded.callee && !parameters
               @mismatched_callees << [embedded, :nil_callee] if embedded.nil_callee && !nil_parameters
@@ -1733,7 +1733,7 @@ module BareRuby
                 embedded.failure_class = (failure_class(rows, embedded.callee, parameters) unless string)
                 failures << embedded.failure_class
               end
-              if type&.end_with?("?")
+              if nilable
                 embedded.nil_failure_class = failure_class(nil_rows, embedded.nil_callee, nil_parameters)
                 failures << embedded.nil_failure_class
               end
@@ -1752,11 +1752,12 @@ module BareRuby
               accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
               raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: yield_node)
               accepted.each { propagate_transfers(yield_node, it) }
+              block_type = @block_types[method_definition]
               failures = [(:ArgumentError if accepted.size < members.size)]
-              failures << :LocalJumpError if @block_types[method_definition]&.end_with?("?")
+              failures << :LocalJumpError if block_type && AST::TypeName.nilable?(block_type)
               raise_failures(failures.compact, source: yield_node) if accepted.any?
               return :never if @block_keys.fetch(method_definition, []).empty?
-              return unless proc_type?(@block_types[method_definition])
+              return unless proc_type?(block_type)
 
               # A yield has no way to pass a block.
               record_invocation(members, arguments, :nil)
@@ -2014,7 +2015,7 @@ module BareRuby
 
               elements = []
               types.each do |type_name|
-                value_type = type_name.end_with?("?") ? non_nil_type(type_name) : type_name
+                value_type = AST::TypeName.nilable?(type_name) ? non_nil_type(type_name) : type_name
                 next elements << proc_origins(value_type) if proc_type?(value_type)
                 next elements << [:Array, array_numbers(value_type)] if array_type?(value_type)
                 next elements << value_type unless class_of(value_type) == :Integer
@@ -2202,7 +2203,8 @@ module BareRuby
                 pairs = (self_declared ? [[self_type, self_declared]] : []) + argument_types.zip(declared)
                 row_grades = []
                 pairs.each do |actual_type, expected|
-                  actual = actual_type&.end_with?("?") ? non_nil_type(actual_type) : actual_type
+                  nilable = actual_type && AST::TypeName.nilable?(actual_type)
+                  actual = nilable ? non_nil_type(actual_type) : actual_type
                   integers = class_of(actual) == :Integer && class_of(expected) == :Integer && actual[0] == expected[0]
                   widening = (expected[/\d+/].to_i - actual[/\d+/].to_i if integers)
                   distance = ancestors(class_of(actual)).index(expected)
@@ -2235,14 +2237,14 @@ module BareRuby
               case type_name
               in nil then nil
               in :nil then :never
-              else type_name.to_s.delete_suffix("?").to_sym
+              else AST::TypeName.non_nil(type_name)
               end
             end
 
             def falsy_type(type_name)
               case type_name
               in nil | :nil | :Bool | :Bool? then type_name
-              else type_name.end_with?("?") ? :nil : :never
+              else AST::TypeName.nilable?(type_name) ? :nil : :never
               end
             end
 
@@ -2252,7 +2254,7 @@ module BareRuby
               return other if type_name.nil? || type_name == :never
               return type_name if other.nil? || other == :never || type_name == other
 
-              left, right = [type_name, other].map { it.to_s.delete_suffix("?").to_sym }
+              left, right = [type_name, other].map { AST::TypeName.non_nil(it) }
               upper =
                 if left == :nil || left == right then right
                 elsif right == :nil then left
@@ -2268,9 +2270,9 @@ module BareRuby
                   chain[[chain.index(left), chain.index(right)].max] if chain
                 end
               raise Compiler::Error, "no least upper bound of #{type_name} and #{other}" unless upper
-              return upper unless [type_name, other].any? { it == :nil || it.end_with?("?") }
+              return upper unless [type_name, other].any? { it == :nil || AST::TypeName.nilable?(it) }
 
-              :"#{upper}?"
+              AST::TypeName.nilable(upper)
             end
 
             def widen(variable_definition, type_name)

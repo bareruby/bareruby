@@ -98,15 +98,16 @@ module BareRuby
                 case definition_node
                 in AST::SingletonClassNode
                   opened = singleton_class_name(definition_node)
-                  body_self = :"#<Class:#{opened}>"
+                  body_self = AST::TypeName.singleton_of(opened)
                   @definitions[body_self] ||= { kind: :singleton_class, includes: [], methods: {}, constants: {} }
                   @body_self_classes << body_self unless @body_self_classes.include?(body_self)
                   opened
                 else class_name(definition_node)
                 end
-              definition_node.body_scope.variables.after.type = :"#<Class:#{owner}>"
+              scope = definition_node.body.after
+              scope.variables.after.type = AST::TypeName.singleton_of(owner)
               @lexical_classes.push(owner)
-              collect_statements(definition_node.body.after)
+              collect_statements(scope)
               @lexical_classes.pop
               nil
             end
@@ -128,7 +129,7 @@ module BareRuby
                 in AST::LocalVariableReadNode then @lexical_classes.last
                 else lookup_constant(expression, @lexical_classes)
                 end
-              :"#<Class:#{owner}>"
+              AST::TypeName.singleton_of(owner)
             end
 
             def method_definition_target(method_definition)
@@ -140,7 +141,7 @@ module BareRuby
                 in AST::LocalVariableReadNode then @lexical_classes.last
                 else lookup_constant(receiver, @lexical_classes)
                 end
-              :"#<Class:#{owner}>"
+              AST::TypeName.singleton_of(owner)
             end
 
             def register_method(owner, method_definition)
@@ -152,7 +153,7 @@ module BareRuby
             end
 
             def register_include(owner, call)
-              includes = @definitions[call.name == :extend ? :"#<Class:#{owner}>" : owner][:includes]
+              includes = @definitions[call.name == :extend ? AST::TypeName.singleton_of(owner) : owner][:includes]
               argument = call.arguments.before
               until argument.terminal?
                 name = lookup_constant(argument.value.after, @lexical_classes)
@@ -229,7 +230,7 @@ module BareRuby
             def add_class(name, kind, owner)
               full_name = owner == :Object ? name : :"#{owner}::#{name}"
               (@definitions[full_name] ||= { includes: [], methods: {}, constants: {} })[:kind] = kind
-              singleton = :"#<Class:#{full_name}>"
+              singleton = AST::TypeName.singleton_of(full_name)
               @definitions[singleton] ||= { kind: :singleton_class, includes: [], methods: {}, constants: {} }
               (@definitions[owner] ||= { includes: [], methods: {}, constants: {} })[:constants][name] = full_name
               full_name
@@ -244,24 +245,24 @@ module BareRuby
                   in [:class, :BasicObject] then :Class
                   in [:class, _]
                     entry[:includes].unshift(:Object) unless @definitions.dig(entry[:includes].first, :kind) == :class
-                    :"#<Class:#{entry[:includes].first}>"
+                    AST::TypeName.singleton_of(entry[:includes].first)
                   else next
                   end
-                @definitions[:"#<Class:#{name}>"][:includes].unshift(singleton_parent)
+                @definitions[AST::TypeName.singleton_of(name)][:includes].unshift(singleton_parent)
               end
               nil
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop links each body self and the singleton classes above it
+            # rubocop:disable-next Metrics/MethodLength -- one loop links each body self and the singleton classes above it
             def link_body_self_parents
               pending = @body_self_classes.dup
               until pending.empty?
                 body_self = pending.shift
-                opened = body_self.to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+                opened = AST::TypeName.class_of_singleton(body_self)
                 parent = @definitions.dig(opened, :includes, 0)
                 next unless parent
 
-                parent_singleton = :"#<Class:#{parent}>"
+                parent_singleton = AST::TypeName.singleton_of(parent)
                 includes = @definitions[body_self][:includes]
                 next if includes.first == parent_singleton
 
