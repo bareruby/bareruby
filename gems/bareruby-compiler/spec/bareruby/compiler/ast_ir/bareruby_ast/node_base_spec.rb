@@ -49,6 +49,43 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     it { is_expected.to be(false) }
   end
 
+  describe "#each_descendant" do
+    subject(:returned) { parent.each_descendant(&block) }
+
+    let(:other_terminal_node) { BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode.new(parent, :value) }
+    let(:child_terminal_node) { BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode.new(first_node, :body) }
+
+    before do
+      parent.sub_code_blocks[:value] = other_terminal_node
+      first_node.sub_code_blocks[:body] = child_terminal_node
+      [first_node, second_node].each { terminal_node.insert_before(it) }
+      child_terminal_node.insert_before(third_node)
+      other_terminal_node.insert_before(new_node)
+    end
+
+    context "without a block" do
+      let(:block) { nil }
+
+      it { is_expected.to be_an(Enumerator) }
+      it { expect(returned.to_a).to match([first_node, third_node, second_node, new_node]) }
+    end
+
+    context "with a block" do
+      let(:block) { :itself.to_proc }
+
+      it { is_expected.to equal(parent) }
+    end
+
+    context "when the block detaches the node" do
+      let(:visited) { [] }
+      let(:block) { ->(node) { visited << node.detach } }
+
+      before { returned }
+
+      it { expect(visited).to match([first_node, third_node, second_node, new_node]) }
+    end
+  end
+
   describe "#insert_after" do
     context "when the receiver is the terminal node of an empty sub code block" do
       before { terminal_node.insert_after(new_node) }
