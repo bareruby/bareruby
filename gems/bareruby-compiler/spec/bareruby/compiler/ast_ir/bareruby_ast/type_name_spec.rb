@@ -122,4 +122,14 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TypeName do
       it { is_expected.to match([false, false, false]) }
     end
   end
+
+  describe ".element" do
+    subject { types.map { described_class.element(it) } }
+
+    context "with the names of an array type, an array type that includes nil, and an array type of arrays" do
+      let(:types) { [:"Array[Int32?]", :"Array[Int32?]?", :"Array[Array[Float]]"] }
+
+      it { is_expected.to match(%i[Int32? Int32? Array[Float]]) }
+    end
+  end
 end
