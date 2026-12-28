@@ -266,6 +266,30 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { is_expected.to eq("1\n2\n3\n") }
     end
 
+    context "with a method that raises after it stored a lambda" do
+      let(:program_text) { <<~RUBY }
+        $top = nil
+        def add(n)
+          return nil if n == 0
+          add(n - 1)
+          node = Node.new(n)
+          button = Button.new(n, $top)
+          button.action = ->(x) { node.value + x }
+          $top = button
+          raise("x") if n == 3
+          nil
+        end
+        begin
+          add(3)
+        rescue RuntimeError
+          show(0)
+        end
+        show_actions($top)
+      RUBY
+
+      it { is_expected.to eq("0\n4\n3\n2\n") }
+    end
+
     context "with an exception that keeps a lambda" do
       let(:program_text) { <<~RUBY }
         class ActionError < StandardError

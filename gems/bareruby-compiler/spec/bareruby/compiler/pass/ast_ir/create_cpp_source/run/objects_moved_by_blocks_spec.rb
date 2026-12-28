@@ -268,5 +268,29 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("1\n2\n3\n") }
     end
+
+    context "with a block that raises after it added an object to a list" do
+      let(:program_text) { <<~RUBY }
+        def each_number(holder, &block)
+          i = 0
+          while i < 5
+            yield holder, i
+            i += 1
+          end
+        end
+        holder = Node.new(9)
+        begin
+          each_number(holder) do |node, i|
+            node.rest = Node.new(i, node.rest)
+            raise("x") if i == 2
+          end
+        rescue RuntimeError
+          show(5)
+        end
+        show_list(holder)
+      RUBY
+
+      it { is_expected.to eq("5\n9\n2\n1\n0\n") }
+    end
   end
 end
