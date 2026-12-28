@@ -7523,5 +7523,54 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
         expect(populated_blocks(integer_node2)).to be_empty
       end
     end
+
+    context "with parenthesized statements as the receiver of a call" do
+      let(:source) { "(1; 2).m" }
+      let(:receiver_nodes) { children(statements.fetch(0), :receiver) }
+      let(:body_nodes) { children(receiver_nodes.fetch(0), :body) }
+
+      it { expect(receiver_nodes.map { it[:kind] }).to match([:statements]) }
+      it { expect(body_nodes.map { it[:fields].fetch(:value) }).to match([1, 2]) }
+    end
+
+    context "with begin with two statements as the receiver of a call" do
+      let(:source) { "begin; 1; 2; end.m" }
+      let(:receiver_nodes) { children(statements.fetch(0), :receiver) }
+      let(:body_nodes) { children(receiver_nodes.fetch(0), :body) }
+
+      it { expect(receiver_nodes.map { it[:kind] }).to match([:statements]) }
+      it { expect(body_nodes.map { it[:fields].fetch(:value) }).to match([1, 2]) }
+    end
+
+    context "with one parenthesized statement as the receiver of a call" do
+      let(:source) { "(1).m" }
+      let(:receiver_nodes) { children(statements.fetch(0), :receiver) }
+
+      it { expect(receiver_nodes.map { it[:kind] }).to match([:integer]) }
+    end
+
+    context "with empty parentheses as the receiver of a call" do
+      let(:source) { "().m" }
+      let(:receiver_nodes) { children(statements.fetch(0), :receiver) }
+
+      it { expect(receiver_nodes.map { it[:kind] }).to match([:statements]) }
+      it { expect(children(receiver_nodes.fetch(0), :body)).to be_empty }
+    end
+
+    context "with parenthesized statements as the receiver of an assignment to an attribute" do
+      let(:source) { "(1; 2).m = 3" }
+      let(:target_node) { children(statements.fetch(0), :target).fetch(0) }
+      let(:receiver_nodes) { children(target_node, :receiver) }
+
+      it { expect(receiver_nodes.map { it[:kind] }).to match([:statements]) }
+    end
+
+    context "with parenthesized statements as the receiver of an assignment to an index" do
+      let(:source) { "(1; 2)[0] = 3" }
+      let(:target_node) { children(statements.fetch(0), :target).fetch(0) }
+      let(:receiver_nodes) { children(target_node, :receiver) }
+
+      it { expect(receiver_nodes.map { it[:kind] }).to match([:statements]) }
+    end
   end
 end

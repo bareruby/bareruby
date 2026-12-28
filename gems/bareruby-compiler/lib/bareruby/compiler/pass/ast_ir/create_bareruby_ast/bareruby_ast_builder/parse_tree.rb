@@ -394,7 +394,7 @@ module BareRuby
                   block_parameter if name == :block_given? && receiver.nil? && in_method
                   call = Compiler::ASTIR::BareRubyAST::CallNode.new(span:, name:, safe_navigation:, forwarding:,
                                                                     attribute_write: false)
-                  statements(receiver).each { call.receiver.insert_before(it) }
+                  receiver_statements(receiver).each { call.receiver.insert_before(it) }
                   arguments(arguments).each { call.arguments.insert_before(it) }
                   statements(block).each { call.block.insert_before(it) }
                   call.block.insert_before(node(arguments.arguments.last)) if forwarding
@@ -502,6 +502,17 @@ module BareRuby
                 end
               end
 
+              # Not used for the target of a compound assignment, because desugaring moves that receiver to the value of
+              # a temporary variable, which already runs every statement.
+              def receiver_statements(prism_receiver)
+                nodes = statements(prism_receiver)
+                return nodes if prism_receiver.nil? || nodes.one?
+
+                statements_node = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span: span(prism_receiver.location))
+                nodes.each { statements_node.body.insert_before(it) }
+                [statements_node]
+              end
+
               def arguments(prism_arguments)
                 argument_nodes = []
                 prism_arguments&.arguments&.each do |prism_argument|
@@ -585,7 +596,7 @@ module BareRuby
                 in Prism::CallNode[name: :[]=, receiver:, arguments: Prism::ArgumentsNode[arguments: [*indexes, _]]]
                   span = span(receiver.location.join(prism_node.closing_loc))
                   index = Compiler::ASTIR::BareRubyAST::IndexTargetNode.new(span:)
-                  statements(receiver).each { index.receiver.insert_before(it) }
+                  receiver_statements(receiver).each { index.receiver.insert_before(it) }
                   indexes.each do |prism_index|
                     argument_span = span(prism_index.location)
                     argument = Compiler::ASTIR::BareRubyAST::ArgumentNode.new(span: argument_span, name: nil)
@@ -598,7 +609,7 @@ module BareRuby
                   safe_navigation = prism_node.safe_navigation?
                   name = name.to_s.delete_suffix("=").to_sym
                   call = Compiler::ASTIR::BareRubyAST::AttributeTargetNode.new(span:, name:, safe_navigation:)
-                  statements(receiver).each { call.receiver.insert_before(it) }
+                  receiver_statements(receiver).each { call.receiver.insert_before(it) }
                   call
                 in Prism::CallOperatorWriteNode | Prism::CallOrWriteNode | Prism::CallAndWriteNode
                   span = span(prism_node.receiver.location.join(prism_node.message_loc))
