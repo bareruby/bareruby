@@ -7,6 +7,8 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class SubCodeBlockTerminalNode < NodeBase
+          include Enumerable
+
           attr_accessor :reachable, :restores_stack_position, :keeps_exception_region
 
           def initialize(parent, sub_code_block_name)
@@ -21,6 +23,19 @@ module BareRuby
           end
 
           def terminal? = true
+
+          # The next node is read first because the block may detach or replace the node that it takes.
+          def each(&)
+            return to_enum(:each) unless block_given?
+
+            node = after
+            until node.terminal?
+              following = node.after
+              yield node
+              node = following
+            end
+            self
+          end
 
           private
 

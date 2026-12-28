@@ -28,4 +28,63 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode 
 
     it { is_expected.to be(true) }
   end
+
+  describe "#each" do
+    subject(:returned) { terminal_node.each(&block) }
+
+    let(:terminal_node) { described_class.new(parent, :body) }
+    let(:first_node) { BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase.new(span:) }
+    let(:second_node) { BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase.new(span:) }
+
+    before { [first_node, second_node].each { terminal_node.insert_before(it) } }
+
+    context "with a block" do
+      let(:block) { :itself.to_proc }
+
+      it { is_expected.to equal(terminal_node) }
+    end
+
+    context "without a block" do
+      let(:block) { nil }
+
+      it { is_expected.to be_an(Enumerator) }
+      it { expect(returned.to_a).to match([first_node, second_node]) }
+    end
+  end
+
+  describe "#map" do
+    subject { terminal_node.map(&block) }
+
+    let(:terminal_node) { described_class.new(parent, :body) }
+    let(:first_node) { BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase.new(span:) }
+    let(:second_node) { BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase.new(span:) }
+    let(:nodes) { [first_node, second_node] }
+
+    before { nodes.each { terminal_node.insert_before(it) } }
+
+    context "with two nodes" do
+      let(:block) { :itself.to_proc }
+
+      it { is_expected.to match([first_node, second_node]) }
+    end
+
+    context "without nodes" do
+      let(:nodes) { [] }
+      let(:block) { :itself.to_proc }
+
+      it { is_expected.to be_empty }
+    end
+
+    context "when the block detaches the node" do
+      let(:block) { :detach.to_proc }
+
+      it { is_expected.to match([first_node, second_node]) }
+    end
+
+    context "when the block replaces the node" do
+      let(:block) { ->(node) { node.replace(BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase.new(span:)) } }
+
+      it { is_expected.to match([first_node, second_node]) }
+    end
+  end
 end
