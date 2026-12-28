@@ -181,8 +181,7 @@ module BareRuby
               return last_value(target.receiver) unless target.receiver.after.terminal?
               return [OBJECT] if target.qualified
 
-              definition = target.parent
-              definition = definition.parent until definition.nil? || CLASS_DEFINITIONS.any? { definition.is_a?(it) }
+              definition = target.each_ancestor.find { |ancestor| CLASS_DEFINITIONS.any? { ancestor.is_a?(it) } }
               [definition ? definition.body.after.variables.after.type : OBJECT]
             end
 
@@ -225,10 +224,7 @@ module BareRuby
               [@referred, *@contents.values].sum { |table| table.each_value.sum(&:size) }
             end
 
-            def enclosing_method(node)
-              node = node.parent until node.is_a?(AST::MethodDefinitionNode)
-              node
-            end
+            def enclosing_method(node) = node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
 
             def refer(holder, objects)
               return if holder.is_a?(AST::VariableDefinitionNode) && value_type?(holder.type)

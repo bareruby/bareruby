@@ -32,7 +32,7 @@ module BareRuby
             end
 
             def leaves_block?(jump)
-              frame = frame(jump.parent)
+              frame = frame(jump)
               return jump.target.equal?(frame) && taken_by_call?(frame) if broken?(jump)
 
               frame.is_a?(AST::BlockNode) && !jump.target.equal?(frame)
@@ -82,20 +82,11 @@ module BareRuby
               variable
             end
 
-            def scope(node)
-              node = node.parent until node.is_a?(AST::ScopeNode)
-              node
-            end
+            def scope(call) = call.each_ancestor.find { it.is_a?(AST::ScopeNode) }
 
-            def program(node)
-              node = node.parent until node.is_a?(AST::ProgramNode)
-              node
-            end
+            def program(jump) = jump.each_ancestor.find { it.is_a?(AST::ProgramNode) }
 
-            def frame(node)
-              node = node.parent until node.nil? || FRAMES.any? { node.is_a?(it) }
-              node
-            end
+            def frame(jump) = jump.each_ancestor.find { |ancestor| FRAMES.any? { ancestor.is_a?(it) } }
           end
         end
       end

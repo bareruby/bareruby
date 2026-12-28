@@ -216,15 +216,11 @@ module BareRuby
             end
 
             # The method, the block, or the lambda around the node.
+            # The flows ask for the definition of every source again and again, and each_ancestor.find would make an
+            # Enumerator each time.
             def definition(node)
-              node = node.parent
-              node = node.parent until node.nil? || node.is_a?(AST::MethodDefinitionNode) || literal?(node)
-              node
-            end
-
-            def inside?(node, ancestor)
-              node = node.parent until node.nil? || node.equal?(ancestor)
-              !node.nil?
+              node.each_ancestor { return it if it.is_a?(AST::MethodDefinitionNode) || literal?(it) }
+              nil
             end
 
             # A literal is a value itself, so its scope stands for the value that its body gives.
@@ -429,7 +425,7 @@ module BareRuby
               return stored unless literal?(definition)
 
               stores, kept = stored.partition { |keeper, _| outside?(keeper, definition) }
-              escapes = reached.keys.reject { inside?(it, definition) }
+              escapes = reached.keys.reject { it.inside?(definition) }
               add_escapes(definition, escapes, stores)
               kept << [CLOSURE, []] unless escapes.empty? && stores.empty?
               kept.to_h.compare_by_identity
@@ -441,7 +437,7 @@ module BareRuby
             end
 
             def outside?(keeper, definition)
-              !keeper.equal?(@root) && !keeper.equal?(CLOSURE) && !inside?(keeper, definition)
+              !keeper.equal?(@root) && !keeper.equal?(CLOSURE) && !keeper.inside?(definition)
             end
 
             # Something uses the value of a block or a lambda when it uses the value of a node that calls it.
@@ -615,7 +611,7 @@ module BareRuby
               @reads.fetch(clause.variable, []).each do |read|
                 next unless followed?(read, clause)
 
-                line = inside?(read, clause) ? exporting_line(read, clause) : read.span.start_line
+                line = read.inside?(clause) ? exporting_line(read, clause) : read.span.start_line
                 fail_export(clause, line) if line
               end
             end
@@ -639,18 +635,18 @@ module BareRuby
               outer = read.variable.parent
               return false if !outer.is_a?(AST::RescueNode) || outer.equal?(clause)
 
-              inside?(clause, outer) && ObjectReferences.reference?(read.type) && runs_after?(read, clause)
+              clause.inside?(outer) && ObjectReferences.reference?(read.type) && runs_after?(read, clause)
             end
 
             def in_ensure_clause?(node, begin_node)
-              node = node.parent until node.nil? || node.parent.equal?(begin_node)
-              !node.nil? && node.sub_code_block_name == :ensure_clause
+              child = [node, *node.each_ancestor].find { it.parent.equal?(begin_node) }
+              child&.sub_code_block_name == :ensure_clause
             end
 
             # A variable keeps its value from the round before unless the round assigns it first.
             def reads_earlier_round?(read, clause)
               repeating_nodes(clause).any? do |node|
-                inside?(read, node) && !inside?(read.variable, node) && !assigned_before?(read, node)
+                read.inside?(node) && !read.variable.inside?(node) && !assigned_before?(read, node)
               end
             end
 
@@ -695,7 +691,7 @@ module BareRuby
             def exporting_flows(read, clause)
               flows = [flow([read], [], [], clause)]
               literal = definition(read)
-              while inside?(literal, clause)
+              while literal&.inside?(clause)
                 called = flows.last.fetch(1).key?(result(literal))
                 flows << (called ? flow([literal], [], [], clause) : closure_flow(literal, clause))
                 literal = definition(literal)
@@ -720,7 +716,7 @@ module BareRuby
             end
 
             def uses_later?(node, clause)
-              return reads_earlier_exception?(node, clause) if inside?(node, clause)
+              return reads_earlier_exception?(node, clause) if node.inside?(clause)
               return false if PASSING_NODES.include?(node.class)
 
               !node.is_a?(AST::VariableDefinitionNode) && followed?(node, clause)
@@ -730,7 +726,7 @@ module BareRuby
               case node
               when AST::RaiseExceptionNode, AST::RescueNode then false
               when AST::LocalVariableReadNode
-                inside?(node, clause) ||
+                node.inside?(clause) ||
                   (ObjectReferences.reference?(node.type) && runs_after?(node, clause) &&
                    !reads_other_exception?(node, clause))
               else true
@@ -745,11 +741,11 @@ module BareRuby
 
             # Two rescue clauses can take their exceptions in one variable.
             def reads_other_exception?(read, clause)
-              @clauses.fetch(read.variable, []).any? { inside?(read, it) && !inside?(clause, it) }
+              @clauses.fetch(read.variable, []).any? { read.inside?(it) && !clause.inside?(it) }
             end
 
             def runs_after?(node, clause)
-              reads_earlier_round?(node, clause) || (follows?(node, clause) && !inside?(node, clause.parent))
+              reads_earlier_round?(node, clause) || (follows?(node, clause) && !node.inside?(clause.parent))
             end
 
             def follows?(node, clause) = @order.fetch(node) > @order.fetch(clause)
@@ -1416,10 +1412,7 @@ module BareRuby
 
             def receives?(call) = methods_called(call).any? { @moved.key?(it) }
 
-            def enclosing_method(node)
-              node = node.parent until node.nil? || node.is_a?(AST::MethodDefinitionNode)
-              node
-            end
+            def enclosing_method(node) = node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
 
             def region_flow(call, parameter) = kept_flow(call, { @takers.fetch(parameter) => @kept.fetch(parameter) })
 
@@ -1626,7 +1619,7 @@ module BareRuby
 
               flow = region_flow(call, parameter)
               regions.each do |region|
-                loops = @keepers.enclosing_loops(call).reject { inside?(region, it) }
+                loops = @keepers.enclosing_loops(call).reject { region.inside?(it) }
                 loops.each { ((@strings[it] ||= {}.compare_by_identity)[region] ||= []) << flow }
               end
             end

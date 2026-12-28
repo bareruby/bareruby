@@ -49,7 +49,7 @@ module BareRuby
             private
 
             def read?(steps, variable)
-              return in_scope?(steps, variable) if @captured.key?(variable) || !inside?(variable)
+              return in_scope?(steps, variable) if @captured.key?(variable) || !variable.inside?(@frame)
 
               visited = {}
               until steps.empty?
@@ -70,12 +70,6 @@ module BareRuby
             def in_scope?(steps, variable)
               scope = @scopes[variable]
               scope.nil? || steps.any? { scope.cover?(it) }
-            end
-
-            def inside?(variable)
-              node = variable
-              node = node.parent until node.nil? || node.equal?(@frame)
-              !node.nil?
             end
 
             def steps_after(run, start)

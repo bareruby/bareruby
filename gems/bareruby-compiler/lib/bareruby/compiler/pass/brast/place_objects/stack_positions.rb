@@ -71,11 +71,7 @@ module BareRuby
 
             # An ensure clause that jumps out of its begin ends the exception. A rescue clause has its own copies of it.
             def cancels?(begin_node, ensures = begin_node.ensure_clause)
-              nodes_under(ensures).any? { JUMPS.include?(it.class) && !inside?(it.target, begin_node) }
-            end
-
-            def nodes_under(terminal)
-              terminal.flat_map { [it, *it.sub_code_blocks.values.flat_map { |inner| nodes_under(inner) }] }
+              ensures.each_descendant.any? { JUMPS.include?(it.class) && !it.target&.inside?(begin_node) }
             end
 
             def sized_regions(node)
@@ -101,16 +97,11 @@ module BareRuby
               loops.flat_map { |node| [node.statements, *regions_inside(node).map { chain_of(it) }] }
             end
 
-            def regions_inside(loop_node) = moved_regions(loop_node).select { inside?(it, loop_node) }
+            def regions_inside(loop_node) = moved_regions(loop_node).select { it.inside?(loop_node) }
 
-            def regions_outside(loop_node) = moved_regions(loop_node).reject { inside?(it, loop_node) }
+            def regions_outside(loop_node) = moved_regions(loop_node).reject { it.inside?(loop_node) }
 
             def moved_regions(loop_node) = loop_node.moved_regions.map(&:region)
-
-            def inside?(node, ancestor)
-              node = node.parent until node.nil? || node.equal?(ancestor)
-              !node.nil?
-            end
 
             def chain_of(node) = node.parent.sub_code_blocks.fetch(node.sub_code_block_name)
 
