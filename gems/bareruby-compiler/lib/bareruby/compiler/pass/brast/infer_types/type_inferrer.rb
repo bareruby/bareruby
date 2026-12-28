@@ -161,7 +161,7 @@ module BareRuby
               end
               variables = nodes.grep(AST::RescueNode).filter_map(&:variable).uniq
               variables.each do |variable|
-                references = nodes.select { |node| node.deconstruct_keys(nil).values.any? { it.equal?(variable) } }
+                references = nodes.select { |node| node.references.any? { it.equal?(variable) } }
                 clauses = {}.compare_by_identity
                 outside = []
                 references.each do |reference|
