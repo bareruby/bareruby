@@ -59,6 +59,9 @@ module BareRuby
 
             def holder?(type) = !type.nil? && @holders.include?(non_nil_type(type))
 
+            # A move follows a Proc to one of these environments.
+            def movable_environments = @environments.select { movable?(environment_type(it)) }
+
             def arrays?
               types = @nodes.filter_map { it.type if it.respond_to?(:type) }.uniq
               types.any? { array?(it) && movable?(it) }
@@ -130,7 +133,9 @@ module BareRuby
             def environment_members(environment)
               type = environment_type(environment)
               variables = environment.variables.select { it.sub_code_block_name == :variables && it.type }
-              variables.to_h { [[type, it], it.type] }
+              members = variables.to_h { [[type, it], it.type] }
+              members[[type, :outer]] = environment_type(environment.outer) if environment.outer
+              members
             end
 
             def self_type(node)
@@ -156,6 +161,7 @@ module BareRuby
 
             def part_types(type)
               return [element_type(type)] if array?(type)
+              return @environments.map { environment_type(it) } if proc?(type)
 
               range?(type) ? end_types(type) : []
             end

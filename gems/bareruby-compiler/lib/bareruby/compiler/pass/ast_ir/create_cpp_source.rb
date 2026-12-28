@@ -87,8 +87,10 @@ module BareRuby
           end
 
           def moving_header(object_moves, raising)
-            parts = object_moves.holders.any? ? MOVING_HOLDERS : { holders: "", detaching: "" }
-            format(MOVING_HEADER, raising:, **parts)
+            holders = object_moves.holders.any? ? MOVING_HOLDERS : { holders: "", detaching: "" }
+            blocks = { include: "", blocks: "", environments: "" }
+            blocks = MOVING_BLOCKS if object_moves.movable_environments.any?
+            format(MOVING_HEADER, raising:, **holders, **blocks)
           end
 
           def objects_headers(writer, native_headers)

@@ -60,6 +60,8 @@ module BareRuby
 
             def movable_arrays? = @types.arrays?
 
+            def movable_environments = @types.movable_environments
+
             def moves(owner) = chain(owner.moved_regions)
 
             # The loops and the begins move objects at the end of a run, before their code runs again.

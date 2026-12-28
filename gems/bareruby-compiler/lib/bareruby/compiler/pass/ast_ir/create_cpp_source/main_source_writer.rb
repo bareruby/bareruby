@@ -387,7 +387,7 @@ module BareRuby
               lines = [*struct_lines, *storage_lines, *jump_value_lines_of_program, *visit_lines]
               lines.concat(callable_lines(failures, functions, blocks))
               qualify_storages
-              ["namespace BareRuby::aot {", *lines, "}", *holder_lines]
+              ["namespace BareRuby::aot {", *lines, "}", *holder_lines, *block_visit_lines]
             end
 
             # A jump waits for its target here, and only one jump waits at a time.
@@ -406,6 +406,24 @@ module BareRuby
                 "void #{step}_holders() { #{types.map { "#{step}<#{it}>();" }.join(" ")} }"
               end
               ["namespace BareRuby::moving {", *steps, "}"]
+            end
+
+            # The number of its literal tells the environment that a Proc refers to.
+            def block_visit_lines
+              environments = @object_moves.movable_environments
+              return [] if environments.empty?
+
+              cases = environments.flat_map { block_visit_cases(it) }
+              ["namespace BareRuby::moving {", "void visit(Proc& block) {", "  switch (block.literal) {", *cases, "  }",
+               "}", "}"]
+            end
+
+            def block_visit_cases(environment)
+              numbers = @literals.select { |literal, _number| literal.environment.equal?(environment) }.values
+              return [] if numbers.empty?
+
+              type = struct_type(environment_type(environment))
+              [*numbers.map { "    case #{it}:" }, "      return visit_environment<#{type}>(block);"]
             end
 
             # A move follows the references in every object that it reaches.
@@ -464,10 +482,13 @@ module BareRuby
 
             def environment_members(environment)
               keys = environment_keys(environment).select { @members.key?(it) && !region?(it) }
-              keys.map { [@members.fetch(it), key_type(it)] }
+              members = keys.map { [@members.fetch(it), key_type(it)] }
+              environment.outer ? [*members, ["outer", environment_type(environment.outer)]] : members
             end
 
-            def visited?(type) = !valueless?(type) && instance?(type) && @object_moves.movable?(type)
+            def visited?(type)
+              !valueless?(type) && (instance?(type) || proc?(type)) && @object_moves.movable?(type)
+            end
 
             def callable_lines(failures, functions, blocks)
               declarations = [*failures.map { failure_declaration(it) }, *functions.map { function_declaration(it) },
@@ -1258,11 +1279,7 @@ module BareRuby
             def destination_codes(destination)
               return ["&::BareRuby::aot::#{@stored_root}"] if destination.is_a?(Compiler::ASTIR::BareRubyAST::RootNode)
 
-              # The variables in the environment of a block have no function that visits them.
-              case destination.type
-              in type if visited?(type) then [@names.fetch(destination)]
-              in type unless proc?(type) then []
-              end
+              visited?(destination.type) ? [@names.fetch(destination)] : []
             end
 
             # An exception that leaves the lines of the block first moves the objects that the owner still keeps. The
