@@ -29,10 +29,14 @@ module BareRuby
               raised.partition { it.exception_class != :current }.flatten
             end
 
-            # A block that is written in place of a call is the source of all jumps in it to the same target.
+            # A block that is written in place of a call is the source of all jumps in it to the same target. A jump
+            # that goes on from a call is not a node, so the search for the source starts from the parent of the jump.
             def crossed_by(jump)
               kind = JUMPS.fetch(jump.class) { jump.kind }
-              @clauses.find { it.kind == kind && same_target?(it, jump) && inside?(jump, it.source) }
+              @clauses.find do |clause|
+                clause.kind == kind && same_target?(clause, jump) &&
+                  (clause.source.equal?(jump) || jump.parent.inside?(clause.source))
+              end
             end
 
             def add_exit(clause, label, jump, destination)
@@ -46,11 +50,6 @@ module BareRuby
             def same_target?(clause, jump)
               target = jump.target
               clause.target.equal?(target) || (clause.target.nil? && target.is_a?(AST::ProgramNode))
-            end
-
-            def inside?(node, ancestor)
-              node = node.parent until node.nil? || node.equal?(ancestor)
-              !node.nil?
             end
 
             def inside_chain?(node, chain_name)

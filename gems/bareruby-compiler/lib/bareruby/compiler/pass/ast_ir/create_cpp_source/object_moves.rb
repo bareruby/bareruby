@@ -101,8 +101,8 @@ module BareRuby
 
             # The code around the string runs again while the function still has the bytes that it made before.
             def made_again?(node)
-              node = node.parent until node.nil? || run_again?(node) || FRAMES.any? { node.is_a?(it) }
-              !node.nil? && run_again?(node)
+              around = node.each_ancestor.find { |found| run_again?(found) || FRAMES.any? { found.is_a?(it) } }
+              !around.nil? && run_again?(around)
             end
 
             # The nodes in a method, a loop or a begin that put the bytes of the strings that it moves into a room.
@@ -193,9 +193,7 @@ module BareRuby
             end
 
             def frame(node)
-              node = node.parent
-              node = node.parent until node.nil? || FRAMES.any? { node.is_a?(it) }
-              node
+              node.each_ancestor.find { |ancestor| FRAMES.any? { ancestor.is_a?(it) } }
             end
 
             def descendants(node)

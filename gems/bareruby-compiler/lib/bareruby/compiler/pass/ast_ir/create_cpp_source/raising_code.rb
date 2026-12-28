@@ -24,7 +24,7 @@ module BareRuby
             private
 
             def find_definitions(root)
-              natives, written = descendants(root).select { frame?(it) }.partition { native?(it) }
+              natives, written = root.each_descendant.select { frame?(it) }.partition { native?(it) }
               [*natives.select { it.raises.any? }, *@failures].each { @definitions[it] = true }
               find_raising(written.map { [it, nodes_in_frame(it)] })
             end
@@ -57,12 +57,9 @@ module BareRuby
             def failures_of(node) = node.sub_code_blocks[:failures].to_a
 
             def nodes_in_frame(node)
-              children(node).flat_map { frame?(it) ? [] : [it, *nodes_in_frame(it)] }
+              children = node.sub_code_blocks.each_value.flat_map(&:to_a)
+              children.flat_map { frame?(it) ? [] : [it, *nodes_in_frame(it)] }
             end
-
-            def descendants(node) = children(node).flat_map { [it, *descendants(it)] }
-
-            def children(node) = node.sub_code_blocks.each_value.flat_map(&:to_a)
           end
         end
       end

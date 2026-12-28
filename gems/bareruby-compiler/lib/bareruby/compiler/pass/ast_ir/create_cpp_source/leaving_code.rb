@@ -201,9 +201,7 @@ module BareRuby
             def frame(node) = enclosing(node, FRAMES)
 
             def enclosing(node, classes)
-              node = node.parent
-              node = node.parent until node.nil? || classes.any? { node.is_a?(it) }
-              node
+              node.each_ancestor.find { |ancestor| classes.any? { ancestor.is_a?(it) } }
             end
 
             def descendants(node)

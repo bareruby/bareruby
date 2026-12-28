@@ -153,8 +153,8 @@ module BareRuby
             end
 
             def block_type(node)
-              node = node.parent until node.nil? || node.is_a?(AST::MethodDefinitionNode)
-              chain(node.block_parameter).first&.variable&.type if node
+              method = node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
+              chain(method.block_parameter).first&.variable&.type if method
             end
 
             def reach_optional(terminal, node)
@@ -222,8 +222,7 @@ module BareRuby
             def class_return?(node)
               return false unless node.is_a?(AST::ReturnNode) && node.target.nil?
 
-              node = node.parent until node.nil? || CLASS_DEFINITIONS.any? { node.is_a?(it) }
-              !node.nil?
+              node.each_ancestor.any? { |ancestor| CLASS_DEFINITIONS.any? { ancestor.is_a?(it) } }
             end
 
             # The call that made the Proc has returned by the time its block runs, so the break has nothing to end.
@@ -234,10 +233,7 @@ module BareRuby
                 (target.parent in { callee: { kind: :builtin_def, name: :proc } })
             end
 
-            def program(node)
-              node = node.parent until node.is_a?(AST::ProgramNode)
-              node
-            end
+            def program(node) = node.each_ancestor.find { it.is_a?(AST::ProgramNode) }
 
             def loop?(node)
               node.is_a?(AST::WhileNode) || node.is_a?(AST::UntilNode)

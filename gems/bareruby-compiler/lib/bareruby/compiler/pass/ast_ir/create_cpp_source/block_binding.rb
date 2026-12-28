@@ -63,8 +63,8 @@ module BareRuby
 
             # An index outside the array reads nil.
             def element_type(node)
-              node = node.parent until node.is_a?(AST::MethodDefinitionNode)
-              type = node.body.after.variables.find { it.name == :self }.type[/\AArray\[(.*)\]\??\z/, 1]
+              method = node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
+              type = method.body.after.variables.find { it.name == :self }.type[/\AArray\[(.*)\]\??\z/, 1]
               type.end_with?("?") ? type : "#{type}?"
             end
 
