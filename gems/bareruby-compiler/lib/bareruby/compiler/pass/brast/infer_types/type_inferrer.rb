@@ -71,11 +71,7 @@ module BareRuby
                 @transfers.fetch(:origins).clear
                 @failed_classes.clear
                 @failing_nodes.clear
-                program = @root.programs.after
-                until program.terminal?
-                  infer_program(program)
-                  program = program.after
-                end
+                @root.programs.each { infer_program(it) }
                 infer_failures
                 finalize_types unless @changed
                 break unless @changed
@@ -92,11 +88,7 @@ module BareRuby
             def resolve_native_types
               native_rows(@root).each do |row|
                 classes = lexical_classes(row)
-                variable = row.body.after.variables.after
-                until variable.terminal?
-                  variable.type = native_type(variable.type, classes)
-                  variable = variable.after
-                end
+                row.body.after.variables.each { it.type = native_type(it.type, classes) }
               end
               nil
             end
@@ -135,16 +127,14 @@ module BareRuby
 
             def class_constant(owners, name) = owners.filter_map { @definitions.dig(it, :constants, name) }.first
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- resolve each row before recording the exception provenance
+            # rubocop:disable-next Metrics/AbcSize -- resolve each row before recording the exception provenance
             def collect_native_raises
               rows = @definitions.values.flat_map { it[:methods].values.flatten }.select { it.kind == :native_def }
               rows.each do |row|
                 @raised[row] = []
-                constant = row.raises.after
-                until constant.terminal?
+                row.raises.each do |constant|
                   exception_class = infer_node(constant).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
                   @raised[row] << [exception_class, :unknown]
-                  constant = constant.after
                 end
               end
               nil
@@ -211,9 +201,7 @@ module BareRuby
                   body.rescue_clauses.after.terminal? || body.ensure_clause.after.terminal?
               end
               nodes.grep(AST::ScopeNode).each do |scope|
-                variable = scope.variables.after
-                until variable.terminal?
-                  following = variable.after
+                scope.variables.each do |variable|
                   refs = references.fetch(variable, [])
                   fallback, specialized = refs.partition do |reference|
                     cleanup_bodies.any? { |body| inside?(reference, body.ensure_clause.after) }
@@ -222,17 +210,16 @@ module BareRuby
                   fallback_covered = fallback.all? do |reference|
                     targets&.keys&.any? { inside?(reference, it.parent.ensure_clause.after) }
                   end
-                  if fallback_covered && targets&.keys&.all? { assigned_before_reads?(variable, it) }
-                    targets.each do |clause, clause_references|
-                      definition = AST::VariableDefinitionNode.new(span: variable.span, name: variable.name)
-                      clause.variables.insert_before(definition)
-                      copies = {}.compare_by_identity
-                      copies[variable] = definition
-                      clause_references.each { it.redirect_references(copies) }
-                    end
-                    variable.delete if fallback.empty?
+                  next unless fallback_covered && targets&.keys&.all? { assigned_before_reads?(variable, it) }
+
+                  targets.each do |clause, clause_references|
+                    definition = AST::VariableDefinitionNode.new(span: variable.span, name: variable.name)
+                    clause.variables.insert_before(definition)
+                    copies = {}.compare_by_identity
+                    copies[variable] = definition
+                    clause_references.each { it.redirect_references(copies) }
                   end
-                  variable = following
+                  variable.delete if fallback.empty?
                 end
               end
               nil
@@ -276,12 +263,7 @@ module BareRuby
             end
 
             def assignment_state(terminal, variable, state)
-              node = terminal.after
-              until node.terminal?
-                state = assignment_node_state(node, variable, state)
-                node = node.after
-              end
-              state
+              terminal.reduce(state) { |current, node| assignment_node_state(node, variable, current) }
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of node that decides whether a variable is assigned before it is read
@@ -304,11 +286,9 @@ module BareRuby
               in AST::CaseNode
                 predicate_state = assignment_state(node.predicate, variable, state)
                 states = []
-                when_node = node.conditions.after
-                until when_node.terminal?
+                node.conditions.each do |when_node|
                   assignment_state(when_node.conditions, variable, predicate_state)
                   states << assignment_state(when_node.statements, variable, predicate_state)
-                  when_node = when_node.after
                 end
                 join_assignment_states([*states, assignment_state(node.else_clause, variable, predicate_state)])
               in AST::WhileNode | AST::UntilNode
@@ -323,11 +303,9 @@ module BareRuby
               in AST::BeginNode
                 body_state = assignment_state(node.statements, variable, state)
                 states = [node.else_clause ? assignment_state(node.else_clause, variable, body_state) : body_state]
-                clause = node.rescue_clauses.after
-                until clause.terminal?
+                node.rescue_clauses.each do |clause|
                   assignment_state(clause.exceptions, variable, state)
                   states << assignment_state(clause.statements, variable, state)
-                  clause = clause.after
                 end
                 joined = join_assignment_states(states)
                 ensure_state = assignment_state(node.ensure_clause, variable, state)
@@ -501,12 +479,10 @@ module BareRuby
 
             def infer_array(array)
               type = array_type(array)
-              element = array.elements.after
-              widen_array_elements(type, :never) if element.terminal?
-              until element.terminal?
+              widen_array_elements(type, :never) if array.elements.empty?
+              array.elements.each do |element|
                 element_type = infer_node(element)
                 widen_array_elements(type, element_type == :never ? :nil : element_type)
-                element = element.after
               end
               type
             end
@@ -534,24 +510,9 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method merges the positional and keyword parameters and the return values of every literal of a Proc type
             def proc_parts(type_name)
               members = proc_members(type_name)
-              lists = members.map do |literal|
-                types = []
-                parameter = literal.positional_parameters.after
-                until parameter.terminal?
-                  types << parameter.variable.type
-                  parameter = parameter.after
-                end
-                types
-              end
-              keyword_lists = []
-              members.each do |literal|
-                types = {}
-                parameter = literal.keyword_parameters.after
-                until parameter.terminal?
-                  types[parameter.variable.name] = parameter.variable.type
-                  parameter = parameter.after
-                end
-                keyword_lists << types
+              lists = members.map { |literal| literal.positional_parameters.map { it.variable.type } }
+              keyword_lists = members.map do |literal|
+                literal.keyword_parameters.to_h { [it.variable.name, it.variable.type] }
               end
               sizes = lists.map(&:size).uniq
               if sizes.size > 1
@@ -738,11 +699,7 @@ module BareRuby
               in AST::StringNode then :String
               in AST::SymbolNode then :Symbol
               in AST::InterpolatedStringNode
-                part = node.parts.after
-                until part.terminal?
-                  infer_node(part)
-                  part = part.after
-                end
+                node.parts.each { infer_node(it) }
                 :String
               in AST::EmbeddedStatementsNode then infer_embedded_statements(node)
               in AST::ArrayNode then node.type = infer_array(node)
@@ -971,17 +928,13 @@ module BareRuby
               entry = @current_types.dup
               @subject_types[node] = infer_statements(node.predicate)
               branches = []
-              when_node = node.conditions.after
-              until when_node.terminal?
+              node.conditions.each do |when_node|
                 tables = []
-                condition = when_node.conditions.after
-                until condition.terminal?
+                when_node.conditions.each do |condition|
                   infer_node(condition)
                   tables << @current_types.dup
-                  condition = condition.after
                 end
                 branches << [when_node.statements, merge_tables(tables)]
-                when_node = when_node.after
               end
               branches << [node.else_clause, @current_types]
               @current_types = entry
@@ -1468,12 +1421,7 @@ module BareRuby
               @rescue_copies.each do |original, by_class|
                 by_class.each_value { copies[it] = true unless it.equal?(original) }
               end
-              clauses = []
-              clause = node.rescue_clauses.after
-              until clause.terminal?
-                clauses << clause unless copies.key?(clause)
-                clause = clause.after
-              end
+              clauses = node.rescue_clauses.reject { copies.key?(it) }
               clauses.each { @rescue_templates[it] ||= it.duplicate }
               caught = clauses.to_h { [it, []] }.compare_by_identity
               tried = {}.compare_by_identity
@@ -1565,11 +1513,9 @@ module BareRuby
 
             def rescued_classes(rescue_node)
               class_names = []
-              exception = rescue_node.exceptions.after
-              until exception.terminal?
+              rescue_node.exceptions.each do |exception|
                 exception_type = non_nil_type(infer_node(exception)).to_s
                 class_names << exception_type.delete_prefix("#<Class:").delete_suffix(">").to_sym
-                exception = exception.after
               end
               class_names.empty? ? [:StandardError] : class_names
             end
@@ -1848,19 +1794,12 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- block exit tables need the same parameter bindings as the body
-            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity -- separate exits that are consumed by the block from transfers that leave it
+            # rubocop:disable-next Metrics/CyclomaticComplexity -- separate exits that are consumed by the block from transfers that leave it
             def infer_block(block, deferred)
-              variables = []
-              [block.positional_parameters, block.keyword_parameters, block.block_parameter].each do |terminal_node|
-                parameter = terminal_node.after
-                until parameter.terminal?
-                  variables << parameter.variable
-                  parameter = parameter.after
-                end
-              end
+              parameters = [*block.positional_parameters, *block.keyword_parameters, *block.block_parameter]
               entry = @current_types
               @current_types = merge_tables([entry, @loop_tables[block]].compact)
-              variables.each { @current_types[it] = it.type }
+              parameters.each { @current_types[it.variable] = it.variable.type }
               bind_block_parameters(block, @invocations.fetch(block, []))
               @deferred_blocks << block if deferred
               handled = @handled
@@ -1888,16 +1827,13 @@ module BareRuby
               nil
             end
 
-            # rubocop:disable-next Metrics/MethodLength -- one loop walks every sub code block of the body outside nested methods and lambdas
             def retarget_returns(block, node)
               node.sub_code_blocks.each_value do |terminal_node|
-                child = terminal_node.after
-                until child.terminal?
+                terminal_node.each do |child|
                   child.target = block if child.is_a?(AST::ReturnNode) && !inside?(child.target, block)
                   unless child in AST::MethodDefinitionNode | AST::LambdaNode
                     retarget_returns(block, child)
                   end
-                  child = child.after
                 end
               end
               nil
@@ -1921,19 +1857,8 @@ module BareRuby
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method binds every yield to the parameters by the rule of the literal and then infers the default values the yields leave out
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method binds every yield to the parameters by the rule of the literal and then infers the default values the yields leave out
             def bind_block_parameters(block, invocations)
-              positional_parameters = []
-              parameter = block.positional_parameters.after
-              until parameter.terminal?
-                positional_parameters << parameter
-                parameter = parameter.after
-              end
-              keyword_parameters = []
-              parameter = block.keyword_parameters.after
-              until parameter.terminal?
-                keyword_parameters << parameter
-                parameter = parameter.after
-              end
-              parameters = [*positional_parameters, *keyword_parameters]
+              positional_parameters = block.positional_parameters.to_a
+              parameters = [*positional_parameters, *block.keyword_parameters]
               block_parameter = block.block_parameter.after
               passed = []
               defaulted = invocations.flat_map do |arguments, block_type|
@@ -1980,12 +1905,7 @@ module BareRuby
             def splats?(block, arguments)
               return false if lambda_literal?(block) || arguments.size != 1 || arguments.first.first
 
-              parameter = block.positional_parameters.after
-              count = 0
-              until parameter.terminal?
-                count += 1
-                parameter = parameter.after
-              end
+              count = block.positional_parameters.count
               (count >= 2 || block.trailing_comma) && array_type?(arguments.first.last)
             end
 
@@ -2141,12 +2061,7 @@ module BareRuby
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method adds the parameters and then the arguments
             def expand_forwarding(method_definition, key)
-              declared_count = 0
-              parameter = method_definition.positional_parameters.after
-              until parameter.terminal?
-                declared_count += 1
-                parameter = parameter.after
-              end
+              declared_count = method_definition.positional_parameters.count
               names = Array.new([key[1].size - declared_count, 0].max) + key[2].map(&:first)
               variables = names.map { AST::VariableDefinitionNode.new(span: nil, name: it) }
               names.zip(variables) do |name, variable|
