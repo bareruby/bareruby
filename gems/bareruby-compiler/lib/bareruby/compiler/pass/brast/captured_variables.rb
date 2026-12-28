@@ -63,7 +63,7 @@ module BareRuby
                  Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode, Compiler::ASTIR::BareRubyAST::ForNode,
                  Compiler::ASTIR::BareRubyAST::RescueNode
               [node.variable].compact
-            when Compiler::ASTIR::BareRubyAST::ReturnNode
+            when Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode
               [node.running_variable].compact
             when Compiler::ASTIR::BareRubyAST::YieldNode then [node.block_parameter]
             when Compiler::ASTIR::BareRubyAST::CallNode then call_variables(node)

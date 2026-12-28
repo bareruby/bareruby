@@ -28,7 +28,11 @@ module BareRuby
             def any? = @jumps.any?
 
             def leaves?(jump)
-              jump.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode) && !jump.running_variable.nil?
+              case jump
+              when Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode
+                !jump.running_variable.nil?
+              else false
+              end
             end
 
             def number(target) = @numbers.fetch(target)
@@ -45,6 +49,16 @@ module BareRuby
               @passing[call] ||= items(call).select { passes?(call, it) }
             end
 
+            # A break ends the call that takes the block, and a return ends the method or the lambda.
+            def arrives?(call, target)
+              breaks?(target) ? target.parent.equal?(call) : frame(call).equal?(target)
+            end
+
+            def breaks?(target)
+              target.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) &&
+                !(target.parent in { callee: { kind: :builtin_def, name: :lambda } })
+            end
+
             private
 
             def collect_targets
@@ -54,7 +68,7 @@ module BareRuby
             def collect_calls
               @calls = @nodes.select { callees(it).any? }
               @called = @calls.group_by { frame(it) }.compare_by_identity
-              @reached = @numbers.keys.to_h { [it, frames_from(it)] }.compare_by_identity
+              @reached = @numbers.keys.to_h { [it, frames_from(home(it))] }.compare_by_identity
             end
 
             def follow_jumps
@@ -82,10 +96,16 @@ module BareRuby
             end
 
             def goes_on?(call, item)
-              passes?(call, item) && !item.equal?(frame(call))
+              passes?(call, item) && !home(item).equal?(frame(call))
             end
 
-            def passes?(call, target) = target.equal?(frame(call)) || @reached.fetch(target).key?(frame(call))
+            def passes?(call, target)
+              return arrives?(call, target) if home(target).equal?(frame(call))
+
+              @reached.fetch(target).key?(frame(call))
+            end
+
+            def home(target) = breaks?(target) ? frame(target.parent) : target
 
             def items(call) = callees(call).flat_map { @leaving[it].keys }.uniq(&:object_id)
 

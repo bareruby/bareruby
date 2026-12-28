@@ -1550,7 +1550,7 @@ module BareRuby
             def initialize_lines(node, codes, indent)
               call = ["#{indent}#{initialize_code(node, codes)};"]
               call = received_lines(node, call, [], indent) if @object_moves.receives?(node)
-              call
+              left?(node) ? [*call, *jumped_lines(node, nil, indent)] : call
             end
 
             # A region outside the exception area may still hold the exception that the same code created before.
@@ -1904,7 +1904,7 @@ module BareRuby
             end
 
             def jump_value(target)
-              type = target.return_variable.type
+              type = @leaving_code.breaks?(target) ? expression_type(target.parent) : target.return_variable.type
               return if type.nil? || valueless?(type)
 
               [:assign, @jump_values[type] ||= "::BareRuby::aot::#{numbered("jump_value")}", type]
@@ -1925,8 +1925,8 @@ module BareRuby
 
             # The lines after a call that a jump out of a block may end. The targets with the same lines share a branch.
             # rubocop:disable-next Metrics/AbcSize -- one method writes the branches from the first to the last
-            def jumped_lines(node, indent)
-              ways = @leaving_code.targets(node).group_by { left_target_lines(it, "#{indent}  ") }
+            def jumped_lines(node, result, indent)
+              ways = @leaving_code.targets(node).group_by { left_target_lines(node, it, result, "#{indent}  ") }
               *others, last = ways.keys
               # A call that never returns by itself always ends with a jump.
               always = any_kind?(node, CALLS) && expression_type(node) == :never
@@ -1941,9 +1941,19 @@ module BareRuby
               targets.map { "::BareRuby::jump.target == #{@leaving_code.number(it)}" }.join(" || ")
             end
 
-            def left_target_lines(target, indent)
+            def left_target_lines(node, target, result, indent)
+              breaks = @leaving_code.breaks?(target)
+              return broken_lines(target, result, indent) if breaks && @leaving_code.arrives?(node, target)
+
               value = jump_value(target)
               target.equal?(@function) ? ended_function_lines(value, indent) : passing_lines(value, indent)
+            end
+
+            def broken_lines(target, result, indent)
+              value = jump_value(target)
+              lines = ["#{indent}::BareRuby::jump = {};"]
+              lines += value_lines(value[1], value.last, result, indent) if value && result
+              lines
             end
 
             def ended_function_lines(value, indent)
@@ -3588,7 +3598,9 @@ module BareRuby
 
             def lowered_call(node, indent, value_used:)
               lowered = lowered_invocation(node, indent, value_used:)
-              finished(node, (expression_type(node) if value_used), lowered, indent)
+              type = expression_type(node) if value_used
+              lowered = [lowered.first, own_value(node, lowered.last, type)] if type && broken?(node)
+              finished(node, type, lowered, indent)
             end
 
             # Takes what the callee left before the next line runs.
@@ -3597,7 +3609,8 @@ module BareRuby
 
               lines, code =
                 receiving?(node) ? received(node, type, lowered, indent) : called(node, type, lowered, indent)
-              [[*lines, *jumped_lines(node, indent)], (code if @reachable_code.completes?(node))]
+              result = [:assign, code, type] if code && !valueless?(type)
+              [[*lines, *jumped_lines(node, result, indent)], (code if @reachable_code.completes?(node))]
             end
 
             def called(node, type, (lines, code), indent)
@@ -3608,6 +3621,22 @@ module BareRuby
             end
 
             def left?(node) = @leaving_code.targets(node).any?
+
+            def broken?(node)
+              @leaving_code.targets(node).any? { @leaving_code.breaks?(it) && @leaving_code.arrives?(node, it) }
+            end
+
+            # The value that the method gives, in the type that the values of the breaks have too.
+            def own_value(node, code, type)
+              path = value_path(node) || nil_path(node)
+              nilable = node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && nilable_receiver?(node)
+              own = nilable || nil_rows?(node, path) ? node.type : path.first.return_variable.type
+              common_value(code, own, type)
+            end
+
+            def common_value(code, type, common)
+              type == :never && !valueless?(common) ? default_after(code, common) : typed_value(code, type, common)
+            end
 
             # The objects that the callee moved are on the reverse stack until the caller gives them room, so nothing
             # runs between the call and that.
@@ -3882,7 +3911,7 @@ module BareRuby
             # The call that is skipped for nil and the receiver of an expanded call are checked in a statement. The
             # choice of the regions for a call is a statement before the call, and one after it receives its objects.
             def separate_step?(node)
-              rejected_call?(node) || receiver_write?(node) || choosing?(node) || receiving?(node) ||
+              rejected_call?(node) || receiver_write?(node) || choosing?(node) || receiving?(node) || left?(node) ||
                 receiving_failures(node).any?
             end
 

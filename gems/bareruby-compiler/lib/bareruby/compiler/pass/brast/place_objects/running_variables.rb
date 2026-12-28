@@ -30,23 +30,43 @@ module BareRuby
 
             def jumps(node)
               nodes = node.sub_code_blocks.each_value.flat_map { chain(it) }
-              [*nodes.grep(Compiler::ASTIR::BareRubyAST::ReturnNode), *nodes.flat_map { jumps(it) }]
+              found = nodes.select do |child|
+                child.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode) ||
+                  child.is_a?(Compiler::ASTIR::BareRubyAST::BreakNode)
+              end
+              [*found, *nodes.flat_map { jumps(it) }]
             end
 
             def leaves_block?(jump)
               frame = frame(jump.parent)
+              return jump.target.equal?(frame) && taken_by_call?(frame) if broken?(jump)
+
               frame.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && ![nil, frame].include?(jump.target)
             end
 
-            def variable(jump)
-              @variables[jump.target] ||= add_variable(jump.target.body.after, jump)
+            # A break from a block ends the call that takes the block, and one from a lambda ends the lambda.
+            def taken_by_call?(frame)
+              frame.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) &&
+                !(frame.parent in { callee: { kind: :builtin_def, name: :proc | :lambda } })
             end
+
+            def variable(jump)
+              @variables[jump.target] ||=
+                add_variable(broken?(jump) ? scope(jump.target.parent) : jump.target.body.after, jump)
+            end
+
+            def broken?(jump) = jump.is_a?(Compiler::ASTIR::BareRubyAST::BreakNode)
 
             def add_variable(scope, jump)
               variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: jump.span, name: NAME)
               variable.type = :Bool
               scope.variables.insert_before(variable)
               variable
+            end
+
+            def scope(node)
+              node = node.parent until node.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
+              node
             end
 
             def frame(node)

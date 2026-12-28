@@ -6972,6 +6972,20 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(nodes_of_kind(tree, :return).map { it.fetch(:fields).fetch(:running_variable) }).to eq([running]) }
       end
 
+      context "with a block that ends the call that takes it" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}def make
+            Runner.new.run { break 1 }
+          end
+          make
+        RUBY
+
+        let(:running) { variable_id(make_scope, :running) }
+
+        it { expect(environment.fetch(:fields).fetch(:variables)).to eq([running]) }
+        it { expect(nodes_of_kind(tree, :break).map { it.fetch(:fields).fetch(:running_variable) }).to eq([running]) }
+      end
+
       context "with a lambda that captures nothing" do
         let(:source) { <<~RUBY }
           #{closure_prelude}def make = -> { 1 }

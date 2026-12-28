@@ -141,5 +141,61 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("12\n0\n7\n") }
     end
+
+    context "with break that gives its value to the call that takes the block" do
+      let(:program_text) { <<~RUBY }
+        def pick(k)
+          r = twice(1) { |x| break x + 20 if x == k; show(x) }
+          show(r)
+          r + 100
+        end
+        show(pick(2))
+        show(pick(3))
+      RUBY
+
+      it { is_expected.to eq("1\n22\n122\n1\n2\n0\n100\n") }
+    end
+
+    context "with break without a value" do
+      let(:program_text) { <<~RUBY }
+        r = twice(1) { |x| break if x == 2; show(x) }
+        show(r ? r : 8)
+      RUBY
+
+      it { is_expected.to eq("1\n8\n") }
+    end
+
+    context "with break in a block of new" do
+      let(:program_text) { <<~RUBY }
+        class Box
+          attr_reader :v
+          def initialize(v, &b)
+            @v = v
+            yield v
+            yield v + 1
+          end
+        end
+        def make(k)
+          b = Box.new(1) { |x| break if x == k; show(x) }
+          b ? b.v : 0
+        end
+        show(make(2))
+        show(make(5))
+      RUBY
+
+      it { is_expected.to eq("1\n0\n1\n2\n1\n") }
+    end
+
+    context "with break in a loop that runs the call again" do
+      let(:program_text) { <<~RUBY }
+        i = 0
+        while i < 3
+          i = i + 1
+          show(give(i) { |x| next 0 if x < 2; break x + 100; 1 })
+        end
+      RUBY
+
+      it { is_expected.to eq("99\n0\n102\n103\n") }
+    end
   end
 end
