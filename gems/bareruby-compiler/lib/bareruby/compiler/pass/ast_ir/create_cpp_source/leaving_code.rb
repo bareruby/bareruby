@@ -6,7 +6,7 @@ module BareRuby
       module ASTIR
         class CreateCppSource
           # LeavingCode tells which jumps out of a block may go through each call. The target of a jump is the node that
-          # it goes to: the block whose call a break ends, or the method or the lambda that a return ends.
+          # it goes to: the block whose call a break ends, or the method, the lambda or the program that a return ends.
           #
           # A method is written once for all blocks of one type, so the variable for the block of the method stands for
           # the jumps of the block until a call tells which block it passes. Without that, a return in one block would
@@ -47,6 +47,8 @@ module BareRuby
             # Tells whether a jump may leave the function.
             def left?(function) = @leaving[function].any?
 
+            def target(jump) = jump.target || enclosing(jump, [Compiler::ASTIR::BareRubyAST::ProgramNode])
+
             # The targets of the jumps that the call may end with.
             def targets(call)
               return [] unless any?
@@ -54,7 +56,7 @@ module BareRuby
               @passing[call] ||= resolve(items(call)).select { passes?(call, it) }
             end
 
-            # A break ends the call that takes the block, and a return ends the method or the lambda.
+            # A break ends the call that takes the block, and a return ends the method, the lambda or the program.
             def arrives?(call, target)
               breaks?(target) ? target.parent.equal?(call) : frame(call).equal?(target)
             end
@@ -75,7 +77,7 @@ module BareRuby
             private
 
             def collect_targets
-              @variables = @jumps.to_h { [it.target, it.running_variable] }.compare_by_identity
+              @variables = @jumps.to_h { [target(it), it.running_variable] }.compare_by_identity
               @numbers = @variables.keys.each.with_index(1).to_h.compare_by_identity
               @ending = @jumps.reject { it.failures.after.terminal? }.map(&:running_variable).uniq(&:object_id)
             end
@@ -89,7 +91,7 @@ module BareRuby
             end
 
             def follow_jumps
-              @jumps.each { @leaving[frame(it)][it.target] = true }
+              @jumps.each { @leaving[frame(it)][target(it)] = true }
               until (found = @calls.flat_map { passed_on(it) }).empty?
                 found.each { |frame, item| @leaving[frame][item] = true }
               end
@@ -104,7 +106,7 @@ module BareRuby
             # A jump always fails when no call that it can come out of is in the function of its target.
             def check_targets
               @jumps.each do |jump|
-                target = jump.target
+                target = target(jump)
                 next if @calls.any? { arrives?(it, target) && targets(it).include?(target) }
 
                 message = breaks?(target) ? "break from proc-closure" : "unexpected return"

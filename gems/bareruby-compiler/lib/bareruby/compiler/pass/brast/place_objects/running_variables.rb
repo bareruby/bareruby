@@ -41,7 +41,7 @@ module BareRuby
               frame = frame(jump.parent)
               return jump.target.equal?(frame) && taken_by_call?(frame) if broken?(jump)
 
-              frame.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && ![nil, frame].include?(jump.target)
+              frame.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !jump.target.equal?(frame)
             end
 
             # A break from a block ends the call that takes the block, and one from a lambda ends the lambda.
@@ -51,11 +51,18 @@ module BareRuby
             end
 
             def variable(jump)
-              @variables[jump.target] ||=
-                broken?(jump) ? break_variable(jump) : add_variable(jump.target.body.after, jump)
+              return @variables[jump.target || program(jump)] ||= return_variable(jump) unless broken?(jump)
+
+              @variables[jump.target] ||= break_variable(jump)
             end
 
             def broken?(jump) = jump.is_a?(Compiler::ASTIR::BareRubyAST::BreakNode)
+
+            def return_variable(jump)
+              target = jump.target || program(jump)
+              scope = target.is_a?(Compiler::ASTIR::BareRubyAST::ProgramNode) ? target.scope : target.body
+              add_variable(scope.after, jump)
+            end
 
             # A block that runs later may outlive the call that took it while the scope around the call goes on, so
             # every run of the call has a variable of its own.
@@ -83,6 +90,11 @@ module BareRuby
 
             def scope(node)
               node = node.parent until node.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
+              node
+            end
+
+            def program(node)
+              node = node.parent until node.is_a?(Compiler::ASTIR::BareRubyAST::ProgramNode)
               node
             end
 

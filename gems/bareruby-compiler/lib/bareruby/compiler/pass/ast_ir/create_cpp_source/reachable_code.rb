@@ -18,6 +18,11 @@ module BareRuby
               Compiler::ASTIR::BareRubyAST::FalseNode, Compiler::ASTIR::BareRubyAST::NilNode
             ].freeze
 
+            CLASS_DEFINITIONS = [
+              Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode,
+              Compiler::ASTIR::BareRubyAST::SingletonClassNode
+            ].freeze
+
             def initialize(root)
               @root = root
               @methods = {}.compare_by_identity
@@ -227,9 +232,18 @@ module BareRuby
               return false unless reach_chain(node.value)
 
               stop(node, "break from proc-closure") if proc_break?(node)
+              stop(node, "unexpected return") if class_return?(node)
               target = node.target || program(node)
               @targets[target] = true unless node.is_a?(Compiler::ASTIR::BareRubyAST::NextNode) && loop?(target)
               false
+            end
+
+            # A class body is not a method, so a return in a block there has nothing to end.
+            def class_return?(node)
+              return false unless node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode) && node.target.nil?
+
+              node = node.parent until node.nil? || CLASS_DEFINITIONS.any? { node.is_a?(it) }
+              !node.nil?
             end
 
             # The call that made the Proc has returned by the time its block runs, so the break has nothing to end.

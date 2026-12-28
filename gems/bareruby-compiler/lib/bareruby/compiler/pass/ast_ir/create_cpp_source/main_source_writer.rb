@@ -1911,7 +1911,7 @@ module BareRuby
             def departing_lines(node, indent)
               return effect_lines(node.value, indent) unless completes?(node.value)
 
-              destination = jump_value(node.target)
+              destination = jump_value(@leaving_code.target(node))
               held = crossing(node) ? held_destination(destination, node.value) : destination
               lines = held ? body_lines(node.value, held, indent) : effect_lines(node.value, indent)
               [*lines, *ended_target_lines(node, indent), *gone_lines(node, held, indent)]
@@ -1932,21 +1932,25 @@ module BareRuby
             end
 
             def jump_value(target)
-              type = @leaving_code.breaks?(target) ? expression_type(target.parent) : target.return_variable.type
+              type = @leaving_code.breaks?(target) ? expression_type(target.parent) : value_type(target)
               return if type.nil? || valueless?(type)
 
               [:assign, @jump_values[type] ||= "::BareRuby::aot::#{numbered("jump_value")}", type]
             end
 
+            def value_type(target)
+              target.return_variable.type unless target.is_a?(Compiler::ASTIR::BareRubyAST::ProgramNode)
+            end
+
             def departure_lines(jump, running, held, indent)
-              number = @leaving_code.number(jump.target)
+              number = @leaving_code.number(@leaving_code.target(jump))
               ["#{indent}::BareRuby::jump = {#{number}, #{running}};", *passing_lines(held, indent)]
             end
 
             # The function returns without a value of its own, and its caller goes on with the jump.
             def passing_lines(held, indent)
               area = @areas.first
-              type = @function.return_variable.type
+              type = @function.return_variable.type unless @function.equal?(@program)
               [*returned_move_lines(held, indent), *(top_line(area, indent) if area),
                "#{indent}return#{" {}" unless type.nil? || valueless?(type)};"]
             end
@@ -2034,7 +2038,7 @@ module BareRuby
             end
 
             def resumed_lines(jump, held, running, indent)
-              value = jump_value(jump.target)
+              value = jump_value(@leaving_code.target(jump))
               lines = value ? value_lines(held[1], held.last, value, indent) : []
               [*lines, *departure_lines(jump, running, value, indent)]
             end
@@ -2043,6 +2047,10 @@ module BareRuby
               area = @areas.first
               lines = waiting ? ["#{indent}::BareRuby::jump = {};"] : []
               top = area ? [top_line(area, indent)] : []
+              if @function.equal?(@program)
+                return [*lines, *crossed_loop_lines(nil, nil, indent), *top, "#{indent}#{leave_code(@program)};"]
+              end
+
               destination = return_destination(@function) || %i[return nil]
               [*lines, *returned_move_lines(value, indent), *top, *held_value_lines(value, destination, indent)]
             end

@@ -563,5 +563,36 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:45: break from proc-closure") }
     end
+
+    context "with return in a block of the program" do
+      let(:program_text) { <<~RUBY }
+        def pass(n, &b)
+          give(n, &b)
+        ensure
+          show(50)
+        end
+        begin
+          pass(1) { |x| show(x); return }
+          show(2)
+        rescue LocalJumpError
+          show(3)
+        ensure
+          show(4)
+        end
+        show(5)
+      RUBY
+
+      it { is_expected.to eq("1\n50\n4\n") }
+    end
+
+    context "with return in a block of the body of a class" do
+      let(:program_text) { <<~RUBY }
+        class Item
+          give(1) { |x| show(x); return }
+        end
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:42: unexpected return") }
+    end
   end
 end

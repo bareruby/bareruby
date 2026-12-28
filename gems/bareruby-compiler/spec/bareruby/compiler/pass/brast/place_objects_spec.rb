@@ -7003,6 +7003,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(steps).to include(%i[environment call]) }
       end
 
+      context "with a block that returns from the program" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}Runner.new.run { return }
+        RUBY
+
+        it { expect(environment.fetch(:fields).fetch(:variables)).to eq([variable_id(program_scope, :running)]) }
+      end
+
       context "with a lambda that captures nothing" do
         let(:source) { <<~RUBY }
           #{closure_prelude}def make = -> { 1 }
