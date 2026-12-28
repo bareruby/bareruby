@@ -213,6 +213,125 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:15: no definition of 'initialize' accepts this call") }
     end
 
+    context "with a raise of a class that undefines initialize" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Foo < StandardError
+          undef_method :initialize
+        end
+        Primitive.raise_exception(Foo)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:13: no definition of 'initialize' accepts this call") }
+    end
+
+    context "with a raise with a message of a class that undefines initialize" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Foo < StandardError
+          undef_method :initialize
+        end
+        Primitive.raise_exception(Foo, "a")
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:13: no definition of 'initialize' accepts this call") }
+    end
+
+    context "with a raise of a class whose superclass undefines initialize" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Foo < StandardError
+          undef_method :initialize
+        end
+        class Bar < Foo
+        end
+        Primitive.raise_exception(Bar)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:15: no definition of 'initialize' accepts this call") }
+    end
+
+    context "with a raise of a class that may be nil and that undefines initialize" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class Foo < StandardError
+          undef_method :initialize
+        end
+        c = true
+        Primitive.raise_exception(c ? Foo : nil)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:14: no definition of 'initialize' accepts this call") }
+    end
+
+    context "with a raise of a string in a program whose RuntimeError undefines initialize" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+          def initialize = nil
+        end
+        class StandardError < Exception
+        end
+        class RuntimeError < StandardError
+          undef_method :initialize
+        end
+        Primitive.raise_exception("a")
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:13: no definition of 'initialize' accepts this call") }
+    end
+
+    context "with a raise of a class that has no initialize" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        Primitive.raise_exception(StandardError)
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:9: no definition of 'initialize' accepts this call") }
+    end
+
     context "with an exception that nothing takes" do
       let(:source) { <<~RUBY }
         class BasicObject
@@ -221,6 +340,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
         end
         class Exception
+          def initialize = nil
         end
         class StandardError < Exception
         end
@@ -240,17 +360,21 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         struct Boom_1;
         struct Object {};
         struct Boom_1 {};
+        void initialize_2(::BareRuby::aot::Boom_1*);
+        void initialize_2(::BareRuby::aot::Boom_1* self_3) {
+        }
         }
 
         int main() {
           ::BareRuby::aot::Object main_object{};
           try {
             {
-              ::BareRuby::aot::Object* self_2{&main_object};
-              ::BareRuby::aot::Boom_1* region_3 = ::BareRuby::allocate_exception<::BareRuby::aot::Boom_1>();
+              ::BareRuby::aot::Object* self_4{&main_object};
+              ::BareRuby::aot::Boom_1* region_5 = ::BareRuby::allocate_exception<::BareRuby::aot::Boom_1>();
               ::BareRuby::Object::show(1);
               if (::BareRuby::handled != nullptr) std::terminate();
-              throw region_3;
+              ::BareRuby::aot::initialize_2(region_5);
+              throw region_5;
             }
           } catch (...) {
             std::terminate();
