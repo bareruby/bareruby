@@ -93,7 +93,7 @@ module BareRuby
 
             # A variable has no type when it takes only the values of calls without a callee.
             def nil_writes(variables)
-              nilable = variables.select { it.type == :nil || it.type&.end_with?("?") }
+              nilable = variables.select { it.type == :nil || (it.type && AST::TypeName.nilable?(it.type)) }
               nilable.map { write(it, [nil_node]) }
             end
 
