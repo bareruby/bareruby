@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 
 module BareRuby
   module Compiler
@@ -38,25 +38,24 @@ module BareRuby
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of definition statement
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of definition statement
             def collect_statements(scope_node)
-              class_span = (scope_node.parent.span if scope_node.parent.is_a?(Compiler::ASTIR::BareRubyAST::ClassNode))
+              class_span = (scope_node.parent.span if scope_node.parent.is_a?(AST::ClassNode))
               statement = scope_node.body.after
               until statement.terminal?
                 following = statement.after
                 case statement
-                in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode
+                in AST::MethodDefinitionNode
                   register_method(method_definition_target(statement), statement)
-                in Compiler::ASTIR::BareRubyAST::CallNode[name: :include, span: ^class_span]
+                in AST::CallNode[name: :include, span: ^class_span]
                   parent = lookup_constant(statement.arguments.after.value.after, @lexical_classes[...-1])
                   includes = @definitions[@lexical_classes.last][:includes]
                   includes.unshift(parent) unless includes.first == parent
                   statement.delete
-                in Compiler::ASTIR::BareRubyAST::CallNode[name: :include | :extend,
-                                                          receiver:] if receiver.after.terminal?
+                in AST::CallNode[name: :include | :extend, receiver:] if receiver.after.terminal?
                   register_include(@lexical_classes.last, statement)
-                in Compiler::ASTIR::BareRubyAST::CallNode[name: :undef_method, receiver:] if receiver.after.terminal?
+                in AST::CallNode[name: :undef_method, receiver:] if receiver.after.terminal?
                   replace_undef_method(@lexical_classes.last, statement)
-                in Compiler::ASTIR::BareRubyAST::CallNode[name: :attr_reader | :attr_writer | :attr_accessor,
-                                                          receiver:] if receiver.after.terminal?
+                in AST::CallNode[name: :attr_reader | :attr_writer | :attr_accessor,
+                                 receiver:] if receiver.after.terminal?
                   replace_attribute(@lexical_classes.last, statement) if @lexical_classes.size > 1
                 else collect_values(statement)
                 end
@@ -67,8 +66,7 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength -- one method either collects the node or walks the blocks it always evaluates
             def collect_values(node)
               case node
-              in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
-                 Compiler::ASTIR::BareRubyAST::SingletonClassNode
+              in AST::ClassNode | AST::ModuleNode | AST::SingletonClassNode
                 collect_definition(node)
               else
                 evaluated_blocks(node).each do |terminal|
@@ -87,16 +85,15 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength -- one case lists the blocks that every kind of node always evaluates
             def evaluated_blocks(node)
               case node
-              in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode | Compiler::ASTIR::BareRubyAST::BlockNode |
-                 Compiler::ASTIR::BareRubyAST::LambdaNode | Compiler::ASTIR::BareRubyAST::WhileNode |
-                 Compiler::ASTIR::BareRubyAST::UntilNode | Compiler::ASTIR::BareRubyAST::BeginNode
+              in AST::MethodDefinitionNode | AST::BlockNode | AST::LambdaNode | AST::WhileNode |
+                 AST::UntilNode | AST::BeginNode
                 []
-              in Compiler::ASTIR::BareRubyAST::IfNode | Compiler::ASTIR::BareRubyAST::CaseNode then [node.predicate]
-              in Compiler::ASTIR::BareRubyAST::ForNode then [node.collection]
-              in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode then [node.left]
-              in Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode
+              in AST::IfNode | AST::CaseNode then [node.predicate]
+              in AST::ForNode then [node.collection]
+              in AST::AndNode | AST::OrNode then [node.left]
+              in AST::AndWriteNode | AST::OrWriteNode
                 [node.target]
-              in Compiler::ASTIR::BareRubyAST::CallNode[safe_navigation: true] then [node.receiver]
+              in AST::CallNode[safe_navigation: true] then [node.receiver]
               else node.sub_code_blocks.values
               end
             end
@@ -105,7 +102,7 @@ module BareRuby
             def collect_definition(definition_node)
               owner =
                 case definition_node
-                in Compiler::ASTIR::BareRubyAST::SingletonClassNode
+                in AST::SingletonClassNode
                   opened = singleton_class_name(definition_node)
                   body_self = :"#<Class:#{opened}>"
                   @definitions[body_self] ||= { kind: :singleton_class, includes: [], methods: {}, constants: {} }
@@ -126,7 +123,7 @@ module BareRuby
               if qualified
                 owner = receiver.after.terminal? ? :Object : lookup_constant(receiver.after, @lexical_classes)
               end
-              kind = definition_node.is_a?(Compiler::ASTIR::BareRubyAST::ClassNode) ? :class : :module
+              kind = definition_node.is_a?(AST::ClassNode) ? :class : :module
               @definitions.dig(owner, :constants, name) || add_class(name, kind, owner)
             end
 
@@ -134,7 +131,7 @@ module BareRuby
               expression = definition_node.expression.after
               owner =
                 case expression
-                in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then @lexical_classes.last
+                in AST::LocalVariableReadNode then @lexical_classes.last
                 else lookup_constant(expression, @lexical_classes)
                 end
               :"#<Class:#{owner}>"
@@ -146,7 +143,7 @@ module BareRuby
 
               owner =
                 case receiver
-                in Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then @lexical_classes.last
+                in AST::LocalVariableReadNode then @lexical_classes.last
                 else lookup_constant(receiver, @lexical_classes)
                 end
               :"#<Class:#{owner}>"
@@ -169,14 +166,14 @@ module BareRuby
                 argument = argument.before
               end
               # Deleting the call would make the statement before it the value of the body.
-              call.replace(Compiler::ASTIR::BareRubyAST::NilNode.new(span: call.span))
+              call.replace(AST::NilNode.new(span: call.span))
             end
 
             def replace_undef_method(owner, call)
               argument = call.arguments.after
               until argument.terminal?
                 attributes = { span: argument.span, name: argument.value.after.value, **UNDEF_METHOD }
-                definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(**attributes)
+                definition = AST::MethodDefinitionNode.new(**attributes)
                 call.insert_before(definition)
                 register_method(owner, definition)
                 argument = argument.after
@@ -203,37 +200,37 @@ module BareRuby
 
             # rubocop:disable-next Metrics/MethodLength -- one method builds the scope and the read of a reader
             def attribute_reader(span, name)
-              scope = Compiler::ASTIR::BareRubyAST::ScopeNode.new(span:)
-              self_variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: :self)
+              scope = AST::ScopeNode.new(span:)
+              self_variable = AST::VariableDefinitionNode.new(span: nil, name: :self)
               scope.variables.insert_before(self_variable)
-              return_variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: nil)
+              return_variable = AST::VariableDefinitionNode.new(span: nil, name: nil)
               scope.variables.insert_before(return_variable)
-              read = Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode.new(span:, name: :"@#{name}")
+              read = AST::InstanceVariableReadNode.new(span:, name: :"@#{name}")
               scope.body.insert_before(read)
               attributes = { span:, name:, kind: :attr_reader, **NO_FUNCTION, forwarding: false, return_variable: }
-              definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(**attributes)
+              definition = AST::MethodDefinitionNode.new(**attributes)
               definition.body.insert_before(scope)
               definition
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method builds the scope, the parameter and the assignment of a writer
             def attribute_writer(span, name)
-              scope = Compiler::ASTIR::BareRubyAST::ScopeNode.new(span:)
-              self_variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: :self)
+              scope = AST::ScopeNode.new(span:)
+              self_variable = AST::VariableDefinitionNode.new(span: nil, name: :self)
               scope.variables.insert_before(self_variable)
-              variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: nil)
+              variable = AST::VariableDefinitionNode.new(span: nil, name: nil)
               scope.variables.insert_before(variable)
-              return_variable = Compiler::ASTIR::BareRubyAST::VariableDefinitionNode.new(span: nil, name: nil)
+              return_variable = AST::VariableDefinitionNode.new(span: nil, name: nil)
               scope.variables.insert_before(return_variable)
-              write = Compiler::ASTIR::BareRubyAST::WriteNode.new(span:)
-              target = Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode.new(span:, name: :"@#{name}")
+              write = AST::WriteNode.new(span:)
+              target = AST::InstanceVariableTargetNode.new(span:, name: :"@#{name}")
               write.target.insert_before(target)
-              write.value.insert_before(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span:, variable:))
+              write.value.insert_before(AST::LocalVariableReadNode.new(span:, variable:))
               scope.body.insert_before(write)
               attributes = { span:, name: :"#{name}=", kind: :attr_writer, **NO_FUNCTION, forwarding: false,
                              return_variable: }
-              definition = Compiler::ASTIR::BareRubyAST::MethodDefinitionNode.new(**attributes)
-              parameter = Compiler::ASTIR::BareRubyAST::ParameterNode.new(span:, variable:)
+              definition = AST::MethodDefinitionNode.new(**attributes)
+              parameter = AST::ParameterNode.new(span:, variable:)
               definition.positional_parameters.insert_before(parameter)
               definition.body.insert_before(scope)
               definition
