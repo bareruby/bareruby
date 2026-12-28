@@ -20,6 +20,8 @@ module BareRuby
           def singleton_of(class_name) = :"#<Class:#{class_name}>"
 
           def class_of_singleton(type) = non_nil(type).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+
+          def array?(type) = type.start_with?("Array[")
         end
       end
     end
