@@ -239,5 +239,31 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("4\n5\n6\n") }
     end
+
+    context "with a method that stores a lambda whose variable refers to a list of its caller" do
+      let(:program_text) { <<~RUBY }
+        def set(button, list)
+          button.action = -> { list }
+          nil
+        end
+        def fill(button, n)
+          list = nil
+          while 0 < n
+            list = Node.new(n, list)
+            n -= 1
+          end
+          set(button, list)
+          nil
+        end
+        first = Button.new(1)
+        second = Button.new(2)
+        fill(first, 3)
+        fill(second, 5)
+        action = first.action
+        show_list(action.call) if action
+      RUBY
+
+      it { is_expected.to eq("1\n2\n3\n") }
+    end
   end
 end

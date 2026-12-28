@@ -30,7 +30,7 @@ module BareRuby
             HOLDERS = [
               Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode, Compiler::ASTIR::BareRubyAST::PrimitiveCallNode,
               Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode,
-              Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode
+              Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode, Compiler::ASTIR::BareRubyAST::EnvironmentNode
             ].freeze
 
             def initialize(root)
@@ -83,9 +83,13 @@ module BareRuby
               environment.nil? || environment.regions.any? { !in_frame?(it, frame(store)) }
             end
 
-            # The environment that keeps the variable of a captured target.
+            # An environment takes the values of its variables when the program makes it, and later from the targets
+            # that write its variables.
             def stored_environment(store)
-              @captors[store.variable] if store.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode)
+              case store
+              when Compiler::ASTIR::BareRubyAST::EnvironmentNode then store
+              when Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode then @captors[store.variable]
+              end
             end
 
             # The callee moves the bytes of a string that it makes in a region of the caller.

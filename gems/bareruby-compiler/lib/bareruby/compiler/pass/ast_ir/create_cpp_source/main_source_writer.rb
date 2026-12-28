@@ -1416,7 +1416,8 @@ module BareRuby
               values = kept_values(environment).map { |member, value| "#{access}#{member} = #{value}" }
               variables = environment.variables.reject { unchanging?(it) || region?(it) }
               name_environment(environment, region, access, variables)
-              lines = ["#{object} = #{struct_type(environment_type(environment))}{}", *values]
+              lines = ["#{object} = #{struct_type(environment_type(environment))}{}", *values,
+                       *environment_holding_code(environment, region)]
               [*choice, *lines.map { "#{indent}#{it};" }]
             end
 
@@ -3675,6 +3676,10 @@ module BareRuby
 
               environment = @object_moves.stored_environment(target)
               listing_code(@names.fetch(environment), environment_type(environment))
+            end
+
+            def environment_holding_code(environment, region)
+              listing_code(region, environment_type(environment)) if @object_moves.records?(environment)
             end
 
             # The program itself never ends, so it has no function that lists the objects.
