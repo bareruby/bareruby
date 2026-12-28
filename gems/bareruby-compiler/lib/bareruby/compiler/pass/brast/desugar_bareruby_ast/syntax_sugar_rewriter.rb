@@ -237,7 +237,7 @@ module BareRuby
               scope = node.parent
               until scope.is_a?(AST::ScopeNode)
                 scope = scope.parent
-                scope = scope.body.after if scope in AST::MethodDefinitionNode | AST::BlockNode | AST::LambdaNode
+                scope = scope.body.after if scope.frame?
               end
               variable = AST::VariableDefinitionNode.new(span: nil, name: nil)
               scope.variables.insert_before(variable)

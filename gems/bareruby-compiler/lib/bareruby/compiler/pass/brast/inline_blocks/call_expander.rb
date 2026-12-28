@@ -48,7 +48,7 @@ module BareRuby
               scope = @call.parent
               until scope.is_a?(AST::ScopeNode)
                 scope = scope.parent
-                scope = scope.body.after if scope in AST::MethodDefinitionNode | AST::BlockNode | AST::LambdaNode
+                scope = scope.body.after if scope.frame?
               end
               scope
             end
@@ -269,19 +269,15 @@ module BareRuby
             end
 
             def literal_pairs(original, copy)
-              pairs = literal?(original) ? [[original, copy]] : []
+              pairs = original.block_literal? ? [[original, copy]] : []
               terminals(original).zip(terminals(copy)).each do |original_terminal, copy_terminal|
                 original_terminal.zip(copy_terminal.to_a).each { pairs.concat(literal_pairs(*it)) }
               end
               pairs
             end
 
-            def literal?(node)
-              node.is_a?(AST::BlockNode) || node.is_a?(AST::LambdaNode)
-            end
-
             def update_references(statements, replacements)
-              removed = [@call.block.after, *all_nodes(@call.block.after)].select { literal?(it) }
+              removed = [@call.block.after, *all_nodes(@call.block.after)].select(&:block_literal?)
               update_callees(removed)
               update_ensures(statements, [[@call, statements], *replacements], removed)
             end
@@ -330,9 +326,7 @@ module BareRuby
             end
 
             def callers
-              all_nodes(root).select do |node|
-                (node.is_a?(AST::YieldNode) || node.is_a?(AST::ProcCallNode)) && node.callees
-              end
+              all_nodes(root).select { it.block_call? && it.callees }
             end
 
             def callees_for(literal, removed)

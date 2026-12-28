@@ -121,7 +121,7 @@ module BareRuby
                 next if self_scope?(node)
 
                 found << [node, in_block]
-                inner = in_block || node.is_a?(AST::BlockNode) || node.is_a?(AST::LambdaNode)
+                inner = in_block || node.block_literal?
                 terminals(node).each { found.concat(body_nodes(it, inner)) }
               end
               found

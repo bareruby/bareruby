@@ -30,7 +30,7 @@ module BareRuby
           def find_captures(root)
             each_node(root) do |node|
               @environments << node if node.is_a?(AST::EnvironmentNode)
-              @captured[node] = variables_used_in(node).reject { it.inside?(node) } if literal?(node)
+              @captured[node] = variables_used_in(node).reject { it.inside?(node) } if node.block_literal?
             end
           end
 
@@ -38,10 +38,6 @@ module BareRuby
             used = {}.compare_by_identity
             each_node(literal) { |node| variables_of(node).each { |variable| used[variable] = true } }
             used.keys
-          end
-
-          def literal?(node)
-            node.is_a?(AST::BlockNode) || node.is_a?(AST::LambdaNode)
           end
 
           # rubocop:disable-next Metrics/MethodLength -- one case covers every node that uses a variable
