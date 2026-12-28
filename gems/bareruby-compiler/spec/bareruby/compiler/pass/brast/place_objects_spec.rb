@@ -6234,7 +6234,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           $read.call
         RUBY
 
-        it { expect(destinations).to match([contain_exactly(tree.fetch(:id), rect)]) }
+        it { expect(destinations).to eq([[tree.fetch(:id)]]) }
       end
 
       context "with an expanded block after a loop that packs its objects" do

@@ -11,8 +11,6 @@ module BareRuby
           # Makes the environments that keep the variables of a scope for the blocks and the lambdas that capture them,
           # and links each block and each lambda to the innermost environment that it uses.
           class EnvironmentBuilder
-            attr_reader :environments
-
             def initialize(root)
               @root = root
               @homes = {}.compare_by_identity

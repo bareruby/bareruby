@@ -43,12 +43,6 @@ module BareRuby
               read?(@runs.fetch(node).flat_map { steps_after(it, @started.fetch(node)) }, variable)
             end
 
-            # Whether a run of a loop or of the statements of a begin can come after the node.
-            def runs_after?(loop_node, node)
-              later = steps_from(@following.fetch(@evaluated.fetch(node)))
-              @runs.fetch(loop_node).any? { |run| run.any? { later.key?(it) } }
-            end
-
             # A loop that every run leaves and a begin without retry never start again.
             def starts_again?(node) = @returning.fetch(node).any? { reachable_steps.key?(it) }
 
