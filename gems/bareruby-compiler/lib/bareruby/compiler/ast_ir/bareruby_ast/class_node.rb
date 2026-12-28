@@ -26,6 +26,8 @@ module BareRuby
           def body = @sub_code_blocks[:body]
           def body_scope = body.after
 
+          def class_definition? = true
+
           def deconstruct_keys(_keys) = { span:, constant_path:, superclass:, body:, type:, ancestors: }
         end
       end

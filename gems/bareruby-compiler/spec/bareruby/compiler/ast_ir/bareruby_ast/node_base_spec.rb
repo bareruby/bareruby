@@ -221,6 +221,34 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     end
   end
 
+  describe "#class_definition?" do
+    subject { node.class_definition? }
+
+    context "with a ClassNode" do
+      let(:node) { ast::ClassNode.new(span:) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a ModuleNode" do
+      let(:node) { ast::ModuleNode.new(span:) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a SingletonClassNode" do
+      let(:node) { ast::SingletonClassNode.new(span:) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a MethodDefinitionNode" do
+      let(:node) { method_definition }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
   describe "#insert_after" do
     context "when the receiver is the terminal node of an empty sub code block" do
       before { terminal_node.insert_after(new_node) }
