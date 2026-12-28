@@ -7,14 +7,7 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class ExceptionRegionNode < NodeBase
-          attr_reader :type
-
-          def initialize(span:, type:)
-            super(span:)
-            @type = type
-          end
-
-          def deconstruct_keys(_keys) = { span:, type: }
+          value :type
         end
       end
     end
