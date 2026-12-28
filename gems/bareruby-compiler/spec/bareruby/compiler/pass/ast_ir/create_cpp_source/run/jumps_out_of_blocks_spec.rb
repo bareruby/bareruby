@@ -297,5 +297,99 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { is_expected.to eq("1\n9\n52\n2\n9\n3\n9\n0\n") }
       it { expect(checked_calls.size).to eq(1) }
     end
+
+    context "with jumps out of the calls inside expressions" do
+      let(:program_text) { <<~RUBY }
+        class Array
+          def [](i) = Primitive.array_element(i)
+        end
+        def same(n, &b)
+          show(n)
+          b.call(n)
+        end
+        def add(a, b) = a + b
+        def run(k)
+          return 1 if same(1) { |x| return 11 if x == k; false }
+          while same(2) { |x| return 12 if x == k; false }
+            show(0)
+          end
+          a = same(3) { |x| return 13 if x == k; true } && same(4) { |x| return 14 if x == k; false }
+          b = a ? 0 : same(5) { |x| break 15 if x == k; 50 }
+          c = [same(6) { |x| return 16 if x == k; 1 }, same(7) { |x| break 17 if x == k; 2 }]
+          d = nil
+          d ||= same(8) { |x| return 18 if x == k; 3 }
+          show(b + c[0] + c[1] + (d || 0))
+          add(same(9) { |x| break 19 if x == k; 1 }, same(10) { |x| return 30 if x == k; 1 })
+        end
+        i = 1
+        while i < 12
+          show(run(i))
+          i = i + 1
+        end
+      RUBY
+
+      # Each line is the output of one run.
+      let(:expected_text) { <<~TEXT }
+        1 11
+        1 2 12
+        1 2 3 13
+        1 2 3 4 14
+        1 2 3 4 5 6 7 8 21 9 10 2
+        1 2 3 4 5 6 16
+        1 2 3 4 5 6 7 8 71 9 10 2
+        1 2 3 4 5 6 7 8 18
+        1 2 3 4 5 6 7 8 56 9 10 20
+        1 2 3 4 5 6 7 8 56 9 10 30
+        1 2 3 4 5 6 7 8 56 9 10 2
+      TEXT
+
+      it { expect(output.split).to match(expected_text.split) }
+    end
+
+    context "with jumps out of calls on a receiver that may be nil" do
+      let(:program_text) { <<~RUBY }
+        class Item
+          def go(n, &b)
+            yield(n)
+            yield(n + 1) + 1
+          end
+        end
+        def run(item, k)
+          r = item&.go(k) { |x| return 70 if x == 1; break 80 if x == 3; x }
+          show(r ? r : 0)
+          60
+        end
+        show(run(Item.new, 1))
+        show(run(Item.new, 2))
+        show(run(Item.new, 5))
+        show(run(nil, 5))
+      RUBY
+
+      it { is_expected.to eq("70\n80\n60\n7\n60\n0\n60\n") }
+    end
+
+    context "with a jump out of to_s in an interpolated string" do
+      let(:program_text) { <<~'RUBY' }
+        class String
+        end
+        class Item
+          def initialize(action)
+            @action = action
+          end
+          def to_s
+            @action.call(1)
+            "item"
+          end
+        end
+        def run(k)
+          item = Item.new(proc { |x| return x + 10 if x == k; show(x) })
+          "<#{item}>" ? 5 : 6
+        end
+        show(run(1))
+        show(run(2))
+      RUBY
+
+      it { is_expected.to eq("11\n1\n5\n") }
+    end
   end
 end

@@ -2985,6 +2985,7 @@ module BareRuby
               completes?(node.arguments) ? [*lines, "#{indent}#{failure_code(node.failure_class, node)};"] : lines
             end
 
+            # rubocop:disable-next Metrics/AbcSize -- one method writes a path from its arguments to its value
             def path_lines(node, path, codes, destination, indent)
               return value_lines(nil, :nil, destination, indent) unless path
               unless completes?(node.arguments)
@@ -2993,8 +2994,15 @@ module BareRuby
 
               lines, code = lowered_path(node, path, codes, indent, value_used: !destination.nil?)
               type = path_type(node, path)
+              return left_path_lines(node, type, [lines, code], destination, indent) if left?(node) && destination
+
               lines, code = finished(node, (type if destination), [lines, code], indent)
               [*lines, *value_lines(code, type, destination, indent)]
+            end
+
+            def left_path_lines(node, type, (lines, code), destination, indent)
+              lines, code = finished(node, node.type, [lines, common_value(code, type, node.type)], indent)
+              [*lines, *value_lines(code, node.type, destination, indent)]
             end
 
             # Safe navigation evaluates the arguments only where the receiver is not nil.
@@ -3315,6 +3323,7 @@ module BareRuby
               text = temporary(part, :String, "text") if @reachable_code.completes?(part)
               call = ["#{indent}#{"#{text} = " if text}#{text_code(part, value)};"]
               call = received_lines(part, call, [*(text if visited?(:String))], indent) if @object_moves.receives?(part)
+              call += jumped_lines(part, nil, indent) if left?(part)
               [[*lines, *call], text]
             end
 
