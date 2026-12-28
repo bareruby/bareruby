@@ -749,7 +749,7 @@ module BareRuby
               type = node.body_scope.self_variable.type
               return unless type
 
-              owner = class_name(type)[/\A(.+)::/, 1]&.to_sym || :Object
+              owner = AST::TypeName.enclosing(class_name(type)).last || :Object
               @storages[[owner, node.constant_path.after.name]] = Storage.new(nil, type, "true")
             end
 
@@ -800,7 +800,7 @@ module BareRuby
               definition ? class_name(definition.body_scope.self_variable.type) : :Object
             end
 
-            def class_name(type) = non_nil_type(type).to_s.delete_prefix("#<Class:").delete_suffix(">").to_sym
+            def class_name(type) = AST::TypeName.class_of_singleton(type)
 
             def storage_lines
               @storages.each_value.select(&:name).flat_map do |storage|
@@ -3475,9 +3475,7 @@ module BareRuby
 
             # An index outside the array reads nil.
             def element_read_type(type)
-              return :nil if %i[never nil].include?(type)
-
-              nilable?(type) ? type : :"#{type}?"
+              %i[never nil].include?(type) ? :nil : AST::TypeName.nilable(type)
             end
 
             def lowered_primitive(node, indent)
@@ -4119,11 +4117,13 @@ module BareRuby
               "#{code}.value"
             end
 
-            # A native method may take an integer wider than the value passed to it.
+            # A native method may take an integer wider than the value passed to it. The type to pass is nil where the
+            # callee has no type for the value.
             def argument_code(code, from_type, to_type)
               converted = convert(code, from_type, to_type)
               value_type = non_nil_type(from_type)
-              return converted if value_type == to_type || ![value_type, to_type].all?(/\AU?Int\d+\z/)
+              integers = [value_type, to_type].all? { AST::TypeName.integer?(it.to_s) }
+              return converted if value_type == to_type || !integers
 
               "static_cast<#{cpp_type(to_type)}>(#{converted})"
             end
