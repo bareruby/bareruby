@@ -35,6 +35,8 @@ module BareRuby
           def body = @sub_code_blocks[:body]
           def body_scope = body.after
 
+          def frame? = true
+
           def deconstruct_keys(_keys)
             {
               span:, positional_parameters:, keyword_parameters:, block_parameter:, region_parameters:, moved_regions:,

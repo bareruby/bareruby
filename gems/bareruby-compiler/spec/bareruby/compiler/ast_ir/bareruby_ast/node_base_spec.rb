@@ -249,6 +249,34 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     end
   end
 
+  describe "#frame?" do
+    subject { node.frame? }
+
+    context "with a MethodDefinitionNode" do
+      let(:node) { method_definition }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a BlockNode" do
+      let(:node) { ast::BlockNode.new(span:, trailing_comma: false, return_variable: nil) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a LambdaNode" do
+      let(:node) { ast::LambdaNode.new(span:, return_variable: nil) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a ClassNode" do
+      let(:node) { ast::ClassNode.new(span:) }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
   describe "#insert_after" do
     context "when the receiver is the terminal node of an empty sub code block" do
       before { terminal_node.insert_after(new_node) }
