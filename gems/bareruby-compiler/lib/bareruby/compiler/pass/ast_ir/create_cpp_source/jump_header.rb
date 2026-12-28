@@ -13,6 +13,7 @@ module BareRuby
             namespace BareRuby {
             struct Jump {
               int32_t target;
+              const bool* running;
             };
             inline Jump jump{};
             }

@@ -58,15 +58,21 @@ module BareRuby
               breaks?(target) ? target.parent.equal?(call) : frame(call).equal?(target)
             end
 
+            # Another run of the function of the target may be between the jump and its target.
+            def repeated?(target) = @reached.fetch(target).key?(home(target))
+
             def breaks?(target)
               target.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) &&
                 !(target.parent in { callee: { kind: :builtin_def, name: :lambda } })
             end
 
+            def variable(target) = @variables.fetch(target)
+
             private
 
             def collect_targets
-              @numbers = @jumps.map(&:target).uniq(&:object_id).each.with_index(1).to_h.compare_by_identity
+              @variables = @jumps.to_h { [it.target, it.running_variable] }.compare_by_identity
+              @numbers = @variables.keys.each.with_index(1).to_h.compare_by_identity
             end
 
             def collect_calls
@@ -111,11 +117,11 @@ module BareRuby
             def goes_on?(call, item)
               return true unless @numbers.key?(item)
 
-              passes?(call, item) && !home(item).equal?(frame(call))
+              passes?(call, item) && (repeated?(item) || !home(item).equal?(frame(call)))
             end
 
             def passes?(call, target)
-              return arrives?(call, target) if home(target).equal?(frame(call))
+              return arrives?(call, target) || repeated?(target) if home(target).equal?(frame(call))
 
               @reached.fetch(target).key?(frame(call))
             end

@@ -466,5 +466,29 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("2\n5\n7\n6\n") }
     end
+
+    context "with return and break in blocks of recursive methods" do
+      let(:program_text) { <<~RUBY }
+        def walk(n, &b)
+          if n == 0
+            b.call(9)
+            return 50
+          end
+          r = walk(n + -1) { |x| return n if n == 2; b.call(x) }
+          show(1000 + r)
+          r + n
+        end
+        def nest(n)
+          return yield(n) if n < 1
+          r = nest(n + -1) { |x| break 70 + n if n == 1; yield x }
+          show(r)
+          r + 1
+        end
+        show(walk(3) { |x| show(x) })
+        show(nest(3) { |x| x })
+      RUBY
+
+      it { is_expected.to eq("1002\n5\n71\n72\n73\n74\n") }
+    end
   end
 end

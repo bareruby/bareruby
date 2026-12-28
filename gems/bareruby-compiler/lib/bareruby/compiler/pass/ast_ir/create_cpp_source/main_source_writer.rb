@@ -90,6 +90,8 @@ module BareRuby
             # The chains with these names are written as statements of their own, so each one gives back the regions
             # that it takes. Any other chain is a part of a statement, which takes the regions for it.
             STATEMENT_CHAINS = %i[statements subsequent else_clause body right rescue_clauses ensure_clause].freeze
+            # The run that the jump on its way goes to.
+            WAITING_RUN = "::BareRuby::jump.running"
             Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
             Storage = Data.define(:name, :type, :initialized)
 
@@ -102,6 +104,8 @@ module BareRuby
               @raising_code = raising_code
               @leaving_code = LeavingCode.new(root, reachable_code)
               @jump_values = {}
+              @running_names = {}.compare_by_identity
+              @clause_runs = {}.compare_by_identity
               @program = nil
               @names = {}.compare_by_identity
               @members = {}.compare_by_identity
@@ -1907,8 +1911,10 @@ module BareRuby
             def gone_lines(jump, held, indent)
               return leave_lines(jump, held, indent) if crossing(jump)
 
-              departure_lines(jump, held, indent)
+              departure_lines(jump, running_code(jump), held, indent)
             end
+
+            def running_code(jump) = "&#{@names.fetch(jump.running_variable)}"
 
             def jump_value(target)
               type = @leaving_code.breaks?(target) ? expression_type(target.parent) : target.return_variable.type
@@ -1917,9 +1923,9 @@ module BareRuby
               [:assign, @jump_values[type] ||= "::BareRuby::aot::#{numbered("jump_value")}", type]
             end
 
-            def departure_lines(jump, held, indent)
+            def departure_lines(jump, running, held, indent)
               number = @leaving_code.number(jump.target)
-              ["#{indent}::BareRuby::jump = {#{number}};", *passing_lines(held, indent)]
+              ["#{indent}::BareRuby::jump = {#{number}, #{running}};", *passing_lines(held, indent)]
             end
 
             # The function returns without a value of its own, and its caller goes on with the jump.
@@ -1954,18 +1960,31 @@ module BareRuby
 
               jump = PassingJump.new(node, breaks ? :break : :return, target)
               _, clause = crossing(jump)
-              return arriving_lines(jump, jump_value(target), true, indent) unless clause
+              return arriving_lines(jump, jump_value(target), WAITING_RUN, indent) unless clause
 
               held_jump_lines(jump, clause, indent)
             end
 
-            # The statements of an ensure clause may jump too, so the value of the jump waits in a variable.
+            # The statements of an ensure clause may jump too, so the value and the run of the jump wait in variables.
             def held_jump_lines(jump, clause, indent)
               value = jump_value(jump.target)
               held = held_destination(value, clause.statements)
               lines = held ? value_lines(value[1], value.last, held, indent) : []
+              if compared?(jump)
+                @running_names[jump] = @clause_runs[clause] ||= pointer_temporary
+                lines << "#{indent}#{@running_names.fetch(jump)} = #{WAITING_RUN};"
+              end
               [*lines, "#{indent}::BareRuby::jump = {};", *leave_lines(jump, held, indent)]
             end
+
+            def pointer_temporary
+              name = numbered("running")
+              @temporaries << "const bool* #{name}{};"
+              name
+            end
+
+            # A jump that ends the function of the call and may also be for an earlier run of it, or that goes on.
+            def compared?(jump) = !ends_function?(jump) || @leaving_code.repeated?(jump.target)
 
             def ends_function?(jump) = jump.kind == :return && jump.target.equal?(@function)
 
@@ -1973,20 +1992,36 @@ module BareRuby
               value = jump_value(target)
               lines = ["#{indent}::BareRuby::jump = {};"]
               lines += value_lines(value[1], value.last, result, indent) if value && result
-              lines
+              return lines unless @leaving_code.repeated?(target)
+
+              run_choice_lines(target, WAITING_RUN, lines, passing_lines(value, "  #{indent}"), indent)
+            end
+
+            def run_choice_lines(target, running, lines, others, indent)
+              test = "#{running} == &#{@names.fetch(@leaving_code.variable(target))}"
+              ["#{indent}if (#{test}) {", *lines.map { "  #{it}" }, "#{indent}} else {", *others, "#{indent}}"]
             end
 
             # After the last ensure clause of the function, or when the function has none on the way.
-            def arriving_lines(jump, value, waiting, indent)
-              return ended_function_lines(value, waiting, indent) if ends_function?(jump)
+            def arriving_lines(jump, value, running, indent)
+              waiting = running == WAITING_RUN
+              inner = "  #{indent}"
+              repeated = @leaving_code.repeated?(jump.target)
+              return onward_lines(jump, value, running, indent) unless ends_function?(jump)
+              return ended_function_lines(value, waiting, indent) unless repeated
 
-              waiting ? passing_lines(value, indent) : resumed_lines(jump, value, indent)
+              lines = ended_function_lines(value, waiting, indent)
+              run_choice_lines(jump.target, running, lines, onward_lines(jump, value, running, inner), indent)
             end
 
-            def resumed_lines(jump, held, indent)
+            def onward_lines(jump, value, running, indent)
+              running == WAITING_RUN ? passing_lines(value, indent) : resumed_lines(jump, value, running, indent)
+            end
+
+            def resumed_lines(jump, held, running, indent)
               value = jump_value(jump.target)
               lines = value ? value_lines(held[1], held.last, value, indent) : []
-              [*lines, *departure_lines(jump, value, indent)]
+              [*lines, *departure_lines(jump, running, value, indent)]
             end
 
             def ended_function_lines(value, waiting, indent)
@@ -2060,9 +2095,9 @@ module BareRuby
             end
 
             def left_arrival_lines(jump, held, indent)
-              return resumed_lines(jump, held, indent) unless jump.is_a?(PassingJump)
+              return resumed_lines(jump, held, running_code(jump), indent) unless jump.is_a?(PassingJump)
 
-              arriving_lines(jump, held, false, indent)
+              arriving_lines(jump, held, @running_names[jump], indent)
             end
 
             def retry_lines(node, indent)
