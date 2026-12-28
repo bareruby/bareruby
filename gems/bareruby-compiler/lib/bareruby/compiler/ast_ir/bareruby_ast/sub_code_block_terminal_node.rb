@@ -21,6 +21,15 @@ module BareRuby
           end
 
           def terminal? = true
+
+          private
+
+          def initialize_copy(source)
+            super
+            @sub_code_block_name = source.sub_code_block_name
+            @before = self
+            @after = self
+          end
         end
       end
     end

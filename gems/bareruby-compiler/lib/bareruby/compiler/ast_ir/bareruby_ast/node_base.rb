@@ -91,17 +91,8 @@ module BareRuby
             @sub_code_block_name = nil
             @before = nil
             @after = nil
-            @sub_code_blocks = source.sub_code_blocks.to_h do |name, terminal_node|
-              [name, copy_terminal_node(name, terminal_node)]
-            end
-          end
-
-          def copy_terminal_node(name, terminal_node)
-            copy = SubCodeBlockTerminalNode.new(self, name)
-            copy.reachable = terminal_node.reachable
-            copy.restores_stack_position = terminal_node.restores_stack_position
-            copy.keeps_exception_region = terminal_node.keeps_exception_region
-            copy
+            @sub_code_blocks = source.sub_code_blocks.transform_values(&:dup)
+            @sub_code_blocks.each_value { it.parent = self }
           end
         end
       end
