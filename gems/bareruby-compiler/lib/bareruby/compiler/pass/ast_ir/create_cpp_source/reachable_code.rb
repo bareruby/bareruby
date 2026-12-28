@@ -56,15 +56,7 @@ module BareRuby
             # rubocop:disable Naming/PredicateMethod
 
             # A declaration in a chain is not one of the statements or elements of the chain.
-            def chain(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node unless declaration?(node)
-                node = node.after
-              end
-              nodes
-            end
+            def chain(terminal) = terminal.reject { declaration?(it) }
 
             def reach_failures
               raises = chain(@root.failures).map { it.body.after.body.before }

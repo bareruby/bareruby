@@ -184,13 +184,13 @@ module BareRuby
               many = node.respond_to?(:callees) ? node.callees.to_a : []
               one = %i[callee nil_callee].filter_map { node.public_send(it) if node.respond_to?(it) }
               paths = node.sub_code_blocks[:nil_argument_paths]
-              [*many, *one, *(chain(paths).filter_map(&:callee) if paths)]
+              [*many, *one, *paths&.filter_map(&:callee)]
             end
 
             def block_variable(callee)
               return unless callee.is_a?(AST::MethodDefinitionNode)
 
-              chain(callee.block_parameter).first&.variable
+              callee.block_parameter.first&.variable
             end
 
             def method_block(node)
@@ -207,18 +207,8 @@ module BareRuby
             end
 
             def descendants(node)
-              children = node.sub_code_blocks.each_value.flat_map { chain(it) }
+              children = node.sub_code_blocks.each_value.flat_map(&:to_a)
               [*children, *children.flat_map { descendants(it) }]
-            end
-
-            def chain(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
             end
           end
         end

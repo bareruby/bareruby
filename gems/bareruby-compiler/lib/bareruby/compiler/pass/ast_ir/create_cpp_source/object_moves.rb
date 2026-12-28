@@ -56,7 +56,7 @@ module BareRuby
 
             def movable_environments = @types.movable_environments
 
-            def moves(owner) = chain(owner.moved_regions)
+            def moves(owner) = owner.moved_regions.to_a
 
             # The loops and the begins move objects at the end of a run, before their code runs again.
             def repeats?(owner) = OWNERS.any? { owner.is_a?(it) } && moves(owner).any?
@@ -126,7 +126,7 @@ module BareRuby
               arguments = call.sub_code_blocks[:region_arguments]
               return [] if arguments.nil?
 
-              regions = chain(arguments).group_by(&:parameter).values.select { it.size > 1 }
+              regions = arguments.group_by(&:parameter).values.select { it.size > 1 }
               regions.map { |choices| choices.map(&:region) }.transpose
             end
 
@@ -145,7 +145,7 @@ module BareRuby
               many = node.respond_to?(:callees) ? node.callees.to_a : []
               one = %i[callee nil_callee].filter_map { node.public_send(it) if node.respond_to?(it) }
               paths = node.sub_code_blocks[:nil_argument_paths]
-              [*many, *one, *(chain(paths).filter_map(&:callee) if paths)]
+              [*many, *one, *paths&.filter_map(&:callee)]
             end
 
             def run_again?(node) = LOOPS.any? { node.is_a?(it) } || @retried.key?(node)
@@ -154,7 +154,7 @@ module BareRuby
 
             def passed_strings(node)
               arguments = node.sub_code_blocks[:region_arguments]
-              arguments ? chain(arguments).map(&:region).select { string_region?(it) } : []
+              arguments ? arguments.map(&:region).select { string_region?(it) } : []
             end
 
             def made_strings(node)
@@ -165,7 +165,7 @@ module BareRuby
             end
 
             def nodes_in_frame(node)
-              node.sub_code_blocks.each_value.flat_map { chain(it) }.flat_map do |child|
+              node.sub_code_blocks.each_value.flat_map(&:to_a).flat_map do |child|
                 FRAMES.any? { child.is_a?(it) } ? [] : [child, *nodes_in_frame(child)]
               end
             end
@@ -199,18 +199,8 @@ module BareRuby
             end
 
             def descendants(node)
-              children = node.sub_code_blocks.each_value.flat_map { chain(it) }
+              children = node.sub_code_blocks.each_value.flat_map(&:to_a)
               [*children, *children.flat_map { descendants(it) }]
-            end
-
-            def chain(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
             end
           end
         end

@@ -11,7 +11,7 @@ module BareRuby
 
             def initialize(root, reachable_code)
               @reachable_code = reachable_code
-              @failures = chain(root.failures).reject { it.body.after.body.before.failure_class }
+              @failures = root.failures.reject { it.body.after.body.before.failure_class }
               @definitions = {}.compare_by_identity
               find_definitions(root)
             end
@@ -25,7 +25,7 @@ module BareRuby
 
             def find_definitions(root)
               natives, written = descendants(root).select { frame?(it) }.partition { native?(it) }
-              [*natives.select { chain(it.raises).any? }, *@failures].each { @definitions[it] = true }
+              [*natives.select { it.raises.any? }, *@failures].each { @definitions[it] = true }
               find_raising(written.map { [it, nodes_in_frame(it)] })
             end
 
@@ -51,10 +51,10 @@ module BareRuby
               many = node.respond_to?(:callees) ? node.callees : []
               one = %i[callee nil_callee].filter_map { node.public_send(it) if node.respond_to?(it) }
               paths = node.sub_code_blocks[:nil_argument_paths]
-              [*many, *one, *(chain(paths).filter_map(&:callee) if paths)]
+              [*many, *one, *paths&.filter_map(&:callee)]
             end
 
-            def failures_of(node) = (terminal = node.sub_code_blocks[:failures]) ? chain(terminal) : []
+            def failures_of(node) = node.sub_code_blocks[:failures].to_a
 
             def nodes_in_frame(node)
               children(node).flat_map { frame?(it) ? [] : [it, *nodes_in_frame(it)] }
@@ -62,17 +62,7 @@ module BareRuby
 
             def descendants(node) = children(node).flat_map { [it, *descendants(it)] }
 
-            def children(node) = node.sub_code_blocks.each_value.flat_map { chain(it) }
-
-            def chain(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
-            end
+            def children(node) = node.sub_code_blocks.each_value.flat_map(&:to_a)
           end
         end
       end

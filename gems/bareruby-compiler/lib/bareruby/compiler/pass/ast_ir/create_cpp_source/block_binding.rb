@@ -18,9 +18,9 @@ module BareRuby
             end
 
             def initialize(call, literal)
-              @parameters = nodes(literal.positional_parameters)
-              @keywords = nodes(literal.keyword_parameters)
-              passed = nodes(call.arguments)
+              @parameters = literal.positional_parameters.to_a
+              @keywords = literal.keyword_parameters.to_a
+              passed = call.arguments.to_a
               @array_type = destructured_type(passed) if destructures?(literal)
               @array = passed.first.value.before if @array_type
               @values = [*(bind(passed) unless @array), *bind_block(call, literal)].to_h.compare_by_identity
@@ -64,7 +64,7 @@ module BareRuby
             # An index outside the array reads nil.
             def element_type(node)
               node = node.parent until node.is_a?(AST::MethodDefinitionNode)
-              type = nodes(node.body.after.variables).find { it.name == :self }.type[/\AArray\[(.*)\]\??\z/, 1]
+              type = node.body.after.variables.find { it.name == :self }.type[/\AArray\[(.*)\]\??\z/, 1]
               type.end_with?("?") ? type : "#{type}?"
             end
 
@@ -81,7 +81,7 @@ module BareRuby
               passed = call.sub_code_blocks[:block]&.after
               return [] unless passed.is_a?(AST::BlockArgumentNode)
 
-              nodes(literal.block_parameter).map { [it.variable, passed.expression.before] }
+              literal.block_parameter.map { [it.variable, passed.expression.before] }
             end
 
             # Ruby gives values to the parameters without a default value first.
@@ -92,16 +92,6 @@ module BareRuby
             end
 
             def default?(parameter) = !parameter.value.after.terminal?
-
-            def nodes(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
-            end
           end
         end
       end
