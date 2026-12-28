@@ -1366,8 +1366,11 @@ module BareRuby
               [*regions, *parts.flat_map { exception_regions(it) }]
             end
 
+            # The writer makes an environment with the other parts of its scope, so its region is always in use.
             def exception_region?(node)
-              exception_kind?(node) && (node.type.nil? || @used_regions.key?(node))
+              return false unless exception_kind?(node)
+
+              node.type.nil? || @environments.key?(node.type) || @used_regions.key?(node)
             end
 
             def used_regions

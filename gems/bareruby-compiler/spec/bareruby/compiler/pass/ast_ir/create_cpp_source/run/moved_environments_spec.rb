@@ -265,5 +265,30 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("1\n2\n3\n") }
     end
+
+    context "with an exception that keeps a lambda" do
+      let(:program_text) { <<~RUBY }
+        class ActionError < StandardError
+          attr_accessor :action
+        end
+        def fail_with(n)
+          error = ActionError.new
+          error.action = ->(x) { x + n }
+          raise(error)
+        end
+        i = 0
+        while i < 3
+          begin
+            fail_with(i)
+          rescue ActionError => e
+            action = e.action
+            show(action.call(1)) if action
+          end
+          i += 1
+        end
+      RUBY
+
+      it { is_expected.to eq("1\n2\n3\n") }
+    end
   end
 end
