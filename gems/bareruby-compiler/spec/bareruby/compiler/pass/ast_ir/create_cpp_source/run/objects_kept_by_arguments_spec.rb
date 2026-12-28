@@ -102,6 +102,51 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { is_expected.to eq("0\n3\n2\n1\n") }
     end
 
+    context "with a method that adds a node to a chain that its caller shares with an argument" do
+      let(:program_text) { <<~RUBY }
+        def put(holder, value)
+          holder.rest.rest = Node.new(value, nil)
+          nil
+        end
+        def run(kept)
+          holder = Node.new(9, nil)
+          holder.rest = kept.rest
+          put(holder, 1)
+        end
+        kept = Node.new(8, Node.new(0, nil))
+        run(kept)
+        overwrite(50)
+        while kept
+          show(kept.value)
+          kept = kept.rest
+        end
+      RUBY
+
+      it { is_expected.to eq("8\n0\n1\n") }
+    end
+
+    context "with a method that adds a node to a chain that its caller shares with a global variable" do
+      let(:program_text) { <<~RUBY }
+        def put(holder, value)
+          holder.rest.rest = Node.new(value, nil)
+          nil
+        end
+        def run
+          node = Node.new(0, nil)
+          $kept = node
+          put(Node.new(9, node), 1)
+        end
+        run
+        overwrite(50)
+        while $kept
+          show($kept.value)
+          $kept = $kept.rest
+        end
+      RUBY
+
+      it { is_expected.to eq("0\n1\n") }
+    end
+
     context "with a method that adds nodes to the chains in two arrays that the caller of its caller reads" do
       let(:program_text) { <<~RUBY }
         def put(lists, c)
