@@ -74,4 +74,14 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TypeName do
       it { is_expected.to match([false]) }
     end
   end
+
+  describe ".singleton_of" do
+    subject { class_names.map { described_class.singleton_of(it) } }
+
+    context "with the names of a class, a nested class, and a singleton class" do
+      let(:class_names) { %i[Foo Foo::Bar #<Class:Foo>] }
+
+      it { is_expected.to match(%i[#<Class:Foo> #<Class:Foo::Bar> #<Class:#<Class:Foo>>]) }
+    end
+  end
 end

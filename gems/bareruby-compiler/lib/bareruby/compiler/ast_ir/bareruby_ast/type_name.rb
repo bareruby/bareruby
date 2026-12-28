@@ -16,6 +16,8 @@ module BareRuby
           def integer?(type) = type.match?(/\AU?Int(?:8|16|32|64)\z/)
 
           def singleton?(type) = type.start_with?("#<Class:")
+
+          def singleton_of(class_name) = :"#<Class:#{class_name}>"
         end
       end
     end
