@@ -75,4 +75,36 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeFields do
       it { is_expected.to be_empty }
     end
   end
+
+  describe "#references" do
+    subject { node.references }
+
+    let(:node) { declaring_class.new(span: nil, name: first_node, target:) }
+    let(:first_node) { node_base.new(span: nil) }
+    let(:second_node) { node_base.new(span: nil) }
+    let(:third_node) { node_base.new(span: nil) }
+
+    before { node.callee = callee }
+
+    context "with a node in each reference" do
+      let(:callee) { second_node }
+      let(:target) { third_node }
+
+      it { is_expected.to match([second_node, third_node]) }
+    end
+
+    context "with an Array of nodes in a reference" do
+      let(:callee) { [first_node, second_node] }
+      let(:target) { third_node }
+
+      it { is_expected.to match([first_node, second_node, third_node]) }
+    end
+
+    context "with nil in a reference" do
+      let(:callee) { nil }
+      let(:target) { third_node }
+
+      it { is_expected.to match([third_node]) }
+    end
+  end
 end

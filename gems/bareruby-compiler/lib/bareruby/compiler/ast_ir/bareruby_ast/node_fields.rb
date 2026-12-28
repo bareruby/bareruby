@@ -94,6 +94,8 @@ module BareRuby
             nil
           end
 
+          def references = self.class.reference_names.flat_map { public_send(it) }.compact
+
           private
 
           def initialize_fields(**nil)
