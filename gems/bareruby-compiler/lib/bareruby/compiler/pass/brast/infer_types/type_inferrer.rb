@@ -909,10 +909,13 @@ module BareRuby
             end
 
             def infer_condition_node(node)
-              return infer_condition_call(node) if node.is_a?(AST::CallNode)
-
-              type = infer_node(node)
-              [type, *reachable_sides(type, node)]
+              case node
+              in AST::StatementsNode then infer_condition(node.body).tap { node.type = it.first }
+              in AST::CallNode then infer_condition_call(node)
+              else
+                type = infer_node(node)
+                [type, *reachable_sides(type, node)]
+              end
             end
 
             def infer_if(node)
@@ -1134,12 +1137,15 @@ module BareRuby
                 return [type, *reachable_sides(type, nil)]
               end
 
-              receiver_type = infer_node(receiver)
+              receiver_type, receiver_truthy, receiver_falsy = infer_condition_node(receiver)
               type = call.type = infer_call_on(call, receiver_type)
               truthy, falsy = reachable_sides(type, nil)
               callees = [call.callee, *(call.nil_callee if receiver_type && AST::TypeName.nilable?(receiver_type))]
               accepted = call.failure_class.nil? && call.nil_failure_class.nil? && callees.all? { it&.kind == :def }
-              values = accepted ? callees.map { constant_body(it) } : [nil]
+              return [type, truthy, falsy] unless accepted
+              return [type, truthy && receiver_falsy, falsy && receiver_truthy] if callees.all? { negating_body?(it) }
+
+              values = callees.map { constant_body(it) }
               return [type, truthy, falsy] if values.any?(&:nil?)
 
               [type, truthy && values.include?(true), falsy && values.include?(false)]
@@ -1151,6 +1157,16 @@ module BareRuby
               in [AST::FalseNode] then false
               else nil
               end
+            end
+
+            # The body is self ? false : true, with the self of the method itself.
+            def negating_body?(method_definition)
+              scope = method_definition.body.first
+              return false unless scope.body.to_a in [AST::IfNode => if_node]
+
+              (if_node.predicate.to_a in [AST::LocalVariableReadNode[variable:]]) &&
+                variable.equal?(scope.self_variable) &&
+                (if_node.statements.to_a in [AST::FalseNode]) && (if_node.subsequent.to_a in [AST::TrueNode])
             end
 
             # rubocop:disable-next Metrics/AbcSize -- one method finds the self around a call that has no receiver

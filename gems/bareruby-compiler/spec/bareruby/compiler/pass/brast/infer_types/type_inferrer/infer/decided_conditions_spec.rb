@@ -180,5 +180,119 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(true_side[:reachable]).to be(true) }
       it { expect(false_side[:reachable]).to be(true) }
     end
+
+    context "with an if whose condition calls a method whose body negates self on a receiver that is always falsy" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        if !x then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(true) }
+      it { expect(false_side[:reachable]).to be(false) }
+    end
+
+    context "with an if whose condition calls a method whose body negates self on a receiver that is always truthy" do
+      let(:program_text) { <<~RUBY }
+        x = 1
+        if !x then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(false) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition calls a method whose body negates self on a receiver that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        x = (t ? 1 : nil)
+        if !x then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(true) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition negates a call of a method whose body is true" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        if !x.nil? then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(false) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition negates a negation of a receiver that is always falsy" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        if !!x then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(false) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition negates statements that end with a call of a method whose body is true" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        if !(1; x.nil?) then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(false) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition calls a method of another name whose body negates self" do
+      let(:program_text) { <<~RUBY }
+        class BasicObject
+          def none? = self ? false : true
+        end
+        x = nil
+        if x.none? then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(true) }
+      it { expect(false_side[:reachable]).to be(false) }
+    end
+
+    context "with an if whose condition calls ! on a receiver whose class defines it with the body false" do
+      let(:program_text) { <<~RUBY }
+        class NilClass
+          def ! = false
+        end
+        x = nil
+        if !x then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(false) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition calls a method whose body gives true for a truthy self" do
+      let(:program_text) { <<~RUBY }
+        class BasicObject
+          def some? = self ? true : false
+        end
+        x = nil
+        if x.some? then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(true) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition calls a method whose body negates self for a value and is true for nil" do
+      let(:program_text) { <<~RUBY }
+        class NilClass
+          def ! = true
+        end
+        t = true
+        x = (t ? 1 : nil)
+        if !x then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(true) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
   end
 end
