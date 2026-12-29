@@ -12,6 +12,7 @@ module BareRuby
           value :type, keyword: false
           reference :region, keyword: false
           value :records_holder, keyword: false
+          value :completes, keyword: false
         end
       end
     end

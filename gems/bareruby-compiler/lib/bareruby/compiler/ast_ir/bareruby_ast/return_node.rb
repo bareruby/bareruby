@@ -11,6 +11,7 @@ module BareRuby
           sub_code_blocks :value, :failures
           reference :target, writer: true
           reference :running_variable, keyword: false
+          value :completes, keyword: false
         end
       end
     end

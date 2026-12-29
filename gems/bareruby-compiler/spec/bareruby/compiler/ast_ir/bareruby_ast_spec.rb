@@ -110,7 +110,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
       let(:programs) { tree.dig(:blocks, :programs, :children) }
 
       it { expect(programs.map { it.fetch(:id) }).to match([first_program.object_id, second_program.object_id]) }
-      it { expect(programs.first.fetch(:fields)).to eq({ path: "a.rb" }) }
+      it { expect(programs.first.fetch(:fields)).to eq({ path: "a.rb", completes: nil }) }
       it { expect(programs.first.fetch(:line)).to eq(span.start_line) }
     end
 

@@ -10,6 +10,7 @@ module BareRuby
         class InterpolatedStringNode < NodeBase
           sub_code_blocks :parts
           reference :region, keyword: false
+          value :completes, keyword: false
         end
       end
     end

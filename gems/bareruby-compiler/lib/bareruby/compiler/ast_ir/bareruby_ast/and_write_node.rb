@@ -10,6 +10,7 @@ module BareRuby
         class AndWriteNode < NodeBase
           sub_code_blocks :target, :value, :failures
           value :type, keyword: false
+          value :completes, keyword: false
         end
       end
     end

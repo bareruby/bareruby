@@ -13,6 +13,7 @@ module BareRuby
           reference :callee, keyword: false
           reference :region, keyword: false
           reference :received_region, keyword: false
+          value :completes, keyword: false
         end
       end
     end

@@ -10,6 +10,7 @@ module BareRuby
         class StatementsNode < NodeBase
           sub_code_blocks :body
           value :type, keyword: false
+          value :completes, keyword: false
         end
       end
     end

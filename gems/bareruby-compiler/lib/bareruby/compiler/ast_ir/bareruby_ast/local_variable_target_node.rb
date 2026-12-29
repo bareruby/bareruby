@@ -9,6 +9,7 @@ module BareRuby
         class LocalVariableTargetNode < NodeBase
           reference :variable
           value :records_holder, keyword: false
+          value :completes, keyword: false
         end
       end
     end

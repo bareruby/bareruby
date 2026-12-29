@@ -10,6 +10,7 @@ module BareRuby
         class ModuleNode < NodeBase
           sub_code_blocks :constant_path, :body
           value :type, keyword: false
+          value :completes, keyword: false
 
           def body_scope = body.after
 

@@ -10,6 +10,7 @@ module BareRuby
           value :name
           value :type, keyword: false
           value :records_holder, keyword: false
+          value :completes, keyword: false
         end
       end
     end

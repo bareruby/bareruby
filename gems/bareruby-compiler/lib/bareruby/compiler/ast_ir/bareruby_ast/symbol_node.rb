@@ -9,6 +9,7 @@ module BareRuby
         class SymbolNode < NodeBase
           value :value
           value :id, keyword: false
+          value :completes, keyword: false
         end
       end
     end

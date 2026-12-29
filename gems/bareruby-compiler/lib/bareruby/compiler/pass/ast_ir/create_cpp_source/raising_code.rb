@@ -7,8 +7,7 @@ module BareRuby
         class CreateCppSource
           # RaisingCode tells which parts of the program an exception can leave.
           class RaisingCode
-            def initialize(root, reachable_code)
-              @reachable_code = reachable_code
+            def initialize(root)
               @failures = root.failures.reject { it.body_scope.body.before.failure_class }
               @definitions = {}.compare_by_identity
               find_definitions(root)
@@ -37,7 +36,7 @@ module BareRuby
             def native?(node) = node.is_a?(AST::MethodDefinitionNode) && node.kind == :native_def
 
             def raising?(node)
-              return false unless @reachable_code.visited?(node)
+              return false if node.completes.nil?
               return true if node.is_a?(AST::RaiseExceptionNode)
 
               calls_raising?(node) || failures_of(node).any? { @failures.include?(it.callee) }

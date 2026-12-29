@@ -69,6 +69,7 @@ module BareRuby
             def wrap(call, variable)
               statements = AST::StatementsNode.new(span: call.span)
               statements.type = call.type
+              statements.completes = call.completes
               call.replace(statements)
               environment = AST::EnvironmentNode.new(span: call.span, variables: [variable])
               [environment, call].each { statements.body.insert_before(it) }

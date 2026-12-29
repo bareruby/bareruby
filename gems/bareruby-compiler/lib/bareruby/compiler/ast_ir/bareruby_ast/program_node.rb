@@ -10,6 +10,7 @@ module BareRuby
         class ProgramNode < NodeBase
           sub_code_blocks :scope
           value :path
+          value :completes, keyword: false
         end
       end
     end

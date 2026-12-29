@@ -10,6 +10,7 @@ module BareRuby
         class CaseNode < NodeBase
           sub_code_blocks :predicate, :conditions, :else_clause
           value :type, keyword: false
+          value :completes, keyword: false
         end
       end
     end

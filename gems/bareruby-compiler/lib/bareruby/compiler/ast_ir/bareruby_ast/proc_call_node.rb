@@ -13,6 +13,7 @@ module BareRuby
           reference :callees, keyword: false
           reference :received_region, keyword: false
           value :type, keyword: false
+          value :completes, keyword: false
 
           def block_call? = true
         end

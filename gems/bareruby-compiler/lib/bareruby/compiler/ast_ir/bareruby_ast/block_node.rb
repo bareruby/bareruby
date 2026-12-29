@@ -13,6 +13,7 @@ module BareRuby
           value :trailing_comma
           reference :return_variable
           reference :environment, keyword: false
+          value :completes, keyword: false
 
           def body_scope = body.after
 

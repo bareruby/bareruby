@@ -13,6 +13,7 @@ module BareRuby
           value :qualified
           value :type, keyword: false
           value :owners, keyword: false
+          value :completes, keyword: false
         end
       end
     end

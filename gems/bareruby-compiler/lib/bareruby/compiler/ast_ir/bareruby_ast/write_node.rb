@@ -9,6 +9,7 @@ module BareRuby
       class BareRubyAST
         class WriteNode < NodeBase
           sub_code_blocks :target, :value, :failures
+          value :completes, keyword: false
         end
       end
     end

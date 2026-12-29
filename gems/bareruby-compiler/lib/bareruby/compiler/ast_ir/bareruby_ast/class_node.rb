@@ -11,6 +11,7 @@ module BareRuby
           sub_code_blocks :constant_path, :superclass, :body
           value :type, keyword: false
           value :ancestors, keyword: false
+          value :completes, keyword: false
 
           def body_scope = body.after
 

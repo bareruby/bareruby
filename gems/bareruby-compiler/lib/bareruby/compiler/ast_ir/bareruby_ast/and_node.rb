@@ -10,6 +10,7 @@ module BareRuby
         class AndNode < NodeBase
           sub_code_blocks :left, :right
           value :type, keyword: false
+          value :completes, keyword: false
         end
       end
     end

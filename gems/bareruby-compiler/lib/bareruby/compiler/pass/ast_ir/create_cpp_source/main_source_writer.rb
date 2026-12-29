@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-require_relative "block_binding"
+require_relative "../../argument_mismatch"
+require_relative "../../block_binding"
 require_relative "cpp_lines"
 require_relative "cpp_types"
 require_relative "function_writer"
@@ -38,11 +39,11 @@ module BareRuby
             # so they give them the same labels.
             attr_reader :labels, :retries
 
-            def initialize(root, reachable_code, native_headers, object_moves, raising_code)
+            def initialize(root, native_headers, object_moves, raising_code)
               @root = root
-              @leaving_code = LeavingCode.new(root, reachable_code)
-              @helpers = [reachable_code, native_headers, object_moves, raising_code, @leaving_code]
-              @reachable_code, @native_headers, @object_moves, = @helpers
+              @leaving_code = LeavingCode.new(root)
+              @helpers = [native_headers, object_moves, raising_code, @leaving_code]
+              @native_headers, @object_moves, = @helpers
               @name_counter = NameCounter.new
               @names = {}.compare_by_identity
               collect_descendants
@@ -153,7 +154,7 @@ module BareRuby
             # The number 0 is the one of nil.
             def numbered_literals
               literals = @nodes.select(&:block_literal?)
-              literals.select { @reachable_code.visited?(it) }.each.with_index(1).to_h.compare_by_identity
+              literals.reject { it.completes.nil? }.each.with_index(1).to_h.compare_by_identity
             end
 
             def include_lines
@@ -190,7 +191,7 @@ module BareRuby
 
             # No program runs after one that does not complete.
             def evaluated_programs
-              chain(@root.programs).slice_after { !@reachable_code.completes?(it) }.first.to_a
+              chain(@root.programs).slice_after { it.completes == false }.first.to_a
             end
 
             def raises?
@@ -200,8 +201,8 @@ module BareRuby
             # A C++ function raises the exceptions that its native_def names.
             def raising?(node)
               case node
-              in AST::RaiseExceptionNode | AST::RescueNode then @reachable_code.visited?(node)
-              in AST::MethodDefinitionNode then @reachable_code.method?(node) && chain(node.raises).any?
+              in AST::RaiseExceptionNode | AST::RescueNode then !node.completes.nil?
+              in AST::MethodDefinitionNode then node.called && chain(node.raises).any?
               else false
               end
             end
@@ -217,7 +218,7 @@ module BareRuby
             end
 
             def function_definitions
-              @nodes.select { function?(it) && @reachable_code.method?(it) }
+              @nodes.select { function?(it) && it.called }
             end
 
             def function?(node)
@@ -393,13 +394,14 @@ module BareRuby
 
             def block_functions
               calls = @nodes.select(&:block_call?)
-              reached = calls.select { @reachable_code.visited?(it) }
+              reached = calls.reject { it.completes.nil? }
               bindings = reached.flat_map { |node| called_literals(node).map { [it, BlockBinding.new(node, it)] } }
               bindings.uniq { |literal, binding| [literal, binding.variant] }
             end
 
             def called_literals(node)
-              reached_literals(node).select { @reachable_code.accepts?(it, chain(node.arguments).map(&:name)) }
+              names = chain(node.arguments).map(&:name)
+              reached_literals(node).select { ArgumentMismatch.mismatch(it, names).nil? }
             end
 
             def descendants(terminal)
@@ -415,7 +417,7 @@ module BareRuby
             end
 
             def used_regions
-              reached = @nodes.select { @reachable_code.visited?(it) }
+              reached = @nodes.reject { it.completes.nil? }
               reached.flat_map do |node|
                 created = node.region if any_kind?(node, CREATIONS)
                 failures = failures_of(node).select { @failures.include?(it.callee) }

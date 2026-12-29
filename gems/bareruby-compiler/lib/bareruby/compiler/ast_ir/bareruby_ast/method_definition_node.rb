@@ -17,6 +17,8 @@ module BareRuby
           value :forwarding
           reference :return_variable
           value :visibility, keyword: false
+          value :completes, keyword: false
+          value :called, keyword: false
 
           def body_scope = body.after
 

@@ -10,6 +10,7 @@ module BareRuby
         class SingletonClassNode < NodeBase
           sub_code_blocks :expression, :body
           value :type, keyword: false
+          value :completes, keyword: false
 
           def body_scope = body.after
 

@@ -11,6 +11,7 @@ module BareRuby
           sub_code_blocks :moved_regions, :statements, :rescue_clauses, :else_clause, :ensure_clause
           value :type, keyword: false
           reference :received_region, keyword: false
+          value :completes, keyword: false
 
           # Only this class omits a sub code block, so it is removed here instead of by an option of the declaration.
           def initialize(span:, else_present:)

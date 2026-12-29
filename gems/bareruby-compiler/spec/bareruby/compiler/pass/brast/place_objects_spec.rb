@@ -90,7 +90,8 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     let(:desugared_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
     let(:inferred_ast) { BareRuby::Compiler::Pass::BRAST::InferTypes.new(desugared_ast).run.result }
     let(:inlined_ast) { BareRuby::Compiler::Pass::BRAST::InlineBlocks.new(inferred_ast).run.result }
-    let(:bareruby_ast) { BareRuby::Compiler::Pass::BRAST::ConvertSymbolsToIDs.new(inlined_ast).run.result }
+    let(:converted_ast) { BareRuby::Compiler::Pass::BRAST::ConvertSymbolsToIDs.new(inlined_ast).run.result }
+    let(:bareruby_ast) { BareRuby::Compiler::Pass::BRAST::TraceReachableCode.new(converted_ast).run.result }
     let(:prelude) { <<~RUBY }
       class BasicObject
       end
@@ -159,6 +160,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     context "with a call to new whose initialize always raises" do
       let(:source) { <<~RUBY }
         #{prelude}class Exception
+          def initialize = nil
         end
         class Broken
           def initialize = Primitive.raise_exception(Exception)
@@ -270,7 +272,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
     context "with an object as the subject of a case whose value a variable takes" do
       let(:source) { <<~RUBY }
-        #{prelude}x = case Rect.new(1, 2) when nil then 1 else 2 end
+        #{prelude}class NilClass
+          def ===(other) = false
+        end
+        x = case Rect.new(1, 2) when nil then 1 else 2 end
         x
       RUBY
 
@@ -316,7 +321,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
     context "with an object at the end of the body of each kind of definition whose value a variable takes" do
       let(:source) { <<~RUBY }
-        #{prelude}module M
+        #{prelude}class Integer
+          def +(other) = other
+        end
+        module M
         end
         r = class A
           Rect.new(2, 3)
@@ -520,6 +528,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     context "with an object passed to super that returns the parameter" do
       let(:source) { <<~RUBY }
         #{prelude}class Base
+          def initialize = nil
           def pick(value) = value
         end
         class Picker < Base
@@ -3315,7 +3324,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         context "with a string that stays in the frame that makes it" do
           let(:source) { <<~RUBY }
-            #{string_prelude}holder = Holder.new
+            #{string_prelude}class Integer
+              def to_s = "1"
+            end
+            holder = Holder.new
             holder.kept = "label \#{"a".size}"
             holder.kept
             nil
@@ -3651,7 +3663,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         context "with an exception that initialize stores in an argument of another method" do
           let(:source) { <<~RUBY }
-            #{storing_prelude}def fail_with(box)
+            #{storing_prelude}class Box
+              def initialize = nil
+            end
+            def fail_with(box)
               Primitive.raise_exception(BoxedError.new(box))
             end
             def run(box)
@@ -3669,6 +3684,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         context "with an exception that initialize stores in an object that its argument only leads to" do
           let(:framing_prelude) { <<~RUBY }
             #{storing_prelude}class Frame
+              def initialize = nil
               attr_accessor :box
             end
             class FramedError < ItemError
@@ -3683,7 +3699,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
           context "with the argument that the method of the rescue clause gives" do
             let(:source) { <<~RUBY }
-              #{framing_prelude}def run(kept)
+              #{framing_prelude}class Box
+                def initialize = nil
+              end
+              def run(kept)
                 frame = Frame.new
                 frame.box = kept.box
                 fail_with(frame)
@@ -3701,7 +3720,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
           context "with the argument that a method between the two gives" do
             let(:source) { <<~RUBY }
-              #{framing_prelude}def pass_on(kept)
+              #{framing_prelude}class Box
+                def initialize = nil
+              end
+              def pass_on(kept)
                 frame = Frame.new
                 frame.box = kept.box
                 fail_with(frame)
@@ -3742,7 +3764,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         context "with a stored exception that another clause raises again" do
           let(:source) { <<~RUBY }
-            #{storing_prelude}def pass_on(box)
+            #{storing_prelude}class Box
+              def initialize = nil
+            end
+            def pass_on(box)
               Primitive.raise_exception(BoxedError.new(box))
             rescue BoxedError
               Primitive.raise_exception
@@ -5473,6 +5498,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       context "with a read before the assignment in the body of a begin that retry runs again" do
         let(:source) { <<~RUBY }
           #{loop_prelude}class Exception
+            def initialize = nil
           end
           class StandardError < Exception
           end
@@ -5494,7 +5520,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a read in the condition of the loop" do
         let(:source) { <<~RUBY }
-          #{loop_prelude}while r.w < 1
+          #{loop_prelude}class Integer
+            def <(other) = false
+          end
+          while r.w < 1
             r = Rect.new(1, 2)
           end
         RUBY
@@ -5545,6 +5574,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       context "with an object that stores the object" do
         let(:source) { <<~RUBY }
           #{loop_prelude}class Holder
+            def initialize = nil
             attr_accessor :rect
           end
           holder = Holder.new
@@ -7085,6 +7115,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       context "with another parameter that refers to the same object" do
         let(:source) { <<~RUBY }
           #{prelude}class Holder
+            def initialize = nil
             attr_accessor :rect
           end
           class Object
@@ -8465,7 +8496,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a string read in the whole program and one read only in the body of an if" do
         let(:source) { <<~RUBY }
-          #{string_prelude}first = "first \#{"a".size}"
+          #{string_prelude}class Integer
+            def to_s = "1"
+          end
+          first = "first \#{"a".size}"
           if flag
             second = "second \#{"b".size}"
             second.size
@@ -8515,7 +8549,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a string assigned to a global variable" do
         let(:source) { <<~RUBY }
-          #{string_prelude}if flag
+          #{string_prelude}class Integer
+            def to_s = "1"
+          end
+          if flag
             $name = "global \#{"a".size}"
             nil
           end
@@ -8551,7 +8588,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a string that an exception carries out of its method" do
         let(:source) { <<~RUBY }
-          #{string_prelude}class Exception
+          #{string_prelude}class Integer
+            def to_s = "1"
+          end
+          class Exception
             def initialize(message = nil)
               @message = message
             end
@@ -8576,7 +8616,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a string that a variable takes from a global variable in the body of a loop" do
         let(:source) { <<~RUBY }
-          #{string_prelude}$name = nil
+          #{string_prelude}class Integer
+            def to_s = "1"
+          end
+          $name = nil
           name = nil
           while flag
             name
@@ -8630,7 +8673,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a string that to_s creates for a part" do
         let(:source) { <<~RUBY }
-          #{string_prelude}class Rect
+          #{string_prelude}class Integer
+            def to_s = "1"
+          end
+          class Rect
             def to_s = "rect \#{"a".size}"
           end
           rect = Rect.new(1, 2)
@@ -8669,7 +8715,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a part that may be nil" do
         let(:source) { <<~RUBY }
-          #{string_prelude}class NilClass
+          #{string_prelude}class Integer
+            def to_s = "1"
+          end
+          class NilClass
             def to_s = "nil \#{"a".size}"
           end
           class Rect
@@ -8768,7 +8817,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a value of to_s that a later part of the string replaces twice" do
         let(:source) { <<~RUBY }
-          #{string_prelude}class Label
+          #{string_prelude}class Integer
+            def to_s = "1"
+          end
+          class Label
             def to_s = @name
             def replace(name)
               @name = "label \#{name}"
@@ -8931,6 +8983,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             def size = 0
           end
           class Runner
+            def initialize = nil
             def run
               @running = true
               yield 1
@@ -8949,7 +9002,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         context "with a string that is the value of the block" do
           let(:source) { <<~RUBY }
-            #{block_prelude}Runner.new.result { |v| "a \#{v.size}" }.size
+            #{block_prelude}class Integer
+              def size = 1
+              def to_s = "1"
+            end
+            Runner.new.result { |v| "a \#{v.size}" }.size
           RUBY
 
           it { expect(region_ids_of_parameters(block)).to eq([string_region]) }
@@ -8958,7 +9015,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         context "with a string that a captured variable keeps" do
           let(:source) { <<~RUBY }
-            #{block_prelude}last = nil
+            #{block_prelude}class Integer
+              def size = 1
+              def to_s = "1"
+            end
+            last = nil
             Runner.new.run { |v| last = "a \#{v.size}" }
             last.size
           RUBY
@@ -8986,7 +9047,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a string read only in the body of an if" do
         let(:source) { <<~RUBY }
-          #{string_prelude}if flag
+          #{string_prelude}class Integer
+            def to_s = "1"
+          end
+          if flag
             text = "a \#{"a".size}"
             text.size
           end
@@ -8997,7 +9061,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a string that outlives the body of an if where another string ends" do
         let(:source) { <<~RUBY }
-          #{string_prelude}text = nil
+          #{string_prelude}class Integer
+            def to_s = "1"
+          end
+          text = nil
           if flag
             text = "a \#{"a".size}"
             other = "b \#{"b".size}"
@@ -9023,7 +9090,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a call in the body of an if that stores a string in an object that outlives the body" do
         let(:source) { <<~RUBY }
-          #{string_prelude}label = Label.new
+          #{string_prelude}class Integer
+            def to_s = "1"
+          end
+          label = Label.new
           if flag
             label.rename("a")
             text = "b \#{"b".size}"
@@ -9075,7 +9145,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a string that the program keeps until it ends" do
         let(:source) { <<~RUBY }
-          #{string_prelude}$name = "a \#{"a".size}"
+          #{string_prelude}class Integer
+            def to_s = "1"
+          end
+          $name = "a \#{"a".size}"
           nil
         RUBY
 
@@ -9118,7 +9191,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with the objects that a loop in the body of an if packs" do
         let(:source) { <<~RUBY }
-          #{string_prelude}class NilClass
+          #{string_prelude}class Integer
+            def to_s = "1"
+          end
+          class NilClass
             def link = nil
           end
           class Node
@@ -9147,7 +9223,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a string that a loop in the body of an if packs" do
         let(:source) { <<~RUBY }
-          #{string_prelude}class NilClass
+          #{string_prelude}class Integer
+            def to_s = "1"
+          end
+          class NilClass
             def size = 0
           end
           last = nil
@@ -9168,7 +9247,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a string read only in one run of the body of a loop" do
         let(:source) { <<~RUBY }
-          #{string_prelude}while flag
+          #{string_prelude}class Integer
+            def to_s = "1"
+          end
+          while flag
             text = "a \#{"a".size}"
             text.size
           end
@@ -9292,7 +9374,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         context "with a string that the next run reads after the loop makes another" do
           let(:source) { <<~RUBY }
-            #{loop_prelude}current = nil
+            #{loop_prelude}class Integer
+              def to_s = "1"
+            end
+            current = nil
             while flag
               previous = current
               current = "a \#{"a".size}"
@@ -9549,7 +9634,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a string that an exception leaves in the body of an if" do
         let(:source) { <<~RUBY }
-          #{error_prelude}begin
+          #{error_prelude}class Integer
+            def to_s = "1"
+          end
+          begin
             if flag
               text = "a \#{"a".size}"
               text.size
@@ -9566,7 +9654,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a string read after the begin that makes it" do
         let(:source) { <<~RUBY }
-          #{error_prelude}kept = nil
+          #{error_prelude}class Integer
+            def to_s = "1"
+          end
+          kept = nil
           begin
             kept = "kept \#{"a".size}"
             if flag
@@ -9604,7 +9695,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with an ensure clause that ends the run of a loop" do
         let(:source) { <<~RUBY }
-          #{error_prelude}while flag
+          #{error_prelude}class Integer
+            def to_s = "1"
+          end
+          while flag
             begin
               if flag
                 text = "a \#{"a".size}"
@@ -9622,7 +9716,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with an ensure clause that ends the run of a loop after a rescue clause raises again" do
         let(:source) { <<~RUBY }
-          #{error_prelude}while flag
+          #{error_prelude}class Integer
+            def to_s = "1"
+          end
+          while flag
             begin
               check
             rescue OtherError
@@ -9642,7 +9739,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with an ensure clause that ends the run of a loop after an else clause fails" do
         let(:source) { <<~RUBY }
-          #{error_prelude}while flag
+          #{error_prelude}class Integer
+            def to_s = "1"
+          end
+          while flag
             begin
               flag
             rescue OtherError
@@ -9664,7 +9764,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with an ensure clause that lets the exception go on" do
         let(:source) { <<~RUBY }
-          #{error_prelude}begin
+          #{error_prelude}class Integer
+            def to_s = "1"
+          end
+          begin
             if flag
               text = "a \#{"a".size}"
               text.size
