@@ -1,15 +1,17 @@
 # frozen_string_literal: true
 
+require_relative "../../../pass"
 require_relative "../../argument_mismatch"
 require_relative "../../block_binding"
 
 module BareRuby
   module Compiler
     module Pass
-      module ASTIR
-        class CreateCppSource
-          # ReachableCode follows the program in the order it runs, so that the statements it never reaches are
-          # neither written nor checked. A node it reaches that always fails stops the compilation.
+      module BRAST
+        class TraceReachableCode
+          # ReachableCode follows the program in the order it runs and writes what it finds into the nodes, so that the
+          # statements it never reaches are neither written nor checked. A node it reaches that always fails stops the
+          # compilation.
           class ReachableCode # rubocop:disable Metrics/ClassLength -- one class follows every kind of node
             NON_STATEMENTS = [
               AST::VariableDefinitionNode, AST::ExceptionRegionNode, AST::EnvironmentNode, AST::FailureNode
@@ -20,12 +22,8 @@ module BareRuby
 
             def initialize(root)
               @root = root
-              @methods = {}.compare_by_identity
-              @visited = {}.compare_by_identity
-              @incomplete = {}.compare_by_identity
               @targets = {}.compare_by_identity
               @invocations = {}.compare_by_identity
-              @skipped = {}.compare_by_identity
               @undetermined = nil
             end
 
@@ -34,19 +32,13 @@ module BareRuby
               reach_failures
               # A failure in the method that a call reaches also leaves the type undecided, so that failure comes first.
               stop(@undetermined, "cannot determine the return type of '#{@undetermined.name}'") if @undetermined
-
-              self
             end
 
-            def visited?(node) = @visited.key?(node)
-
-            def method?(method_definition) = @methods.key?(method_definition)
-
-            def completes?(node) = !@incomplete.key?(node)
-
-            def skipped?(terminal) = terminal.reachable == false || @skipped.key?(terminal)
-
             private
+
+            def reached?(node) = !node.completes.nil?
+
+            def skipped?(terminal) = terminal.reachable == false
 
             def accepts?(definition, names) = ArgumentMismatch.mismatch(definition, names).nil?
 
@@ -67,11 +59,11 @@ module BareRuby
             end
 
             def reach(node)
-              return completes?(node) if @visited.key?(node)
+              return node.completes if reached?(node)
 
-              @visited[node] = true
-              @incomplete[node] = true unless evaluate(node)
-              completes?(node)
+              # A block that calls itself reaches its nodes again before their evaluation ends.
+              node.completes = true
+              node.completes = evaluate(node) ? true : false
             end
 
             def reach_chain(terminal) = chain(terminal).all? { reach(it) }
@@ -127,7 +119,7 @@ module BareRuby
               return [*whens.map(&:statements), node.else_clause] if tried.size == whens.size
 
               stopped = whens.fetch(tried.size)
-              [*tried, *(stopped if completes?(stopped.conditions.after))].map(&:statements)
+              [*tried, *(stopped if stopped.conditions.after.completes)].map(&:statements)
             end
 
             def reach_logical(node)
@@ -139,7 +131,7 @@ module BareRuby
 
             # One copy of a method always or never has a block, so a side that block_given? decides never runs in it.
             def skip_side(condition, side, needed)
-              @skipped[side] = true if block_given(condition.before) == !needed
+              side.reachable = false if block_given(condition.before) == !needed
             end
 
             def block_given(node)
@@ -257,10 +249,8 @@ module BareRuby
               check_exceptions(clause)
               return false if skipped?(clause.statements)
 
-              @visited[clause] = true
-              completed = reach_ensures(clause, clause.ensure_clauses, reach_chain(clause.statements))
-              @incomplete[clause] = true unless completed
-              completed
+              clause.completes = true
+              clause.completes = reach_ensures(clause, clause.ensure_clauses, reach_chain(clause.statements))
             end
 
             # InferTypes makes one copy of an ensure for every way that leaves the body and leaves the original,
@@ -271,10 +261,10 @@ module BareRuby
               ways.select! do |way|
                 next completed if way.source.equal?(owner)
 
-                way.kind == :exception || @visited.key?(way.source)
+                way.kind == :exception || reached?(way.source)
               end
               ways.each { reach(it) }
-              completed && ways.all? { !it.source.equal?(owner) || completes?(it) }
+              completed && ways.all? { !it.source.equal?(owner) || it.completes }
             end
 
             def reach_call(node)
@@ -460,15 +450,15 @@ module BareRuby
             end
 
             def reach_method(method_definition, names)
-              return if @methods.key?(method_definition)
+              return if method_definition.called
 
-              @methods[method_definition] = true
+              method_definition.called = true
               reach_body(method_definition, names)
             end
 
             def invoke(literal, names)
               (@invocations[literal] ||= []) << names
-              reach_body(literal, names) if @visited.key?(literal)
+              reach_body(literal, names) if reached?(literal)
             end
 
             def reach_body(definition, names)

@@ -14,8 +14,8 @@ module BareRuby
           class LeavingCode # rubocop:disable Metrics/ClassLength -- one class follows the jumps through the calls
             FRAMES_AND_PROGRAMS = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode, AST::ProgramNode].freeze
 
-            def initialize(root, reachable_code)
-              @nodes = descendants(root).select { reachable_code.visited?(it) }
+            def initialize(root)
+              @nodes = reached_nodes(root)
               @jumps = @nodes.select { leaves?(it) }
               @leaving = Hash.new { |table, frame| table[frame] = {}.compare_by_identity }.compare_by_identity
               @passing = {}.compare_by_identity
@@ -203,6 +203,8 @@ module BareRuby
             def enclosing(node, classes)
               node.each_ancestor.find { |ancestor| classes.any? { ancestor.is_a?(it) } }
             end
+
+            def reached_nodes(root) = descendants(root).reject { it.completes.nil? }
 
             def descendants(node)
               children = node.sub_code_blocks.each_value.flat_map(&:to_a)

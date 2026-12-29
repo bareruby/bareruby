@@ -10,7 +10,6 @@ require_relative "create_cpp_source/native_headers"
 require_relative "create_cpp_source/object_moves"
 require_relative "create_cpp_source/passing_jump"
 require_relative "create_cpp_source/raising_code"
-require_relative "create_cpp_source/reachable_code"
 require_relative "create_cpp_source/string_header"
 
 module BareRuby
@@ -65,9 +64,8 @@ module BareRuby
             root = @bareruby_ast.root
             native_headers = NativeHeaders.new(root)
             object_moves = ObjectMoves.new(root)
-            reachable_code = ReachableCode.new(root).trace
-            raising_code = RaisingCode.new(root, reachable_code)
-            writer = MainSourceWriter.new(root, reachable_code, native_headers, object_moves, raising_code)
+            raising_code = RaisingCode.new(root)
+            writer = MainSourceWriter.new(root, native_headers, object_moves, raising_code)
             @result = { "main.cpp" => writer.source, **headers(writer, object_moves, raising_code.raises?(root)),
                         **native_headers.files, **objects_headers(writer, native_headers) }
 

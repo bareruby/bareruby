@@ -22,6 +22,9 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
         end
         class Object < BasicObject
         end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
         def twice
           yield 1
           yield 2

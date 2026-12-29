@@ -48,7 +48,7 @@ module BareRuby
               @program_writer = program_writer
               @layout = layout
               @name_counter = name_counter
-              @reachable_code, @native_headers, @object_moves, @raising_code, @leaving_code = helpers
+              @native_headers, @object_moves, @raising_code, @leaving_code = helpers
               @running_names = {}.compare_by_identity
               @clause_runs = {}.compare_by_identity
               @program = nil
@@ -124,12 +124,14 @@ module BareRuby
             # Nothing runs after a node that does not complete, so it is the last one written.
             def evaluated(terminal)
               nodes = chain(terminal)
-              nodes.take((nodes.index { !@reachable_code.completes?(it) } || nodes.size) + 1)
+              nodes.take((nodes.index { it.completes == false } || nodes.size) + 1)
             end
 
-            def skipped?(terminal) = @reachable_code.skipped?(terminal)
+            def reached(nodes) = nodes.reject { it.completes.nil? }
 
-            def completes?(terminal) = chain(terminal).all? { @reachable_code.completes?(it) }
+            def skipped?(terminal) = terminal.reachable == false
+
+            def completes?(terminal) = chain(terminal).none? { it.completes == false }
 
             # The evaluation of a value that nothing uses is written only for its side effects.
             def effects(terminal) = evaluated(terminal).reject { pure?(it) }
@@ -482,7 +484,7 @@ module BareRuby
             def passed_strings = moved_regions(@method).reject { moves_whole?(@method, it) }
 
             def string_rooms(owner, chain)
-              makers = @object_moves.string_makers(owner).select { @reachable_code.visited?(it) }
+              makers = reached(@object_moves.string_makers(owner))
               makers.select! { inside_chain?(it, chain) } if chain
               makers.filter_map { string_room(it) }
             end
@@ -629,7 +631,7 @@ module BareRuby
               opening.concat(yield) if block_given?
               return [*opening, *value_lines(nil, :nil, destination)] unless last
 
-              destination = nil unless @reachable_code.completes?(last)
+              destination = nil if last.completes == false
               lines = statements.flat_map { [*statement_lines(it, nil), *receiver_check_lines(it)] }
               return [*opening, *lines, *statement_lines(last, destination)] unless checked_receiver(last)
 
@@ -878,7 +880,7 @@ module BareRuby
 
             # The value is held while the ensure clause runs, since the clause may read the variable that takes it.
             def ensured_lines(owner, terminal, destination)
-              paths = EnsurePaths.new(owner, chain(terminal).select { @reachable_code.visited?(it) })
+              paths = EnsurePaths.new(owner, reached(chain(terminal)))
               normal = paths.normal
               held = normal ? held_destination(destination, normal.statements) : destination
               @ensures.push(paths)
@@ -987,7 +989,7 @@ module BareRuby
               opening = moved_catch_lines(clause.exception_class, caught)
               lines = ["::BareRuby::Handling #{handling}{#{caught}};", *exception_lines(clause, caught),
                        *handler_lines(clause, destination)]
-              leaves = followed && @reachable_code.completes?(clause) && !return_destination?(destination)
+              leaves = followed && clause.completes != false && !return_destination?(destination)
               lines << "#{leave_code(clause.parent)};" if leaves
               [*opening, *CppLines.nested(lines)]
             end
@@ -1021,7 +1023,7 @@ module BareRuby
             def handler_lines(clause, destination)
               area = handling_area(clause.parent)
               within_area(area) do
-                leaving_lines(area, destination, @reachable_code.completes?(clause)) do |held|
+                leaving_lines(area, destination, clause.completes != false) do |held|
                   ensured_lines(clause, clause.ensure_clauses, held) do |value, paths|
                     part_lines(clause.statements, paths, value, false)
                   end
@@ -1406,7 +1408,7 @@ module BareRuby
 
             # A call or an interpolated string whose value nothing uses does not make that value.
             def discardable?(node)
-              node.is_a?(AST::InterpolatedStringNode) || (any_kind?(node, CALLS) && @reachable_code.completes?(node))
+              node.is_a?(AST::InterpolatedStringNode) || (any_kind?(node, CALLS) && node.completes != false)
             end
 
             def discarded_lines(node)
@@ -1479,7 +1481,7 @@ module BareRuby
             # Ruby tries the conditions after the first true one no more, so a later condition that jumps or loops
             # runs only while the ones before it were false.
             def when_parts(when_node)
-              first, *rest = chain(when_node.conditions).take_while { @reachable_code.completes?(it) }
+              first, *rest = chain(when_node.conditions).take_while { it.completes != false }
               lines, code = condition_parts(first)
               return [lines, [code, *rest.map { condition_code(it) }].join(" || ")] unless rest.any? { stepwise?(it) }
 
@@ -2409,7 +2411,7 @@ module BareRuby
               case node
               in _ if compound?(node) then lowered_compound(node)
               in AST::InterpolatedStringNode then lowered_string(node)
-              in _ unless @reachable_code.completes?(node) then interrupted(node)
+              in _ if node.completes == false then interrupted(node)
               in _ if any_kind?(node, CALLS) then lowered_call(node, value_used: true)
               in _ if any_kind?(node, ARRAY_AND_RANGE_LITERALS) then lowered_literal(node)
               in AST::PrimitiveCallNode then lowered_primitive(node)
@@ -2420,7 +2422,7 @@ module BareRuby
 
             def guarded_value(node)
               type = expression_type(node)
-              return [statement_lines(node, nil), nil] if valueless?(type) || !@reachable_code.completes?(node)
+              return [statement_lines(node, nil), nil] if valueless?(type) || node.completes == false
 
               name = temporary(node, type, "value")
               [statement_lines(node, [:assign, name, type]), name]
@@ -2520,7 +2522,7 @@ module BareRuby
             # the memory for them.
             def lowered_string(node)
               lines, texts = text_operands(node)
-              return [lines, nil] unless @reachable_code.completes?(node)
+              return [lines, nil] if node.completes == false
 
               region = region_code(node.region)
               object = region.start_with?("&") ? region.delete_prefix("&") : "*#{region}"
@@ -2560,7 +2562,7 @@ module BareRuby
             end
 
             def converted_operand(part, value, lines)
-              text = temporary(part, :String, "text") if @reachable_code.completes?(part)
+              text = temporary(part, :String, "text") if part.completes != false
               call = ["#{"#{text} = " if text}#{text_code(part, value)};"]
               call = received_lines(part, call, [*(text if @layout.visited?(:String))]) if @object_moves.receives?(part)
               call += jumped_lines(part, nil) if left?(part)
@@ -2713,7 +2715,7 @@ module BareRuby
             end
 
             def lowered_compound(node)
-              completed = @reachable_code.completes?(node)
+              completed = node.completes != false
               return [compound_lines(node, nil), nil] if !completed || valueless?(node.type)
 
               name = temporary(node, node.type, "value")
@@ -2859,7 +2861,7 @@ module BareRuby
 
               lines, code = receiving?(node) ? received(node, type, lowered) : called(node, type, lowered)
               result = [:assign, code, type] if code && !valueless?(type)
-              [[*lines, *jumped_lines(node, result)], (code if @reachable_code.completes?(node))]
+              [[*lines, *jumped_lines(node, result)], (code if node.completes != false)]
             end
 
             def called(node, type, (lines, code))
@@ -3160,7 +3162,7 @@ module BareRuby
 
             # The body of a frame is written in a function of its own.
             def stepwise?(node)
-              return true if any_kind?(node, STEPS) || !@reachable_code.completes?(node) || separate_step?(node)
+              return true if any_kind?(node, STEPS) || node.completes == false || separate_step?(node)
               return false if node.frame?
 
               node.sub_code_blocks.each_value.any? { !skipped?(it) && (stepwise_in?(it) || takes_region?(it)) }

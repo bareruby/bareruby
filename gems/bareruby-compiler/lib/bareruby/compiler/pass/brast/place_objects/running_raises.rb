@@ -2,7 +2,6 @@
 
 require_relative "../../../pass"
 require_relative "../../ast_ir/create_cpp_source/raising_code"
-require_relative "../../ast_ir/create_cpp_source/reachable_code"
 
 module BareRuby
   module Compiler
@@ -13,18 +12,10 @@ module BareRuby
           # moves the objects of exceptions is there only when CreateCppSource finds such a raise.
           class RunningRaises
             def initialize(root)
-              @reachable_code = ASTIR::CreateCppSource::ReachableCode.new(root).trace
-              @raises = ASTIR::CreateCppSource::RaisingCode.new(root, @reachable_code).raises?(root)
-            rescue Compiler::Error
-              # CreateCppSource stops with this error too, after PlaceObjects reports its own errors.
-              @reachable_code = nil
+              @raises = ASTIR::CreateCppSource::RaisingCode.new(root).raises?(root)
             end
 
-            def include?(raise_node)
-              return true if @reachable_code.nil?
-
-              @raises && (@reachable_code.visited?(raise_node) || failure?(raise_node))
-            end
+            def include?(raise_node) = @raises && (!raise_node.completes.nil? || failure?(raise_node))
 
             private
 
