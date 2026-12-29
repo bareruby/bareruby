@@ -2,6 +2,7 @@
 
 require "tmpdir"
 require "bareruby/compiler/ast_ir/bareruby_ast/tree_verifier"
+require_relative "../../../../support/verified_passes"
 
 RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
   let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
@@ -171,5 +172,51 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
         it { expect { verify }.to raise_error(described_class::Error, message) }
       end
     end
+  end
+end
+
+RSpec.describe VerifiedPasses do
+  let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
+
+  describe "#run" do
+    subject(:run) { pass.run }
+
+    let(:pass_class) { Struct.new(:result, :dropped_nodes) { def run = dropped_nodes.each(&:delete) && self } }
+    let(:pass) { pass_class.new(result, dropped_nodes) }
+    let(:bareruby_ast) { ast.new }
+    let(:program) { ast::ProgramNode.new(span: nil, path: "main.rb") }
+    let(:jump) { ast::BreakNode.new(span: nil, target: program) }
+
+    before do
+      pass_class.prepend(described_class)
+      [program, jump].each { bareruby_ast.root.programs.insert_before(it) }
+    end
+
+    context "with a pass that leaves a reference to a node that it deleted" do
+      let(:result) { bareruby_ast }
+      let(:dropped_nodes) { [program] }
+
+      it { expect { run }.to raise_error(ast::TreeVerifier::Error) }
+    end
+
+    context "with a pass that deletes the node with the reference" do
+      let(:result) { bareruby_ast }
+      let(:dropped_nodes) { [jump] }
+
+      it { expect(run.equal?(pass)).to be(true) }
+    end
+
+    context "with a pass whose result is not BRAST" do
+      let(:result) { { "main.cpp" => "" } }
+      let(:dropped_nodes) { [program] }
+
+      it { expect(run.equal?(pass)).to be(true) }
+    end
+  end
+
+  describe "the passes of the pipeline" do
+    subject { BareRuby::Compiler::Pipeline::PASSES }
+
+    it { is_expected.to all(be < described_class) }
   end
 end
