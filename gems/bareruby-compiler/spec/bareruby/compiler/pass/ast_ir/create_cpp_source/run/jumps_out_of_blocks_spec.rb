@@ -431,6 +431,25 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { is_expected.to eq("40\n50\n60\n70\n11\n40\n40\n50\n60\n70\n9\n50\n60\n23\n") }
     end
 
+    context "with return through the ensure clause of a proc called with one argument and with two" do
+      let(:program_text) { <<~RUBY }
+        def find(k)
+          f = proc do |a, b = 5|
+            twice(a) { |x| return x if x == k }
+            show(b)
+          ensure
+            show(9)
+          end
+          f.call(1)
+          f.call(3, 6)
+          0
+        end
+        show(find(4))
+      RUBY
+
+      it { is_expected.to eq("5\n9\n9\n4\n") }
+    end
+
     context "with jumps in ensure clauses that take the place of a waiting jump" do
       let(:program_text) { <<~RUBY }
         def replace
