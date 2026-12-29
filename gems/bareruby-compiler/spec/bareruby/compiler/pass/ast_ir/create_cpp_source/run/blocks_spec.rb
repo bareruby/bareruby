@@ -372,6 +372,27 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         it { is_expected.to eq(expected_source) }
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("101\n105\n50\n58\n103\n") }
       end
+
+      context "with a default value that always raises for a parameter of a block in a method" do
+        let(:source) { <<~RUBY }
+          #{block_prelude}class Exception
+          end
+          class Boom < Exception
+          end
+          def go(&b)
+            yield
+            nil
+          end
+          def run
+            go { |a = Primitive.raise_exception(Boom)| show(1) }
+          rescue Boom
+            show(2)
+          end
+          run
+        RUBY
+
+        it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("2\n") }
+      end
     end
   end
 end
