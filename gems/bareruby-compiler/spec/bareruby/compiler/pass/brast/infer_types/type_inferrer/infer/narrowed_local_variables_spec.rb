@@ -507,21 +507,6 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(variable_types[:c]).to eq(:Int32?) }
     end
 
-    context "with an if whose condition calls a method whose body is true for nil on a global variable" do
-      let(:program_text) { <<~RUBY }
-        t = true
-        $a = (t ? 1 : nil)
-        if $a.nil?
-          b = $a
-        else
-          c = $a
-        end
-      RUBY
-
-      it { expect(variable_types[:b]).to eq(:Int32?) }
-      it { expect(variable_types[:c]).to eq(:Int32?) }
-    end
-
     context "with an if whose condition negates a variable that may be nil" do
       let(:program_text) { <<~RUBY }
         t = true

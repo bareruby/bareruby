@@ -311,5 +311,93 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(variable_types[:b]).to eq(:Int32?) }
     end
+
+    context "with an if whose condition calls a method whose body is true for nil on an instance variable" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        if @v.nil?
+          b = @v
+        else
+          c = @v
+        end
+      RUBY
+
+      it { expect(variable_types.slice(:b, :c)).to eq({ b: :nil, c: :Int32 }) }
+    end
+
+    context "with an if whose condition calls a method whose body is true for nil on a global variable" do
+      let(:program_text) { <<~RUBY }
+        $g = pick(true, 1)
+        if $g.nil?
+          b = $g
+        else
+          c = $g
+        end
+      RUBY
+
+      it { expect(variable_types.slice(:b, :c)).to eq({ b: :nil, c: :Int32 }) }
+    end
+
+    context "with an if whose condition negates an instance variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        if !@v
+          b = @v
+        else
+          c = @v
+        end
+      RUBY
+
+      it { expect(variable_types.slice(:b, :c)).to eq({ b: :nil, c: :Int32 }) }
+    end
+
+    context "with an if whose condition negates the test of an instance variable for nil in parentheses" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        if !(@v.nil?)
+          b = @v
+        else
+          c = @v
+        end
+      RUBY
+
+      it { expect(variable_types.slice(:b, :c)).to eq({ b: :Int32, c: :nil }) }
+    end
+
+    context "with reads of an instance variable and a global variable after or-assignments to them" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        $g = pick(true, 1)
+        @v ||= 2
+        $g ||= 3
+        b = @v
+        c = $g
+      RUBY
+
+      it { expect(variable_types.slice(:b, :c)).to eq({ b: :Int32, c: :Int32 }) }
+    end
+
+    context "with a read of an instance variable after an or-assignment of a value that may be nil" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        @v ||= pick(true, 2)
+        b = @v
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+
+    context "with a return unless an instance variable has a value" do
+      let(:program_text) { <<~RUBY }
+        def value
+          return 0 unless @v
+          @v
+        end
+        @v = pick(true, 1)
+        b = value
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
   end
 end

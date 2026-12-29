@@ -1183,15 +1183,15 @@ module BareRuby
               return undecided if values.any?(&:nil?)
 
               sides = [truthy && values.include?(true), falsy && values.include?(false)]
-              narrowed = values.uniq.size == 2 && receiver.is_a?(AST::LocalVariableReadNode)
-              return [type, *sides, @current_types, @current_types] unless narrowed
+              variable = condition_variable(receiver)
+              return [type, *sides, @current_types, @current_types] unless values.uniq.size == 2 && variable
 
               # The method for a value and the method for nil give different results, so the result tells which of
               # the two the variable holds.
               value_table = @current_types.dup
-              value_table[receiver.variable] = non_nil_type(receiver_type)
+              value_table[variable] = non_nil_type(receiver_type)
               nil_table = @current_types.dup
-              nil_table[receiver.variable] = :nil
+              nil_table[variable] = :nil
               [type, *sides, *(values.first ? [value_table, nil_table] : [nil_table, value_table])]
             end
 
