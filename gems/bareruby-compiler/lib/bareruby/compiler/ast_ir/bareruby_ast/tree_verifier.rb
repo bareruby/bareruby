@@ -13,6 +13,7 @@ module BareRuby
 
           def verify
             verify_chains(@root)
+            @root.each_descendant { verify_references(it) }
             nil
           end
 
@@ -42,6 +43,10 @@ module BareRuby
             raise Error, "a node in #{name} points to another parent" unless node.parent.equal?(owner)
             raise Error, "a node in #{name} has another name" unless node.sub_code_block_name == name
             raise Error, "a node in #{name} is not before the next one" unless node.after.before.equal?(node)
+          end
+
+          def verify_references(node)
+            raise Error, "a reference leaves the tree" unless node.references.all? { it.inside?(@root) }
           end
         end
       end

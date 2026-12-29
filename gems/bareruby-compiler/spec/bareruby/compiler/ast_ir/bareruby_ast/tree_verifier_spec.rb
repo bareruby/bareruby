@@ -117,6 +117,14 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
 
         it { expect { verify }.to raise_error(described_class::Error) }
       end
+
+      context "when the read refers to a variable deleted from the scope" do
+        let(:variable) { second_variable }
+
+        before { second_variable.delete }
+
+        it { expect { verify }.to raise_error(described_class::Error) }
+      end
     end
   end
 end
