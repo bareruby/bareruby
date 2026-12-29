@@ -12,12 +12,15 @@ module BareRuby
           class NativeHeaders
             include CppTypes
 
+            DEFINITIONS = [AST::MethodDefinitionNode, AST::ClassNode].freeze
+
             # The classes whose instances the functions take or return, and the classes around them.
             attr_reader :exposed_types
 
             def initialize(root)
-              @rows = rows(root)
-              @ancestors = class_nodes(root).to_h { [it.ancestors.first, it.ancestors] }
+              definitions = root.each_descendant.select { DEFINITIONS.include?(it.class) }
+              @rows = definitions.grep(AST::MethodDefinitionNode).select { it.kind == :native_def }
+              @ancestors = definitions.grep(AST::ClassNode).to_h { [it.ancestors.first, it.ancestors] }
               @exposed_types = collect_exposed_types
             end
 
@@ -47,17 +50,6 @@ module BareRuby
 
             def types(rows)
               rows.flat_map { variables(it) }.map(&:type).reject { valueless?(it) }.map { non_nil_type(it) }
-            end
-
-            def rows(node)
-              return [node] if node in AST::MethodDefinitionNode[kind: :native_def]
-
-              node.sub_code_blocks.each_value.flat_map { |terminal| terminal.flat_map { rows(it) } }
-            end
-
-            def class_nodes(node)
-              inner = node.sub_code_blocks.each_value.flat_map(&:to_a).flat_map { class_nodes(it) }
-              node.is_a?(AST::ClassNode) ? [node, *inner] : inner
             end
 
             def file_name(row) = "#{File.basename(row.span.path, ".rb")}.native.hpp"
