@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "block_binding"
+require_relative "cpp_lines"
 require_relative "cpp_types"
 require_relative "element_binding"
 require_relative "ensure_paths"
@@ -108,8 +109,8 @@ module BareRuby
             def source
               @terminates = false
               namespace = namespace_lines
-              regions = region_lines(@root.programs, "  ")
-              main = ["int main() {", "  ::BareRuby::aot::Object main_object{};", *regions, *program_block_lines, "}"]
+              lines = ["::BareRuby::aot::Object main_object{};", *region_lines(@root.programs), *program_block_lines]
+              main = ["int main() {", *CppLines.nested(lines), "}"]
               "#{[*include_lines, "", *symbol_table_lines, *string_lines, *namespace, "", *main].join("\n")}\n"
             end
 
@@ -151,8 +152,8 @@ module BareRuby
             def symbol_table_lines
               return [] unless symbols?
 
-              entries = ["", *symbol_names].map { "  {#{string_literal(it)}, #{it.bytesize}}," }
-              ["const ::BareRuby::SymbolName BareRuby::symbol_names[] = {", *entries, "};", ""]
+              entries = ["", *symbol_names].map { "{#{string_literal(it)}, #{it.bytesize}}," }
+              ["const ::BareRuby::SymbolName BareRuby::symbol_names[] = {", *CppLines.nested(entries), "};", ""]
             end
 
             # These objects have no writer, so a chip can keep them in its read-only memory.
@@ -269,7 +270,7 @@ module BareRuby
               lines = evaluated(@root.programs).flat_map { program_lines(it) }
               return lines unless raises?
 
-              ["  try {", *lines.map { "  #{it}" }, "  } catch (...) {", "    std::terminate();", "  }"]
+              ["try {", *CppLines.nested(lines), "} catch (...) {", *CppLines.nested(["std::terminate();"]), "}"]
             end
 
             def raises?
@@ -312,7 +313,7 @@ module BareRuby
             # The evaluation of a value that nothing uses is written only for its side effects.
             def effects(terminal) = evaluated(terminal).reject { pure?(it) }
 
-            def effect_lines(terminal, indent) = effects(terminal).flat_map { statement_lines(it, nil, indent) }
+            def effect_lines(terminal) = effects(terminal).flat_map { statement_lines(it, nil) }
 
             # Only one side of a branch runs when the condition always turns out the same, and a call in
             # the other side may have no callee, so the side that runs is written without a C++ if.
@@ -387,8 +388,8 @@ module BareRuby
               return [] if environments.empty?
 
               cases = environments.flat_map { block_visit_cases(it) }
-              ["namespace BareRuby::moving {", "void visit(Proc& block) {", "  switch (block.literal) {", *cases, "  }",
-               "}", "}"]
+              lines = ["switch (block.literal) {", *CppLines.nested(cases), "}"]
+              ["namespace BareRuby::moving {", "void visit(Proc& block) {", *CppLines.nested(lines), "}", "}"]
             end
 
             def block_visit_cases(environment)
@@ -396,7 +397,7 @@ module BareRuby
               return [] if numbers.empty?
 
               type = struct_type(environment_type(environment))
-              [*numbers.map { "    case #{it}:" }, "      return visit_environment<#{type}>(block);"]
+              [*numbers.map { "case #{it}:" }, *CppLines.nested(["return visit_environment<#{type}>(block);"])]
             end
 
             # A move follows the references in every object that it reaches.
@@ -417,9 +418,9 @@ module BareRuby
               return [] if variables.empty?
 
               name = @structs.fetch(environment_type(environment))
-              ["void* copy_object(const #{name}& object, void* place) {",
-               "  auto* copy = static_cast<#{name}*>(std::memcpy(place, &object, sizeof(object)));",
-               *variables.map { "  copy->#{@members.fetch(it)} = false;" }, "  return copy;", "}"]
+              lines = ["auto* copy = static_cast<#{name}*>(std::memcpy(place, &object, sizeof(object)));",
+                       *variables.map { "copy->#{@members.fetch(it)} = false;" }, "return copy;"]
+              ["void* copy_object(const #{name}& object, void* place) {", *CppLines.nested(lines), "}"]
             end
 
             # A C++ catch clause for every class does not tell the class, so this function raises the exception again.
@@ -429,9 +430,11 @@ module BareRuby
 
               @raised_visit = numbered("visit_raised")
               clauses = classes.sort_by { -@native_headers.exposed_ancestors(it).size }.flat_map do |type|
-                ["  } catch (#{struct_type(type)}* exception) {", "    ::BareRuby::moving::visit_exception(exception);"]
+                ["} catch (#{struct_type(type)}* exception) {",
+                 *CppLines.nested(["::BareRuby::moving::visit_exception(exception);"])]
               end
-              ["void #{@raised_visit}() {", "  try {", "    throw;", *clauses, "  } catch (...) {}", "}"]
+              lines = ["try {", *CppLines.nested(["throw;"]), *clauses, "} catch (...) {}"]
+              ["void #{@raised_visit}() {", *CppLines.nested(lines), "}"]
             end
 
             def raised_classes
@@ -451,8 +454,8 @@ module BareRuby
 
             def visit_function(struct, members, prefix)
               parameter = "#{struct}&#{" object" unless prefix.empty? || members.empty?}"
-              visits = members.map { "  ::BareRuby::moving::visit(#{prefix}#{it});" }
-              ["void visit_references(#{parameter}) {", *visits, "}"]
+              visits = members.map { "::BareRuby::moving::visit(#{prefix}#{it});" }
+              ["void visit_references(#{parameter}) {", *CppLines.nested(visits), "}"]
             end
 
             def visited_members(type, members)
@@ -523,11 +526,11 @@ module BareRuby
 
             def struct_definition(type, members)
               nested = @native_headers.exposed_types.select { enclosing_types(it).last == type }
-              lines = [*nested.map { "  struct #{it.to_s.split("::").last};" }, *data_members(type, members)]
+              lines = [*nested.map { "struct #{it.to_s.split("::").last};" }, *data_members(type, members)]
               name = @structs.fetch(type)
               bases = base_types(type)
               name += " : #{bases.join(", ")}" if bases.any?
-              lines.empty? ? ["struct #{name} {};"] : ["struct #{name} {", *lines, "};"]
+              lines.empty? ? ["struct #{name} {};"] : ["struct #{name} {", *CppLines.nested(lines), "};"]
             end
 
             # The struct of an ancestor that is movable already gives the data member for moves.
@@ -565,8 +568,8 @@ module BareRuby
             # The variables of the scopes that one environment serves may have the same name. A key is a variable, or
             # the parameter of a block variable that is assigned, which stands for the block that the call passed.
             def environment_fields(environment)
-              fields = named_members(environment).map { "  #{member_declaration(it)}" }
-              fields << "  #{struct_type(environment_type(environment.outer))}* outer{};" if environment.outer
+              fields = named_members(environment).map { member_declaration(it) }
+              fields << "#{struct_type(environment_type(environment.outer))}* outer{};" if environment.outer
               fields
             end
 
@@ -595,12 +598,12 @@ module BareRuby
             # An end that is always nil has no C++ value, so it has no data member.
             def range_fields(type)
               members = %w[begin end exclude_end].zip([*end_types(type), :Bool])
-              members.filter_map { |name, member| "  #{declaration(name, member)}" unless valueless?(member) }
+              members.filter_map { |name, member| declaration(name, member) unless valueless?(member) }
             end
 
             def fields(nodes)
               types = nodes.to_h { [field_name(it.name), it.type] }
-              types.map { |name, type| "  #{declaration(name, type)}" }
+              types.map { |name, type| declaration(name, type) }
             end
 
             def instance_variables
@@ -673,13 +676,13 @@ module BareRuby
               parameters = regions.map { "#{parameter_type(it)} #{@names[it]}" }
               @method = failure
               lines = framed_lines(failure, []) { failure_body_lines(failure.body_scope.body) }
-              ["#{function_header(failure, parameters)} {", *lines, "}"]
+              ["#{function_header(failure, parameters)} {", *CppLines.nested(lines), "}"]
             end
 
             def failure_body_lines(body)
               regions = name_regions(body.select { exception_kind?(it) && it.type })
-              lines = run_lines(@method, [body], "  ") { creation_lines(body.before, {}, "  ") }
-              [*region_lines(body, "  "), *regions.map { "  #{allocation(it)}" }, *lines]
+              lines = run_lines(@method, [body]) { creation_lines(body.before, {}) }
+              [*region_lines(body), *regions.map { allocation(it) }, *lines]
             end
 
             def failure_code(class_name, node)
@@ -707,8 +710,8 @@ module BareRuby
               "(#{passes} ? static_cast<void>(0) : #{failure_code(class_name, node)})"
             end
 
-            def check_line(fails, class_name, indent, node)
-              "#{indent}if (#{fails}) #{failure_code(class_name, node)};"
+            def check_line(fails, class_name, node)
+              "if (#{fails}) #{failure_code(class_name, node)};"
             end
 
             def named_functions
@@ -878,7 +881,7 @@ module BareRuby
                 @method = literal
                 names = block_parameter_names(literal, binding)
                 parameters = block_parameter_types(literal, binding).zip(names).map { it.join(" ") }
-                lines = block_body_lines(literal, binding, names.last)
+                lines = CppLines.nested(block_body_lines(literal, binding, names.last))
                 ["#{function_header(literal, parameters, block_name(literal, binding))} {", *lines, "}"]
               end
             end
@@ -938,7 +941,7 @@ module BareRuby
               parameters = name_variables(parameter_variables(method)).map { "#{parameter_type(it)} #{@names[it]}" }
               declarations = passed_block_lines(method)
               lines = framed_lines(method, local_variables(method)) { method_lines(method, it) }
-              ["#{function_header(method, parameters)} {", *declarations, *lines, "}"]
+              ["#{function_header(method, parameters)} {", *CppLines.nested([*declarations, *lines]), "}"]
             end
 
             # A yield calls the block that the call passed, even after the method assigns its block variable.
@@ -948,18 +951,18 @@ module BareRuby
                 next [] if captured?(variable)
 
                 @names[variable] = numbered(variable_name(variable))
-                "  ::BareRuby::Proc #{@names[variable]}{#{name}};"
+                "::BareRuby::Proc #{@names[variable]}{#{name}};"
               end
             end
 
             # Memory from alloca lasts until the function returns, so the rooms that keep it are declared where no loop
             # declares them again.
-            def roomed_lines(function, indent)
+            def roomed_lines(function)
               outer = [@function, @rooms]
               @function = function
               @rooms = []
               lines = yield
-              [*@rooms.map { "#{indent}::BareRuby::moving::Room #{it}{};" }, *lines]
+              [*@rooms.map { "::BareRuby::moving::Room #{it}{};" }, *lines]
             ensure
               @function, @rooms = outer
             end
@@ -967,10 +970,10 @@ module BareRuby
             def framed_lines(definition, variables)
               outer = @frame_regions
               @frame_regions = []
-              roomed_lines(definition, "  ") do
-                scope_lines(definition.body.after, variables, "  ") do
+              roomed_lines(definition) do
+                scope_lines(definition.body.after, variables) do
                   lines = yield return_destination(definition)
-                  [*owner_top_lines(definition, "  "), *frame_lines(definition), *lines]
+                  [*owner_top_lines(definition), *frame_lines(definition), *lines]
                 end
               end
             ensure
@@ -983,7 +986,7 @@ module BareRuby
 
               parts = [@frame_regions.map { @names.fetch(it) }, object_rooms]
               codes = parts.map { |names| "{#{names.map { "&#{it}" }.join(", ")}}" }
-              ["  ::BareRuby::moving::Frame #{numbered("frame")}{#{codes.join(", ")}};"]
+              ["::BareRuby::moving::Frame #{numbered("frame")}{#{codes.join(", ")}};"]
             end
 
             def framed?(definition)
@@ -1013,10 +1016,8 @@ module BareRuby
             def callable_body_lines(body, omitted, destination, &)
               return omitted_lines(omitted, body, &) unless omitted.all? { completes?(it.value) }
 
-              area_lines(body, destination, completes?(body), "  ") do |held|
-                run_lines(@method, [body], "  ") do
-                  body_statement_lines(body, held, "  ") { parameter_lines(omitted, &) }
-                end
+              area_lines(body, destination, completes?(body)) do |held|
+                run_lines(@method, [body]) { body_statement_lines(body, held) { parameter_lines(omitted, &) } }
               end
             end
 
@@ -1028,36 +1029,34 @@ module BareRuby
             # A default value that does not complete keeps the body and the values after it from running.
             def omitted_lines(omitted, body, &)
               stop = omitted.index { !completes?(it.value) }
-              area_lines(body, nil, false, "  ") do
-                run_lines(@method, [body], "  ") do
-                  [*opening_lines(body, "  "), *parameter_lines(omitted.take(stop + 1), &)]
-                end
+              area_lines(body, nil, false) do
+                run_lines(@method, [body]) { [*opening_lines(body), *parameter_lines(omitted.take(stop + 1), &)] }
               end
             end
 
             def default_lines(parameter)
-              body_lines(parameter.value, write_destination(variable_storage(parameter.variable)), "  ")
+              body_lines(parameter.value, write_destination(variable_storage(parameter.variable)))
             end
 
             def element_lines(literal, type, array)
               parameters = chain(literal.positional_parameters)
               binding = ElementBinding.new(parameters, array, nilable?(type)) { numbered(it) }
               @temporaries.concat(binding.counts.keys.map { "int32_t #{it}{};" })
-              [*binding.counts.map { |name, code| "  #{name} = #{code};" },
+              [*binding.counts.map { |name, code| "#{name} = #{code};" },
                *parameters.flat_map { element_line(it, binding, element_type(type)) }]
             end
 
             def element_line(parameter, binding, type)
               storage = variable_storage(parameter.variable)
               write = assignment(storage, binding.element(parameter), type) unless type == :never
-              lines = ["  if (#{binding.condition(parameter)}) {", *("    #{write};" if write)]
+              lines = ["if (#{binding.condition(parameter)}) {", *CppLines.nested(code_lines(write))]
               lines.concat(else_default_lines(parameter, binding)) unless parameter.value.after.terminal?
-              [*lines, "  }"]
+              [*lines, "}"]
             end
 
             def else_default_lines(parameter, binding)
               condition = binding.default_condition(parameter)
-              [condition ? "  } else if (#{condition}) {" : "  } else {", *default_lines(parameter).map { "  #{it}" }]
+              [condition ? "} else if (#{condition}) {" : "} else {", *CppLines.nested(default_lines(parameter))]
             end
 
             def write_destination(storage) = ([:assign, storage.name, storage.type] unless valueless?(storage.type))
@@ -1067,42 +1066,39 @@ module BareRuby
             def program_lines(program)
               @program = program
               scope = program.scope.after
-              lines = roomed_lines(program, "    ") do
-                scope_lines(scope, variables(scope.variables), "    ") { body_lines(scope.body, nil, "    ") }
+              lines = roomed_lines(program) do
+                scope_lines(scope, variables(scope.variables)) { body_lines(scope.body, nil) }
               end
-              ["  {", *lines, "  }", *label_lines(program, "  ")]
+              ["{", *CppLines.nested(lines), "}", *label_lines(program)]
             end
 
             # The body of a class is written inside the scope around it, which goes on using its own self
             # and temporaries after the body. The block gives the lines of the body.
-            def scope_lines(scope, variables, indent)
+            def scope_lines(scope, variables)
               outer = [@self_variable, @temporaries]
               @self_variable = scope.self_variable || enclosing_self(scope.parent)
               @temporaries = []
-              declarations = declaration_lines(variables, indent)
+              declarations = declaration_lines(variables)
               statements = yield
-              [*declarations, *@temporaries.map { "#{indent}#{it}" }, *statements]
+              [*declarations, *@temporaries, *statements]
             ensure
               @self_variable, @temporaries = outer
             end
 
-            def class_lines(node, destination, indent)
+            def class_lines(node, destination)
               scope = node.body.after
-              inner = "#{indent}  "
-              lines = scope_lines(scope, variables(scope.variables), inner) do
-                body_lines(scope.body, destination, inner)
-              end
-              lines.empty? ? [] : ["#{indent}{", *lines, "#{indent}}"]
+              lines = scope_lines(scope, variables(scope.variables)) { body_lines(scope.body, destination) }
+              lines.empty? ? [] : ["{", *CppLines.nested(lines), "}"]
             end
 
             # Branches take the destination of their value instead of becoming a conditional expression,
             # since a C++ conditional expression cannot hold a jump or a loop.
-            def body_lines(terminal, destination, indent)
-              area_lines(terminal, destination, completes?(terminal), indent) do |held|
+            def body_lines(terminal, destination)
+              area_lines(terminal, destination, completes?(terminal)) do |held|
                 owner = retried_owner(terminal)
-                next body_statement_lines(terminal, held, indent) unless owner
+                next body_statement_lines(terminal, held) unless owner
 
-                begin_run_lines(owner, terminal, held, indent)
+                begin_run_lines(owner, terminal, held)
               end
             end
 
@@ -1115,13 +1111,13 @@ module BareRuby
               owner if %i[statements else_clause].include?(terminal.sub_code_block_name)
             end
 
-            def begin_run_lines(owner, terminal, held, indent)
+            def begin_run_lines(owner, terminal, held)
               regions = run_regions(owner, terminal)
               inside_loop(owner, regions, terminal) do
-                run_lines(owner, [terminal], indent) do
-                  lines = body_statement_lines(terminal, held, indent)
+                run_lines(owner, [terminal]) do
+                  lines = body_statement_lines(terminal, held)
                   ended = completes?(terminal) && !return_destination?(held)
-                  ended ? [*lines, *packing_lines(owner, regions, terminal, held, indent)] : lines
+                  ended ? [*lines, *packing_lines(owner, regions, terminal, held)] : lines
                 end
               end
             end
@@ -1135,14 +1131,14 @@ module BareRuby
 
             # The regions of a chain are taken when the chain starts and given back on every way out of it other than an
             # exception, which still needs them. A chain that also puts a part of an outer object there keeps them.
-            def area_lines(terminal, destination, completed, indent)
+            def area_lines(terminal, destination, completed)
               regions = exception_regions(terminal)
-              return leaving_lines(nil, destination, completed, indent) { yield it } if regions.empty?
+              return leaving_lines(nil, destination, completed) { yield it } if regions.empty?
 
               regions = name_regions(regions.select(&:type))
               area = terminal unless terminal.keeps_exception_region || packs_exceptions?(terminal)
-              lines = within_area(area) { leaving_lines(area, destination, completed, indent) { yield it } }
-              [*top_lines(terminal, indent), *regions.map { "#{indent}#{allocation(it)}" }, *lines]
+              lines = within_area(area) { leaving_lines(area, destination, completed) { yield it } }
+              [*top_lines(terminal), *regions.map { allocation(it) }, *lines]
             end
 
             # The end of a run first moves what the program still keeps, and then gives back the rest.
@@ -1163,8 +1159,8 @@ module BareRuby
               begin_node.rescue_clauses if begin_node.sub_code_blocks.each_value.none?(&:keeps_exception_region)
             end
 
-            def top_lines(area, indent)
-              @names.key?(area) ? ["#{indent}const std::size_t #{@names.fetch(area)} = ::BareRuby::exception_top;"] : []
+            def top_lines(area)
+              @names.key?(area) ? ["const std::size_t #{@names.fetch(area)} = ::BareRuby::exception_top;"] : []
             end
 
             def allocation(region)
@@ -1173,29 +1169,28 @@ module BareRuby
             end
 
             # The value may read an object in the regions that are given back, so a value to return is held before that.
-            def leaving_lines(area, destination, completed, indent, &)
+            def leaving_lines(area, destination, completed, &)
               returns = return_destination?(destination)
               return yield(destination) unless completed && (area || (returns && moving_method?))
-              return returning_lines(area, destination.last, indent, &) if returns
+              return returning_lines(area, destination.last, &) if returns
 
-              [*yield(destination), top_line(area, indent)]
+              [*yield(destination), top_line(area)]
             end
 
-            def returning_lines(area, type, indent)
+            def returning_lines(area, type)
               held = [:assign, temporary([], type, "value"), type] unless valueless?(type)
-              [*yield(held), *returned_move_lines(held, indent), *(top_line(area, indent) if area),
-               "#{indent}return#{" #{held[1]}" if held};"]
+              [*yield(held), *returned_move_lines(held), *(top_line(area) if area), "return#{" #{held[1]}" if held};"]
             end
 
             def moving_method? = !@method.nil? && @object_moves.moves(@method).any?
 
-            def returned_move_lines(held, indent, raised = nil)
+            def returned_move_lines(held, raised = nil)
               return [] unless moving_method?
 
               places = @loops.flat_map { |node, regions, chain| left_places(node, regions, chain) }
               places.concat(left_places(@method, moved_regions(@method), nil))
               roots = [*moved_roots(@method, held), *place_codes(passed_strings), *raised]
-              ["#{indent}#{leaving_code(places.uniq, roots)};"]
+              ["#{leaving_code(places.uniq, roots)};"]
             end
 
             # The memory that ends, or that the next run writes to. A string whose bytes move alone stays in its place.
@@ -1214,8 +1209,8 @@ module BareRuby
 
             def owner_top(owner) = @tops[owner] ||= numbered("top")
 
-            def owner_top_lines(owner, indent)
-              @tops.key?(owner) ? ["#{indent}const std::size_t #{@tops[owner]} = ::BareRuby::exception_top;"] : []
+            def owner_top_lines(owner)
+              @tops.key?(owner) ? ["const std::size_t #{@tops[owner]} = ::BareRuby::exception_top;"] : []
             end
 
             def moves_whole?(owner, region)
@@ -1267,37 +1262,36 @@ module BareRuby
 
             # An exception that leaves the lines of the block first moves the objects that the owner still keeps. The
             # clause for it reads the regions of the terminals too, so C++ declares them before the lines.
-            def run_lines(owner, terminals, indent)
+            def run_lines(owner, terminals)
               return yield unless owner && escapes?(owner)
 
-              regions = terminals.flat_map { region_lines(it, indent) }
+              regions = terminals.flat_map { region_lines(it) }
               terminals.flat_map { variables(it) }.each { @declared[it] = true }
               lines = yield
-              leaving = escape_lines(owner, terminals, indent)
-              [*regions, *(leaving.empty? ? lines : caught_lines(lines, leaving, indent))]
+              leaving = escape_lines(owner, terminals)
+              [*regions, *(leaving.empty? ? lines : caught_lines(lines, leaving))]
             end
 
             def escapes?(owner)
               @object_moves.moves(owner).any? && (@failures.include?(owner) || @raising_code.raises?(owner))
             end
 
-            def escape_lines(owner, terminals, indent)
-              return returned_move_lines(nil, indent, raised_root) if owner.equal?(@method)
+            def escape_lines(owner, terminals)
+              return returned_move_lines(nil, raised_root) if owner.equal?(@method)
 
               chain = terminals.first if owner.is_a?(AST::BeginNode)
               regions = run_regions(owner, chain)
               return [] unless packs?(owner, regions, chain)
 
               # The exception still needs its area, so this does not give the area back as packing_lines does.
-              packed_lines(owner, regions, chain, [*moved_roots(owner, nil), *raised_root], indent)
+              packed_lines(owner, regions, chain, [*moved_roots(owner, nil), *raised_root])
             end
 
             def raised_root = ("::BareRuby::moving::Raised{::BareRuby::aot::#{@raised_visit}}" if @raised_visit)
 
             # The lines for the exception run before it goes on to the caller.
-            def caught_lines(lines, leaving, indent)
-              lines, leaving = [lines, leaving].map { |all| all.map { "  #{it}" } }
-              ["#{indent}try {", *lines, "#{indent}} catch (...) {", *leaving, "#{indent}  throw;", "#{indent}}"]
+            def caught_lines(lines, leaving)
+              ["try {", *CppLines.nested(lines), "} catch (...) {", *CppLines.nested([*leaving, "throw;"]), "}"]
             end
 
             def moved_roots(owner, held) = [*held_root(held), *root_codes(@object_moves.moves(owner))]
@@ -1317,12 +1311,12 @@ module BareRuby
               "::BareRuby::moving::leave(#{["{#{places.join(", ")}}", *roots].join(", ")})"
             end
 
-            def receiving_lines(node, roots, indent)
+            def receiving_lines(node, roots)
               name = receives_in_room?(node) ? region_code(node.received_region) : content_room(node)
               places = receiving_places(node)
               size = "::BareRuby::moving::received_size(#{places.join(", ")})" if places.any?
-              ["#{indent}if (#{name}.small(#{size})) #{name}.start = __builtin_alloca(#{name}.grow());",
-               "#{indent}#{"if (::BareRuby::moving::current.first != nullptr) " if @object_moves.maybe_empty?(node)}" \
+              ["if (#{name}.small(#{size})) #{name}.start = __builtin_alloca(#{name}.grow());",
+               "#{"if (::BareRuby::moving::current.first != nullptr) " if @object_moves.maybe_empty?(node)}" \
                "::BareRuby::moving::receive#{"_all" if size}(#{[name, *places, *roots].join(", ")});"]
             end
 
@@ -1335,14 +1329,14 @@ module BareRuby
             end
 
             # The callee moves its objects also when an exception leaves it.
-            def received_lines(node, call, roots, indent)
-              receiving = receiving_lines(node, [*roots, *waiting_roots(node)], indent)
+            def received_lines(node, call, roots)
+              receiving = receiving_lines(node, [*roots, *waiting_roots(node)])
               return [*call, *receiving] unless @raising_code.calls_raising?(node)
 
-              [*caught_lines(call, receiving_lines(node, [*raised_root], indent), indent), *receiving]
+              [*caught_lines(call, receiving_lines(node, [*raised_root])), *receiving]
             end
 
-            def top_line(area, indent) = "#{indent}::BareRuby::exception_top = #{top_name(area)};"
+            def top_line(area) = "::BareRuby::exception_top = #{top_name(area)};"
 
             def top_name(area) = @names[area] ||= numbered("top")
 
@@ -1382,30 +1376,30 @@ module BareRuby
             end
 
             # The block gives the lines of the default values, which may read the environment of the method.
-            def body_statement_lines(terminal, destination, indent)
+            def body_statement_lines(terminal, destination)
               *statements, last = evaluated(terminal)
-              opening = opening_lines(terminal, indent)
+              opening = opening_lines(terminal)
               opening.concat(yield) if block_given?
-              return [*opening, *value_lines(nil, :nil, destination, indent)] unless last
+              return [*opening, *value_lines(nil, :nil, destination)] unless last
 
               destination = nil unless @reachable_code.completes?(last)
-              lines = statements.flat_map { [*statement_lines(it, nil, indent), *receiver_check_lines(it, indent)] }
-              return [*opening, *lines, *statement_lines(last, destination, indent)] unless checked_receiver(last)
+              lines = statements.flat_map { [*statement_lines(it, nil), *receiver_check_lines(it)] }
+              return [*opening, *lines, *statement_lines(last, destination)] unless checked_receiver(last)
 
               # A method with an empty body gives nil after the check of its receiver.
-              [*opening, *lines, *statement_lines(last, nil, indent), *receiver_check_lines(last, indent),
-               *value_lines(nil, :nil, destination, indent)]
+              [*opening, *lines, *statement_lines(last, nil), *receiver_check_lines(last),
+               *value_lines(nil, :nil, destination)]
             end
 
-            def opening_lines(terminal, indent)
-              [*region_lines(terminal, indent),
-               *environments(terminal).flat_map { [*environment_lines(it, indent), *running_lines(it, indent)] }]
+            def opening_lines(terminal)
+              [*region_lines(terminal),
+               *environments(terminal).flat_map { [*environment_lines(it), *running_lines(it)] }]
             end
 
             # The chain may run again with the same region, so the variables go back to nil. The variables that have a
             # name already are the ones that hold a value before the environment is made.
-            def environment_lines(environment, indent)
-              choice, region = environment_region(environment, indent)
+            def environment_lines(environment)
+              choice, region = environment_region(environment)
               name = region.delete_prefix("&")
               object, access = region == name ? ["*#{name}", "#{name}->"] : [name, "#{name}."]
               values = kept_values(environment).map { |member, value| "#{access}#{member} = #{value}" }
@@ -1413,27 +1407,27 @@ module BareRuby
               name_environment(environment, region, access, variables)
               lines = ["#{object} = #{struct_type(environment_type(environment))}{}", *values,
                        *environment_holding_code(environment, region)]
-              [*choice, *lines.map { "#{indent}#{it};" }]
+              [*choice, *lines.map { "#{it};" }]
             end
 
             # The choice reads the variables before the environment takes their values.
-            def environment_region(environment, indent)
+            def environment_region(environment)
               return [[], region_code(environment.regions.first)] if @object_moves.candidates(environment).empty?
 
-              choice = choice_line(environment, indent)
+              choice = choice_line(environment)
               name = numbered("environment")
               @temporaries << "#{struct_type(environment_type(environment))}* #{name}{};"
               regions = environment.regions.map { region_code(it) }.join(", ")
               chosen = "::BareRuby::moving::chosen({#{regions}}, #{@choices.fetch(environment)})"
-              [[choice, "#{indent}#{name} = #{chosen};"], name]
+              [[choice, "#{name} = #{chosen};"], name]
             end
 
             # The place that a jump goes to runs until the scope of this C++ object ends.
-            def running_lines(environment, indent)
+            def running_lines(environment)
               return [] unless jumps?
 
               variables = environment.variables.select { @leaving_code.ending?(it) }
-              variables.map { "#{indent}::BareRuby::Running #{numbered("running")}{&#{@names.fetch(it)}};" }
+              variables.map { "::BareRuby::Running #{numbered("running")}{&#{@names.fetch(it)}};" }
             end
 
             def kept_values(environment)
@@ -1445,9 +1439,9 @@ module BareRuby
 
             def unchanging?(variable) = variable.name == :self
 
-            def region_lines(terminal, indent)
+            def region_lines(terminal)
               regions = variables(terminal).reject { @object_moves.room?(it) || @declared.key?(it) || hoisted?(it) }
-              regions.map { "#{indent}#{region_declaration(it)}" }
+              regions.map { region_declaration(it) }
             end
 
             # An object that is still in the list of a function has to stay in its place until the function returns.
@@ -1472,20 +1466,19 @@ module BareRuby
 
             # The function for a failure moves the objects that its exception stores, so the code that calls it takes
             # them.
-            def statement_lines(node, destination, indent)
-              return plain_statement_lines(node, destination, indent) unless unguarded?(node)
+            def statement_lines(node, destination)
+              return plain_statement_lines(node, destination) unless unguarded?(node)
 
               @guarded[node] = true
-              lines = plain_statement_lines(node, destination, indent).map { "  #{it}" }
+              lines = CppLines.nested(plain_statement_lines(node, destination))
               @guarded.delete(node)
-              clauses = receiving_failures(node).flat_map { failure_clause_lines(it, indent) }
-              ["#{indent}try {", *lines, *clauses, "#{indent}}"]
+              clauses = receiving_failures(node).flat_map { failure_clause_lines(it) }
+              ["try {", *lines, *clauses, "}"]
             end
 
-            def failure_clause_lines(failure, indent)
+            def failure_clause_lines(failure)
               type = struct_type(failure.callee.body_scope.body.before.exception_class)
-              ["#{indent}} catch (#{type}*) {", *receiving_lines(failure, [*raised_root], "#{indent}  "),
-               "#{indent}  throw;"]
+              ["} catch (#{type}*) {", *CppLines.nested([*receiving_lines(failure, [*raised_root]), "throw;"])]
             end
 
             def unguarded?(node) = receiving_failures(node).any? && !@guarded.key?(node)
@@ -1494,51 +1487,49 @@ module BareRuby
               failures_of(node).select { @failures.include?(it.callee) && @object_moves.receives?(it) }
             end
 
-            def plain_statement_lines(node, destination, indent)
-              return compound_lines(node, destination, indent) if compound?(node)
+            def plain_statement_lines(node, destination)
+              return compound_lines(node, destination) if compound?(node)
 
               case node
-              in AST::WriteNode if destination.nil? then write_lines(node, indent)
-              in AST::ReturnNode then return_lines(node, indent)
-              in AST::BreakNode | AST::NextNode then jump_lines(node, indent)
-              in AST::RetryNode then leave_lines(node, nil, indent)
-              in AST::RaiseExceptionNode then raise_lines(node, indent)
-              else delivery_lines(node, destination, indent)
+              in AST::WriteNode if destination.nil? then write_lines(node)
+              in AST::ReturnNode then return_lines(node)
+              in AST::BreakNode | AST::NextNode then jump_lines(node)
+              in AST::RetryNode then leave_lines(node, nil)
+              in AST::RaiseExceptionNode then raise_lines(node)
+              else delivery_lines(node, destination)
               end
             end
 
             # A return at the top level ends only its file, so a C++ return, which would end the program, does not fit.
-            def return_lines(node, indent)
-              return departing_lines(node, indent) if @leaving_code.leaves?(node)
-              return program_return_lines(node, indent) unless node.target
+            def return_lines(node)
+              return departing_lines(node) if @leaving_code.leaves?(node)
+              return program_return_lines(node) unless node.target
 
               destination = jump_destination(node)
-              return ensured_jump_lines(node, destination, indent) if crossing(node)
+              return ensured_jump_lines(node, destination) if crossing(node)
 
-              leaving_lines(@areas.first, destination, completes?(node.value), indent) do |held|
-                body_lines(node.value, held, indent)
-              end
+              leaving_lines(@areas.first, destination, completes?(node.value)) { body_lines(node.value, it) }
             end
 
-            def program_return_lines(node, indent)
-              return ensured_jump_lines(node, nil, indent) if crossing(node)
+            def program_return_lines(node)
+              return ensured_jump_lines(node, nil) if crossing(node)
 
               completed = completes?(node.value)
-              lines = leaving_lines(@areas.first, nil, completed, indent) { effect_lines(node.value, indent) }
+              lines = leaving_lines(@areas.first, nil, completed) { effect_lines(node.value) }
               return lines unless completed
 
-              [*lines, *crossed_loop_lines(nil, nil, indent), "#{indent}#{leave_code(@program)};"]
+              [*lines, *crossed_loop_lines(nil, nil), "#{leave_code(@program)};"]
             end
 
-            def raise_lines(node, indent)
+            def raise_lines(node)
               values = evaluated_arguments(node)
-              return values.flat_map { effect_lines(it, indent) } unless completes?(node.arguments)
-              return creating_raise_lines(node, indent) if node.exception_class
-              return existing_raise_lines(node, indent) if values.any?
+              return values.flat_map { effect_lines(it) } unless completes?(node.arguments)
+              return creating_raise_lines(node) if node.exception_class
+              return existing_raise_lines(node) if values.any?
 
               # The exception that a caller handles has no name here, and throw without an operand raises it again.
-              checks = [check_line("::BareRuby::current == nullptr", :RuntimeError, indent, node)] unless handler?(node)
-              [*checks, "#{indent}throw;"]
+              checks = [check_line("::BareRuby::current == nullptr", :RuntimeError, node)] unless handler?(node)
+              [*checks, "throw;"]
             end
 
             def evaluated_arguments(node) = evaluated(node.arguments).map(&:value)
@@ -1551,13 +1542,13 @@ module BareRuby
               !node.nil? && !node.frame? && handler?(node)
             end
 
-            def creating_raise_lines(node, indent)
+            def creating_raise_lines(node)
               source = chain(node.arguments).first if node.nil_failure_class
               operands = raise_operands(node, source)
-              lines, codes, evaluations = lowered_operands(operands, indent, [*tested_message(node, source)])
-              lines += evaluations.map { "#{indent}#{it};" }
-              lines << nil_source_line(node, source, codes, indent) if source
-              [*lines, *creation_lines(node, codes, indent)]
+              lines, codes, evaluations = lowered_operands(operands, [*tested_message(node, source)])
+              lines += evaluations.map { "#{it};" }
+              lines << nil_source_line(node, source, codes) if source
+              [*lines, *creation_lines(node, codes)]
             end
 
             # A test and the call of initialize both read a message that may be nil, so a temporary holds it.
@@ -1577,87 +1568,86 @@ module BareRuby
               end
             end
 
-            def nil_source_line(node, source, codes, indent)
+            def nil_source_line(node, source, codes)
               value = source.value.before
               test = present_code(codes.fetch(source.parameter || value), expression_type(value))
-              check_line("!(#{test})", node.nil_failure_class, indent, node)
+              check_line("!(#{test})", node.nil_failure_class, node)
             end
 
-            def creation_lines(node, codes, indent)
+            def creation_lines(node, codes)
               region = region_code(node.region)
               lines = ["if (::BareRuby::handled != nullptr) std::terminate();",
                        *("*#{region} = #{struct_type(node.region.type)}{};" if reused_region?(node.region))]
-              calls = node.callee ? initialize_lines(node, codes, indent) : []
-              [*lines.map { "#{indent}#{it}" }, *calls, "#{indent}throw #{region};"]
+              calls = node.callee ? initialize_lines(node, codes) : []
+              [*lines, *calls, "throw #{region};"]
             end
 
-            def initialize_lines(node, codes, indent)
-              call = ["#{indent}#{initialize_code(node, codes)};"]
-              call = received_lines(node, call, [], indent) if @object_moves.receives?(node)
-              left?(node) ? [*call, *jumped_lines(node, nil, indent)] : call
+            def initialize_lines(node, codes)
+              call = ["#{initialize_code(node, codes)};"]
+              call = received_lines(node, call, []) if @object_moves.receives?(node)
+              left?(node) ? [*call, *jumped_lines(node, nil)] : call
             end
 
             # A region outside the exception area may still hold the exception that the same code created before.
             def reused_region?(region) = !region.is_a?(AST::ExceptionRegionNode)
 
-            def existing_raise_lines(node, indent)
+            def existing_raise_lines(node)
               value = chain(node.arguments).first.value
               type = chain_type(value)
               name = temporary([], type, "exception")
               handled = "::BareRuby::handled"
               failure = node.nil_failure_class
-              checks = [check_line("#{name} == nullptr", failure, indent, node)] if failure
-              [*body_lines(value, [:assign, name, type], indent), *checks,
-               "#{indent}if (#{handled} != nullptr && #{handled} != #{name}) std::terminate();",
-               "#{indent}throw #{name};"]
+              checks = [check_line("#{name} == nullptr", failure, node)] if failure
+              [*body_lines(value, [:assign, name, type]), *checks,
+               "if (#{handled} != nullptr && #{handled} != #{name}) std::terminate();",
+               "throw #{name};"]
             end
 
             # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case writes every kind of compound node
-            def compound_lines(node, destination, indent)
+            def compound_lines(node, destination)
               case node
-              in _ if node.loop? then loop_lines(node, destination, indent)
-              in _ if node.class_definition? then class_lines(node, destination, indent)
-              in AST::StatementsNode then block_lines(node, destination, indent)
-              in AST::BeginNode then begin_lines(node, destination, indent)
-              in AST::IfNode then if_lines(node, destination, indent)
-              in AST::CaseNode then case_lines(node, destination, indent)
-              in AST::AndWriteNode | AST::OrWriteNode then logical_write_lines(node, destination, indent)
-              in AST::CallNode then branching_call_lines(node, destination, indent)
-              else logical_lines(node, destination, indent)
+              in _ if node.loop? then loop_lines(node, destination)
+              in _ if node.class_definition? then class_lines(node, destination)
+              in AST::StatementsNode then block_lines(node, destination)
+              in AST::BeginNode then begin_lines(node, destination)
+              in AST::IfNode then if_lines(node, destination)
+              in AST::CaseNode then case_lines(node, destination)
+              in AST::AndWriteNode | AST::OrWriteNode then logical_write_lines(node, destination)
+              in AST::CallNode then branching_call_lines(node, destination)
+              else logical_lines(node, destination)
               end
             end
 
             # A break or a next to an expanded call or block leaves by a goto, since a C++ break or continue
             # would act on the loop around it.
-            def block_lines(node, destination, indent)
+            def block_lines(node, destination)
               @destinations[node] = destination
-              lines = ["#{indent}{", *body_lines(node.body, destination, "#{indent}  "), "#{indent}}"]
-              [*lines, *label_lines(node, indent)]
+              lines = ["{", *CppLines.nested(body_lines(node.body, destination)), "}"]
+              [*lines, *label_lines(node)]
             end
 
-            def begin_lines(node, destination, indent)
-              inner = "#{indent}  "
-              lines = ensured_lines(node, node.ensure_clause, destination, inner) do |held, paths|
-                tried_lines(node, paths, [held, destination], inner)
+            def begin_lines(node, destination)
+              lines = ensured_lines(node, node.ensure_clause, destination) do |held, paths|
+                tried_lines(node, paths, [held, destination])
               end
-              retried = ["#{inner}#{@retries.fetch(node)}:;"] if @retries.key?(node)
-              tops = [*owner_top_lines(node, inner), *top_lines(node.rescue_clauses, inner)]
-              ["#{indent}{", *tops, *retried, *lines, "#{indent}}"]
+              retried = ["#{@retries.fetch(node)}:;"] if @retries.key?(node)
+              tops = [*owner_top_lines(node), *top_lines(node.rescue_clauses)]
+              ["{", *CppLines.nested([*tops, *retried, *lines]), "}"]
             end
 
             # The value is held while the ensure clause runs, since the clause may read the variable that takes it.
-            def ensured_lines(owner, terminal, destination, indent)
+            def ensured_lines(owner, terminal, destination)
               paths = EnsurePaths.new(owner, chain(terminal).select { @reachable_code.visited?(it) })
               normal = paths.normal
               held = normal ? held_destination(destination, normal.statements) : destination
               @ensures.push(paths)
               lines = yield(held, paths)
               @ensures.pop
-              lines += normal_lines(paths, held, destination, indent) if normal
-              [*lines, *paths.exits.flat_map { exit_lines(it, indent) }, *label_lines(owner, indent)]
+              lines += normal_lines(paths, held, destination) if normal
+              [*lines, *paths.exits.flat_map { exit_lines(it) }, *label_lines(owner)]
             end
 
-            def label_lines(node, indent) = @labels.key?(node) ? ["#{indent}#{@labels.fetch(node)}:;"] : []
+            def label_lines(node) = @labels.key?(node) ? ["#{@labels.fetch(node)}:;"] : []
 
             # Nothing takes the value of a way that ends in the statements of the terminal.
             def held_destination(destination, terminal)
@@ -1666,110 +1656,109 @@ module BareRuby
               [:assign, temporary([], destination.last, "value"), destination.last]
             end
 
-            def normal_lines(paths, held, destination, indent)
-              lines = settled_clause_lines(paths.normal, "#{indent}  ")
-              lines = ["#{indent}{", *lines, "#{indent}}"] if lines.any?
+            def normal_lines(paths, held, destination)
+              lines = settled_clause_lines(paths.normal)
+              lines = ["{", *CppLines.nested(lines), "}"] if lines.any?
               return lines unless completes?(paths.normal.statements)
 
-              lines += held_value_lines(held, destination, indent)
+              lines += held_value_lines(held, destination)
               return lines if paths.exits.empty? || return_destination?(destination)
 
-              [*lines, "#{indent}#{leave_code(paths.owner)};"]
+              [*lines, "#{leave_code(paths.owner)};"]
             end
 
-            def exit_lines((clause, label, jump, held), indent)
-              lines = settled_clause_lines(clause, "#{indent}  ")
-              lines += leave_lines(jump, held, "#{indent}  ") if completes?(clause.statements)
-              ["#{indent}#{label}: {", *lines, "#{indent}}"]
+            def exit_lines((clause, label, jump, held))
+              lines = settled_clause_lines(clause)
+              lines += leave_lines(jump, held) if completes?(clause.statements)
+              ["#{label}: {", *CppLines.nested(lines), "}"]
             end
 
             # In Ruby, $! is nil in an ensure clause after its rescue clause ends without an exception, so a raise
             # without arguments does not raise the rescued exception, whose handling ends after the ensure clause.
-            def settled_clause_lines(clause, indent)
-              lines = clause_lines(clause, indent)
+            def settled_clause_lines(clause)
+              lines = clause_lines(clause)
               return lines if lines.empty? || !rescue_clause?(clause.parent)
 
-              ["#{indent}::BareRuby::Rescued #{numbered("rescued")}{};", *lines]
+              ["::BareRuby::Rescued #{numbered("rescued")}{};", *lines]
             end
 
-            def clause_lines(clause, indent)
-              [*declaration_lines(variables(clause.variables), indent), *body_lines(clause.statements, nil, indent)]
+            def clause_lines(clause)
+              [*declaration_lines(variables(clause.variables)), *body_lines(clause.statements, nil)]
             end
 
             # The catch clause runs the ensure clause for the exceptions of one class and raises them again. No
             # exception has a class that the program does not define.
-            def raised_lines(clause, indent)
+            def raised_lines(clause)
               type = clause.exception_class
               return [] unless type == :current || @structs.key?(type)
 
-              inner = "#{indent}  "
-              lines = ending_clause_lines(clause, inner)
+              lines = ending_clause_lines(clause)
               return [] if lines.empty?
 
-              lines << "#{inner}throw;" if completes?(clause.statements)
-              [*catch_lines(clause, indent), *lines]
+              lines << "throw;" if completes?(clause.statements)
+              [*catch_lines(clause), *CppLines.nested(lines)]
             end
 
             # A jump out of the ensure clause ends the exception. A rescue clause is already in the area to give back.
-            def ending_clause_lines(clause, indent)
-              return clause_lines(clause, indent) if rescue_clause?(clause.parent)
+            def ending_clause_lines(clause)
+              return clause_lines(clause) if rescue_clause?(clause.parent)
 
-              within_area(handling_area(clause.parent)) { clause_lines(clause, indent) }
+              within_area(handling_area(clause.parent)) { clause_lines(clause) }
             end
 
             # The exception that a rescue clause raises again is already the one being handled.
-            def catch_lines(clause, indent)
-              return ["#{indent}} catch (...) {"] if clause.exception_class == :current
+            def catch_lines(clause)
+              return ["} catch (...) {"] if clause.exception_class == :current
 
               type = struct_type(clause.exception_class)
-              return ["#{indent}} catch (#{type}*) {"] if rescue_clause?(clause.parent)
+              return ["} catch (#{type}*) {"] if rescue_clause?(clause.parent)
 
               caught = numbered("exception")
-              [*moved_catch_lines(clause.exception_class, caught, indent),
-               "#{indent}  ::BareRuby::Handling #{numbered("handling")}{#{caught}};"]
+              [*moved_catch_lines(clause.exception_class, caught),
+               *CppLines.nested(["::BareRuby::Handling #{numbered("handling")}{#{caught}};"])]
             end
 
             def rescue_clause?(node) = node.is_a?(AST::RescueNode)
 
             # The else clause is outside of the C++ try, since the rescue clauses do not take its exceptions.
             # rubocop:disable-next Metrics/AbcSize -- the else clause depends on what the lines before it can go past
-            def tried_lines(node, paths, (held, destination), indent)
+            def tried_lines(node, paths, (held, destination))
               clauses = chain(node.rescue_clauses).reject { skipped?(it.statements) }
               continued = node.else_clause && completes?(node.statements)
-              body = body_lines(node.statements, continued ? nil : held, "#{indent}  ")
+              body = body_lines(node.statements, continued ? nil : held)
               followed = continued || paths.normal || paths.exits.any?
-              handlers = clauses.flat_map { rescue_lines(it, destination, followed, indent) }
-              handlers += paths.raised(:statements).flat_map { raised_lines(it, indent) }
-              lines = protected_lines(body, handlers, paths.exits.any?, indent)
-              continued ? [*lines, *part_lines(node.else_clause, paths, held, clauses.any?, indent)] : lines
+              handlers = clauses.flat_map { rescue_lines(it, destination, followed) }
+              handlers += paths.raised(:statements).flat_map { raised_lines(it) }
+              lines = protected_lines(body, handlers, paths.exits.any?)
+              continued ? [*lines, *part_lines(node.else_clause, paths, held, clauses.any?)] : lines
             end
 
             # A C++ goto cannot enter the scope of a declaration, so the lines that one may go past have a block.
-            def protected_lines(lines, handlers, passed, indent)
-              return ["#{indent}try {", *lines, *handlers, "#{indent}}"] if handlers.any?
+            def protected_lines(lines, handlers, passed)
+              return ["try {", *CppLines.nested(lines), *handlers, "}"] if handlers.any?
 
-              passed ? ["#{indent}{", *lines, "#{indent}}"] : lines.map { it.delete_prefix("  ") }
+              passed ? ["{", *CppLines.nested(lines), "}"] : lines
             end
 
-            def rescue_lines(clause, destination, followed, indent)
-              inner = "#{indent}  "
+            def rescue_lines(clause, destination, followed)
               caught = caught_name(clause)
               handling = numbered("handling")
-              lines = [*moved_catch_lines(clause.exception_class, caught, indent),
-                       "#{inner}::BareRuby::Handling #{handling}{#{caught}};",
-                       *exception_lines(clause, caught, inner), *handler_lines(clause, destination, inner)]
+              opening = moved_catch_lines(clause.exception_class, caught)
+              lines = ["::BareRuby::Handling #{handling}{#{caught}};", *exception_lines(clause, caught),
+                       *handler_lines(clause, destination)]
               leaves = followed && @reachable_code.completes?(clause) && !return_destination?(destination)
-              leaves ? [*lines, "#{inner}#{leave_code(clause.parent)};"] : lines
+              lines << "#{leave_code(clause.parent)};" if leaves
+              [*opening, *CppLines.nested(lines)]
             end
 
             # C++ gives the place where the exception was when the program raised it.
-            def moved_catch_lines(type, name, indent)
+            def moved_catch_lines(type, name)
               code = struct_type(type)
-              return ["#{indent}} catch (#{code}* #{name}) {"] unless @object_moves.moved?(type)
+              return ["} catch (#{code}* #{name}) {"] unless @object_moves.moved?(type)
 
               raised = numbered("raised")
-              ["#{indent}} catch (#{code}* #{raised}) {",
-               "#{indent}  #{code}* #{name} = ::BareRuby::moved_exception(#{raised});"]
+              ["} catch (#{code}* #{raised}) {",
+               *CppLines.nested(["#{code}* #{name} = ::BareRuby::moved_exception(#{raised});"])]
             end
 
             def caught_name(clause)
@@ -1781,29 +1770,29 @@ module BareRuby
 
             def own_variable?(clause) = !clause.variable.nil? && clause.variable.parent.equal?(clause)
 
-            def exception_lines(clause, caught, indent)
-              lines = declaration_lines(variables(clause.variables) - [clause.variable], indent)
+            def exception_lines(clause, caught)
+              lines = declaration_lines(variables(clause.variables) - [clause.variable])
               return lines if clause.variable.nil? || own_variable?(clause)
 
-              [*lines, "#{indent}#{@names.fetch(clause.variable)} = #{caught};"]
+              [*lines, "#{@names.fetch(clause.variable)} = #{caught};"]
             end
 
-            def handler_lines(clause, destination, indent)
+            def handler_lines(clause, destination)
               area = handling_area(clause.parent)
               within_area(area) do
-                leaving_lines(area, destination, @reachable_code.completes?(clause), indent) do |held|
-                  ensured_lines(clause, clause.ensure_clauses, held, indent) do |value, paths|
-                    part_lines(clause.statements, paths, value, false, indent)
+                leaving_lines(area, destination, @reachable_code.completes?(clause)) do |held|
+                  ensured_lines(clause, clause.ensure_clauses, held) do |value, paths|
+                    part_lines(clause.statements, paths, value, false)
                   end
                 end
               end
             end
 
             # One of the chains whose exceptions run the ensure clause and no rescue clause.
-            def part_lines(terminal, paths, destination, passed, indent)
-              lines = body_lines(terminal, destination, "#{indent}  ")
-              handlers = paths.raised(terminal.sub_code_block_name).flat_map { raised_lines(it, indent) }
-              protected_lines(lines, handlers, passed || paths.exits.any?, indent)
+            def part_lines(terminal, paths, destination, passed)
+              lines = body_lines(terminal, destination)
+              handlers = paths.raised(terminal.sub_code_block_name).flat_map { raised_lines(it) }
+              protected_lines(lines, handlers, passed || paths.exits.any?)
             end
 
             def compound?(node) = any_kind?(node, COMPOUNDS) || branching_call?(node)
@@ -1811,55 +1800,53 @@ module BareRuby
             # A loop whose value is used tests its condition inside the body, since the value of a loop that
             # its condition ends is nil and has to be written before the loop is left. A condition that needs
             # statements is also tested there, since those statements run again before every test.
-            def loop_lines(node, destination, indent)
+            def loop_lines(node, destination)
               @destinations[node] = destination
-              lines = looping_lines(node, destination, indent)
-              [*owner_top_lines(node, indent), *lines]
+              lines = looping_lines(node, destination)
+              [*owner_top_lines(node), *lines]
             end
 
-            def looping_lines(node, destination, indent)
-              return endless_loop_lines(node, indent) unless completes?(node.predicate)
-              return idle_loop_lines(node, destination, indent) if idle_loop?(node)
+            def looping_lines(node, destination)
+              return endless_loop_lines(node) unless completes?(node.predicate)
+              return idle_loop_lines(node, destination) if idle_loop?(node)
 
-              tested_loop_lines(node, destination, indent)
+              tested_loop_lines(node, destination)
             end
 
             # A condition that does not complete leaves the loop only by a jump in it.
-            def endless_loop_lines(node, indent)
-              lines = run_lines(node, [node.predicate], "#{indent}  ") do
-                inside_loop(node, tested_regions(node), node.predicate) do
-                  body_lines(node.predicate, nil, "#{indent}  ")
-                end
+            def endless_loop_lines(node)
+              lines = run_lines(node, [node.predicate]) do
+                inside_loop(node, tested_regions(node), node.predicate) { body_lines(node.predicate, nil) }
               end
-              ["#{indent}while (true) {", *lines, "#{indent}}"]
+              ["while (true) {", *CppLines.nested(lines), "}"]
             end
 
-            def tested_loop_lines(node, destination, indent)
+            def tested_loop_lines(node, destination)
               condition = nil
-              lines = run_lines(node, [node.predicate, node.statements], "#{indent}  ") do
-                condition, *lines = tested_run(node, destination, "#{indent}  ")
+              lines = run_lines(node, [node.predicate, node.statements]) do
+                condition, *lines = tested_run(node, destination)
                 lines
               end
-              ["#{indent}while (#{condition}) {", *lines, "#{indent}}"]
+              ["while (#{condition}) {", *CppLines.nested(lines), "}"]
             end
 
             # The condition of the C++ loop and the lines that it runs.
-            def tested_run(node, destination, indent)
+            def tested_run(node, destination)
               regions = tested_regions(node)
-              prelude, stay, leave = inside_loop(node, regions, node.predicate) { loop_conditions(node, indent) }
-              body = loop_body_lines(node, indent)
-              packing = packing_lines(node, regions, node.predicate, nil, "#{indent}  ")
+              prelude, stay, leave = inside_loop(node, regions, node.predicate) { loop_conditions(node) }
+              body = loop_body_lines(node)
+              packing = packing_lines(node, regions, node.predicate, nil)
               return [stay, *body] if [*prelude, *packing, *destination].empty?
 
-              ["true", *prelude, *loop_exit_lines(leave, packing, destination, indent), *body]
+              ["true", *prelude, *loop_exit_lines(leave, packing, destination), *body]
             end
 
-            def loop_body_lines(node, indent)
+            def loop_body_lines(node)
               return [] if skipped?(node.statements)
 
               regions = moved_regions(node)
-              lines = inside_loop(node, regions, nil) { body_lines(node.statements, nil, indent) }
-              completes?(node.statements) ? [*lines, *packing_lines(node, regions, nil, nil, indent)] : lines
+              lines = inside_loop(node, regions, nil) { body_lines(node.statements, nil) }
+              completes?(node.statements) ? [*lines, *packing_lines(node, regions, nil, nil)] : lines
             end
 
             # The chain is the predicate while the regions of the body have no object.
@@ -1878,18 +1865,18 @@ module BareRuby
             end
 
             # A return of the program has no target and leaves every loop.
-            def crossed_loop_lines(target, held, indent)
+            def crossed_loop_lines(target, held)
               crossed = @loops.select { |node, _regions, _chain| target.nil? || node.inside?(target) }
-              crossed.reverse.flat_map { |node, regions, chain| packing_lines(node, regions, chain, held, indent) }
+              crossed.reverse.flat_map { |node, regions, chain| packing_lines(node, regions, chain, held) }
             end
 
             # The next run writes new objects into the regions of the loop, so the objects that are still read move to a
             # room before that.
-            def packing_lines(node, regions, chain, held, indent)
+            def packing_lines(node, regions, chain, held)
               return [] unless packs?(node, regions, chain)
 
-              freeing = "#{indent}::BareRuby::exception_top = #{owner_top(node)};" if packs_raised?(node)
-              leaving, *receiving = packed_lines(node, regions, chain, moved_roots(node, held), indent)
+              freeing = "::BareRuby::exception_top = #{owner_top(node)};" if packs_raised?(node)
+              leaving, *receiving = packed_lines(node, regions, chain, moved_roots(node, held))
               [leaving, *freeing, *receiving]
             end
 
@@ -1902,60 +1889,60 @@ module BareRuby
             # The run that raised the exception left its objects in the area of the exceptions.
             def ends_exception?(node, chain) = !chain.nil? && rescue_clause?(chain.parent) && packs_raised?(node)
 
-            def packed_lines(node, regions, chain, roots, indent)
-              ["#{indent}#{leaving_code(left_places(node, regions, chain), roots)};",
-               *receiving_lines(node, roots, indent), *forgetting_lines(node, regions, indent)]
+            def packed_lines(node, regions, chain, roots)
+              ["#{leaving_code(left_places(node, regions, chain), roots)};",
+               *receiving_lines(node, roots), *forgetting_lines(node, regions)]
             end
 
             # The next run makes a new object in the same place, which is not in the list.
-            def forgetting_lines(node, regions, indent)
+            def forgetting_lines(node, regions)
               left = regions.select { it.inside?(node) && !exception_kind?(it) && @object_moves.holder?(it.type) }
-              left.map { "#{indent}::BareRuby::moving::forget(#{region_code(it)}#{".array" if array?(it.type)});" }
+              left.map { "::BareRuby::moving::forget(#{region_code(it)}#{".array" if array?(it.type)});" }
             end
 
             # A break in the condition still needs the C++ loop to leave.
             def idle_loop?(node) = skipped?(node.statements) && !stepwise_in?(node.predicate)
 
-            def idle_loop_lines(node, destination, indent)
-              packing = packing_lines(node, tested_regions(node), node.predicate, nil, indent)
-              [*effect_lines(node.predicate, indent), *packing, *value_lines(nil, :nil, destination, indent)]
+            def idle_loop_lines(node, destination)
+              packing = packing_lines(node, tested_regions(node), node.predicate, nil)
+              [*effect_lines(node.predicate), *packing, *value_lines(nil, :nil, destination)]
             end
 
-            def loop_conditions(node, indent)
-              prelude, code = predicate_parts(node.predicate, indent)
+            def loop_conditions(node)
+              prelude, code = predicate_parts(node.predicate)
               conditions = [code, "!(#{code})"]
               conditions.reverse! if node.is_a?(AST::UntilNode)
               [prelude, *conditions]
             end
 
-            def loop_exit_lines(condition, packing, destination, indent)
-              lines = [*packing, *value_lines(nil, :nil, destination, "#{indent}  ")]
-              lines << "#{indent}  break;" unless return_destination?(destination)
-              ["#{indent}if (#{condition}) {", *lines, "#{indent}}"]
+            def loop_exit_lines(condition, packing, destination)
+              lines = [*packing, *value_lines(nil, :nil, destination)]
+              lines << "break;" unless return_destination?(destination)
+              ["if (#{condition}) {", *CppLines.nested(lines), "}"]
             end
 
             # The jump goes to another function, so the value waits outside of the functions that return on the way.
-            def departing_lines(node, indent)
-              return effect_lines(node.value, indent) unless completes?(node.value)
+            def departing_lines(node)
+              return effect_lines(node.value) unless completes?(node.value)
 
               destination = jump_value(@leaving_code.target(node))
               held = crossing(node) ? held_destination(destination, node.value) : destination
-              lines = held ? body_lines(node.value, held, indent) : effect_lines(node.value, indent)
-              [*lines, *ended_target_lines(node, indent), *gone_lines(node, held, indent)]
+              lines = held ? body_lines(node.value, held) : effect_lines(node.value)
+              [*lines, *ended_target_lines(node), *gone_lines(node, held)]
             end
 
-            def gone_lines(jump, held, indent)
-              return leave_lines(jump, held, indent) if crossing(jump)
+            def gone_lines(jump, held)
+              return leave_lines(jump, held) if crossing(jump)
 
-              departure_lines(jump, running_code(jump), held, indent)
+              departure_lines(jump, running_code(jump), held)
             end
 
             def running_code(jump) = "&#{@names.fetch(jump.running_variable)}"
 
-            def ended_target_lines(node, indent)
+            def ended_target_lines(node)
               return [] unless @leaving_code.ending?(node.running_variable)
 
-              [check_line("!#{@names.fetch(node.running_variable)}", :LocalJumpError, indent, node)]
+              [check_line("!#{@names.fetch(node.running_variable)}", :LocalJumpError, node)]
             end
 
             def jump_value(target)
@@ -1969,58 +1956,59 @@ module BareRuby
               target.return_variable.type unless target.is_a?(AST::ProgramNode)
             end
 
-            def departure_lines(jump, running, held, indent)
+            def departure_lines(jump, running, held)
               number = @leaving_code.number(@leaving_code.target(jump))
-              ["#{indent}::BareRuby::jump = {#{number}, #{running}};", *passing_lines(held, indent)]
+              ["::BareRuby::jump = {#{number}, #{running}};", *passing_lines(held)]
             end
 
             # The function returns without a value of its own, and its caller goes on with the jump.
-            def passing_lines(held, indent)
+            def passing_lines(held)
               area = @areas.first
               type = @function.return_variable.type unless @function.equal?(@program)
-              [*returned_move_lines(held, indent), *(top_line(area, indent) if area),
-               "#{indent}return#{" {}" unless type.nil? || valueless?(type)};"]
+              [*returned_move_lines(held), *(top_line(area) if area),
+               "return#{" {}" unless type.nil? || valueless?(type)};"]
             end
 
             # The lines after a call that a jump out of a block may end. The targets with the same lines share a branch.
             # rubocop:disable-next Metrics/AbcSize -- one method writes the branches from the first to the last
-            def jumped_lines(node, result, indent)
-              ways = @leaving_code.targets(node).group_by { left_target_lines(node, it, result, "#{indent}  ") }
+            def jumped_lines(node, result)
+              ways = @leaving_code.targets(node).group_by { left_target_lines(node, it, result) }
               *others, last = ways.keys
               # A call that never returns by itself always ends with a jump.
               always = any_kind?(node, CALLS) && expression_type(node) == :never
-              return last.map { it.delete_prefix("  ") } if always && others.empty?
+              return last if always && others.empty?
 
-              lines = others.flat_map { ["} else if (#{jump_test(ways.fetch(it))}) {", *it] }
-              lines += [always ? "} else {" : "} else if (::BareRuby::jump.target != 0) {", *last, "#{indent}}"]
-              ["#{indent}#{lines.first.delete_prefix("} else ")}", *lines.drop(1).map { it.sub(/\A}/, "#{indent}}") }]
+              heads = others.map { "if (#{jump_test(ways.fetch(it))}) {" }
+              heads << (always ? "{" : "if (::BareRuby::jump.target != 0) {")
+              lines = heads.zip(ways.keys).flat_map { |head, way| ["} else #{head}", *CppLines.nested(way)] }
+              [heads.first, *lines.drop(1), "}"]
             end
 
             def jump_test(targets)
               targets.map { "::BareRuby::jump.target == #{@leaving_code.number(it)}" }.join(" || ")
             end
 
-            def left_target_lines(node, target, result, indent)
+            def left_target_lines(node, target, result)
               breaks = @leaving_code.breaks?(target)
-              return broken_lines(target, result, indent) if breaks && @leaving_code.arrives?(node, target)
+              return broken_lines(target, result) if breaks && @leaving_code.arrives?(node, target)
 
               jump = PassingJump.new(node, breaks ? :break : :return, target)
               _, clause = crossing(jump)
-              return arriving_lines(jump, jump_value(target), WAITING_RUN, indent) unless clause
+              return arriving_lines(jump, jump_value(target), WAITING_RUN) unless clause
 
-              held_jump_lines(jump, clause, indent)
+              held_jump_lines(jump, clause)
             end
 
             # The statements of an ensure clause may jump too, so the value and the run of the jump wait in variables.
-            def held_jump_lines(jump, clause, indent)
+            def held_jump_lines(jump, clause)
               value = jump_value(jump.target)
               held = held_destination(value, clause.statements)
-              lines = held ? value_lines(value[1], value.last, held, indent) : []
+              lines = held ? value_lines(value[1], value.last, held) : []
               if compared?(jump)
                 @running_names[jump] = @clause_runs[clause] ||= pointer_temporary
-                lines << "#{indent}#{@running_names.fetch(jump)} = #{WAITING_RUN};"
+                lines << "#{@running_names.fetch(jump)} = #{WAITING_RUN};"
               end
-              [*lines, "#{indent}::BareRuby::jump = {};", *leave_lines(jump, held, indent)]
+              [*lines, "::BareRuby::jump = {};", *leave_lines(jump, held)]
             end
 
             def pointer_temporary
@@ -2034,64 +2022,63 @@ module BareRuby
 
             def ends_function?(jump) = jump.kind == :return && jump.target.equal?(@function)
 
-            def broken_lines(target, result, indent)
+            def broken_lines(target, result)
               value = jump_value(target)
-              lines = ["#{indent}::BareRuby::jump = {};"]
-              lines += value_lines(value[1], value.last, result, indent) if value && result
+              lines = ["::BareRuby::jump = {};"]
+              lines += value_lines(value[1], value.last, result) if value && result
               return lines unless @leaving_code.repeated?(target)
 
-              run_choice_lines(target, WAITING_RUN, lines, passing_lines(value, "  #{indent}"), indent)
+              run_choice_lines(target, WAITING_RUN, lines, passing_lines(value))
             end
 
-            def run_choice_lines(target, running, lines, others, indent)
+            def run_choice_lines(target, running, lines, others)
               test = "#{running} == &#{@names.fetch(@leaving_code.variable(target))}"
-              ["#{indent}if (#{test}) {", *lines.map { "  #{it}" }, "#{indent}} else {", *others, "#{indent}}"]
+              ["if (#{test}) {", *CppLines.nested(lines), "} else {", *CppLines.nested(others), "}"]
             end
 
             # After the last ensure clause of the function, or when the function has none on the way.
-            def arriving_lines(jump, value, running, indent)
+            def arriving_lines(jump, value, running)
               waiting = running == WAITING_RUN
-              inner = "  #{indent}"
               repeated = @leaving_code.repeated?(jump.target)
-              return onward_lines(jump, value, running, indent) unless ends_function?(jump)
-              return ended_function_lines(value, waiting, indent) unless repeated
+              return onward_lines(jump, value, running) unless ends_function?(jump)
+              return ended_function_lines(value, waiting) unless repeated
 
-              lines = ended_function_lines(value, waiting, indent)
-              run_choice_lines(jump.target, running, lines, onward_lines(jump, value, running, inner), indent)
+              lines = ended_function_lines(value, waiting)
+              run_choice_lines(jump.target, running, lines, onward_lines(jump, value, running))
             end
 
-            def onward_lines(jump, value, running, indent)
-              running == WAITING_RUN ? passing_lines(value, indent) : resumed_lines(jump, value, running, indent)
+            def onward_lines(jump, value, running)
+              running == WAITING_RUN ? passing_lines(value) : resumed_lines(jump, value, running)
             end
 
-            def resumed_lines(jump, held, running, indent)
+            def resumed_lines(jump, held, running)
               value = jump_value(@leaving_code.target(jump))
-              lines = value ? value_lines(held[1], held.last, value, indent) : []
-              [*lines, *departure_lines(jump, running, value, indent)]
+              lines = value ? value_lines(held[1], held.last, value) : []
+              [*lines, *departure_lines(jump, running, value)]
             end
 
-            def ended_function_lines(value, waiting, indent)
+            def ended_function_lines(value, waiting)
               area = @areas.first
-              lines = waiting ? ["#{indent}::BareRuby::jump = {};"] : []
-              top = area ? [top_line(area, indent)] : []
+              lines = waiting ? ["::BareRuby::jump = {};"] : []
+              top = area ? [top_line(area)] : []
               if @function.equal?(@program)
-                return [*lines, *crossed_loop_lines(nil, nil, indent), *top, "#{indent}#{leave_code(@program)};"]
+                return [*lines, *crossed_loop_lines(nil, nil), *top, "#{leave_code(@program)};"]
               end
 
               destination = return_destination(@function) || %i[return nil]
-              [*lines, *returned_move_lines(value, indent), *top, *held_value_lines(value, destination, indent)]
+              [*lines, *returned_move_lines(value), *top, *held_value_lines(value, destination)]
             end
 
-            def jump_lines(node, indent)
-              return departing_lines(node, indent) if @leaving_code.leaves?(node)
+            def jump_lines(node)
+              return departing_lines(node) if @leaving_code.leaves?(node)
 
               destination = jump_destination(node)
-              return ensured_jump_lines(node, destination, indent) if crossing(node)
+              return ensured_jump_lines(node, destination) if crossing(node)
 
-              lines = jump_value_lines(node, destination, indent)
+              lines = jump_value_lines(node, destination)
               return lines if return_destination?(destination) || !completes?(node.value)
 
-              [*lines, *crossed_loop_lines(node.target, destination, indent), "#{indent}#{jump_code(node)};"]
+              [*lines, *crossed_loop_lines(node.target, destination), "#{jump_code(node)};"]
             end
 
             def jump_destination(jump)
@@ -2108,10 +2095,10 @@ module BareRuby
 
             # The ensure clauses that a jump runs are written after the C++ try, whose catch clauses would otherwise
             # take the exceptions of the ensure clauses. The jump goes to them with its value held.
-            def ensured_jump_lines(jump, destination, indent)
+            def ensured_jump_lines(jump, destination)
               held = held_destination(destination, jump.value)
-              lines = held ? body_lines(jump.value, held, indent) : effect_lines(jump.value, indent)
-              completes?(jump.value) ? [*lines, *leave_lines(jump, held, indent)] : lines
+              lines = held ? body_lines(jump.value, held) : effect_lines(jump.value)
+              completes?(jump.value) ? [*lines, *leave_lines(jump, held)] : lines
             end
 
             def crossing(jump)
@@ -2122,53 +2109,53 @@ module BareRuby
               nil
             end
 
-            def leave_lines(jump, held, indent)
+            def leave_lines(jump, held)
               paths, clause = crossing(jump)
-              return arrival_lines(jump, held, indent) unless paths
+              return arrival_lines(jump, held) unless paths
 
               _, label, _, destination =
                 paths.exits.assoc(clause) || paths.add_exit(clause, numbered("leave"), jump, held)
-              lines = held_value_lines(held, destination, indent) unless destination.equal?(held)
-              lines = [*lines, *crossed_loop_lines(paths.owner, destination, indent)]
-              [*lines, *area_exit_lines(paths.owner, indent), "#{indent}goto #{label};"]
+              lines = held_value_lines(held, destination) unless destination.equal?(held)
+              lines = [*lines, *crossed_loop_lines(paths.owner, destination)]
+              [*lines, *area_exit_lines(paths.owner), "goto #{label};"]
             end
 
-            def arrival_lines(jump, held, indent)
-              return retry_lines(jump, indent) if jump.is_a?(AST::RetryNode)
-              return left_arrival_lines(jump, held, indent) if jump.is_a?(PassingJump) || @leaving_code.leaves?(jump)
+            def arrival_lines(jump, held)
+              return retry_lines(jump) if jump.is_a?(AST::RetryNode)
+              return left_arrival_lines(jump, held) if jump.is_a?(PassingJump) || @leaving_code.leaves?(jump)
 
               destination = jump_destination(jump)
-              lines = [*area_exit_lines(jump.target, indent), *held_value_lines(held, destination, indent)]
-              return [*returned_move_lines(held, indent), *lines] if return_destination?(destination)
+              lines = [*area_exit_lines(jump.target), *held_value_lines(held, destination)]
+              return [*returned_move_lines(held), *lines] if return_destination?(destination)
 
-              [*lines, *crossed_loop_lines(jump.target, destination, indent), "#{indent}#{jump_code(jump)};"]
+              [*lines, *crossed_loop_lines(jump.target, destination), "#{jump_code(jump)};"]
             end
 
-            def left_arrival_lines(jump, held, indent)
-              return resumed_lines(jump, held, running_code(jump), indent) unless jump.is_a?(PassingJump)
+            def left_arrival_lines(jump, held)
+              return resumed_lines(jump, held, running_code(jump)) unless jump.is_a?(PassingJump)
 
-              arriving_lines(jump, held, @running_names[jump], indent)
+              arriving_lines(jump, held, @running_names[jump])
             end
 
-            def retry_lines(node, indent)
+            def retry_lines(node)
               @retries[node.target] ||= numbered("retry")
-              lines = [*crossed_loop_lines(node.target, nil, indent), *area_exit_lines(node.target, indent)]
-              [*lines, "#{indent}goto #{@retries.fetch(node.target)};"]
+              lines = [*crossed_loop_lines(node.target, nil), *area_exit_lines(node.target)]
+              [*lines, "goto #{@retries.fetch(node.target)};"]
             end
 
             # A return of the program has no target and leaves every area.
-            def area_exit_lines(target, indent)
+            def area_exit_lines(target)
               area = @areas.find { target.nil? || it.inside?(target) }
-              area ? [top_line(area, indent)] : []
+              area ? [top_line(area)] : []
             end
 
-            def held_value_lines(held, destination, indent)
-              value_lines(held&.fetch(1), held ? held.last : :nil, destination, indent)
+            def held_value_lines(held, destination)
+              value_lines(held&.fetch(1), held ? held.last : :nil, destination)
             end
 
-            def jump_value_lines(node, destination, indent)
+            def jump_value_lines(node, destination)
               area = @areas.find { it.inside?(node.target) }
-              leaving_lines(area, destination, completes?(node.value), indent) { body_lines(node.value, it, indent) }
+              leaving_lines(area, destination, completes?(node.value)) { body_lines(node.value, it) }
             end
 
             def leave_code(target)
@@ -2180,11 +2167,11 @@ module BareRuby
             # The return statement that writes the value also leaves the loop, so no jump follows it.
             def return_destination?(destination) = destination&.first == :return
 
-            def delivery_lines(node, destination, indent)
-              return discarded_lines(node, indent) if destination.nil? && discardable?(node)
+            def delivery_lines(node, destination)
+              return discarded_lines(node) if destination.nil? && discardable?(node)
 
-              lines, code = destination || stepwise?(node) ? lowered(node, indent) : [[], expression(node)]
-              [*lines, *value_lines(code, (expression_type(node) if destination), destination, indent)]
+              lines, code = destination || stepwise?(node) ? lowered(node) : [[], expression(node)]
+              [*lines, *value_lines(code, (expression_type(node) if destination), destination)]
             end
 
             # A call or an interpolated string whose value nothing uses does not make that value.
@@ -2192,29 +2179,29 @@ module BareRuby
               node.is_a?(AST::InterpolatedStringNode) || (any_kind?(node, CALLS) && @reachable_code.completes?(node))
             end
 
-            def discarded_lines(node, indent)
-              return text_operands(node, indent).first unless any_kind?(node, CALLS)
+            def discarded_lines(node)
+              return text_operands(node).first unless any_kind?(node, CALLS)
 
-              lines, code = lowered_call(node, indent, value_used: false)
-              [*lines, *code_lines(code, indent)]
+              lines, code = lowered_call(node, value_used: false)
+              [*lines, *code_lines(code)]
             end
 
-            def value_lines(code, type, destination, indent)
+            def value_lines(code, type, destination)
               line = case destination
                      in nil then code
                      in [:assign, name, target_type] then "#{name} = #{convert(code, type, target_type)}"
                      in [:return, return_type] if valueless?(return_type) then "return #{code}".rstrip
                      in [:return, return_type] then "return #{convert(code, type, return_type)}"
                      end
-              code_lines(line, indent)
+              code_lines(line)
             end
 
-            def if_lines(node, destination, indent)
-              return effect_lines(node.predicate, indent) unless completes?(node.predicate)
-              return one_sided_lines(node, destination, indent) if one_sided?(node)
+            def if_lines(node, destination)
+              return effect_lines(node.predicate) unless completes?(node.predicate)
+              return one_sided_lines(node, destination) if one_sided?(node)
 
               arms = [node, *elsif_nodes(node)]
-              arm_lines(arms.map { if_arm(it) }, arms.last.subsequent, destination, indent)
+              arm_lines(arms.map { if_arm(it) }, arms.last.subsequent, destination)
             end
 
             def elsif_nodes(node)
@@ -2224,35 +2211,35 @@ module BareRuby
               [elsif_node, *elsif_nodes(elsif_node)]
             end
 
-            def one_sided_lines(node, destination, indent)
-              [*effect_lines(node.predicate, indent), *body_lines(running_side(node), destination, indent)]
+            def one_sided_lines(node, destination)
+              [*effect_lines(node.predicate), *body_lines(running_side(node), destination)]
             end
 
             def if_arm(node)
-              [->(indent) { predicate_parts(node.predicate, indent) }, stepwise_in?(node.predicate), node.statements]
+              [-> { predicate_parts(node.predicate) }, stepwise_in?(node.predicate), node.statements]
             end
 
-            def case_lines(node, destination, indent)
+            def case_lines(node, destination)
               tried = chain(node.conditions).take_while { completes?(it.conditions) }
               stopped = chain(node.conditions)[tried.size]
-              return stopped_when_lines(stopped, destination, indent) if stopped && tried.empty?
+              return stopped_when_lines(stopped, destination) if stopped && tried.empty?
 
-              arm_lines(tried.map { when_arm(it) }, stopped || node.else_clause, destination, indent)
+              arm_lines(tried.map { when_arm(it) }, stopped || node.else_clause, destination)
             end
 
             # A condition that does not complete runs only while the ones before it are false, so what follows it
             # runs only after one of them matched.
-            def stopped_when_lines(when_node, destination, indent)
+            def stopped_when_lines(when_node, destination)
               *conditions, last = evaluated(when_node.conditions)
-              return statement_lines(last, nil, indent) if conditions.empty?
+              return statement_lines(last, nil) if conditions.empty?
 
-              prelude, code = when_parts(when_node, indent)
-              [*prelude, "#{indent}if (!(#{code})) {", *statement_lines(last, nil, "#{indent}  "), "#{indent}}",
-               *body_lines(when_node.statements, destination, indent)]
+              prelude, code = when_parts(when_node)
+              [*prelude, "if (!(#{code})) {", *CppLines.nested(statement_lines(last, nil)), "}",
+               *body_lines(when_node.statements, destination)]
             end
 
             def when_arm(when_node)
-              [->(indent) { when_parts(when_node, indent) }, stepwise_in?(when_node.conditions), when_node.statements]
+              [-> { when_parts(when_node) }, stepwise_in?(when_node.conditions), when_node.statements]
             end
 
             def when_condition(when_node)
@@ -2261,77 +2248,77 @@ module BareRuby
 
             # Ruby tries the conditions after the first true one no more, so a later condition that jumps or loops
             # runs only while the ones before it were false.
-            def when_parts(when_node, indent)
+            def when_parts(when_node)
               first, *rest = chain(when_node.conditions).take_while { @reachable_code.completes?(it) }
-              lines, code = condition_parts(first, indent)
+              lines, code = condition_parts(first)
               return [lines, [code, *rest.map { condition_code(it) }].join(" || ")] unless rest.any? { stepwise?(it) }
 
               match = temporary(when_node, :Bool, "match")
-              lines << "#{indent}#{match} = #{code};"
-              [[*lines, *rest.flat_map { rest_condition_lines(it, match, indent) }], match]
+              lines << "#{match} = #{code};"
+              [[*lines, *rest.flat_map { rest_condition_lines(it, match) }], match]
             end
 
-            def rest_condition_lines(condition, match, indent)
-              held, test = condition_parts(condition, "#{indent}  ")
-              ["#{indent}if (!#{match}) {", *held, "#{indent}  #{match} = #{test};", "#{indent}}"]
+            def rest_condition_lines(condition, match)
+              held, test = condition_parts(condition)
+              ["if (!#{match}) {", *CppLines.nested([*held, "#{match} = #{test};"]), "}"]
             end
 
             # An elsif or a when whose condition returns is nested in the else of the arms before it,
             # since its condition must not run before theirs turn out false.
-            def arm_lines(arms, otherwise, destination, indent)
+            def arm_lines(arms, otherwise, destination)
               split = (1...arms.size).find { arms[it][1] } || arms.size
-              lines = arm_heads(arms.first(split), destination, indent)
-              return [*lines, *nested_arm_lines(arms.drop(split), otherwise, destination, indent)] if split < arms.size
+              lines = arm_heads(arms.first(split), destination)
+              return [*lines, *nested_arm_lines(arms.drop(split), otherwise, destination)] if split < arms.size
 
-              [*lines, *otherwise_lines(otherwise, destination, indent)]
+              [*lines, *otherwise_lines(otherwise, destination)]
             end
 
-            def arm_heads(arms, destination, indent)
-              arms.each_with_index.flat_map { |arm, index| arm_head_lines(arm, index, destination, indent) }
+            def arm_heads(arms, destination)
+              arms.each_with_index.flat_map { |arm, index| arm_head_lines(arm, index, destination) }
             end
 
-            def otherwise_lines(otherwise, destination, indent)
+            def otherwise_lines(otherwise, destination)
               stopped = otherwise.is_a?(AST::WhenNode)
-              return ["#{indent}}"] if !stopped && destination.nil? && chain(otherwise).empty?
+              return ["}"] if !stopped && destination.nil? && chain(otherwise).empty?
 
-              arguments = [otherwise, destination, "#{indent}  "]
-              ["#{indent}} else {", *(stopped ? stopped_when_lines(*arguments) : body_lines(*arguments)), "#{indent}}"]
+              lines = stopped ? stopped_when_lines(otherwise, destination) : body_lines(otherwise, destination)
+              ["} else {", *CppLines.nested(lines), "}"]
             end
 
-            def arm_head_lines((condition, _returning, terminal), index, destination, indent)
-              prelude, code = condition.call(indent)
-              [*prelude, "#{indent}#{"} else " unless index.zero?}if (#{code}) {",
-               *body_lines(terminal, destination, "#{indent}  ")]
+            def arm_head_lines((condition, _returning, terminal), index, destination)
+              prelude, code = condition.call
+              [*prelude, "#{"} else " unless index.zero?}if (#{code}) {",
+               *CppLines.nested(body_lines(terminal, destination))]
             end
 
-            def nested_arm_lines(arms, otherwise, destination, indent)
-              ["#{indent}} else {", *arm_lines(arms, otherwise, destination, "#{indent}  "), "#{indent}}"]
+            def nested_arm_lines(arms, otherwise, destination)
+              ["} else {", *CppLines.nested(arm_lines(arms, otherwise, destination)), "}"]
             end
 
             # A one-way && or || runs its sides in sequence instead of in an if,
             # since its other way has no value to write.
-            def logical_lines(node, destination, indent)
-              return left_lines(node.left, destination, indent) if left_only?(node)
+            def logical_lines(node, destination)
+              return left_lines(node.left, destination) if left_only?(node)
 
               parts = logical_parts(node)
-              lines = parts.prefix.flat_map { statement_lines(it, nil, indent) }
-              return [*lines, *one_way_lines(parts, destination, indent)] if one_way?(parts)
+              lines = parts.prefix.flat_map { statement_lines(it, nil) }
+              return [*lines, *one_way_lines(parts, destination)] if one_way?(parts)
 
-              [*lines, *choice_lines(parts, destination, indent)]
+              [*lines, *choice_lines(parts, destination)]
             end
 
-            def choice_lines(parts, destination, indent)
-              held, parts = held_left(parts, indent)
+            def choice_lines(parts, destination)
+              held, parts = held_left(parts)
               condition, value = logical_condition(parts, !destination.nil?)
-              return [*held, *guard_lines(parts, condition, indent)] if destination.nil?
+              return [*held, *guard_lines(parts, condition)] if destination.nil?
 
-              [*held, *logical_branch_lines(parts, [condition, value], destination, indent)]
+              [*held, *logical_branch_lines(parts, [condition, value], destination)]
             end
 
             def left_only?(node) = skipped?(node.right) || !completes?(node.left)
 
-            def left_lines(terminal, destination, indent)
-              destination ? body_lines(terminal, destination, indent) : effect_lines(terminal, indent)
+            def left_lines(terminal, destination)
+              destination ? body_lines(terminal, destination) : effect_lines(terminal)
             end
 
             def logical_parts(node)
@@ -2342,16 +2329,16 @@ module BareRuby
             end
 
             # A left side that jumps or loops runs as statements before the if, which then tests what they left.
-            def held_left(parts, indent)
+            def held_left(parts)
               return [[], parts] unless parts.left && stepwise?(parts.left)
 
-              lines, code = lowered(parts.left, indent)
+              lines, code = lowered(parts.left)
               [lines, parts.with(left: (parts.left if code), code:, pure: compound?(parts.left))]
             end
 
-            def one_way_lines(parts, destination, indent)
-              left_lines = parts.left ? statement_lines(parts.left, nil, indent) : []
-              [*left_lines, *body_lines(parts.right, destination, indent)]
+            def one_way_lines(parts, destination)
+              left_lines = parts.left ? statement_lines(parts.left, nil) : []
+              [*left_lines, *body_lines(parts.right, destination)]
             end
 
             def logical_condition(parts, value_used)
@@ -2359,16 +2346,16 @@ module BareRuby
               [truth_code(left_code, parts.type, parts.pure), value]
             end
 
-            def guard_lines(parts, condition, indent)
+            def guard_lines(parts, condition)
               condition = "!(#{condition})" unless parts.and_node
-              ["#{indent}if (#{condition}) {", *body_lines(parts.right, nil, "#{indent}  "), "#{indent}}"]
+              ["if (#{condition}) {", *CppLines.nested(body_lines(parts.right, nil)), "}"]
             end
 
-            def logical_branch_lines(parts, (condition, value), destination, indent)
-              other = value_lines(*other_value(parts, value), destination, "#{indent}  ")
-              right = body_lines(parts.right, destination, "#{indent}  ")
+            def logical_branch_lines(parts, (condition, value), destination)
+              other = value_lines(*other_value(parts, value), destination)
+              right = body_lines(parts.right, destination)
               first, second = parts.and_node ? [right, other] : [other, right]
-              ["#{indent}if (#{condition}) {", *first, "#{indent}} else {", *second, "#{indent}}"]
+              ["if (#{condition}) {", *CppLines.nested(first), "} else {", *CppLines.nested(second), "}"]
             end
 
             def logical_expression(node)
@@ -2460,19 +2447,19 @@ module BareRuby
               comma_code([*statements.map { expression(it) }, code])
             end
 
-            def predicate_parts(terminal, indent)
+            def predicate_parts(terminal)
               *statements, last = chain(terminal)
               return [[], predicate_code(terminal)] unless stepwise_in?(terminal)
 
-              lines = statements.flat_map { statement_lines(it, nil, indent) }
-              held, code = condition_parts(last, indent)
+              lines = statements.flat_map { statement_lines(it, nil) }
+              held, code = condition_parts(last)
               [[*lines, *held], code]
             end
 
-            def condition_parts(node, indent)
+            def condition_parts(node)
               return [[], condition_code(node)] unless stepwise?(node)
 
-              lines, code = lowered(node, indent)
+              lines, code = lowered(node)
               [lines, truth_code(code, expression_type(node), pure?(node) || compound?(node))]
             end
 
@@ -2542,10 +2529,10 @@ module BareRuby
             end
 
             # A variable that only unreachable statements assign may have no type.
-            def declaration_lines(variables, indent)
+            def declaration_lines(variables)
               held = variables.reject { it.type.nil? || valueless?(it.type) || captured?(it) }
               name_variables(held).map do |variable|
-                "#{indent}#{cpp_type(variable.type)} #{@names[variable]}{#{initial_value(variable)}};"
+                "#{cpp_type(variable.type)} #{@names[variable]}{#{initial_value(variable)}};"
               end
             end
 
@@ -2630,9 +2617,9 @@ module BareRuby
               in AST::WriteNode then write(node)
               in AST::CallNode then call(node)
               in AST::LambdaNode then literal_code(node)
-              in AST::SuperNode | AST::YieldNode | AST::ProcCallNode then lowered_call(node, nil, value_used: true).last
-              in _ if any_kind?(node, ARRAY_AND_RANGE_LITERALS) then lowered_literal(node, nil).last
-              in AST::PrimitiveCallNode then lowered_primitive(node, nil).last
+              in AST::SuperNode | AST::YieldNode | AST::ProcCallNode then lowered_call(node, value_used: true).last
+              in _ if any_kind?(node, ARRAY_AND_RANGE_LITERALS) then lowered_literal(node).last
+              in AST::PrimitiveCallNode then lowered_primitive(node).last
               in AST::IfNode then if_expression(node)
               in AST::CaseNode then case_expression(node)
               in AST::AndNode | AST::OrNode then logical_expression(node)
@@ -2709,9 +2696,9 @@ module BareRuby
               states.last == "true" ? [] : [[states.map { "!#{it}" }.join(" && "), :NameError]]
             end
 
-            def access_check_lines(node, indent, reads:)
+            def access_check_lines(node, reads:)
               access_failures(node, reads:).map do |condition, class_name|
-                check_line(condition, class_name, indent, node)
+                check_line(condition, class_name, node)
               end
             end
 
@@ -2761,16 +2748,14 @@ module BareRuby
               [value, *access_check_codes(node, reads: false), choice_code(choices)].compact
             end
 
-            def chosen_write_lines(node, indent)
+            def chosen_write_lines(node)
               type = chain_type(node.value)
               destination = [:assign, temporary(node, type, "assigned"), type] unless valueless?(type)
-              *others, (_, origin_codes) = storage_choices(node)
-              arms = others.each_with_index.flat_map do |(state, codes), index|
-                ["#{"} else " unless index.zero?}if (#{state}) {", *codes.map { "  #{it};" }]
+              arms = storage_choices(node).each_with_index.flat_map do |(state, codes), index|
+                head = state ? "if (#{state}) {" : "{"
+                ["#{"} else " unless index.zero?}#{head}", *CppLines.nested(codes.map { "#{it};" })]
               end
-              lines = [*arms, "} else {", *origin_codes.map { "  #{it};" }, "}"]
-              [*body_lines(node.value, destination, indent), *access_check_lines(node, indent, reads: false),
-               *lines.map { "#{indent}#{it}" }]
+              [*body_lines(node.value, destination), *access_check_lines(node, reads: false), *arms, "}"]
             end
 
             def storage_choices(node)
@@ -2790,41 +2775,41 @@ module BareRuby
               "#{storage.initialized} = true" if storage.name && ![nil, "true"].include?(storage.initialized)
             end
 
-            def logical_write_lines(node, destination, indent)
-              receiver = receiver_lines(node, indent)
+            def logical_write_lines(node, destination)
+              receiver = receiver_lines(node)
               return receiver unless completes?(node.target)
 
-              receiver += access_check_lines(node, indent, reads: and_write?(node))
-              return [*receiver, *unwritten_lines(node, destination, indent)] if skipped?(node.value)
+              receiver += access_check_lines(node, reads: and_write?(node))
+              return [*receiver, *unwritten_lines(node, destination)] if skipped?(node.value)
 
               condition = logical_write_condition(node)
-              return [*receiver, *assigned_lines(node, destination, indent)] if always_writes?(node, condition)
-              return [*receiver, *guarded_write_lines(node, condition, indent)] unless destination
+              return [*receiver, *assigned_lines(node, destination)] if always_writes?(node, condition)
+              return [*receiver, *guarded_write_lines(node, condition)] unless destination
 
-              [*receiver, *write_or_keep_lines(node, condition, destination, indent)]
+              [*receiver, *write_or_keep_lines(node, condition, destination)]
             end
 
-            def unwritten_lines(node, destination, indent)
-              destination ? value_lines(kept_value(node), node.type, destination, indent) : []
+            def unwritten_lines(node, destination)
+              destination ? value_lines(kept_value(node), node.type, destination) : []
             end
 
-            def guarded_write_lines(node, condition, indent)
+            def guarded_write_lines(node, condition)
               condition = "!(#{condition})" unless and_write?(node)
-              ["#{indent}if (#{condition}) {", *assignment_lines(node, "#{indent}  "), "#{indent}}"]
+              ["if (#{condition}) {", *CppLines.nested(assignment_lines(node)), "}"]
             end
 
-            def write_or_keep_lines(node, condition, destination, indent)
-              written = assigned_lines(node, destination, "#{indent}  ")
-              kept = value_lines(kept_value(node), node.type, destination, "#{indent}  ")
+            def write_or_keep_lines(node, condition, destination)
+              written = assigned_lines(node, destination)
+              kept = value_lines(kept_value(node), node.type, destination)
               first, second = and_write?(node) ? [written, kept] : [kept, written]
-              ["#{indent}if (#{condition}) {", *first, "#{indent}} else {", *second, "#{indent}}"]
+              ["if (#{condition}) {", *CppLines.nested(first), "} else {", *CppLines.nested(second), "}"]
             end
 
-            def assigned_lines(node, destination, indent)
-              lines = assignment_lines(node, indent)
+            def assigned_lines(node, destination)
+              lines = assignment_lines(node)
               return lines unless destination && completes?(node.value)
 
-              [*lines, *value_lines(written_value(node), chain_type(node.value), destination, indent)]
+              [*lines, *value_lines(written_value(node), chain_type(node.value), destination)]
             end
 
             def logical_write_expression(node)
@@ -2912,7 +2897,7 @@ module BareRuby
             def value_code(node)
               case node
               in AST::WriteNode then write_value(node)
-              in AST::CallNode unless branching_call?(node) then lowered_call(node, nil, value_used: true).last
+              in AST::CallNode unless branching_call?(node) then lowered_call(node, value_used: true).last
               else expression(node)
               end
             end
@@ -2930,7 +2915,7 @@ module BareRuby
             def chain_type(terminal) = terminal.after.terminal? ? :nil : expression_type(terminal.before)
 
             def call(node)
-              branching_call?(node) ? branching_call(node) : lowered_call(node, nil, value_used: false).last
+              branching_call?(node) ? branching_call(node) : lowered_call(node, value_used: false).last
             end
 
             def invocation(node, callee, codes)
@@ -3074,7 +3059,7 @@ module BareRuby
             end
 
             def branching_call(node)
-              _lines, codes, evaluations = branch_operands(node, nil)
+              _lines, codes, evaluations = branch_operands(node)
               ways = [value_path(node), nil_path(node)].map { path_code(node, it, codes) }
               comma_code([*evaluations, "(#{value_test(node.receiver.before, codes)} ? #{ways.join(" : ")})"])
             end
@@ -3082,56 +3067,53 @@ module BareRuby
             def path_code(node, path, codes)
               return typed_value(nil, :nil, node.type) unless path
 
-              _lines, code = lowered_path(node, path, codes, nil, value_used: true)
+              _lines, code = lowered_path(node, path, codes, value_used: true)
               typed_value(code, path_type(node, path), node.type)
             end
 
-            def branching_call_lines(node, destination, indent)
-              inner = "#{indent}  "
-              lines, codes, evaluations = branch_operands(node, indent)
-              lines.concat(evaluations.map { "#{indent}#{it};" })
-              lines.push("#{indent}if (#{value_test(node.receiver.before, codes)}) {",
-                         *way_lines(node, value_path(node), codes, destination, inner))
-              return lines << "#{indent}}" if node.safe_navigation && destination.nil?
+            def branching_call_lines(node, destination)
+              lines, codes, evaluations = branch_operands(node)
+              lines.concat(evaluations.map { "#{it};" })
+              lines.push("if (#{value_test(node.receiver.before, codes)}) {",
+                         *CppLines.nested(way_lines(node, value_path(node), codes, destination)))
+              return lines << "}" if node.safe_navigation && destination.nil?
 
-              [*lines, "#{indent}} else {", *path_lines(node, nil_path(node), codes, destination, inner), "#{indent}}"]
+              [*lines, "} else {", *CppLines.nested(path_lines(node, nil_path(node), codes, destination)), "}"]
             end
 
-            def way_lines(node, path, codes, destination, indent)
-              return path_lines(node, path, codes, destination, indent) unless rejected_call?(node)
+            def way_lines(node, path, codes, destination)
+              return path_lines(node, path, codes, destination) unless rejected_call?(node)
 
-              lines = evaluated(node.arguments).flat_map { effect_lines(it.value, indent) }
-              completes?(node.arguments) ? [*lines, "#{indent}#{failure_code(node.failure_class, node)};"] : lines
+              lines = evaluated(node.arguments).flat_map { effect_lines(it.value) }
+              completes?(node.arguments) ? [*lines, "#{failure_code(node.failure_class, node)};"] : lines
             end
 
             # rubocop:disable-next Metrics/AbcSize -- one method writes a path from its arguments to its value
-            def path_lines(node, path, codes, destination, indent)
-              return value_lines(nil, :nil, destination, indent) unless path
-              unless completes?(node.arguments)
-                return evaluated(node.arguments).flat_map { effect_lines(it.value, indent) }
-              end
+            def path_lines(node, path, codes, destination)
+              return value_lines(nil, :nil, destination) unless path
+              return evaluated(node.arguments).flat_map { effect_lines(it.value) } unless completes?(node.arguments)
 
-              lines, code = lowered_path(node, path, codes, indent, value_used: !destination.nil?)
+              lines, code = lowered_path(node, path, codes, value_used: !destination.nil?)
               type = path_type(node, path)
-              return left_path_lines(node, type, [lines, code], destination, indent) if left?(node) && destination
+              return left_path_lines(node, type, [lines, code], destination) if left?(node) && destination
 
-              lines, code = finished(node, (type if destination), [lines, code], indent)
-              [*lines, *value_lines(code, type, destination, indent)]
+              lines, code = finished(node, (type if destination), [lines, code])
+              [*lines, *value_lines(code, type, destination)]
             end
 
-            def left_path_lines(node, type, (lines, code), destination, indent)
-              lines, code = finished(node, node.type, [lines, common_value(code, type, node.type)], indent)
-              [*lines, *value_lines(code, node.type, destination, indent)]
+            def left_path_lines(node, type, (lines, code), destination)
+              lines, code = finished(node, node.type, [lines, common_value(code, type, node.type)])
+              [*lines, *value_lines(code, node.type, destination)]
             end
 
             # Safe navigation evaluates the arguments only where the receiver is not nil.
-            def branch_operands(node, indent)
+            def branch_operands(node)
               receiver = node.receiver.before
               arguments = argument_operands(node)
               operands = [[receiver, receiver, expression_type(receiver)]]
               operands.concat(arguments) unless node.safe_navigation
               held = !pure?(receiver) || arguments.any? { |_key, value, _type| !constant?(value) }
-              lowered_operands(operands, indent, held ? [receiver] : [])
+              lowered_operands(operands, held ? [receiver] : [])
             end
 
             def value_test(value, codes)
@@ -3163,15 +3145,15 @@ module BareRuby
             end
 
             # The value of an assignment to an attribute is the value assigned, whatever its method returns.
-            def lowered_path(node, path, held, indent, value_used:)
+            def lowered_path(node, path, held, value_used:)
               failure = missing_way_failure(node, path) if held.empty?
               written = assigned_value(node) if value_used
               reread = [nilable_argument(node, path) || written, *(receiver(node) if failure), *chosen_after(node)]
               operands = path_operands(node, path, held, failure)
-              lines, codes, evaluations = lowered_operands(operands, indent, reread)
+              lines, codes, evaluations = lowered_operands(operands, reread)
               codes = held.merge(codes)
               evaluations += [missing_way_check(node, path, codes, failure)] if failure
-              choosing_call(node, lines, evaluations, indent) { path_value_codes(node, path, codes, written) }
+              choosing_call(node, lines, evaluations) { path_value_codes(node, path, codes, written) }
             end
 
             def path_operands(node, path, held, checked)
@@ -3276,41 +3258,41 @@ module BareRuby
 
             # A C++ expression cannot hold a jump or a loop, so an expression that has one is written as
             # the statements that run before it and the expression that reads what they left.
-            def lowered(node, indent)
+            def lowered(node)
               return [[], value_code(node)] unless stepwise?(node)
 
-              unguarded?(node) ? guarded_value(node, indent) : lowered_steps(node, indent)
+              unguarded?(node) ? guarded_value(node) : lowered_steps(node)
             end
 
             # rubocop:disable-next Metrics/CyclomaticComplexity -- one case lowers every kind of expression
-            def lowered_steps(node, indent)
+            def lowered_steps(node)
               case node
-              in _ if compound?(node) then lowered_compound(node, indent)
-              in AST::InterpolatedStringNode then lowered_string(node, indent)
-              in _ unless @reachable_code.completes?(node) then interrupted(node, indent)
-              in _ if any_kind?(node, CALLS) then lowered_call(node, indent, value_used: true)
-              in _ if any_kind?(node, ARRAY_AND_RANGE_LITERALS) then lowered_literal(node, indent)
-              in AST::PrimitiveCallNode then lowered_primitive(node, indent)
-              in AST::WriteNode then [write_lines(node, indent), written_value(node)]
-              in AST::ConstantReadNode[receiver:] then [body_lines(receiver, nil, indent), constant_code(node)]
+              in _ if compound?(node) then lowered_compound(node)
+              in AST::InterpolatedStringNode then lowered_string(node)
+              in _ unless @reachable_code.completes?(node) then interrupted(node)
+              in _ if any_kind?(node, CALLS) then lowered_call(node, value_used: true)
+              in _ if any_kind?(node, ARRAY_AND_RANGE_LITERALS) then lowered_literal(node)
+              in AST::PrimitiveCallNode then lowered_primitive(node)
+              in AST::WriteNode then [write_lines(node), written_value(node)]
+              in AST::ConstantReadNode[receiver:] then [body_lines(receiver, nil), constant_code(node)]
               end
             end
 
-            def guarded_value(node, indent)
+            def guarded_value(node)
               type = expression_type(node)
-              return [statement_lines(node, nil, indent), nil] if valueless?(type) || !@reachable_code.completes?(node)
+              return [statement_lines(node, nil), nil] if valueless?(type) || !@reachable_code.completes?(node)
 
               name = temporary(node, type, "value")
-              [statement_lines(node, [:assign, name, type], indent), name]
+              [statement_lines(node, [:assign, name, type]), name]
             end
 
             # The region may still hold the object that the same code created before, so its instance variables go back
             # to nil. The arguments may read that object, so they are evaluated before that.
-            def new_instance_lines(node, indent)
+            def new_instance_lines(node)
               operands = nil_paths?(node) ? argument_operands(node) : argument_pairs(node)
-              lines, codes, evaluations = lowered_operands(operands, indent, [*changing_argument(node)])
+              lines, codes, evaluations = lowered_operands(operands, [*changing_argument(node)])
               reset = "*#{region_code(node.region)} = #{struct_type(node.region.type)}{}"
-              [*lines, *[*evaluations, reset, initialize_code(node, codes)].map { "#{indent}#{it};" }]
+              [*lines, *[*evaluations, reset, initialize_code(node, codes)].map { "#{it};" }]
             end
 
             # An argument that may be nil keeps its own type until a test of it chooses the row of a native initialize.
@@ -3326,14 +3308,14 @@ module BareRuby
             end
 
             # A literal writes a new value into its region every time it is evaluated.
-            def lowered_literal(node, indent)
+            def lowered_literal(node)
               array = node.is_a?(AST::ArrayNode)
-              array ? lowered_array(node, indent) : lowered_range(node, indent)
+              array ? lowered_array(node) : lowered_range(node)
             end
 
-            def lowered_array(node, indent)
+            def lowered_array(node)
               type = element_type(node.type)
-              lines, codes, evaluations = lowered_operands(chain(node.elements).map { [it, it, type] }, indent)
+              lines, codes, evaluations = lowered_operands(chain(node.elements).map { [it, it, type] })
               [lines, comma_code([*evaluations, array_code(node, codes.values)])]
             end
 
@@ -3345,9 +3327,9 @@ module BareRuby
 
             def held_literal_code(node, code) = (listing_code(code, node.type) if node.records_holder) || code
 
-            def lowered_range(node, indent)
+            def lowered_range(node)
               ends = checked_ends(node)
-              lines, codes, evaluations = lowered_operands(range_operands(node), indent, ends.map(&:first))
+              lines, codes, evaluations = lowered_operands(range_operands(node), ends.map(&:first))
               [lines, comma_code([*evaluations, *order_checks(ends, codes, node), range_code(node, codes.values)])]
             end
 
@@ -3396,8 +3378,8 @@ module BareRuby
 
             # The bytes are on the stack of the function that is written here, so no function of the header can take
             # the memory for them.
-            def lowered_string(node, indent)
-              lines, texts = text_operands(node, indent)
+            def lowered_string(node)
+              lines, texts = text_operands(node)
               return [lines, nil] unless @reachable_code.completes?(node)
 
               region = region_code(node.region)
@@ -3405,8 +3387,8 @@ module BareRuby
               parts = numbered("parts")
               @temporaries << "std::array<const ::BareRuby::String*, #{texts.size}> #{parts}{};"
               allocation, bytes = joined_bytes(node, "::BareRuby::joined_length(#{parts})")
-              [[*lines, "#{indent}#{parts} = {#{texts.join(", ")}};", "#{indent}#{allocation};",
-                "#{indent}#{object} = ::BareRuby::join(#{parts}, #{bytes});"], region]
+              [[*lines, "#{parts} = {#{texts.join(", ")}};", "#{allocation};",
+                "#{object} = ::BareRuby::join(#{parts}, #{bytes});"], region]
             end
 
             def joined_bytes(node, length)
@@ -3423,25 +3405,25 @@ module BareRuby
             end
 
             # Ruby makes a string of each part before it evaluates the next one, and joins them after the last one.
-            def text_operands(node, indent)
-              operands = evaluated(node.parts).map { text_operand(it, indent) }
+            def text_operands(node)
+              operands = evaluated(node.parts).map { text_operand(it) }
               [operands.flat_map(&:first), operands.map(&:last)]
             end
 
-            def text_operand(part, indent)
+            def text_operand(part)
               return [[], string_address(part)] if part.is_a?(AST::StringNode)
-              return [body_lines(part.body, nil, indent), nil] unless completes?(part.body)
+              return [body_lines(part.body, nil), nil] unless completes?(part.body)
 
               value = temporary(part, part.type, "value") unless valueless?(part.type)
-              lines = body_lines(part.body, ([:assign, value, part.type] if value), indent)
-              part.type == :String ? [lines, value] : converted_operand(part, value, lines, indent)
+              lines = body_lines(part.body, ([:assign, value, part.type] if value))
+              part.type == :String ? [lines, value] : converted_operand(part, value, lines)
             end
 
-            def converted_operand(part, value, lines, indent)
+            def converted_operand(part, value, lines)
               text = temporary(part, :String, "text") if @reachable_code.completes?(part)
-              call = ["#{indent}#{"#{text} = " if text}#{text_code(part, value)};"]
-              call = received_lines(part, call, [*(text if visited?(:String))], indent) if @object_moves.receives?(part)
-              call += jumped_lines(part, nil, indent) if left?(part)
+              call = ["#{"#{text} = " if text}#{text_code(part, value)};"]
+              call = received_lines(part, call, [*(text if visited?(:String))]) if @object_moves.receives?(part)
+              call += jumped_lines(part, nil) if left?(part)
               [[*lines, *call], text]
             end
 
@@ -3503,9 +3485,9 @@ module BareRuby
               %i[never nil].include?(type) ? :nil : AST::TypeName.nilable(type)
             end
 
-            def lowered_primitive(node, indent)
+            def lowered_primitive(node)
               operands = argument_operands(node)
-              lines, codes, evaluations = lowered_operands(operands, indent, repeated_operands(node, operands))
+              lines, codes, evaluations = lowered_operands(operands, repeated_operands(node, operands))
               arguments = operands.map { |key, _value, type| [codes[key], type] }
               [lines, comma_code([*evaluations, *index_checks(arguments, node), *primitive_codes(node, arguments)])]
             end
@@ -3570,21 +3552,21 @@ module BareRuby
             end
 
             # An expression that does not complete leaves no value, and only the part of it that runs is written.
-            def interrupted(node, indent)
+            def interrupted(node)
               case node
-              in _ if any_kind?(node, OPERATIONS) then interrupted_operation(node, indent)
-              in AST::WriteNode then [write_lines(node, indent), nil]
-              in AST::ConstantReadNode[receiver:] then [body_lines(receiver, nil, indent), nil]
-              else [statement_lines(node, nil, indent), nil]
+              in _ if any_kind?(node, OPERATIONS) then interrupted_operation(node)
+              in AST::WriteNode then [write_lines(node), nil]
+              in AST::ConstantReadNode[receiver:] then [body_lines(receiver, nil), nil]
+              else [statement_lines(node, nil), nil]
               end
             end
 
-            def interrupted_operation(node, indent)
+            def interrupted_operation(node)
               operands = operands(node)
               stop = operands.index { !completes?(it) }
-              return [unfinished_call_lines(node, indent), nil] unless stop
+              return [unfinished_call_lines(node), nil] unless stop
 
-              [operands.take(stop + 1).flat_map { effect_lines(it, indent) }, nil]
+              [operands.take(stop + 1).flat_map { effect_lines(it) }, nil]
             end
 
             def operands(node)
@@ -3597,43 +3579,43 @@ module BareRuby
             end
 
             # The method of the call never returns, so the call gives no value.
-            def unfinished_call_lines(node, indent)
-              lines, code = lowered_call(node, indent, value_used: false)
-              [*lines, *code_lines(code, indent)]
+            def unfinished_call_lines(node)
+              lines, code = lowered_call(node, value_used: false)
+              [*lines, *code_lines(code)]
             end
 
-            def lowered_compound(node, indent)
+            def lowered_compound(node)
               completed = @reachable_code.completes?(node)
-              return [compound_lines(node, nil, indent), nil] if !completed || valueless?(node.type)
+              return [compound_lines(node, nil), nil] if !completed || valueless?(node.type)
 
               name = temporary(node, node.type, "value")
-              [compound_lines(node, [:assign, name, node.type], indent), name]
+              [compound_lines(node, [:assign, name, node.type]), name]
             end
 
-            def write_lines(node, indent)
-              receiver = receiver_lines(node, indent)
-              completes?(node.target) ? [*receiver, *assignment_lines(node, indent)] : receiver
+            def write_lines(node)
+              receiver = receiver_lines(node)
+              completes?(node.target) ? [*receiver, *assignment_lines(node)] : receiver
             end
 
-            def receiver_lines(node, indent)
+            def receiver_lines(node)
               target = node.target.after
-              return effect_lines(target.receiver, indent) if stepwise?(target)
+              return effect_lines(target.receiver) if stepwise?(target)
 
-              code_lines(receiver_code(target), indent)
+              code_lines(receiver_code(target))
             end
 
-            def assignment_lines(node, indent)
-              return body_lines(node.value, nil, indent) unless completes?(node.value)
-              return chosen_write_lines(node, indent) if chosen_write?(node.target.after)
+            def assignment_lines(node)
+              return body_lines(node.value, nil) unless completes?(node.value)
+              return chosen_write_lines(node) if chosen_write?(node.target.after)
 
-              receiver_write?(node) ? receiver_write_lines(node, indent) : storage_write_lines(node, indent)
+              receiver_write?(node) ? receiver_write_lines(node) : storage_write_lines(node)
             end
 
-            def storage_write_lines(node, indent)
+            def storage_write_lines(node)
               storage = storage(node.target.after)
-              lines = body_lines(node.value, write_destination(storage), indent)
+              lines = body_lines(node.value, write_destination(storage))
               codes = [holding_code(node.target.after), initialization(storage)]
-              [*lines, *codes.flat_map { code_lines(it, indent) }]
+              [*lines, *codes.flat_map { code_lines(it) }]
             end
 
             def holding_code(target)
@@ -3676,21 +3658,21 @@ module BareRuby
                 !nilable?(target.variable.type) && nilable?(chain_type(node.value))
             end
 
-            def receiver_write_lines(node, indent)
+            def receiver_write_lines(node)
               type = chain_type(node.value)
               name = temporary(node, type, "receiver")
               storage = storage(node.target.after)
               value = convert(name, type, storage.type)
-              [*body_lines(node.value, [:assign, name, type], indent),
-               *("#{indent}#{storage.name} = #{value};" unless valueless?(storage.type))]
+              [*body_lines(node.value, [:assign, name, type]),
+               *("#{storage.name} = #{value};" unless valueless?(storage.type))]
             end
 
-            def receiver_check_lines(node, indent)
+            def receiver_check_lines(node)
               write = checked_receiver(node)
               return [] unless write
 
               test = present_code(@names.fetch(write), chain_type(write.value))
-              [check_line("!(#{test})", :NoMethodError, indent, node)]
+              [check_line("!(#{test})", :NoMethodError, node)]
             end
 
             # The write of the receiver that Ruby finds to be nil after this last argument of an expanded call.
@@ -3724,7 +3706,7 @@ module BareRuby
               (node.is_a?(AST::StatementsNode) && node.span.equal?(span)) || expansion_around?(span, node.parent)
             end
 
-            def code_lines(code, indent) = code ? ["#{indent}#{code};"] : []
+            def code_lines(code) = code ? ["#{code};"] : []
 
             def written_value(node)
               return @names[node] if chosen_write?(node.target.after)
@@ -3735,28 +3717,27 @@ module BareRuby
               stored_value(storage.name, storage.type, chain_type(node.value))
             end
 
-            def lowered_call(node, indent, value_used:)
-              lowered = lowered_invocation(node, indent, value_used:)
+            def lowered_call(node, value_used:)
+              lowered = lowered_invocation(node, value_used:)
               type = expression_type(node) if value_used
               lowered = [lowered.first, own_value(node, lowered.last, type)] if type && broken?(node)
-              finished(node, type, lowered, indent)
+              finished(node, type, lowered)
             end
 
             # Takes what the callee left before the next line runs.
-            def finished(node, type, lowered, indent)
-              return receiving?(node) ? received(node, type, lowered, indent) : lowered unless left?(node)
+            def finished(node, type, lowered)
+              return receiving?(node) ? received(node, type, lowered) : lowered unless left?(node)
 
-              lines, code =
-                receiving?(node) ? received(node, type, lowered, indent) : called(node, type, lowered, indent)
+              lines, code = receiving?(node) ? received(node, type, lowered) : called(node, type, lowered)
               result = [:assign, code, type] if code && !valueless?(type)
-              [[*lines, *jumped_lines(node, result, indent)], (code if @reachable_code.completes?(node))]
+              [[*lines, *jumped_lines(node, result)], (code if @reachable_code.completes?(node))]
             end
 
-            def called(node, type, (lines, code), indent)
+            def called(node, type, (lines, code))
               return [lines, code] if node.is_a?(AST::NewInstanceNode)
 
               name = temporary([], type, "called") unless valueless?(type)
-              [[*lines, *code_lines([name, code].compact.join(" = "), indent)], name]
+              [[*lines, *code_lines([name, code].compact.join(" = "))], name]
             end
 
             def left?(node) = @leaving_code.targets(node).any?
@@ -3779,37 +3760,37 @@ module BareRuby
 
             # The objects that the callee moved are on the reverse stack until the caller gives them room, so nothing
             # runs between the call and that.
-            def received(node, type, (lines, code), indent)
+            def received(node, type, (lines, code))
               created = node.is_a?(AST::NewInstanceNode)
-              return [[*lines[...-1], *received_lines(node, lines.last(1), [], indent)], code] if created
+              return [[*lines[...-1], *received_lines(node, lines.last(1), [])], code] if created
 
               name = temporary([], type, "received") unless valueless?(type)
-              call = code_lines([name, code].compact.join(" = "), indent)
-              [[*lines, *received_lines(node, call, [*(name if visited?(type))], indent)], name]
+              call = code_lines([name, code].compact.join(" = "))
+              [[*lines, *received_lines(node, call, [*(name if visited?(type))])], name]
             end
 
             def receiving?(node) = any_kind?(node, CALLS) && @object_moves.receives?(node)
 
             # rubocop:disable-next Metrics/CyclomaticComplexity -- one case lowers every kind of call
-            def lowered_invocation(node, indent, value_used:)
+            def lowered_invocation(node, value_used:)
               case node
               in AST::NewInstanceNode[region:]
-                [new_instance_lines(node, indent), (region_code(region) if value_used)]
+                [new_instance_lines(node), (region_code(region) if value_used)]
               in _ if block_query?(node) then [[], block_query_code(node)]
-              in _ if proc_creation?(node) then lowered_proc(node, indent, value_used:)
-              in AST::SuperNode then lowered_super(node, indent, value_used:)
-              in _ if node.block_call? then lowered_block_call(node, indent)
-              in _ if skipped_call?(node) then lowered(node.receiver.before, indent)
-              else lowered_method_call(node, indent, value_used:)
+              in _ if proc_creation?(node) then lowered_proc(node, value_used:)
+              in AST::SuperNode then lowered_super(node, value_used:)
+              in _ if node.block_call? then lowered_block_call(node)
+              in _ if skipped_call?(node) then lowered(node.receiver.before)
+              else lowered_method_call(node, value_used:)
               end
             end
 
-            def lowered_block_call(node, indent)
+            def lowered_block_call(node)
               arguments = argument_operands(node)
               literals = reached_literals(node)
               reread = [*reread_values(node, arguments, literals), *chosen_after(node)]
-              lines, codes, evaluations = lowered_operands(arguments, indent, reread)
-              choosing_call(node, lines, [*evaluations, *block_checks(node)], indent) do
+              lines, codes, evaluations = lowered_operands(arguments, reread)
+              choosing_call(node, lines, [*evaluations, *block_checks(node)]) do
                 [chosen_block_code(node, literals, literals.map { block_call_code(node, it, codes) })]
               end
             end
@@ -3824,14 +3805,14 @@ module BareRuby
             end
 
             # The Proc of a block passed with & is that same Proc, so a lambda stays a lambda.
-            def lowered_proc(node, indent, value_used:)
+            def lowered_proc(node, value_used:)
               value = block_value(node)
               return [[], (literal_code(node.block.after) if value_used)] unless value
 
               type = expression_type(value)
-              return lowered(value, indent) unless nilable?(type)
+              return lowered(value) unless nilable?(type)
 
-              lines, codes, evaluations = lowered_operands([[value, value, type]], indent, [value])
+              lines, codes, evaluations = lowered_operands([[value, value, type]], [value])
               check = check_code(presence_code(codes[value], type), :ArgumentError, node)
               [lines, comma_code([*evaluations, check, codes[value]])]
             end
@@ -3923,31 +3904,31 @@ module BareRuby
               chain(method.block_parameter).first&.variable if method
             end
 
-            def lowered_super(node, indent, value_used:)
+            def lowered_super(node, value_used:)
               path = value_path(node)
-              return lowered_path(node, path, {}, indent, value_used:) if nil_rows?(node, path)
+              return lowered_path(node, path, {}, value_used:) if nil_rows?(node, path)
 
-              lines, codes, evaluations = lowered_operands(argument_pairs(node), indent, chosen_after(node))
-              choosing_call(node, lines, evaluations, indent) { [invocation(node, node.callee, codes)] }
+              lines, codes, evaluations = lowered_operands(argument_pairs(node), chosen_after(node))
+              choosing_call(node, lines, evaluations) { [invocation(node, node.callee, codes)] }
             end
 
-            def lowered_method_call(node, indent, value_used:)
+            def lowered_method_call(node, value_used:)
               path = value_path(node) || nil_path(node)
               if nilable_receiver?(node) || (value_used && node.attribute_write) || (path && nil_rows?(node, path))
-                return lowered_path(node, path, {}, indent, value_used:)
+                return lowered_path(node, path, {}, value_used:)
               end
 
-              lines, codes, evaluations = lowered_operands(call_operands(node), indent, chosen_after(node))
-              choosing_call(node, lines, evaluations, indent) { [invocation(node, node.callee, codes)] }
+              lines, codes, evaluations = lowered_operands(call_operands(node), chosen_after(node))
+              choosing_call(node, lines, evaluations) { [invocation(node, node.callee, codes)] }
             end
 
             # The evaluation of an argument may store an object that then takes one of the regions, so the choice
             # follows all the arguments.
-            def choosing_call(node, lines, evaluations, indent)
+            def choosing_call(node, lines, evaluations)
               return [lines, comma_code([*evaluations, *yield])] unless choosing?(node)
 
-              choice = choice_line(node, indent)
-              [[*lines, *evaluations.map { "#{indent}#{it};" }, choice], comma_code(yield)]
+              choice = choice_line(node)
+              [[*lines, *evaluations.map { "#{it};" }, choice], comma_code(yield)]
             end
 
             def choosing?(node) = any_kind?(node, CALLS) && @object_moves.candidates(node).any?
@@ -3958,10 +3939,10 @@ module BareRuby
               [*receiver(node), *chain(node.arguments).map { it.value.before }, *block_value(node)]
             end
 
-            def choice_line(node, indent)
+            def choice_line(node)
               name = @choices[node] = numbered("choice")
               @temporaries << "std::size_t #{name}{};"
-              "#{indent}#{name} = #{unused_code(node)};"
+              "#{name} = #{unused_code(node)};"
             end
 
             def unused_code(node)
@@ -4015,30 +3996,30 @@ module BareRuby
             # The operands before the last one that jumps or loops are held in temporaries, so a branch that writes
             # a local variable after one of them is read does not change the value passed. The operands are
             # evaluated in the order they are written and passed in the order of the parameters.
-            def lowered_operands(operands, indent, reread = [])
+            def lowered_operands(operands, reread = [])
               last = operands.rindex { |_key, value, _type| stepwise?(value) }
               held = last ? operands.first(last + 1) : []
-              lines, codes = held_operands(held, indent)
+              lines, codes = held_operands(held)
               rest, evaluations = operand_codes(operands.drop(held.size), reread)
               [lines, codes.merge(rest), evaluations]
             end
 
-            def held_operands(operands, indent)
+            def held_operands(operands)
               lines = []
               codes = {}
               operands.each do |variable, value, type|
-                codes[variable], held = held_operand(value, type, indent)
+                codes[variable], held = held_operand(value, type)
                 lines.concat(held)
               end
               [lines, codes]
             end
 
-            def held_operand(value, type, indent)
+            def held_operand(value, type)
               return [argument_code(value_code(value), expression_type(value), type), []] if constant?(value)
-              return [nil, statement_lines(value, nil, indent)] if valueless?(type)
+              return [nil, statement_lines(value, nil)] if valueless?(type)
 
               name = temporary(value, type)
-              [name, statement_lines(value, [:assign, name, type], indent)]
+              [name, statement_lines(value, [:assign, name, type])]
             end
 
             def stepwise_in?(terminal) = chain(terminal).any? { stepwise?(it) }
