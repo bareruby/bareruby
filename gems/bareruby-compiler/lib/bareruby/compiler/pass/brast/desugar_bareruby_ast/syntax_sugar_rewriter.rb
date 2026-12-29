@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require_relative "../../../pass"
+require_relative "block_calls"
+require_relative "symbol_lambda_builder"
 
 module BareRuby
   module Compiler
@@ -20,6 +22,7 @@ module BareRuby
               rewrite_children(@root) { attribute_write(it) }
               rewrite_children(@root) { operator_write(it) }
               rewrite_children(@root) { logical_write(it) }
+              rewrite_children(@root) { symbol_block(it) }
               nil
             end
 
@@ -204,6 +207,29 @@ module BareRuby
               junction.right.insert_before(writer)
               statements.body.insert_before(junction)
               statements
+            end
+
+            def symbol_block(node)
+              return node unless node.is_a?(AST::BlockArgumentNode)
+
+              symbol = BlockCalls.passed_value(node)
+              return node unless symbol.is_a?(AST::SymbolNode)
+
+              @block_calls ||= BlockCalls.new(@root)
+              lambda_node = SymbolLambdaBuilder.new(node, symbol, @block_calls).build
+              return block(lambda_node) if @block_calls.passed_to_lambda?(node)
+
+              symbol.replace(lambda_node)
+              node
+            end
+
+            # The lambda method makes a lambda from a block, and takes no other lambda.
+            def block(lambda_node)
+              lambda_node => { span:, return_variable: }
+              block = AST::BlockNode.new(span:, trailing_comma: false, return_variable:)
+              terminals = block.sub_code_blocks
+              lambda_node.sub_code_blocks.each { |name, terminal| move_chain(terminal, terminals.fetch(name)) }
+              block
             end
 
             # Not done where the tree is built, because the value of an assignment to a variable stays several nodes.

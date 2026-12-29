@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../pass"
+require_relative "../../argument_mismatch"
 require_relative "../captured_variables"
 require_relative "call_expander"
 
@@ -64,9 +65,19 @@ module BareRuby
                 safe_navigation: false
               ]
 
-              block = node.block.after
-              block.is_a?(AST::BlockNode) && !recursive?(node) && accepted?(node) &&
+              block = literal(node)
+              block && !recursive?(node) && accepted?(node) &&
                 callee_expandable?(node) && block_expandable?(block, node)
+            end
+
+            # A lambda that a program writes after & stays a value. The lambda that DesugarBareRubyAST makes for a
+            # Symbol, as in list.each(&:show), is the only literal with a positional parameter without a name.
+            def literal(call)
+              block = call.block.after
+              return (block if block.is_a?(AST::BlockNode)) unless block.is_a?(AST::BlockArgumentNode)
+
+              value = block.expression.after
+              value if value.is_a?(AST::LambdaNode) && value.positional_parameters.any? { it.variable.name.nil? }
             end
 
             # A call that its callee does not accept always fails, and expanding it would hide the failure.
@@ -92,6 +103,8 @@ module BareRuby
 
             def binds?(block, yield_node)
               arguments = yield_node.arguments.to_a
+              return ArgumentMismatch.mismatch(block, arguments.map(&:name)).nil? if block.is_a?(AST::LambdaNode)
+
               accepts?(block, arguments.filter_map(&:name)) && !spreads?(block, arguments)
             end
 
@@ -157,6 +170,8 @@ module BareRuby
 
             def expand(call)
               callee = call.callee
+              block = literal(call)
+              call.block.after.replace(block.detach) unless block.equal?(call.block.after)
               statements = CallExpander.new(call).expand
               call.replace(statements)
               @expanding.push(callee)

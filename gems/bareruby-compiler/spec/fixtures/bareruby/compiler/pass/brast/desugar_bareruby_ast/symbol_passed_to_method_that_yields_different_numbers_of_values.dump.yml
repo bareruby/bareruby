@@ -1,0 +1,91 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: class, line: 1}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: Integer, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        body:
+        - node: {kind: method_definition, line: 2, fields: {name: add, kind: def, forwarding: false, return_variable: {ref: 2}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 2, fields: {variable: {ref: 1}}}
+            value:
+            - node: {kind: integer, line: 2, fields: {value: 1}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 1, fields: {name: other}}
+            - node: {kind: variable_definition, id: 2}
+            body:
+            - node: {kind: local_variable_read, line: 2, fields: {variable: {ref: 1}}}
+    - node: {kind: method_definition, line: 4, fields: {name: give, kind: def, forwarding: false, return_variable: {ref: 3}}}
+      block_parameter:
+      - node: {kind: parameter, fields: {variable: {ref: 4}}}
+      body:
+      - node: {kind: scope, line: 4}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        - node: {kind: variable_definition, id: 3}
+        - node: {kind: variable_definition, id: 4}
+        body:
+        - node: {kind: yield, line: 5, fields: {block_parameter: {ref: 4}}}
+          arguments:
+          - node: {kind: argument, line: 5}
+            value:
+            - node: {kind: integer, line: 5, fields: {value: 3}}
+        - node: {kind: yield, line: 6, fields: {block_parameter: {ref: 4}}}
+          arguments:
+          - node: {kind: argument, line: 6}
+            value:
+            - node: {kind: integer, line: 6, fields: {value: 3}}
+          - node: {kind: argument, line: 6}
+            value:
+            - node: {kind: integer, line: 6, fields: {value: 4}}
+    - node: {kind: call, line: 8, fields: {name: give, safe_navigation: false, forwarding: false, attribute_write: false}}
+      block:
+      - node: {kind: block_argument, line: 8}
+        expression:
+        - node: {kind: lambda, line: 8, fields: {return_variable: {ref: 5}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 8, fields: {variable: {ref: 6}}}
+          - node: {kind: parameter, line: 8, fields: {variable: {ref: 7}}}
+            value:
+            - node: {kind: write, line: 8}
+              target:
+              - node: {kind: local_variable_target, line: 8, fields: {variable: {ref: 8}}}
+              value:
+              - node: {kind: integer, line: 8, fields: {value: 1}}
+            - node: {kind: nil, line: 8}
+          body:
+          - node: {kind: scope, line: 8}
+            variables:
+            - node: {kind: variable_definition, id: 5}
+            - node: {kind: variable_definition, id: 6}
+            - node: {kind: variable_definition, id: 7}
+            - node: {kind: variable_definition, id: 8}
+            body:
+            - node: {kind: if, line: 8}
+              predicate:
+              - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 8}}}
+              statements:
+              - node: {kind: call, line: 8, fields: {name: add, safe_navigation: false, forwarding: false, attribute_write: false}}
+                receiver:
+                - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 6}}}
+              subsequent:
+              - node: {kind: call, line: 8, fields: {name: add, safe_navigation: false, forwarding: false, attribute_write: false}}
+                receiver:
+                - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 6}}}
+                arguments:
+                - node: {kind: argument, line: 8}
+                  value:
+                  - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 7}}}

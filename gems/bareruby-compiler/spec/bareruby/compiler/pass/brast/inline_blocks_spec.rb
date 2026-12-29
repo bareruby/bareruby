@@ -405,6 +405,42 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(statements.fetch(3)[:kind]).to eq(:call) }
     end
 
+    context "with a call that passes a lambda with &" do
+      let(:source) { <<~RUBY }
+        #{prelude}def m = yield(1)
+        m(&->(x) { x })
+      RUBY
+
+      it { expect(statements.fetch(3)[:kind]).to eq(:call) }
+    end
+
+    context "with a call that passes a Symbol with &" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          def succ = 2
+        end
+        def m = yield(1)
+        m(&:succ)
+      RUBY
+
+      it { expect(statements.fetch(4)[:kind]).to eq(:statements) }
+    end
+
+    context "with a call that passes a Symbol with & to a method that also yields more values than the lambda takes" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Integer
+          def succ = 2
+        end
+        def m
+          yield(1)
+          yield(1, 2)
+        end
+        m(&:succ)
+      RUBY
+
+      it { expect(statements.fetch(4)[:kind]).to eq(:call) }
+    end
+
     context "with a call that passes a block to a method that the compiler defines" do
       let(:source) { <<~RUBY }
         #{prelude}class Object
