@@ -58,7 +58,8 @@ module BareRuby
               @retries = {}.compare_by_identity
               @terminates = false
               namespace = namespace_lines
-              lines = ["::BareRuby::aot::Object main_object{};", *main_region_lines, *program_block_lines]
+              main_object = "::BareRuby::aot::Object main_object{};" unless @layout.stored_main_object?
+              lines = [*main_object, *main_region_lines, *program_block_lines]
               main = ["int main() {", *CppLines.nested(lines), "}"]
               head = [*include_lines, "", *@layout.symbol_table_lines, *@layout.string_lines]
               "#{[*head, *namespace, "", *main].join("\n")}\n"
@@ -347,7 +348,8 @@ module BareRuby
               @stored_root = @name_counter.numbered("storages")
               struct = "Storages_#{@stored_root[/\d+\z/]}"
               definition = "struct #{struct} : ::BareRuby::moving::Movable {} #{@stored_root}{};"
-              [definition, *visit_function(struct, @layout.visited_storages, "")]
+              main_object = "Object main_object{};" if @layout.stored_main_object?
+              [*main_object, definition, *visit_function(struct, @layout.visited_storages, "")]
             end
 
             def visit_function(struct, members, prefix)

@@ -25,9 +25,10 @@ module BareRuby
             # The types of the objects that the program lists while it runs, since they take an object that moves.
             attr_reader :holders
 
-            def initialize(nodes, moves, stores)
+            def initialize(nodes, moves, stores, variable_types)
               @nodes = nodes
               @moves = moves
+              @variable_types = variable_types
               @moved_types = moves.filter_map { it.region.type }.map { non_nil_type(it) }.uniq
               @environments = nodes.grep(AST::EnvironmentNode)
               find_types(stores)
@@ -72,11 +73,10 @@ module BareRuby
             # The types of the values that the moves start from.
             def start_types
               destinations = @moves.flat_map(&:destinations)
-              variables = destinations.grep(AST::VariableDefinitionNode)
               values = @moves.map(&:parent).uniq(&:object_id).flat_map { value_types(it) }
               raised = @nodes.grep(AST::RaiseExceptionNode).map(&:exception_class)
               stored = destinations.any?(AST::RootNode) ? stored_types : []
-              [*@moved_types, *@holders, *variables.map(&:type), *values, *raised, *stored].compact
+              [*@moved_types, *@holders, *@variable_types, *values, *raised, *stored].compact
             end
 
             # A return inside a loop takes the value of the method out of the loop.
