@@ -16,19 +16,16 @@ module BareRuby
           class MainSourceWriter # rubocop:disable Metrics/ClassLength -- one class writes every kind of node into main.cpp
             include CppTypes
 
-            DECLARATIONS = [AST::VariableDefinitionNode, AST::ExceptionRegionNode, AST::EnvironmentNode].freeze
             LOOPS = [AST::WhileNode, AST::UntilNode].freeze
-            NAMED_DEFINITIONS = [AST::ClassNode, AST::ModuleNode].freeze
-            CLASS_DEFINITIONS = [*NAMED_DEFINITIONS, AST::SingletonClassNode].freeze
             COMPOUNDS = [
-              *LOOPS, *CLASS_DEFINITIONS, AST::IfNode, AST::CaseNode, AST::AndNode, AST::OrNode, AST::StatementsNode,
-              AST::AndWriteNode, AST::OrWriteNode, AST::BeginNode
+              *LOOPS, *ProgramLayout::CLASS_DEFINITIONS, AST::IfNode, AST::CaseNode, AST::AndNode, AST::OrNode,
+              AST::StatementsNode, AST::AndWriteNode, AST::OrWriteNode, AST::BeginNode
             ].freeze
             STEPS = [
-              *LOOPS, *CLASS_DEFINITIONS, AST::ReturnNode, AST::BreakNode, AST::NextNode, AST::NewInstanceNode,
-              AST::BeginNode, AST::InterpolatedStringNode
+              *LOOPS, *ProgramLayout::CLASS_DEFINITIONS, AST::ReturnNode, AST::BreakNode, AST::NextNode,
+              AST::NewInstanceNode, AST::BeginNode, AST::InterpolatedStringNode
             ].freeze
-            CALLS = [AST::CallNode, AST::SuperNode, AST::NewInstanceNode, AST::YieldNode, AST::ProcCallNode].freeze
+            CALLS = ProgramLayout::CALLS
             ARRAY_AND_RANGE_LITERALS = [AST::ArrayNode, AST::RangeNode].freeze
             CREATIONS = [
               *ARRAY_AND_RANGE_LITERALS, AST::NewInstanceNode, AST::RaiseExceptionNode, AST::InterpolatedStringNode
@@ -39,23 +36,12 @@ module BareRuby
             ].freeze
             OPERATIONS = [*CALLS, *ARRAY_AND_RANGE_LITERALS, AST::PrimitiveCallNode].freeze
             FUNCTION_KINDS = %i[def attr_reader attr_writer].freeze
-            INSTANCE_VARIABLES = [AST::InstanceVariableReadNode, AST::InstanceVariableTargetNode].freeze
             STORAGE_TARGETS = [
               AST::GlobalVariableTargetNode, AST::ConstantTargetNode, AST::ClassVariableTargetNode,
               AST::InstanceVariableTargetNode
             ].freeze
             OWNED_READS = [AST::ConstantReadNode, AST::ClassVariableReadNode].freeze
             STATEFUL_TARGETS = [AST::ConstantTargetNode, AST::ClassVariableTargetNode].freeze
-            # g++ compiles C++ with the GNU extensions by default, which also reserve typeof.
-            KEYWORDS = %w[
-              alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t
-              class co_await co_return co_yield compl concept const const_cast consteval constexpr constinit continue
-              decltype default delete do double dynamic_cast else enum explicit export extern false float for friend
-              goto if inline int long mutable namespace new noexcept not not_eq nullptr operator or or_eq private
-              protected public register reinterpret_cast requires return short signed sizeof static static_assert
-              static_cast struct switch template this thread_local throw true try typedef typeid typename typeof union
-              unsigned using virtual void volatile wchar_t while xor xor_eq
-            ].freeze
             # The names that the C functions of these methods have in CRuby.
             OPERATORS = {
               :[] => "aref", :[]= => "aset", :== => "eq", :=== => "eqq", :!= => "not_equal", :! => "not",
@@ -85,7 +71,6 @@ module BareRuby
               @clause_runs = {}.compare_by_identity
               @program = nil
               @names = {}.compare_by_identity
-              @members = {}.compare_by_identity
               @region_pointers = {}.compare_by_identity
               @name_counter = NameCounter.new
               @storages = {}
@@ -105,7 +90,8 @@ module BareRuby
               @ensures = []
               @retries = {}.compare_by_identity
               collect_descendants
-              @layout = ProgramLayout.new(@nodes, @nodes_by_class, @name_counter, native_headers)
+              nodes = [@nodes, @failure_nodes, @nodes_by_class]
+              @layout = ProgramLayout.new(root, nodes, @name_counter, native_headers, object_moves)
               collect_nodes
             end
 
@@ -118,7 +104,7 @@ module BareRuby
               "#{[*head, *namespace, "", *main].join("\n")}\n"
             end
 
-            def arrays? = capacities.any?
+            def arrays? = @layout.arrays?
 
             def symbols? = @layout.symbols?
 
@@ -128,45 +114,16 @@ module BareRuby
 
             def jumps? = @leaving_code.any?
 
-            # The functions written by hand read and write the data members of these structs.
-            def objects_header
-              members = instance_variables
-              types = definition_order(@native_headers.exposed_types, members)
-              definitions = types.flat_map { struct_definition(it, members) }
-              includes = [*("array.hpp" if arrays?), *("string.hpp" if strings?),
-                          *("moving.hpp" if types.any? { @object_moves.movable?(it) })]
-              lines = ["namespace BareRuby::aot {", *pointed_declarations(types, members), *definitions, "}"]
-              header_text([*includes.map { "#include \"#{it}\"" }, "", *lines])
-            end
+            def objects_header = @layout.objects_header
 
             private
 
-            # The region of an array has room for the elements of its literal, which a method may write into a region
-            # that its callers pass.
-            def capacities = @capacities ||= pass_capacities(literal_capacities, region_arguments)
+            def struct_type(type) = @layout.struct_type(type)
 
-            def literal_capacities
-              arrays = @nodes_by_class[AST::ArrayNode].select(&:region)
-              arrays.to_h { [it.region, chain(it.elements).size] }.compare_by_identity
-            end
-
-            def region_arguments
-              passing = [*CALLS, AST::RaiseExceptionNode, AST::EmbeddedStatementsNode, AST::FailureNode]
-              nodes = [*@nodes, *@failure_nodes]
-              nodes.select { any_kind?(it, passing) }.flat_map { chain(it.region_arguments) }
-            end
-
-            def pass_capacities(capacities, arguments)
-              passed, waiting = arguments.partition { capacities.key?(it.parameter) }
-              return capacities if passed.empty?
-
-              passed.each { capacities[it.region] = capacities[it.parameter] }
-              pass_capacities(capacities, waiting)
-            end
+            def instance?(type) = @layout.instance?(type)
 
             def collect_nodes
-              collect_blocks
-              @structs = struct_names
+              @literals = numbered_literals
               @failures = chain(@root.failures).reject { it.body_scope.body.before.failure_class }
               @used_regions = identities(used_regions)
               @moved_strings = identities(moved_strings)
@@ -186,30 +143,6 @@ module BareRuby
             end
 
             def identities(nodes) = nodes.to_h { [it, true] }.compare_by_identity
-
-            def collect_blocks
-              @environments = program_environments
-              @literals = numbered_literals
-              @block_parameters = method_block_parameters
-              @assigned_blocks = assigned_blocks
-            end
-
-            def program_environments
-              terminals = @nodes.flat_map { it.sub_code_blocks.values }
-              [@root.programs, *terminals].flat_map { environments(it) }.to_h { [environment_type(it), it] }
-            end
-
-            def method_block_parameters
-              methods = @nodes_by_class[AST::MethodDefinitionNode]
-              methods.flat_map { chain(it.block_parameter) }.to_h { [it.variable, it] }.compare_by_identity
-            end
-
-            # The parameters of the block variables that a method assigns.
-            def assigned_blocks
-              targets = @nodes_by_class[AST::LocalVariableTargetNode]
-              variables = targets.map(&:variable).select { @block_parameters.key?(it) }
-              variables.to_h { [it, @block_parameters[it]] }.compare_by_identity
-            end
 
             # The number 0 is the one of nil.
             def numbered_literals
@@ -260,7 +193,7 @@ module BareRuby
             def chain(terminal)
               return [] if terminal.empty?
 
-              terminal.reject { DECLARATIONS.include?(it.class) }
+              terminal.reject { ProgramLayout::DECLARATIONS.include?(it.class) }
             end
 
             def environments(terminal) = terminal.grep(AST::EnvironmentNode)
@@ -318,7 +251,7 @@ module BareRuby
               functions = named_functions
               blocks = named_block_functions
               add_storages
-              lines = [*struct_lines, *storage_lines, *jump_value_lines_of_program, *visit_lines]
+              lines = [*@layout.struct_lines, *storage_lines, *jump_value_lines_of_program, *visit_lines]
               lines.concat(callable_lines(failures, functions, blocks))
               qualify_storages
               ["namespace BareRuby::aot {", *lines, "}", *holder_lines, *block_visit_lines]
@@ -329,14 +262,16 @@ module BareRuby
               return [] unless jumps?
 
               values = @leaving_code.all_targets.filter_map { jump_value(it) }.uniq
-              values.flat_map { |_, name, type| [declaration(name.delete_prefix("::BareRuby::aot::"), type), *empty_line(type)] }
+              values.flat_map do |_, name, type|
+                [@layout.declaration(name.delete_prefix("::BareRuby::aot::"), type), *empty_line(type)]
+              end
             end
 
             def empty_line(type)
-              return unless visited?(type)
+              return unless @layout.visited?(type)
 
               @empty_values[type] = @name_counter.numbered("empty_value")
-              declaration(@empty_values.fetch(type), type)
+              @layout.declaration(@empty_values.fetch(type), type)
             end
 
             def holder_lines
@@ -369,9 +304,7 @@ module BareRuby
 
             # A move follows the references in every object that it reaches.
             def visit_lines
-              members = instance_variables
-              types = @structs.keys.select { @object_moves.movable?(it) }
-              functions = types.flat_map { visit_function(@structs.fetch(it), visited_members(it, members), "object.") }
+              functions = @layout.visited_structs.flat_map { |name, members| visit_function(name, members, "object.") }
               copies = @object_moves.movable_environments.flat_map { ended_copy_lines(it) }
               [*functions, *copies, *(stored_visit_lines if @object_moves.stored?), *raised_visit_lines]
             end
@@ -384,15 +317,15 @@ module BareRuby
               variables = environment.variables.select { @leaving_code.ending?(it) }
               return [] if variables.empty?
 
-              name = @structs.fetch(environment_type(environment))
+              name = @layout.struct_identifier(environment_type(environment))
               lines = ["auto* copy = static_cast<#{name}*>(std::memcpy(place, &object, sizeof(object)));",
-                       *variables.map { "copy->#{@members.fetch(it)} = false;" }, "return copy;"]
+                       *variables.map { "copy->#{@layout.member_name(it)} = false;" }, "return copy;"]
               ["void* copy_object(const #{name}& object, void* place) {", *CppLines.nested(lines), "}"]
             end
 
             # A C++ catch clause for every class does not tell the class, so this function raises the exception again.
             def raised_visit_lines
-              classes = raised_classes.select { @structs.key?(it) && visited?(it) }
+              classes = raised_classes.select { @layout.struct?(it) && @layout.visited?(it) }
               return [] if classes.empty?
 
               @raised_visit = @name_counter.numbered("visit_raised")
@@ -413,7 +346,7 @@ module BareRuby
             # One object stands for every variable that lasts until the program ends.
             def stored_visit_lines
               @stored_root = @name_counter.numbered("storages")
-              names = @storages.each_value.select { it.name && visited?(it.type) }.map(&:name)
+              names = @storages.each_value.select { it.name && @layout.visited?(it.type) }.map(&:name)
               struct = "Storages_#{@stored_root[/\d+\z/]}"
               definition = "struct #{struct} : ::BareRuby::moving::Movable {} #{@stored_root}{};"
               [definition, *visit_function(struct, names, "")]
@@ -425,206 +358,12 @@ module BareRuby
               ["void visit_references(#{parameter}) {", *CppLines.nested(visits), "}"]
             end
 
-            def visited_members(type, members)
-              types = if range?(type) then %w[begin end].zip(end_types(type))
-                      elsif @environments.key?(type) then environment_members(@environments.fetch(type))
-                      else object_members(type, members)
-                      end
-              types.select { visited?(it.last) }.map(&:first)
-            end
-
-            def object_members(type, members)
-              owners = [type, *@native_headers.exposed_ancestors(type)]
-              members.values_at(*owners).compact.flatten.map { [field_name(it.name), it.type] }.uniq
-            end
-
-            def environment_members(environment)
-              keys = environment_keys(environment).select { @members.key?(it) && !region?(it) }
-              members = keys.map { [@members.fetch(it), key_type(it)] }
-              environment.outer ? [*members, ["outer", environment_type(environment.outer)]] : members
-            end
-
-            def visited?(type)
-              !valueless?(type) && (instance?(type) || proc?(type)) && @object_moves.movable?(type)
-            end
-
             def callable_lines(failures, functions, blocks)
               declarations = [*failures.map { failure_declaration(it) }, *functions.map { function_declaration(it) },
                               *blocks.map { block_function_declaration(*it) }]
               [*declarations, *failures.flat_map { failure_lines(it) }, *functions.flat_map { function_lines(it) },
                *blocks.flat_map { block_function_lines(*it) }]
             end
-
-            # Each class whose instances the program creates has its own struct, and so does each pair of types of the
-            # ends of a range, since the value of a variable is never an instance of one class at one time and of
-            # another class at another time.
-            def struct_names
-              names = [:Object, *@native_headers.exposed_types].to_h { [it, it.to_s] }
-              [*@nodes, *@failure_nodes].each do |node|
-                type = created_type(node)
-                names[type] ||= @name_counter.numbered(struct_name(type)) if type
-              end
-              @environments.each_key { names[it] = @name_counter.numbered("Environment") }
-              names
-            end
-
-            # A C++ function may raise an exception that no Ruby code creates.
-            def created_type(node)
-              case node
-              in AST::NewInstanceNode | AST::RangeNode
-                instance_type(node) if node.region
-              in AST::RaiseExceptionNode | AST::RescueNode then node.exception_class
-              else nil
-              end
-            end
-
-            def struct_name(type) = range?(type) ? "Range" : type[/[^:]+\z/]
-
-            # A method that creates an instance only on some of its ways may return nil, but its region never holds nil.
-            def instance_type(node) = non_nil_type(node.region.type)
-
-            # A data member may point to a struct that is defined after it.
-            def struct_lines
-              members = instance_variables
-              types = @structs.keys.reject { @native_headers.exposed?(it) }
-              names = @structs.values_at(*types - [:Object])
-              [*names.map { "struct #{it};" }, *types.flat_map { struct_definition(it, members) }]
-            end
-
-            def struct_definition(type, members)
-              nested = @native_headers.exposed_types.select { enclosing_types(it).last == type }
-              lines = [*nested.map { "struct #{it.to_s.split("::").last};" }, *data_members(type, members)]
-              name = @structs.fetch(type)
-              bases = base_types(type)
-              name += " : #{bases.join(", ")}" if bases.any?
-              lines.empty? ? ["struct #{name} {};"] : ["struct #{name} {", *CppLines.nested(lines), "};"]
-            end
-
-            # The struct of an ancestor that is movable already gives the data member for moves.
-            def base_types(type)
-              ancestors = @native_headers.exposed_ancestors(type)
-              bases = ancestors.last(1).map { struct_type(it) }
-              movable = @object_moves.movable?(type) && ancestors.none? { @object_moves.movable?(it) }
-              movable ? [*bases, "::BareRuby::moving::Movable"] : bases
-            end
-
-            def pointed_declarations(types, members)
-              pointed = types.flat_map { members.fetch(it, []) }.map { pointed_type(it.type) } & @structs.keys
-              @structs.values_at(*pointed).grep_v(/::/).map { "struct #{it};" }
-            end
-
-            # C++ names a nested struct only after the definition of the struct around it.
-            def definition_order(types, members, visited = [])
-              types.flat_map do |type|
-                next [] if visited.include?(type)
-
-                visited << type
-                pointed = members.fetch(type, []).map { pointed_type(it.type) }.select { @native_headers.exposed?(it) }
-                outer = [*@native_headers.exposed_ancestors(type), *[type, *pointed].flat_map { enclosing_types(it) }]
-                [*definition_order(outer, members, visited), type]
-              end
-            end
-
-            def data_members(type, members)
-              return range_fields(type) if range?(type)
-              return environment_fields(@environments.fetch(type)) if @environments.key?(type)
-
-              fields(members.fetch(type, []))
-            end
-
-            # The variables of the scopes that one environment serves may have the same name. A key is a variable, or
-            # the parameter of a block variable that is assigned, which stands for the block that the call passed.
-            def environment_fields(environment)
-              fields = named_members(environment).map { member_declaration(it) }
-              fields << "#{struct_type(environment_type(environment.outer))}* outer{};" if environment.outer
-              fields
-            end
-
-            def named_members(environment)
-              keys = environment_keys(environment).reject { valueless?(key_type(it)) }
-              keys.each { @members[it] = @name_counter.numbered(it == key_variable(it) ? variable_name(it) : "block") }
-            end
-
-            # The objects that a block stores in the variables outside of it live in regions outside of it.
-            def member_declaration(key)
-              return "#{region_type(key)}* #{@members.fetch(key)}{};" if region?(key)
-
-              declaration(@members.fetch(key), key_type(key))
-            end
-
-            def region?(key)
-              key.is_a?(AST::VariableDefinitionNode) && key.sub_code_block_name != :variables
-            end
-
-            def environment_keys(environment) = environment.variables.flat_map { [it, *@assigned_blocks[it]] }
-
-            def key_variable(key) = key.is_a?(AST::ParameterNode) ? key.variable : key
-
-            def key_type(key) = key_variable(key).type
-
-            # An end that is always nil has no C++ value, so it has no data member.
-            def range_fields(type)
-              members = %w[begin end exclude_end].zip([*end_types(type), :Bool])
-              members.filter_map { |name, member| declaration(name, member) unless valueless?(member) }
-            end
-
-            def fields(nodes)
-              types = nodes.to_h { [field_name(it.name), it.type] }
-              types.map { |name, type| declaration(name, type) }
-            end
-
-            def instance_variables
-              nodes = stored_variables
-              places = nodes.select { in_method?(it) }.to_h { [[lexical_class(it), it.name], true] }
-              nodes.group_by { member_owner(enclosing_self(it).type, it.name, places) }.each_value { check_types(it) }
-            end
-
-            # A variable whose type holds no C++ value has no data member.
-            def stored_variables
-              nodes = @nodes.select { any_kind?(it, INSTANCE_VARIABLES) }
-              nodes.reject { it.type.nil? || valueless?(it.type) }
-            end
-
-            # The statements of the top level run on one object only, so the subclasses do not have their variables.
-            def in_method?(node)
-              enclosing_self(node).parent.parent.is_a?(AST::MethodDefinitionNode)
-            end
-
-            # A function that takes an instance of an ancestor reads the variables that the methods of the ancestor use.
-            def member_owner(type, name, places)
-              @native_headers.exposed_ancestors(type).find do |ancestor|
-                @native_headers.ancestors(ancestor).any? { places.key?([it, name]) }
-              end || type
-            end
-
-            # One struct has one type for each data member, whatever subclass the instance is of.
-            def check_types(nodes)
-              nodes.group_by(&:name).each do |name, same|
-                types = same.map(&:type).uniq
-                next if types.one?
-
-                span = same.find { it.type != types.first }.span
-                raise Compiler::Error, "#{span.path}:#{span.start_line}: #{name} has the types #{types.join(", ")}"
-              end
-            end
-
-            # The self of the default value of a parameter is the self of the method, whose scope is not around it.
-            def enclosing_self(node)
-              parent = node.parent
-              scope = parent.is_a?(AST::MethodDefinitionNode) ? parent.body.after : parent
-              variable = scope.self_variable if scope.is_a?(AST::ScopeNode)
-              variable || enclosing_self(parent)
-            end
-
-            # C++ rejects a data member named after a keyword. A name that is a keyword followed by underscores
-            # takes one more underscore too, so that no two names meet.
-            def field_name(name)
-              name = name.to_s.delete_prefix("@")
-              KEYWORDS.include?(name.sub(/_*\z/, "")) ? "#{name}_" : name
-            end
-
-            # A variable that was never assigned is nil, which is 2 for a Bool that may be nil.
-            def declaration(name, type) = "#{cpp_type(type)} #{name}{#{"2" if type == :Bool?}};"
 
             def named_failures
               @failures.each { @names[it] = @name_counter.numbered("fail_#{it.name[/[^:]+\z/]}") }
@@ -706,7 +445,7 @@ module BareRuby
             def accepts?(literal, node) = @reachable_code.accepts?(literal, chain(node.arguments).map(&:name))
 
             def add_storages
-              @nodes.select { any_kind?(it, NAMED_DEFINITIONS) }.each { add_class(it) }
+              @nodes.select { any_kind?(it, ProgramLayout::NAMED_DEFINITIONS) }.each { add_class(it) }
               @nodes.select { any_kind?(it, STORAGE_TARGETS) && defines_storage?(it) }.each { name_storage(it) }
             end
 
@@ -734,8 +473,8 @@ module BareRuby
               return false if target.type.nil?
 
               case target
-              in AST::ClassVariableTargetNode then target.owners.first == lexical_class(target, NAMED_DEFINITIONS)
-              in AST::InstanceVariableTargetNode then class_value?(enclosing_self(target).type)
+              in AST::ClassVariableTargetNode then target.owners.first == @layout.lexical_class(target, ProgramLayout::NAMED_DEFINITIONS)
+              in AST::InstanceVariableTargetNode then class_value?(@layout.enclosing_self(target).type)
               else true
               end
             end
@@ -759,19 +498,14 @@ module BareRuby
               in AST::GlobalVariableTargetNode[name:] then name
               in AST::ConstantTargetNode[name:] then [constant_owner(target), name]
               in AST::ClassVariableTargetNode[name:, owners:] then [owners.first, name]
-              in AST::InstanceVariableTargetNode[name:] then [enclosing_self(target).type, name]
+              in AST::InstanceVariableTargetNode[name:] then [@layout.enclosing_self(target).type, name]
               end
             end
 
             def constant_owner(target)
-              return lexical_class(target) unless target.qualified
+              return @layout.lexical_class(target) unless target.qualified
 
               target.receiver.after.terminal? ? :Object : class_name(chain_type(target.receiver))
-            end
-
-            def lexical_class(node, definitions = CLASS_DEFINITIONS)
-              definition = node.each_ancestor.find { any_kind?(it, definitions) }
-              definition ? class_name(definition.body_scope.self_variable.type) : :Object
             end
 
             def class_name(type) = AST::TypeName.class_of_singleton(type)
@@ -781,7 +515,7 @@ module BareRuby
                 next "bool #{storage.name}{true};" if storage.initialized == "true"
 
                 type = storage.type
-                value = declaration(storage.name, type) unless valueless?(type)
+                value = @layout.declaration(storage.name, type) unless valueless?(type)
                 [value, ("bool #{storage.initialized}{};" if storage.initialized)].compact
               end
             end
@@ -870,8 +604,9 @@ module BareRuby
               name = pointer = @name_counter.numbered("environment")
               environment = literal.environment
               while environment
-                name_environment(environment, pointer, "#{pointer}->", environment_keys(environment))
-                environment_keys(environment).select { region?(it) }.each { @region_pointers[it] = true }
+                keys = @layout.environment_keys(environment)
+                name_environment(environment, pointer, "#{pointer}->", keys)
+                keys.select { @layout.region?(it) }.each { @region_pointers[it] = true }
                 environment = environment.outer
                 pointer = "#{pointer}->outer"
               end
@@ -880,7 +615,7 @@ module BareRuby
 
             def name_environment(environment, pointer, access, variables)
               @names[environment] = pointer
-              variables.each { @names[it] = "#{access}#{@members.fetch(it)}" if @members.key?(it) }
+              variables.each { @names[it] = "#{access}#{@layout.member_name(it)}" if @layout.member?(it) }
             end
 
             def block_body_lines(literal, binding, array)
@@ -910,11 +645,11 @@ module BareRuby
 
             # A yield calls the block that the call passed, even after the method assigns its block variable.
             def passed_block_lines(method)
-              taken_blocks(method).select { @assigned_blocks.key?(it) }.flat_map do |variable|
-                name = @names[@assigned_blocks[variable]] = @names[variable]
+              taken_blocks(method).select { @layout.assigned_block(it) }.flat_map do |variable|
+                name = @names[@layout.assigned_block(variable)] = @names[variable]
                 next [] if captured?(variable)
 
-                @names[variable] = @name_counter.numbered(variable_name(variable))
+                @names[variable] = @name_counter.numbered(@layout.variable_name(variable))
                 "::BareRuby::Proc #{@names[variable]}{#{name}};"
               end
             end
@@ -1040,7 +775,7 @@ module BareRuby
             # and temporaries after the body. The block gives the lines of the body.
             def scope_lines(scope, variables)
               outer = [@self_variable, @temporaries]
-              @self_variable = scope.self_variable || enclosing_self(scope.parent)
+              @self_variable = scope.self_variable || @layout.enclosing_self(scope.parent)
               @temporaries = []
               declarations = declaration_lines(variables)
               statements = yield
@@ -1128,7 +863,7 @@ module BareRuby
             end
 
             def allocation(region)
-              type = region_type(region)
+              type = @layout.region_type(region)
               "#{type}* #{@names.fetch(region)} = ::BareRuby::allocate_exception<#{type}>();"
             end
 
@@ -1221,7 +956,7 @@ module BareRuby
             def destination_codes(destination)
               return ["&::BareRuby::aot::#{@stored_root}"] if destination.is_a?(AST::RootNode)
 
-              visited?(destination.type) ? [@names.fetch(destination)] : []
+              @layout.visited?(destination.type) ? [@names.fetch(destination)] : []
             end
 
             # An exception that leaves the lines of the block first moves the objects that the owner still keeps. The
@@ -1264,12 +999,13 @@ module BareRuby
             # variable still has the value of an earlier jump, whose object may be gone.
             def waiting_roots(node)
               values = @leaving_code.targets(node).group_by { jump_value(it) }
-              values.select { |value, _targets| value && visited?(value.last) }.map do |(_, name, type), targets|
+              visited = values.select { |value, _targets| value && @layout.visited?(value.last) }
+              visited.map do |(_, name, type), targets|
                 "(#{jump_test(targets)} ? #{name} : ::BareRuby::aot::#{@empty_values.fetch(type)})"
               end
             end
 
-            def held_root(held) = (held[1] if held && visited?(held.last))
+            def held_root(held) = (held[1] if held && @layout.visited?(held.last))
 
             def leaving_code(places, roots)
               "::BareRuby::moving::leave(#{["{#{places.join(", ")}}", *roots].join(", ")})"
@@ -1320,7 +1056,7 @@ module BareRuby
             def exception_region?(node)
               return false unless exception_kind?(node)
 
-              node.type.nil? || @environments.key?(node.type) || @used_regions.key?(node)
+              node.type.nil? || @layout.environment?(node.type) || @used_regions.key?(node)
             end
 
             def used_regions
@@ -1367,7 +1103,7 @@ module BareRuby
               name = region.delete_prefix("&")
               object, access = region == name ? ["*#{name}", "#{name}->"] : [name, "#{name}."]
               values = kept_values(environment).map { |member, value| "#{access}#{member} = #{value}" }
-              variables = environment.variables.reject { unchanging?(it) || region?(it) }
+              variables = environment.variables.reject { unchanging?(it) || @layout.region?(it) }
               name_environment(environment, region, access, variables)
               lines = ["#{object} = #{struct_type(environment_type(environment))}{}", *values,
                        *environment_holding_code(environment, region)]
@@ -1395,9 +1131,9 @@ module BareRuby
             end
 
             def kept_values(environment)
-              keys = environment_keys(environment).select { @members.key?(it) }
-              held = keys.select { region?(it) || @names.key?(it) }
-              values = held.map { [@members.fetch(it), region?(it) ? region_code(it) : @names.fetch(it)] }
+              keys = @layout.environment_keys(environment).select { @layout.member?(it) }
+              held = keys.select { @layout.region?(it) || @names.key?(it) }
+              values = held.map { [@layout.member_name(it), @layout.region?(it) ? region_code(it) : @names.fetch(it)] }
               environment.outer ? [*values, ["outer", @names.fetch(environment.outer)]] : values
             end
 
@@ -1419,13 +1155,7 @@ module BareRuby
             def region_declaration(region)
               name_variables([region])
               @frame_regions << region if @frame_regions && @object_moves.holder?(region.type)
-              "#{region_type(region)} #{@names[region]}{};"
-            end
-
-            def region_type(region)
-              return struct_type(region.type) unless array?(region.type)
-
-              "::BareRuby::ArrayRegion<#{element_cpp_type(region.type)}, #{capacities.fetch(region)}>"
+              "#{@layout.region_type(region)} #{@names[region]}{};"
             end
 
             # The function for a failure moves the objects that its exception stores, so the code that calls it takes
@@ -1654,7 +1384,7 @@ module BareRuby
             # exception has a class that the program does not define.
             def raised_lines(clause)
               type = clause.exception_class
-              return [] unless type == :current || @structs.key?(type)
+              return [] unless type == :current || @layout.struct?(type)
 
               lines = ending_clause_lines(clause)
               return [] if lines.empty?
@@ -2482,14 +2212,7 @@ module BareRuby
             end
 
             def name_variables(variables)
-              variables.each { @names[it] = @name_counter.numbered(variable_name(it)) }
-            end
-
-            def variable_name(variable)
-              return variable.name if variable.name
-              return "region" unless variable.sub_code_block_name == :variables
-
-              proc?(variable.type) ? "block" : "forwarded"
+              variables.each { @names[it] = @name_counter.numbered(@layout.variable_name(it)) }
             end
 
             # A variable that only unreachable statements assign may have no type.
@@ -2501,7 +2224,7 @@ module BareRuby
             end
 
             # The self of the program is a C++ variable too, which its environment copies.
-            def captured?(variable) = @members.key?(variable) && !unchanging?(variable)
+            def captured?(variable) = @layout.member?(variable) && !unchanging?(variable)
 
             def initial_value(variable)
               return "&main_object" if variable.equal?(@self_variable)
@@ -2510,32 +2233,16 @@ module BareRuby
             end
 
             def parameter_type(variable)
-              capacities.key?(variable) ? "#{region_type(variable)}*" : cpp_type(variable.type)
-            end
-
-            def struct_type(type)
-              return "::BareRuby::Array<#{element_cpp_type(type)}>" if array?(type)
-              return "::BareRuby::String" if string?(type)
-
-              "::BareRuby::aot::#{@structs.fetch(non_nil_type(type))}"
-            end
-
-            # An element without a C++ value still counts in the length, so a bool takes its place.
-            def element_cpp_type(type)
-              element = element_type(type)
-              valueless?(element) ? "bool" : cpp_type(element)
+              @layout.capacities.key?(variable) ? "#{@layout.region_type(variable)}*" : cpp_type(variable.type)
             end
 
             # The values of these types include one for nil, so a value has the same C++ type with and without nil.
             def nil_inside?(type) = instance?(type) || proc?(type) || %i[Symbol Symbol?].include?(type)
 
-            # An instance is a pointer to its struct, and nil is the null pointer.
-            def instance?(type) = array?(type) || string?(type) || @structs.key?(non_nil_type(type))
-
-            # An array points to its elements, whose struct needs a declaration too.
-            def pointed_type(type) = array?(type) ? pointed_type(element_type(type)) : non_nil_type(type)
-
             def nilable_class?(type) = nilable?(type) && class_value?(non_nil_type(type))
+
+            # A method that creates an instance only on some of its ways may return nil, but its region never holds nil.
+            def instance_type(node) = non_nil_type(node.region.type)
 
             # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case gives the type of every kind of expression
             def expression_type(node)
@@ -2839,7 +2546,7 @@ module BareRuby
               return @storages.fetch([type, node.name]) { Storage.new(nil, node.type, nil) } if class_value?(type)
               return frozen_storage(node, type) if frozen_variable?(type, node)
 
-              Storage.new("#{@names.fetch(@self_variable)}->#{field_name(node.name)}", node.type, nil)
+              Storage.new("#{@names.fetch(@self_variable)}->#{@layout.field_name(node.name)}", node.type, nil)
             end
 
             # A range is frozen too, but its ends are instance variables that hold something.
@@ -3386,7 +3093,7 @@ module BareRuby
             def converted_operand(part, value, lines)
               text = temporary(part, :String, "text") if @reachable_code.completes?(part)
               call = ["#{"#{text} = " if text}#{text_code(part, value)};"]
-              call = received_lines(part, call, [*(text if visited?(:String))]) if @object_moves.receives?(part)
+              call = received_lines(part, call, [*(text if @layout.visited?(:String))]) if @object_moves.receives?(part)
               call += jumped_lines(part, nil) if left?(part)
               [[*lines, *call], text]
             end
@@ -3496,7 +3203,7 @@ module BareRuby
               element = element_type(@self_variable.type)
               value = valueless?(element) ? "false" : convert(code, type, element)
               name = @name_counter.numbered("element")
-              @temporaries << "#{element_cpp_type(@self_variable.type)}* #{name}{};"
+              @temporaries << "#{@layout.element_cpp_type(@self_variable.type)}* #{name}{};"
               ["#{name} = #{array}->at(#{index_code(*index)})", element_check(node, name, index),
                *(listing_code(array, @self_variable.type) if node.records_holder), "*#{name} = #{value}",
                code || "static_cast<void>(0)"]
@@ -3730,7 +3437,7 @@ module BareRuby
 
               name = temporary([], type, "received") unless valueless?(type)
               call = code_lines([name, code].compact.join(" = "))
-              [[*lines, *received_lines(node, call, [*(name if visited?(type))])], name]
+              [[*lines, *received_lines(node, call, [*(name if @layout.visited?(type))])], name]
             end
 
             def receiving?(node) = any_kind?(node, CALLS) && @object_moves.receives?(node)
@@ -3783,12 +3490,12 @@ module BareRuby
 
             # Primitive.proc_call calls the Proc that is the self of the method around it.
             def called_variable(node)
-              node.is_a?(AST::YieldNode) ? node.block_parameter : enclosing_self(node)
+              node.is_a?(AST::YieldNode) ? node.block_parameter : @layout.enclosing_self(node)
             end
 
             def called_code(node)
               variable = called_variable(node)
-              @names.fetch(@assigned_blocks.fetch(variable, variable))
+              @names.fetch(@layout.assigned_block(variable) || variable)
             end
 
             def block_checks(node)
@@ -3798,7 +3505,7 @@ module BareRuby
 
             def passed_block_code(node)
               variable = method_block(node)
-              @names.fetch(@assigned_blocks.fetch(variable, variable))
+              @names.fetch(@layout.assigned_block(variable) || variable)
             end
 
             # Ruby evaluates the arguments that no parameter takes too, and evaluates all of them before it looks for
@@ -3949,7 +3656,7 @@ module BareRuby
               held_code(storage.name, storage.type, path, [])
             end
 
-            def member_code(code, name) = "#{operand(code)}->#{field_name(name)}"
+            def member_code(code, name) = "#{operand(code)}->#{@layout.field_name(name)}"
 
             def member_type(type, name)
               return end_types(type).fetch(%i[@begin @end].index(name)) if range?(type)
@@ -4060,7 +3767,7 @@ module BareRuby
             end
 
             def fixed_variable?(variable)
-              variable.name == :self || (@block_parameters.key?(variable) && !@assigned_blocks.key?(variable))
+              variable.name == :self || @layout.unassigned_block?(variable)
             end
 
             def temporary(value, type, prefix = "arg")
