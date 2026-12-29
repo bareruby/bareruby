@@ -1,0 +1,3 @@
+class A
+  C
+end

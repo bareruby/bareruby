@@ -1,0 +1,47 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    - node: {kind: variable_definition, id: 1, fields: {name: a}}
+    body:
+    - node: {kind: or, line: 1}
+      left:
+      - node: {kind: local_variable_read, line: 1, fields: {variable: {ref: 1}}}
+      right:
+      - node: {kind: write, line: 1}
+        target:
+        - node: {kind: local_variable_target, line: 1, fields: {variable: {ref: 1}}}
+        value:
+        - node: {kind: integer, line: 1, fields: {value: 1}}
+    - node: {kind: and, line: 2}
+      left:
+      - node: {kind: instance_variable_read, line: 2, fields: {name: "@b"}}
+      right:
+      - node: {kind: write, line: 2}
+        target:
+        - node: {kind: instance_variable_target, line: 2, fields: {name: "@b"}}
+        value:
+        - node: {kind: integer, line: 2, fields: {value: 2}}
+    - node: {kind: or, line: 3}
+      left:
+      - node: {kind: global_variable_read, line: 3, fields: {name: "$c"}}
+      right:
+      - node: {kind: write, line: 3}
+        target:
+        - node: {kind: global_variable_target, line: 3, fields: {name: "$c"}}
+        value:
+        - node: {kind: integer, line: 3, fields: {value: 3}}
+    - node: {kind: or_write, line: 4}
+      target:
+      - node: {kind: constant_target, line: 4, fields: {name: D, qualified: false}}
+      value:
+      - node: {kind: integer, line: 4, fields: {value: 4}}
+    - node: {kind: and_write, line: 5}
+      target:
+      - node: {kind: class_variable_target, line: 5, fields: {name: "@@e"}}
+      value:
+      - node: {kind: integer, line: 5, fields: {value: 5}}
