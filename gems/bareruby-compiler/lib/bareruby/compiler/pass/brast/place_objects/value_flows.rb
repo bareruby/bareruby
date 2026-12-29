@@ -38,6 +38,7 @@ module BareRuby
               @escapes = {}.compare_by_identity
               @escaped_stores = {}.compare_by_identity
               @used = {}.compare_by_identity
+              @destinations = {}.compare_by_identity
               @closure_results_included = false
               @additions = 0
             end
@@ -53,6 +54,7 @@ module BareRuby
             def find_with_closure_results
               flows = dup
               flows.include_closure_results
+              @destinations.clear
               flows
             end
 
@@ -66,9 +68,12 @@ module BareRuby
                 carrier = values.shift
                 next if reached.key?(carrier) || !carries?(carrier, clause)
 
+                destinations = known_destinations(carrier)
+                next unless destinations
+
                 reached[carrier] = true
-                read, carriers, containers, raised = destinations(carrier)
-                containers.reject! { |container, _| NodeRoles.reads_exception?(container, clause) } if clause
+                read, carriers, containers, raised = destinations
+                containers = containers.reject { |node, _| NodeRoles.reads_exception?(node, clause) } if clause
                 positions.concat(read)
                 values.concat(carriers, store(containers, stored))
                 exceptions += raised
@@ -175,6 +180,7 @@ module BareRuby
               tables = [@reaching, @stored, @earlier_stores]
               @reaching, @stored, @earlier_stores = tables.map { |table| table.transform_values(&:dup) }
               @earlier_containers = {}.compare_by_identity
+              @destinations = {}.compare_by_identity
               @closure_results_included = true
               repeat_flows
               find_used_results
@@ -203,11 +209,19 @@ module BareRuby
               @source_flows[source] = [reached, containers]
               replace_objects(@stored, source, kept_outside(NodeRoles.definition(source), reached, containers))
               carriers = reached.keys + earlier_flow(source).keys
-              carriers.each { add_key(@reaching[it] ||= {}.compare_by_identity, source) }
+              carriers.each { add_reaching(it, source) }
+            end
+
+            # A call gives back an argument when its method does.
+            def add_reaching(carrier, source)
+              added = add_key(@reaching[carrier] ||= {}.compare_by_identity, source)
+              return unless added && given_by_caller?(source)
+
+              @destinations.clear if carrier.is_a?(AST::MethodDefinitionNode) || carrier.is_a?(AST::ScopeNode)
             end
 
             # A search ends when a round adds nothing to its tables, so the methods that write to the tables count what
-            # they add.
+            # they add. The result is nil when the table already has the key.
             def add_key(table, key)
               return if table.key?(key)
 
@@ -216,7 +230,9 @@ module BareRuby
             end
 
             def replace_objects(table, source, stores)
-              @additions += 1 if ValueStores.objects_size(stores) > ValueStores.objects_size(table.fetch(source, {}))
+              known = table.fetch(source, {})
+              @additions += 1 if ValueStores.objects_size(stores) > ValueStores.objects_size(known)
+              @destinations.clear if given_by_caller?(source) && stores.to_a != known.to_a
               table[source] = stores
             end
 
@@ -358,7 +374,8 @@ module BareRuby
                 next unless raises_again?(node)
 
                 definition = NodeRoles.definition(node)
-                add_key(@raising_again, definition) if definition
+                added = add_key(@raising_again, definition) if definition
+                @destinations.clear if added
                 keep_stored_objects(throw_from(node, nil).first)
               end
             end
@@ -436,11 +453,7 @@ module BareRuby
               !node.is_a?(AST::VariableDefinitionNode) || node.type.nil? || ObjectReferences.reference?(node.type)
             end
 
-            def carries?(node, clause)
-              return false unless gives_reference?(node)
-
-              clause.nil? || followed?(node, clause)
-            end
+            def carries?(node, clause) = clause.nil? || followed?(node, clause)
 
             # The type of an EmbeddedStatementsNode is the type of its statements, and the value of to_s is a String.
             def gives_reference?(node)
@@ -490,6 +503,14 @@ module BareRuby
               return false if @sites.clauses.key?(source)
 
               source.is_a?(AST::VariableDefinitionNode) || source.is_a?(AST::NewInstanceNode)
+            end
+
+            # The searches ask for the same nodes again and again, so the destinations stay in a table until one of the
+            # other tables that they come from changes. The result is nil when the node gives no reference.
+            def known_destinations(carrier)
+              @destinations.fetch(carrier) do
+                @destinations[carrier] = gives_reference?(carrier) ? destinations(carrier) : nil
+              end
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one case covers every node that a value reaches
