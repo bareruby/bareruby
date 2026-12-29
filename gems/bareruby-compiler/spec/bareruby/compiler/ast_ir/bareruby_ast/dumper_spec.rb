@@ -215,6 +215,73 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Dumper do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with an if" do
+      let(:root) { with_children(ast::IfNode.new(span:), statements:) }
+
+      context "when its empty statements are marked not reachable" do
+        before { root.statements.reachable = false }
+
+        let(:statements) { [] }
+
+        let(:expected_text) { <<~YAML }
+          ---
+          node: {kind: if, line: 1}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+        YAML
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "when its statements are marked reachable" do
+        before { root.statements.reachable = true }
+
+        let(:statements) { [ast::NilNode.new(span:)] }
+
+        let(:expected_text) { <<~YAML }
+          ---
+          node: {kind: if, line: 1}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: nil, line: 1}
+        YAML
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "when its statements restore the position of the stack" do
+        before { root.statements.restores_stack_position = true }
+
+        let(:statements) { [ast::NilNode.new(span:)] }
+
+        let(:expected_text) { <<~YAML }
+          ---
+          node: {kind: if, line: 1}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {restores_stack_position: true}}
+          - node: {kind: nil, line: 1}
+        YAML
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "when its statements keep the exception region" do
+        before { root.statements.keeps_exception_region = true }
+
+        let(:statements) { [ast::NilNode.new(span:)] }
+
+        let(:expected_text) { <<~YAML }
+          ---
+          node: {kind: if, line: 1}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {keeps_exception_region: true}}
+          - node: {kind: nil, line: 1}
+        YAML
+
+        it { is_expected.to eq(expected_text) }
+      end
+    end
   end
 
   describe "#dump read by YAML.safe_load" do

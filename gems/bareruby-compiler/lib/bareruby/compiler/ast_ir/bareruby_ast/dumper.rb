@@ -36,10 +36,18 @@ module BareRuby
           def entry(node)
             entry = { "node" => header(node) }
             node.sub_code_blocks.each do |name, terminal_node|
+              entries = sub_code_block_entries(terminal_node)
               begin_else = name == :else_clause && node.is_a?(BeginNode)
-              entry[name.name] = terminal_node.map { entry(it) } if begin_else || !terminal_node.empty?
+              entry[name.name] = entries if begin_else || !entries.empty?
             end
             entry
+          end
+
+          def sub_code_block_entries(terminal_node)
+            entries = terminal_node.map { entry(it) }
+            terminal_header = header(terminal_node)
+            entries.unshift({ "node" => terminal_header }) if terminal_header.key?("fields")
+            entries
           end
 
           def header(node)
@@ -49,6 +57,7 @@ module BareRuby
 
           def fields(node)
             values = node.deconstruct_keys(nil).slice(*node.class.field_names).compact
+            values.reject! { |name, value| value == node.class.defaults[name] } if node.terminal?
             values.to_h { |name, value| [name.name, field_value(value)] } unless values.empty?
           end
 
