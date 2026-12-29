@@ -125,6 +125,19 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
 
         it { expect { verify }.to raise_error(described_class::Error) }
       end
+
+      context "when one of the callees of a yield is deleted from the scope" do
+        let(:variable) { first_variable }
+        let(:yield_node) { ast::YieldNode.new(span: read_span, block_parameter: nil) }
+
+        before do
+          yield_node.callees = [first_variable, second_variable]
+          scope.body.insert_before(yield_node)
+          second_variable.delete
+        end
+
+        it { expect { verify }.to raise_error(described_class::Error) }
+      end
     end
   end
 end
