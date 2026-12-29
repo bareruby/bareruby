@@ -7,6 +7,7 @@ require_relative "holding_places"
 require_relative "loop_keepers"
 require_relative "node_roles"
 require_relative "object_references"
+require_relative "placement_sites"
 require_relative "region_holder_builder"
 require_relative "running_raises"
 require_relative "running_variables"
@@ -51,25 +52,14 @@ module BareRuby
             def initialize(root)
               @root = root
               @running_raises = RunningRaises.new(root)
-              @order = {}.compare_by_identity
-              @reads = {}.compare_by_identity
-              @sources = []
               @reaching = {}.compare_by_identity
               @stored = {}.compare_by_identity
               @source_flows = {}.compare_by_identity
               @earlier_stores = {}.compare_by_identity
               @thrown_stores = {}.compare_by_identity
               @earlier_containers = {}.compare_by_identity
-              @permanent = {}.compare_by_identity
-              @calls = []
-              @clauses = {}.compare_by_identity
-              @retried = {}.compare_by_identity
-              @raises = []
               @raised = {}.compare_by_identity
               @raising_again = {}.compare_by_identity
-              @callees = {}.compare_by_identity
-              @created = {}.compare_by_identity
-              @takers = {}.compare_by_identity
               @origins = {}.compare_by_identity
               @added = {}.compare_by_identity
               @repeated = {}.compare_by_identity
@@ -83,10 +73,6 @@ module BareRuby
               @packed = {}.compare_by_identity
               @strings = {}.compare_by_identity
               @packing = []
-              @literals = []
-              @variables = {}.compare_by_identity
-              @captors = {}.compare_by_identity
-              @results = {}.compare_by_identity
               @escapes = {}.compare_by_identity
               @escaped_stores = {}.compare_by_identity
               @used = {}.compare_by_identity
@@ -101,27 +87,20 @@ module BareRuby
             end
 
             def place
-              collect(@root)
-              find_captors
-              find_callees
+              @sites = PlacementSites.new(@root, @running_raises).collect
               find_flows
               check_exports
               pass_regions
               add_region_parameters
               place_all_regions
-              StackPositions.new(@root, @calls + @packing).restore
+              StackPositions.new(@root, @sites.calls + @packing).restore
               HolderRecords.new(@root, @references, moved_objects).mark
             end
 
             private
 
-            def find_callees
-              @calls.each { (@callees[NodeRoles.definition(it)] ||= []).concat(NodeRoles.methods_called(it)) }
-              @handled = (@raises | @calls).group_by { handling_clause(it) }.compare_by_identity
-            end
-
             def place_all_regions
-              @calls.each { place_regions(it) }
+              @sites.calls.each { place_regions(it) }
               pack_loops
             end
 
@@ -139,89 +118,8 @@ module BareRuby
               NodeRoles.add_moved_region(definition, region, []) if region.type == :String
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one traversal fills every table that the placement reads
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one traversal fills every table that the placement reads
-            def collect(node)
-              @order[node] = @order.size
-              case node
-              when AST::VariableDefinitionNode
-                (@variables[NodeRoles.enclosing_method(node)] ||= []) << node
-              when AST::LocalVariableReadNode then (@reads[node.variable] ||= []) << node
-              when AST::InstanceVariableReadNode
-                (@reads[node.enclosing_self_variable] ||= []) << node if ObjectReferences.reference?(node.type)
-              when AST::PrimitiveCallNode
-                (@reads[node.enclosing_self_variable] ||= []) << node if node.name == :array_element
-              when AST::RaiseExceptionNode
-                @raises << node if @running_raises.include?(node)
-                if node.exception_class
-                  @sources << node
-                  add_raised_region(node)
-                end
-              when AST::RescueNode
-                # A clause without a class takes no exception.
-                if node.variable && node.exception_class
-                  @sources << node.variable
-                  (@clauses[node.variable] ||= []) << node
-                end
-              when AST::RetryNode then @retried[node.target] = true
-              when AST::MethodDefinitionNode
-                @sources.concat(NodeRoles.parameter_variables(node), NodeRoles.block_variables(node))
-              when AST::ScopeNode
-                if node.variables.after in { name: :self, type: }
-                  @sources << node.variables.after
-                  permanent = NodeRoles.enclosing_method(node).nil? || (type && AST::TypeName.singleton?(type))
-                  @permanent[node.variables.after] = true if permanent
-                end
-              when AST::GlobalVariableReadNode, AST::ClassVariableReadNode, AST::ConstantReadNode
-                @sources << node
-                @permanent[node] = true
-              when AST::CallNode, AST::SuperNode
-                @sources << node
-                (@reads[node.enclosing_self_variable] ||= []) << node unless NodeRoles.receiver(node)
-                @calls << node
-                add_created_region(node.callee) if creates?(node)
-              when AST::EmbeddedStatementsNode, AST::FailureNode
-                @calls << node
-              when AST::EnvironmentNode
-                @calls << node
-                add_environment_region(node)
-              when AST::BlockNode, AST::LambdaNode
-                @literals << node
-                @sources.push(node, *NodeRoles.parameter_variables(node), *NodeRoles.block_variables(node))
-              when AST::NewInstanceNode, AST::YieldNode, AST::ProcCallNode
-                @sources << node
-                @calls << node
-                (@results[NodeRoles.closure(node)] ||= []) << node if node.block_call?
-              when AST::ArrayNode, AST::RangeNode
-                @sources << node
-                # A literal in a method that nothing calls has no type and creates no object.
-                add_literal_region(node, node.type) if node.type
-              when AST::InterpolatedStringNode
-                @sources << node
-                add_literal_region(node, :String)
-              end
-              node.sub_code_blocks.each_value { |terminal| terminal.each { collect(it) } }
-            end
-
-            def creates?(call)
-              return false unless call.callee
-
-              call.callee.body.after.sub_code_blocks[:body]&.before.is_a?(AST::NewInstanceNode)
-            end
-
-            # A literal refers to its environment and to the environments around that one, so whatever refers to the
-            # literal also refers to them and to the variables in them.
-            def find_captors
-              @literals.each do |literal|
-                environment = literal.environment
-                while environment
-                  [environment, *environment.variables].each { (@captors[it] ||= []) << literal }
-                  environment = environment.outer
-                end
-              end
-            end
-
             def find_flows
+              @permanent = @sites.permanent.dup
               find_flows_without_closure_results
               find_flows_with_closure_results
               find_used_results
@@ -243,8 +141,8 @@ module BareRuby
               loop do
                 additions = @additions
                 @earlier_containers.clear
-                @sources.each { find_flow(it) }
-                @calls.each { add_key(@permanent, it) if gives_permanent?(it) }
+                @sites.sources.each { find_flow(it) }
+                @sites.calls.each { add_key(@permanent, it) if gives_permanent?(it) }
                 find_earlier_stores
                 find_raises_again
                 find_permanent_exceptions
@@ -287,7 +185,7 @@ module BareRuby
             # caller does not see that store, so what the caller stores in the object also goes to the keepers here.
             def find_earlier_stores
               @raised.each { |source, exceptions| add_thrown_stores(source, exceptions.keys) }
-              @calls.each do |call|
+              @sites.calls.each do |call|
                 NodeRoles.methods_called(call).reject { it.equal?(call) }.each do |method|
                   add_given_stores(call, method)
                   add_rescued_stores(call, method)
@@ -320,7 +218,7 @@ module BareRuby
 
                 clauses, _, exceptions = throw_from(call, exception)
                 _, reached, _, raised = flow(clauses, [])
-                reached.each_key { add_earlier_stores(it, created, containers) if @clauses.key?(it) }
+                reached.each_key { add_earlier_stores(it, created, containers) if @sites.clauses.key?(it) }
                 add_passed_stores(call, exceptions | raised.keys, created, containers)
               end
             end
@@ -354,7 +252,7 @@ module BareRuby
 
             # The caller follows self and the arguments itself.
             def given_by_caller?(source)
-              source.is_a?(AST::VariableDefinitionNode) && !@clauses.key?(source)
+              source.is_a?(AST::VariableDefinitionNode) && !@sites.clauses.key?(source)
             end
 
             def keepers_of(definition, created, containers)
@@ -416,7 +314,7 @@ module BareRuby
             def find_used_results
               loop do
                 size = @used.size
-                @calls.each do |call|
+                @sites.calls.each do |call|
                   NodeRoles.methods_called(call).each { @used[NodeRoles.result(it)] = true } if used?(call)
                 end
                 break if @used.size == size
@@ -439,7 +337,7 @@ module BareRuby
             # A method raises the exception that its caller handles when it has a raise without an argument outside its
             # rescue clauses. The caller can read what a clause around such a raise stores in the exception.
             def find_raises_again
-              @handled.fetch(nil, []).each do |node|
+              @sites.handled_by(nil).each do |node|
                 next unless raises_again?(node)
 
                 definition = NodeRoles.definition(node)
@@ -454,26 +352,18 @@ module BareRuby
               NodeRoles.methods_called(node).any? { @raising_again.key?(it) }
             end
 
-            def handling_clause(node)
-              until node.frame? || node.parent.nil?
-                name = node.sub_code_block_name
-                node = node.parent
-                return node if node.is_a?(AST::RescueNode) && name == :statements
-              end
-            end
-
             # The tree does not tell which method raised the exception of a clause, so every clause of the class of an
             # exception that is read until the program ends can take it.
             def find_permanent_exceptions
               types = permanent_exceptions.map { exception_type(it) }
-              clauses = @clauses.values.flatten
+              clauses = @sites.clauses.values.flatten
               keep_stored_objects(clauses.select { types.include?(nil) || types.include?(it.exception_class) })
             end
 
             # What raises an object that lasts until the program ends. A method that takes the object can raise it too.
             def permanent_exceptions
               thrown = @raised.select { |source, _| @permanent.key?(source) }.values.flat_map(&:keys)
-              @raises.select { permanent_reaches?(it) } + thrown.reject { it.equal?(@root) }
+              @sites.raises.select { permanent_reaches?(it) } + thrown.reject { it.equal?(@root) }
             end
 
             def keep_stored_objects(clauses)
@@ -571,13 +461,13 @@ module BareRuby
             # The handling of an exception ends with the rescue clause and its ensure clause, so nothing may use the
             # exception later. An exception that is raised again starts another handling.
             def check_exports
-              @clauses.values.flatten.each { check_clause(it) }
+              @sites.clauses.values.flatten.each { check_clause(it) }
             end
 
             def check_clause(clause)
               stale = stale_read(clause)
               fail_export(clause, stale.span.start_line) if stale
-              @reads.fetch(clause.variable, []).each do |read|
+              @sites.reads_of(clause.variable).each do |read|
                 next unless followed?(read, clause)
 
                 line = read.inside?(clause) ? exporting_line(read, clause) : read.span.start_line
@@ -589,7 +479,7 @@ module BareRuby
             # name. When the begin runs again, its ensure clause reads the exception of an earlier round. A rescue
             # clause around the begin reads the exception after the begin.
             def stale_read(clause)
-              reads = @reads.values.flatten.grep(AST::LocalVariableReadNode)
+              reads = @sites.reads.values.flatten.grep(AST::LocalVariableReadNode)
               reads.find do |read|
                 read.variable.name == clause.variable.name &&
                   (reads_in_ensure?(read, clause) || reads_in_outer_clause?(read, clause))
@@ -647,7 +537,7 @@ module BareRuby
               return if users.empty? && flows.all? { |_, _, stored| stored.empty? }
 
               later = users.select { it.is_a?(AST::LocalVariableReadNode) || follows?(it, clause) }
-              (later.min_by { @order.fetch(it) } || read).span.start_line
+              (later.min_by { @sites.order.fetch(it) } || read).span.start_line
             end
 
             def users_after(flow, clause)
@@ -710,20 +600,20 @@ module BareRuby
 
             # Two rescue clauses can take their exceptions in one variable.
             def reads_other_exception?(read, clause)
-              @clauses.fetch(read.variable, []).any? { read.inside?(it) && !clause.inside?(it) }
+              @sites.clauses_of(read.variable).any? { read.inside?(it) && !clause.inside?(it) }
             end
 
             def runs_after?(node, clause)
               reads_earlier_round?(node, clause) || (follows?(node, clause) && !node.inside?(clause.parent))
             end
 
-            def follows?(node, clause) = @order.fetch(node) > @order.fetch(clause)
+            def follows?(node, clause) = @sites.order.fetch(node) > @sites.order.fetch(clause)
 
             def repeating_nodes(clause)
               nodes = []
               node = clause.parent
               until node.nil? || node.is_a?(AST::MethodDefinitionNode)
-                nodes << node if @retried.key?(node) || REPEATING_NODES.include?(node.class)
+                nodes << node if @sites.retried.key?(node) || REPEATING_NODES.include?(node.class)
                 node = node.parent
               end
               nodes
@@ -732,7 +622,7 @@ module BareRuby
             # The caller gives the region of the object that a NewInstanceNode creates, so the caller also gives the
             # regions of what the object stores. The variable of a rescue clause takes an exception that already exists.
             def keeps?(source)
-              return false if @clauses.key?(source)
+              return false if @sites.clauses.key?(source)
 
               source.is_a?(AST::VariableDefinitionNode) || source.is_a?(AST::NewInstanceNode)
             end
@@ -747,7 +637,7 @@ module BareRuby
               when AST::RescueNode then clause_destinations(carrier)
               when AST::VariableDefinitionNode then variable_destinations(carrier)
               when AST::EnvironmentNode
-                [ensured_nodes(carrier), @captors.fetch(carrier, []), [], []]
+                [ensured_nodes(carrier), @sites.captors_of(carrier), [], []]
               when AST::NewInstanceNode
                 read, carriers = value_destinations(carrier)
                 [read, carriers, *pass(carrier, nil).drop(1)]
@@ -769,11 +659,11 @@ module BareRuby
             end
 
             def variable_destinations(variable)
-              reads = @reads.fetch(variable, [])
+              reads = @sites.reads_of(variable)
               calls, values = reads.partition { it.is_a?(AST::CallNode) || it.is_a?(AST::SuperNode) }
               passed = calls.map { pass(it, nil) }
-              passed += @clauses.fetch(variable, []).map { raise_again(it) }
-              carriers = values + @captors.fetch(variable, []) + results(variable)
+              passed += @sites.clauses_of(variable).map { raise_again(it) }
+              carriers = values + @sites.captors_of(variable) + results(variable)
               [reads, *NodeRoles.join([[carriers, [], []], *passed])]
             end
 
@@ -781,7 +671,7 @@ module BareRuby
             def results(variable)
               return [] unless @closure_results_included
 
-              @results.fetch(variable, []).select do |call|
+              @sites.results_of(variable).select do |call|
                 NodeRoles.methods_called(call).any? { ObjectReferences.reference?(it.return_variable.type) }
               end
             end
@@ -791,7 +681,7 @@ module BareRuby
             end
 
             def raise_again(clause)
-              NodeRoles.join(@handled.fetch(clause, []).select { raises_again?(it) }.map { throw_from(it, clause) })
+              NodeRoles.join(@sites.handled_by(clause).select { raises_again?(it) }.map { throw_from(it, clause) })
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every position of a value
@@ -979,41 +869,11 @@ module BareRuby
               begin_node.rescue_clauses.select { it.exception_class && [nil, it.exception_class].include?(type) }
             end
 
-            def add_created_region(method)
-              new_instance = method.body_scope.body.before
-              return if new_instance.region
-
-              # Not the type of the value of new, which is never when initialize never returns.
-              type = AST::TypeName.class_of_singleton(new_instance.enclosing_self_variable.type)
-              new_instance.region = NodeRoles.make_region(new_instance.span, type)
-              @created[new_instance.region] = new_instance
-              @takers[new_instance.region] = method
-            end
-
-            def add_environment_region(environment)
-              region = NodeRoles.make_region(environment.span, :"Environment{#{environment.number}}")
-              @created[region] = environment
-              @takers[region] = environment
-            end
-
-            def add_literal_region(literal, type)
-              @calls << literal
-              region = NodeRoles.make_region(literal.span, type)
-              @created[region] = literal
-              @takers[region] = literal
-            end
-
-            def add_raised_region(raise_node)
-              @calls << raise_node
-              region = NodeRoles.make_region(raise_node.span, raise_node.exception_class)
-              @created[region] = raise_node
-              @takers[region] = raise_node
-            end
-
             # A path that uses one region twice would put two objects in it, so each of those uses has a region in the
             # method, and the method moves the objects to its caller. A moved region changes what the callers pass, so
             # the search starts again until no path uses a region twice.
             def pass_regions
+              @takers = @sites.takers.dup
               created = created_regions
               loop do
                 [@taken, @moved, @passed].each(&:clear)
@@ -1026,7 +886,7 @@ module BareRuby
             end
 
             def created_regions
-              @created.reject { |_, node| raised_only?(node) }.transform_values { stored_in(it) }
+              @sites.created.reject { |_, node| raised_only?(node) }.transform_values { stored_in(it) }
             end
 
             # The handling of an exception gives its region back unless initialize stores the exception outside itself.
@@ -1047,7 +907,7 @@ module BareRuby
             # A loop can create an object while places still refer to the ones that it created before, so the call has
             # one region more than those places. The number changes what the callers pass, as a moved region does.
             def find_holders
-              found = (@calls - @unbounded.keys).to_h { [it, holders(it)] }.compare_by_identity
+              found = (@sites.calls - @unbounded.keys).to_h { [it, holders(it)] }.compare_by_identity
               found.select! { |call, holders| holders.nil? || holders.size > @holders.fetch(call, []).size }
               found.each { |call, holders| holders ? @holders[call] = holders : @unbounded[call] = true }
             end
@@ -1055,7 +915,7 @@ module BareRuby
             # An environment keeps its pointer to a region outside its literal when a caller moves the environment, and
             # the caller uses that region again. So the literal creates the object in its own frame and moves it.
             def find_moved_captures
-              found = @calls.flat_map { |call| moved_captures(call).map { [call, it] } }
+              found = @sites.calls.flat_map { |call| moved_captures(call).map { [call, it] } }
               found.each { |call, parameter| (@repeated[call] ||= {}.compare_by_identity)[parameter] = true }
             end
 
@@ -1072,7 +932,7 @@ module BareRuby
 
               visited[region] = true
               method = @takers.fetch(region)
-              @calls.any? do |call|
+              @sites.calls.any? do |call|
                 next false unless NodeRoles.methods_called(call).any? { it.equal?(method) }
 
                 moved_region?(call, region) || @passed.dig(call, region).to_a.any? { moved_by_caller?(it, visited) }
@@ -1183,7 +1043,7 @@ module BareRuby
             # The nodes that create the objects that a method, a block, or a lambda moves to its caller.
             def moved_objects
               moved = {}.compare_by_identity
-              @calls.each do |call|
+              @sites.calls.each do |call|
                 each_region(call) do |parameter|
                   created_objects(call, parameter).each { moved[it] = true } if moved_out?(call, parameter)
                 end
@@ -1202,7 +1062,7 @@ module BareRuby
 
             # The calls of new whose objects the call puts in the region that it passes as the parameter.
             def created_objects(call, parameter, visited = {}.compare_by_identity)
-              return [call] if @created.key?(parameter)
+              return [call] if @sites.created.key?(parameter)
               return [] if visited.key?(parameter)
 
               visited[parameter] = true
@@ -1221,7 +1081,7 @@ module BareRuby
             def find_passed_regions
               loop do
                 additions = @additions
-                @calls.each do |call|
+                @sites.calls.each do |call|
                   each_region(call) { |parameter| keep_region(call, parameter) }
                   keep_received_region(call)
                 end
@@ -1333,7 +1193,7 @@ module BareRuby
             def aliases(call, holders)
               return [] if holders.empty?
 
-              @variables.fetch(NodeRoles.enclosing_method(call), []).select { @references.shares?(it, holders) }
+              @sites.variables_in(NodeRoles.enclosing_method(call)).select { @references.shares?(it, holders) }
             end
 
             def exceptions_among(keepers)
@@ -1390,7 +1250,7 @@ module BareRuby
             # Every call of new puts its own object in the region it takes for it, so what initialize creates needs
             # another region.
             def origin_region(method, parameter)
-              until parameter.nil? || (@takers.fetch(parameter).equal?(method) && !@created.key?(parameter))
+              until parameter.nil? || (@takers.fetch(parameter).equal?(method) && !@sites.created.key?(parameter))
                 parameter = @origins[parameter]
               end
               parameter
@@ -1412,7 +1272,7 @@ module BareRuby
                 next if visited.key?(current)
 
                 visited[current] = true
-                callers.concat(@callees.fetch(current, []))
+                callers.concat(@sites.callees_of(current))
                 return true if callers.any? { it.equal?(method) }
               end
               false
