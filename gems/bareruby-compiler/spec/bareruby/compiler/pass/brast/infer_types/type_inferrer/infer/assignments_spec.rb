@@ -92,5 +92,11 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { is_expected.to eq(expected_dump) }
     end
+
+    context "with assignments of statements that end with empty parentheses and an empty begin" do
+      let(:fixture) { "assignments_of_statements_that_end_with_empty_expression" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
   end
 end
