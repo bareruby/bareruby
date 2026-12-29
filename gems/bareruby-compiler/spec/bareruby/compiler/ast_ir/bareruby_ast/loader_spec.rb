@@ -91,5 +91,34 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Loader do
 
       it { expect(root.path).to match([:@items, 0]) }
     end
+
+    context "with a read before the scope that defines its variable" do
+      let(:text) { <<~YAML }
+        ---
+        node: {kind: statements}
+        body:
+        - node: {kind: local_variable_read, fields: {variable: {ref: 1}}}
+        - node: {kind: scope}
+          variables:
+          - node: {kind: variable_definition, fields: {name: a}}
+          - node: {kind: variable_definition, id: 1, fields: {name: b}}
+      YAML
+
+      it { expect(root.body.after.variable).to equal(root.body.last.variables.last) }
+    end
+
+    context "with an environment that refers to two variables" do
+      let(:text) { <<~YAML }
+        ---
+        node: {kind: scope}
+        variables:
+        - node: {kind: variable_definition, id: 1, fields: {name: a}}
+        - node: {kind: variable_definition, id: 2, fields: {name: b}}
+        body:
+        - node: {kind: environment, fields: {variables: [{ref: 2}, {ref: 1}], regions: []}}
+      YAML
+
+      it { expect(root.body.after.variables).to match([equal(root.variables.last), equal(root.variables.after)]) }
+    end
   end
 end
