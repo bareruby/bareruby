@@ -91,9 +91,7 @@ module BareRuby
               else return node
               end
               move_chain(receiver, call.receiver)
-              argument = AST::ArgumentNode.new(span:, name: nil)
-              move_chain(value, argument.value)
-              call.arguments.insert_before(argument)
+              call.arguments.insert_before(value_argument(span, value))
               call
             end
 
@@ -108,9 +106,7 @@ module BareRuby
               operation = AST::CallNode.new(
                 span:, name: binary_operator, safe_navigation: false, forwarding: false, attribute_write: false
               )
-              argument = AST::ArgumentNode.new(span:, name: nil)
-              move_chain(value, argument.value)
-              operation.arguments.insert_before(argument)
+              operation.arguments.insert_before(value_argument(span, value))
               unless target_node in AST::AttributeTargetNode | AST::IndexTargetNode
                 operation.receiver.insert_before(variable_read(target_node))
                 write = AST::WriteNode.new(span:)
@@ -203,13 +199,24 @@ module BareRuby
                   call.arguments.insert_before(index_read)
                 end
               end
-              written = AST::ArgumentNode.new(span:, name: nil)
-              move_chain(value, written.value)
-              writer.arguments.insert_before(written)
+              writer.arguments.insert_before(value_argument(span, value))
               junction.left.insert_before(reader)
               junction.right.insert_before(writer)
               statements.body.insert_before(junction)
               statements
+            end
+
+            # Not done where the tree is built, because the value of an assignment to a variable stays several nodes.
+            def value_argument(span, value)
+              argument = AST::ArgumentNode.new(span:, name: nil)
+              if value.one?
+                move_chain(value, argument.value)
+              else
+                statements = AST::StatementsNode.new(span:)
+                move_chain(value, statements.body)
+                argument.value.insert_before(statements)
+              end
+              argument
             end
 
             # rubocop:disable-next Metrics/MethodLength -- one case builds the read for each kind of variable
