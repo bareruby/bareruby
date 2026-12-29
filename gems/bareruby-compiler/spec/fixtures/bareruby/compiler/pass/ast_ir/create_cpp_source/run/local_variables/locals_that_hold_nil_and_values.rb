@@ -1,0 +1,12 @@
+e = nil
+f = nil
+f = 3
+g = f
+f = e
+h = nil
+h = 1.5
+i = h
+m = nil
+m = false
+n = m
+m = true
