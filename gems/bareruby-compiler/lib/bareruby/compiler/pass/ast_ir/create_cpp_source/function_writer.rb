@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-require_relative "block_binding"
+require_relative "../../argument_mismatch"
+require_relative "../../block_binding"
 require_relative "cpp_lines"
 require_relative "cpp_types"
 require_relative "element_binding"
@@ -176,7 +177,7 @@ module BareRuby
               "if (#{fails}) #{failure_code(class_name, node)};"
             end
 
-            def accepts?(literal, node) = @reachable_code.accepts?(literal, chain(node.arguments).map(&:name))
+            def accepts?(literal, node) = ArgumentMismatch.mismatch(literal, chain(node.arguments).map(&:name)).nil?
 
             def block_parameter_names(literal, binding)
               environment = name_environments(literal) if literal.environment

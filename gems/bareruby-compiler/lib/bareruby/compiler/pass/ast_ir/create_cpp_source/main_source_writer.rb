@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-require_relative "block_binding"
+require_relative "../../argument_mismatch"
+require_relative "../../block_binding"
 require_relative "cpp_lines"
 require_relative "cpp_types"
 require_relative "function_writer"
@@ -399,7 +400,8 @@ module BareRuby
             end
 
             def called_literals(node)
-              reached_literals(node).select { @reachable_code.accepts?(it, chain(node.arguments).map(&:name)) }
+              names = chain(node.arguments).map(&:name)
+              reached_literals(node).select { ArgumentMismatch.mismatch(it, names).nil? }
             end
 
             def descendants(terminal)
