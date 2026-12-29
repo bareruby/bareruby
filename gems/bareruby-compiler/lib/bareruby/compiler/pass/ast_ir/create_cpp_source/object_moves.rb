@@ -29,7 +29,7 @@ module BareRuby
               @moves = @nodes.grep(AST::MovedRegionNode)
               @retried = retried_begins
               @rooms = rooms.to_h { [it, true] }.compare_by_identity
-              @types = MovedTypes.new(@nodes, @moves, stores)
+              @types = MovedTypes.new(@nodes, @moves, stores, start_types)
             end
 
             def any?
@@ -63,6 +63,12 @@ module BareRuby
             # A constant, a class variable, a global variable or an instance variable of a class keeps an object that
             # moves.
             def stored? = destinations.any?(AST::RootNode)
+
+            # A loop of the program moves what lasts until the program ends, and the main object may keep it. A function
+            # lists the main object when it stores a moved object there, but no function runs around these loops.
+            def follows_main_object?
+              @moves.any? { frame(it).nil? && it.destinations.any?(AST::RootNode) }
+            end
 
             # A function lists what keeps a moved object outside its own frame, so an environment that the same function
             # makes in a region of its own needs no place in the list.
@@ -165,6 +171,12 @@ module BareRuby
             end
 
             def destinations = @destinations ||= @moves.flat_map(&:destinations)
+
+            # The types of the variables that the moves start from. The self of the program is one of them.
+            def start_types
+              variables = destinations.grep(AST::VariableDefinitionNode)
+              [*variables.map(&:type), *(:Object if follows_main_object?)]
+            end
 
             def rooms
               owners = @nodes.select { |node| [*RECEIVERS, *OWNERS].any? { node.is_a?(it) } }

@@ -1765,7 +1765,7 @@ module BareRuby
             def captured?(variable) = @layout.member?(variable) && !unchanging?(variable)
 
             def initial_value(variable)
-              return "&main_object" if variable.equal?(variable.enclosing_self_variable)
+              return "&#{@layout.main_object}" if variable.equal?(variable.enclosing_self_variable)
 
               "2" if variable.type == :Bool?
             end

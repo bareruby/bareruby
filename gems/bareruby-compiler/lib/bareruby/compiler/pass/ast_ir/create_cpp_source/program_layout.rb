@@ -152,8 +152,19 @@ module BareRuby
               end
             end
 
-            # The names of the storages whose objects a move follows.
-            def visited_storages = @storages.each_value.select { it.name && visited?(it.type) }.map(&:name)
+            # The main object is a storage when a loop of the program moves what it may keep. Any other program keeps it
+            # in main.
+            def stored_main_object? = @object_moves.follows_main_object? && visited?(:Object)
+
+            # The name of the main object in main.
+            def main_object = stored_main_object? ? "::BareRuby::aot::main_object" : "main_object"
+
+            # The storages whose objects a move follows, with the instance variables of a stored main object.
+            def visited_storages
+              names = @storages.each_value.select { it.name && visited?(it.type) }.map(&:name)
+              members = stored_main_object? ? visited_members(:Object, instance_variables) : []
+              [*names, *members.uniq.map { "main_object.#{it}" }]
+            end
 
             def struct?(type) = @structs.key?(type)
 
