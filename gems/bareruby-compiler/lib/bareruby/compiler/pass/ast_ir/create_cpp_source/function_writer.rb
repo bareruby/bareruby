@@ -1816,11 +1816,14 @@ module BareRuby
               "#{name}.value"
             end
 
-            def read_global_variable(node) = @layout.storage(node.name) { nil }&.name
+            def read_global_variable(node)
+              storage = @layout.storage(node.name) { nil }
+              convert(storage.name, storage.type, node.type) if storage && !valueless?(node.type)
+            end
 
             def read_instance_variable(node)
               storage = instance_storage(node)
-              convert(storage_code(storage), storage.type, node.type)
+              convert(storage_code(storage), storage.type, node.type) unless valueless?(node.type)
             end
 
             def read_constant(node)
@@ -2053,7 +2056,8 @@ module BareRuby
               return @layout.storage([type, node.name]) { Storage.new(nil, node.type, nil) } if class_value?(type)
               return frozen_storage(node, type) if frozen_variable?(type, node)
 
-              Storage.new("#{@names.fetch(variable)}->#{@layout.field_name(node.name)}", node.type, nil)
+              member_type = @layout.member_type(node) || node.type
+              Storage.new("#{@names.fetch(variable)}->#{@layout.field_name(node.name)}", member_type, nil)
             end
 
             # A range is frozen too, but its ends are instance variables that hold something.

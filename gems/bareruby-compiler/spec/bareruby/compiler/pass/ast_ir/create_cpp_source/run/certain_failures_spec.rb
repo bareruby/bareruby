@@ -861,5 +861,22 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:13: no definition of '+' accepts this call") }
     end
+
+    context "with an operator that NilClass does not define on an instance variable after nil is assigned to it" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        class Integer
+          Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+        end
+        @v = 3
+        @v = nil
+        @v + 1
+      RUBY
+
+      it { expect { files }.to raise_error(BareRuby::Compiler::Error, "main.rb:10: no definition of '+' accepts this call") }
+    end
   end
 end
