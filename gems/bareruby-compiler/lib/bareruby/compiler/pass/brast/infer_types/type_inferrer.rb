@@ -662,7 +662,7 @@ module BareRuby
               until statement.terminal?
                 collector = @completions.last || []
                 count = collector.size
-                type = infer_node(statement)
+                type = block_given? && statement.after.terminal? ? yield(statement) : infer_node(statement)
                 if collector.size > count && collector.drop(count).any? { it.kind == :pending }
                   type = nil
                   break
@@ -880,10 +880,9 @@ module BareRuby
               [AST::TypeName.class_of_singleton(body_self), *lexical_classes(parent)]
             end
 
-            def reachable_sides(type, terminal)
+            def reachable_sides(type, last)
               return [true, true] if type.nil?
 
-              last = terminal.before
               true_side = type != :nil && !last.is_a?(AST::FalseNode)
               false_side = (%i[nil never Bool].include?(type) || AST::TypeName.nilable?(type)) &&
                            !last.is_a?(AST::TrueNode)
@@ -895,10 +894,30 @@ module BareRuby
               block_given? ? yield : infer_statements(terminal)
             end
 
+            # A condition gives its type, whether it can be truthy and whether it can be falsy. Its type alone does not
+            # tell the last two: a.nil? is a Bool also where a is always nil.
+            def infer_condition(terminal)
+              sides = nil
+              type = infer_statements(terminal) do |last|
+                last_type, *sides = infer_condition_node(last)
+                last_type
+              end
+              # The last statement decides nothing for a condition that does not reach it, and a condition whose type is
+              # still unknown keeps both sides until a later round knows the type.
+              sides = reachable_sides(type, terminal.last) unless sides && type
+              [type, *sides]
+            end
+
+            def infer_condition_node(node)
+              return infer_condition_call(node) if node.is_a?(AST::CallNode)
+
+              type = infer_node(node)
+              [type, *reachable_sides(type, node)]
+            end
+
             def infer_if(node)
               entry = @current_types.dup
-              node.statements.reachable, node.subsequent.reachable =
-                reachable_sides(infer_statements(node.predicate), node.predicate)
+              _, node.statements.reachable, node.subsequent.reachable = infer_condition(node.predicate)
               branches = [[node.statements, @current_types], [node.subsequent, @current_types]]
               @current_types = entry
               infer_branches(branches)
@@ -906,7 +925,7 @@ module BareRuby
 
             def infer_short_circuit(node)
               left_type = infer_statements(node.left)
-              true_side, false_side = reachable_sides(left_type, node.left)
+              true_side, false_side = reachable_sides(left_type, node.left.last)
               and_node = node.is_a?(AST::AndNode)
               passed_type = and_node ? falsy_type(left_type) : non_nil_type(left_type)
               right_side = and_node ? true_side : false_side
@@ -936,7 +955,7 @@ module BareRuby
             def infer_loop(node)
               @current_types = merge_tables([@current_types, @loop_tables[node]].compact)
               predicate_type, predicate_exits = collect_completions { infer_statements(node.predicate) }
-              true_side, false_side = reachable_sides(predicate_type, node.predicate)
+              true_side, false_side = reachable_sides(predicate_type, node.predicate.last)
               exit_table = @current_types
               @current_types = exit_table.dup
               continue_side = node.is_a?(AST::UntilNode) ? false_side : true_side
@@ -1075,7 +1094,7 @@ module BareRuby
                 class_constant = @definitions.dig(target.owners.last, :constants, target.name) if target.owners.any?
                 raise_failures([:NameError], source: write) if !or_write && target.owners.any? && !class_constant
                 current_type = constant_type(target.owners, target.name)
-                reachable = or_write || reachable_sides(current_type, write.target).first
+                reachable = or_write || reachable_sides(current_type, nil).first
                 value_type = skippable { infer_reachable(write.value, reachable) }
                 owner = constant_write_owner(target, receiver_type)
                 if owner
@@ -1090,7 +1109,7 @@ module BareRuby
                 failures = [(:NameError if !or_write && target.owners.any?), (:RuntimeError if target.owners.size > 1)]
                 raise_failures(failures.compact, source: write)
                 current_type = class_variable_type(target.owners, target.name)
-                reachable = or_write || reachable_sides(current_type, write.target).first
+                reachable = or_write || reachable_sides(current_type, nil).first
                 value_type = skippable { infer_reachable(write.value, reachable) }
                 target.owners.each { widen_class_variable(it, target.name, value_type == :never ? :nil : value_type) }
                 target.type = class_variable_type(target.owners, target.name)
@@ -1103,20 +1122,53 @@ module BareRuby
               skippable { infer_reachable(terminal, non_nil_type(receiver_type) != :never, &) }
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method follows a call in the order it evaluates
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method follows a call in the order it evaluates
+            # The bodies of the methods a call reaches decide whether it can be truthy and falsy. Its name decides
+            # nothing, because a program can reopen a class and define a method of any name again.
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method follows the receiver, the call and the bodies it reaches in the order a condition evaluates them
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method follows the receiver, the call and the bodies it reaches in the order a condition evaluates them
+            def infer_condition_call(call)
+              receiver = call.receiver.first
+              plain = receiver && call.arguments.empty? && call.block.empty? && !call.safe_navigation
+              unless plain
+                type = call.type = infer_call(call)
+                return [type, *reachable_sides(type, nil)]
+              end
+
+              receiver_type = infer_node(receiver)
+              type = call.type = infer_call_on(call, receiver_type)
+              truthy, falsy = reachable_sides(type, nil)
+              callees = [call.callee, *(call.nil_callee if receiver_type && AST::TypeName.nilable?(receiver_type))]
+              accepted = call.failure_class.nil? && call.nil_failure_class.nil? && callees.all? { it&.kind == :def }
+              values = accepted ? callees.map { constant_body(it) } : [nil]
+              return [type, truthy, falsy] if values.any?(&:nil?)
+
+              [type, truthy && values.include?(true), falsy && values.include?(false)]
+            end
+
+            def constant_body(method_definition)
+              case method_definition.body.first.body.to_a
+              in [AST::TrueNode] then true
+              in [AST::FalseNode] then false
+              else nil
+              end
+            end
+
+            # rubocop:disable-next Metrics/AbcSize -- one method finds the self around a call that has no receiver
             def infer_call(call)
               receiver = call.receiver.after
-              if receiver.terminal?
-                scope = call.parent
-                until scope.is_a?(AST::ScopeNode) && (scope.variables.after in { name: :self })
-                  scope = scope.parent
-                  scope = scope.body.after if scope.is_a?(AST::MethodDefinitionNode)
-                end
-                receiver_type = scope.variables.after.type
-              else
-                receiver_type = infer_node(receiver)
+              return infer_call_on(call, infer_node(receiver)) unless receiver.terminal?
+
+              scope = call.parent
+              until scope.is_a?(AST::ScopeNode) && (scope.variables.after in { name: :self })
+                scope = scope.parent
+                scope = scope.body.after if scope.is_a?(AST::MethodDefinitionNode)
               end
+              infer_call_on(call, scope.variables.after.type)
+            end
+
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method follows a call in the order it evaluates
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method follows a call in the order it evaluates
+            def infer_call_on(call, receiver_type)
               safe_navigation = call.safe_navigation
               nilable = receiver_type && AST::TypeName.nilable?(receiver_type)
               value_type = nilable || safe_navigation ? non_nil_type(receiver_type) : receiver_type
