@@ -8,23 +8,8 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class OrWriteNode < NodeBase
-          attr_accessor :type
-
-          def initialize(span:)
-            super
-            @type = nil
-            @sub_code_blocks = {
-              target: SubCodeBlockTerminalNode.new(self, :target),
-              value: SubCodeBlockTerminalNode.new(self, :value),
-              failures: SubCodeBlockTerminalNode.new(self, :failures)
-            }
-          end
-
-          def target = @sub_code_blocks[:target]
-          def value = @sub_code_blocks[:value]
-          def failures = @sub_code_blocks[:failures]
-
-          def deconstruct_keys(_keys) = { span:, target:, value:, failures:, type: }
+          sub_code_blocks :target, :value, :failures
+          value :type, keyword: false
         end
       end
     end

@@ -8,30 +8,17 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class EnvironmentNode < NodeBase
-          attr_reader :variables
-          attr_accessor :number, :outer, :regions, :records_holder
+          sub_code_blocks :region_holders
+          value :number, keyword: false
+          reference :variables
+          reference :outer, keyword: false
+          reference :regions, keyword: false
+          value :records_holder, keyword: false
 
+          # The default of a declaration is a literal such as nil or false, so the Array is made here.
           def initialize(span:, variables:)
-            super(span:)
-            @variables = variables
-            @number = nil
-            @outer = nil
+            super
             @regions = []
-            @records_holder = nil
-            @sub_code_blocks = { region_holders: SubCodeBlockTerminalNode.new(self, :region_holders) }
-          end
-
-          def region_holders = @sub_code_blocks[:region_holders]
-
-          def deconstruct_keys(_keys)
-            { span:, number:, variables:, outer:, regions:, region_holders:, records_holder: }
-          end
-
-          def redirect_references(copies)
-            @variables = @variables.map { copies.fetch(it, it) }
-            @outer = copies.fetch(@outer, @outer)
-            @regions = @regions.map { copies.fetch(it, it) }
-            nil
           end
         end
       end

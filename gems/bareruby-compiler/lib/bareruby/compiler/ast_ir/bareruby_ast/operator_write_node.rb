@@ -8,21 +8,8 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class OperatorWriteNode < NodeBase
-          attr_reader :binary_operator
-
-          def initialize(span:, binary_operator:)
-            super(span:)
-            @binary_operator = binary_operator
-            @sub_code_blocks = {
-              target: SubCodeBlockTerminalNode.new(self, :target),
-              value: SubCodeBlockTerminalNode.new(self, :value)
-            }
-          end
-
-          def target = @sub_code_blocks[:target]
-          def value = @sub_code_blocks[:value]
-
-          def deconstruct_keys(_keys) = { span:, target:, binary_operator:, value: }
+          sub_code_blocks :target, :value
+          value :binary_operator
         end
       end
     end

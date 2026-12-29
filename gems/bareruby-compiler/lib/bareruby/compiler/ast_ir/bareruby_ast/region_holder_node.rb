@@ -8,17 +8,8 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class RegionHolderNode < NodeBase
-          attr_reader :path
-
-          def initialize(span:, path:)
-            super(span:)
-            @path = path
-            @sub_code_blocks = { base: SubCodeBlockTerminalNode.new(self, :base) }
-          end
-
-          def base = @sub_code_blocks[:base]
-
-          def deconstruct_keys(_keys) = { span:, base:, path: }
+          sub_code_blocks :base
+          value :path
         end
       end
     end

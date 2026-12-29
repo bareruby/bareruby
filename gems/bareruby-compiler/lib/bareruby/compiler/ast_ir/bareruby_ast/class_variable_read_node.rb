@@ -8,20 +8,10 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class ClassVariableReadNode < NodeBase
-          attr_reader :name
-          attr_accessor :type, :owners
-
-          def initialize(span:, name:)
-            super(span:)
-            @name = name
-            @type = nil
-            @owners = nil
-            @sub_code_blocks = { failures: SubCodeBlockTerminalNode.new(self, :failures) }
-          end
-
-          def failures = @sub_code_blocks[:failures]
-
-          def deconstruct_keys(_keys) = { span:, failures:, name:, type:, owners: }
+          sub_code_blocks :failures
+          value :name
+          value :type, keyword: false
+          value :owners, keyword: false
         end
       end
     end

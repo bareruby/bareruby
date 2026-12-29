@@ -7,19 +7,7 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class RetryNode < NodeBase
-          attr_reader :target
-
-          def initialize(span:, target:)
-            super(span:)
-            @target = target
-          end
-
-          def deconstruct_keys(_keys) = { span:, target: }
-
-          def redirect_references(copies)
-            @target = copies.fetch(@target, @target)
-            nil
-          end
+          reference :target
         end
       end
     end

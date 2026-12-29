@@ -8,18 +8,9 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class AttributeTargetNode < NodeBase
-          attr_reader :name, :safe_navigation
-
-          def initialize(span:, name:, safe_navigation:)
-            super(span:)
-            @name = name
-            @safe_navigation = safe_navigation
-            @sub_code_blocks = { receiver: SubCodeBlockTerminalNode.new(self, :receiver) }
-          end
-
-          def receiver = @sub_code_blocks[:receiver]
-
-          def deconstruct_keys(_keys) = { span:, receiver:, name:, safe_navigation: }
+          sub_code_blocks :receiver
+          value :name
+          value :safe_navigation
         end
       end
     end

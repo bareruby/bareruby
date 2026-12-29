@@ -8,27 +8,13 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class ClassNode < NodeBase
-          attr_accessor :type, :ancestors
+          sub_code_blocks :constant_path, :superclass, :body
+          value :type, keyword: false
+          value :ancestors, keyword: false
 
-          def initialize(span:)
-            super
-            @type = nil
-            @ancestors = nil
-            @sub_code_blocks = {
-              constant_path: SubCodeBlockTerminalNode.new(self, :constant_path),
-              superclass: SubCodeBlockTerminalNode.new(self, :superclass),
-              body: SubCodeBlockTerminalNode.new(self, :body)
-            }
-          end
-
-          def constant_path = @sub_code_blocks[:constant_path]
-          def superclass = @sub_code_blocks[:superclass]
-          def body = @sub_code_blocks[:body]
           def body_scope = body.after
 
           def class_definition? = true
-
-          def deconstruct_keys(_keys) = { span:, constant_path:, superclass:, body:, type:, ancestors: }
         end
       end
     end

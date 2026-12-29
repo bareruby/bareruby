@@ -9,7 +9,9 @@ module BareRuby
         class SubCodeBlockTerminalNode < NodeBase
           include Enumerable
 
-          attr_accessor :reachable, :restores_stack_position, :keeps_exception_region
+          value :reachable, keyword: false
+          value :restores_stack_position, keyword: false, default: false
+          value :keeps_exception_region, keyword: false, default: false
 
           def initialize(parent, sub_code_block_name)
             super(span: nil)
@@ -17,9 +19,6 @@ module BareRuby
             @sub_code_block_name = sub_code_block_name
             @before = self
             @after = self
-            @reachable = nil
-            @restores_stack_position = false
-            @keeps_exception_region = false
           end
 
           def terminal? = true

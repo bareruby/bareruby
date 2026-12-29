@@ -8,14 +8,7 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class BlockArgumentNode < NodeBase
-          def initialize(span:)
-            super
-            @sub_code_blocks = { expression: SubCodeBlockTerminalNode.new(self, :expression) }
-          end
-
-          def expression = @sub_code_blocks[:expression]
-
-          def deconstruct_keys(_keys) = { span:, expression: }
+          sub_code_blocks :expression
         end
       end
     end

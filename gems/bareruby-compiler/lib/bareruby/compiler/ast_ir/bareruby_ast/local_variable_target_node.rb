@@ -7,21 +7,8 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class LocalVariableTargetNode < NodeBase
-          attr_reader :variable
-          attr_accessor :records_holder
-
-          def initialize(span:, variable:)
-            super(span:)
-            @variable = variable
-            @records_holder = nil
-          end
-
-          def deconstruct_keys(_keys) = { span:, variable:, records_holder: }
-
-          def redirect_references(copies)
-            @variable = copies.fetch(@variable, @variable)
-            nil
-          end
+          reference :variable
+          value :records_holder, keyword: false
         end
       end
     end

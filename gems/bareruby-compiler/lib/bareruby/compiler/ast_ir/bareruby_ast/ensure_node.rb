@@ -8,30 +8,11 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class EnsureNode < NodeBase
-          attr_accessor :kind, :source, :target, :exception_class
-
-          def initialize(span:)
-            super
-            @kind = nil
-            @source = nil
-            @target = nil
-            @exception_class = nil
-            @sub_code_blocks[:variables] = SubCodeBlockTerminalNode.new(self, :variables)
-            @sub_code_blocks[:statements] = SubCodeBlockTerminalNode.new(self, :statements)
-          end
-
-          def variables = @sub_code_blocks[:variables]
-          def statements = @sub_code_blocks[:statements]
-
-          def deconstruct_keys(_keys)
-            { span:, kind:, source:, target:, exception_class:, variables:, statements: }
-          end
-
-          def redirect_references(copies)
-            @source = copies.fetch(@source, @source)
-            @target = copies.fetch(@target, @target)
-            nil
-          end
+          sub_code_blocks :variables, :statements
+          value :kind, keyword: false
+          reference :source, keyword: false
+          reference :target, keyword: false
+          value :exception_class, keyword: false
         end
       end
     end

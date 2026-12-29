@@ -8,17 +8,8 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class StatementsNode < NodeBase
-          attr_accessor :type
-
-          def initialize(span:)
-            super
-            @type = nil
-            @sub_code_blocks = { body: SubCodeBlockTerminalNode.new(self, :body) }
-          end
-
-          def body = @sub_code_blocks[:body]
-
-          def deconstruct_keys(_keys) = { span:, body:, type: }
+          sub_code_blocks :body
+          value :type, keyword: false
         end
       end
     end
