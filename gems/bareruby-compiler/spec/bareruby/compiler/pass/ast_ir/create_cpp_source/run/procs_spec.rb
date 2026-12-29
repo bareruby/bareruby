@@ -7,18 +7,23 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
   include CppCompiler
 
   describe "#run" do
-    subject(:files) { described_class.new(bareruby_ast).run.result }
+    subject(:main_source) { files.fetch("main.cpp") }
 
     around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
 
     before { File.write("main.rb", source) }
 
+    let(:fixtures_path) { "../../../../../../fixtures/bareruby/compiler/pass/ast_ir/create_cpp_source/run" }
+    let(:fixtures) { File.expand_path("#{fixtures_path}/procs", __dir__) }
+    let(:source) { File.read(File.join(fixtures, "#{fixture}.rb")) }
+    let(:expected_source) { File.read(File.join(fixtures, "#{fixture}.cpp")) }
     let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
     let(:desugared_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
     let(:typed_ast) { BareRuby::Compiler::Pass::BRAST::InferTypes.new(desugared_ast).run.result }
     let(:inlined_ast) { BareRuby::Compiler::Pass::BRAST::InlineBlocks.new(typed_ast).run.result }
     let(:converted_ast) { BareRuby::Compiler::Pass::BRAST::ConvertSymbolsToIDs.new(inlined_ast).run.result }
     let(:bareruby_ast) { BareRuby::Compiler::Pass::BRAST::PlaceObjects.new(converted_ast).run.result }
+    let(:files) { described_class.new(bareruby_ast).run.result }
 
     context "with Procs" do
       let(:proc_prelude) { <<~RUBY }
@@ -54,77 +59,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       CPP
 
       context "with a proc and a lambda in local variables" do
-        let(:source) { <<~RUBY }
-          #{proc_prelude}t = 1
-          f = proc do |x|
-            t = t + x
-            t
-          end
-          g = lambda { |x| x + 1 }
-          proc { 9 }
-          f.call(2)
-          show(f.call(3))
-          show(t)
-          show(g.call(f.call(4)))
-        RUBY
+        let(:fixture) { "proc_and_lambda_in_local_variables" }
 
-        let(:expected_text) { <<~CPP }
-          #include <cstdint>
-          #include "nilable.hpp"
-          #include "proc.hpp"
-          #include "main.native.hpp"
-
-          namespace BareRuby::aot {
-          struct Environment_1;
-          struct Object {};
-          struct Environment_1 {
-            int32_t t_6{};
-          };
-          int32_t call_2(::BareRuby::Proc, int32_t);
-          int32_t call_3(::BareRuby::Proc, int32_t);
-          int32_t block_4(::BareRuby::aot::Environment_1*, int32_t);
-          int32_t block_5(int32_t);
-          int32_t call_2(::BareRuby::Proc self_7, int32_t forwarded_8) {
-            return ::BareRuby::aot::block_4(static_cast<::BareRuby::aot::Environment_1*>(self_7.environment), forwarded_8);
-          }
-          int32_t call_3(::BareRuby::Proc self_9, int32_t forwarded_10) {
-            return ::BareRuby::aot::block_5(forwarded_10);
-          }
-          int32_t block_4(::BareRuby::aot::Environment_1* environment_11, int32_t x_12) {
-            int32_t arg_13{};
-            int32_t arg_14{};
-            environment_11->t_6 = (arg_13 = environment_11->t_6, arg_14 = x_12, \
-          ::BareRuby::Integer::plus(arg_13, arg_14));
-            return environment_11->t_6;
-          }
-          int32_t block_5(int32_t x_15) {
-            return ::BareRuby::Integer::plus(x_15, 1);
-          }
-          }
-
-          int main() {
-            ::BareRuby::aot::Object main_object{};
-            {
-              ::BareRuby::aot::Object* self_16{&main_object};
-              ::BareRuby::Proc f_17{};
-              ::BareRuby::Proc g_18{};
-              ::BareRuby::Proc arg_20{};
-              int32_t arg_21{};
-              ::BareRuby::aot::Environment_1 region_19{};
-              region_19 = ::BareRuby::aot::Environment_1{};
-              region_19.t_6 = 1;
-              f_17 = ::BareRuby::Proc{1, &region_19};
-              g_18 = ::BareRuby::Proc{2, nullptr};
-              ::BareRuby::aot::call_2(f_17, 2);
-              ::BareRuby::Kernel::show(::BareRuby::aot::call_2(f_17, 3));
-              ::BareRuby::Kernel::show(region_19.t_6);
-              ::BareRuby::Kernel::show((arg_20 = g_18, arg_21 = ::BareRuby::aot::call_2(f_17, 4), \
-          ::BareRuby::aot::call_3(arg_20, arg_21)));
-            }
-          }
-        CPP
-
-        it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+        it { is_expected.to eq(expected_source) }
         it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("6\n6\n11\n") }
       end
 
