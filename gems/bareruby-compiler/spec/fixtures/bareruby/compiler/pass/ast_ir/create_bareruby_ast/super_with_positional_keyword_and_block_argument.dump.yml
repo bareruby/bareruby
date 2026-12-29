@@ -1,0 +1,21 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: super, line: 1, fields: {forwarding: false}}
+      arguments:
+      - node: {kind: argument, line: 1}
+        value:
+        - node: {kind: integer, line: 1, fields: {value: 1}}
+      - node: {kind: argument, line: 1, fields: {name: a}}
+        value:
+        - node: {kind: integer, line: 1, fields: {value: 2}}
+      block:
+      - node: {kind: block_argument, line: 1}
+        expression:
+        - node: {kind: symbol, line: 1, fields: {value: x}}

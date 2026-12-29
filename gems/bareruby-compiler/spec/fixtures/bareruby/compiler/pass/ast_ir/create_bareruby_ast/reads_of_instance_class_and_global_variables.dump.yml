@@ -1,0 +1,12 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: instance_variable_read, line: 1, fields: {name: "@a"}}
+    - node: {kind: class_variable_read, line: 2, fields: {name: "@@b"}}
+    - node: {kind: global_variable_read, line: 3, fields: {name: "$c"}}

@@ -1,0 +1,21 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: begin, line: 1}
+      statements:
+      - node: {kind: integer, line: 1, fields: {value: 1}}
+      rescue_clauses:
+      - node: {kind: rescue, line: 1}
+        statements:
+        - node: {kind: integer, line: 1, fields: {value: 2}}
+      else_clause: []
+      ensure_clause:
+      - node: {kind: ensure, line: 1}
+        statements:
+        - node: {kind: integer, line: 1, fields: {value: 3}}

@@ -1,0 +1,26 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: method_definition, id: 1, line: 1, fields: {name: m, kind: def, forwarding: false, return_variable: {ref: 2}}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        - node: {kind: variable_definition, id: 2}
+        body:
+        - node: {kind: call, line: 2, fields: {name: "n", safe_navigation: false, forwarding: false, attribute_write: false}}
+          block:
+          - node: {kind: block, id: 3, line: 2, fields: {trailing_comma: false, return_variable: {ref: 4}}}
+            body:
+            - node: {kind: scope, line: 2}
+              variables:
+              - node: {kind: variable_definition, id: 4}
+              body:
+              - node: {kind: break, line: 3, fields: {target: {ref: 3}}}
+              - node: {kind: return, line: 4, fields: {target: {ref: 1}}}

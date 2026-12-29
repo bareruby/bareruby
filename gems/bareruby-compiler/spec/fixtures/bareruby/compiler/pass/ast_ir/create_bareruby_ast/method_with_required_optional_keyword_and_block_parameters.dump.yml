@@ -1,0 +1,36 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: method_definition, line: 1, fields: {name: m, kind: def, forwarding: false, return_variable: {ref: 7}}}
+      positional_parameters:
+      - node: {kind: parameter, line: 1, fields: {variable: {ref: 1}}}
+      - node: {kind: parameter, line: 1, fields: {variable: {ref: 2}}}
+        value:
+        - node: {kind: constant_read, line: 1, fields: {name: C, qualified: false}}
+      - node: {kind: parameter, line: 1, fields: {variable: {ref: 3}}}
+      keyword_parameters:
+      - node: {kind: parameter, line: 1, fields: {variable: {ref: 4}}}
+      - node: {kind: parameter, line: 1, fields: {variable: {ref: 5}}}
+        value:
+        - node: {kind: integer, line: 1, fields: {value: 2}}
+      block_parameter:
+      - node: {kind: parameter, line: 1, fields: {variable: {ref: 6}}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        - node: {kind: variable_definition, id: 1, fields: {name: a}}
+        - node: {kind: variable_definition, id: 2, fields: {name: b}}
+        - node: {kind: variable_definition, id: 3, fields: {name: c}}
+        - node: {kind: variable_definition, id: 4, fields: {name: d}}
+        - node: {kind: variable_definition, id: 5, fields: {name: e}}
+        - node: {kind: variable_definition, id: 6, fields: {name: f}}
+        - node: {kind: variable_definition, id: 7}
+        body:
+        - node: {kind: local_variable_read, line: 2, fields: {variable: {ref: 1}}}

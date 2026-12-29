@@ -1,0 +1,26 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: and_write, line: 1}
+      target:
+      - node: {kind: constant_target, line: 1, fields: {name: A, qualified: false}}
+      value:
+      - node: {kind: integer, line: 1, fields: {value: 1}}
+    - node: {kind: and_write, line: 2}
+      target:
+      - node: {kind: constant_target, line: 2, fields: {name: B, qualified: true}}
+        receiver:
+        - node: {kind: constant_read, line: 2, fields: {name: A, qualified: false}}
+      value:
+      - node: {kind: integer, line: 2, fields: {value: 1}}
+    - node: {kind: and_write, line: 3}
+      target:
+      - node: {kind: constant_target, line: 3, fields: {name: C, qualified: true}}
+      value:
+      - node: {kind: integer, line: 3, fields: {value: 1}}

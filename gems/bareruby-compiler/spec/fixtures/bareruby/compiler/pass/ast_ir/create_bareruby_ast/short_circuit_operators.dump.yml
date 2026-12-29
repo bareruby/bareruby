@@ -1,0 +1,18 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: or, line: 1}
+      left:
+      - node: {kind: and, line: 1}
+        left:
+        - node: {kind: constant_read, line: 1, fields: {name: A, qualified: false}}
+        right:
+        - node: {kind: constant_read, line: 1, fields: {name: B, qualified: false}}
+      right:
+      - node: {kind: constant_read, line: 1, fields: {name: C, qualified: false}}

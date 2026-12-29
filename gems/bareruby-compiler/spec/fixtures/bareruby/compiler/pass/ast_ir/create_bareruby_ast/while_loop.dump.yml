@@ -1,0 +1,14 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: while, line: 1, fields: {begin_modifier: false}}
+      predicate:
+      - node: {kind: constant_read, line: 1, fields: {name: A, qualified: false}}
+      statements:
+      - node: {kind: integer, line: 2, fields: {value: 1}}
