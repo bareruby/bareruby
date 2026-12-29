@@ -90,7 +90,8 @@ module BareRuby
               @escapes = {}.compare_by_identity
               @escaped_stores = {}.compare_by_identity
               @used = {}.compare_by_identity
-              @called = false
+              @closure_results_included = false
+              @additions = 0
               RunningVariables.new(root).add
               EnvironmentBuilder.new(root).build
               @keepers = LoopKeepers.new
@@ -260,37 +261,58 @@ module BareRuby
               [method.positional_parameters, method.keyword_parameters].flat_map { it.map(&:variable) }
             end
 
-            # The first search follows a block or a lambda only where it goes itself. The second one also follows it to
-            # the values of its calls.
             def find_flows
-              repeat_flows
-              @closure_flows = [@reaching, @stored, @earlier_stores].map { |table| table.transform_values(&:dup) }
-              @called = true
-              repeat_flows
+              find_flows_without_closure_results
+              find_flows_with_closure_results
               find_used_results
+            end
+
+            # Follows a block or a lambda only where it goes itself.
+            def find_flows_without_closure_results = repeat_flows
+
+            # Also follows a block or a lambda to the values of its calls.
+            def find_flows_with_closure_results
+              @closure_flows = [@reaching, @stored, @earlier_stores].map { |table| table.transform_values(&:dup) }
+              @closure_results_included = true
+              repeat_flows
             end
 
             # An object stored in a container is read wherever the container is read, so a value also flows to every
             # source that the container can come from. The search repeats until no source reaches more.
             def repeat_flows
               loop do
-                size = flows_size
+                additions = @additions
                 @earlier_containers.clear
                 @sources.each { find_flow(it) }
-                @calls.each { @permanent[it] = true if gives_permanent?(it) }
+                @calls.each { add_key(@permanent, it) if gives_permanent?(it) }
                 find_earlier_stores
                 find_raises_again
                 find_permanent_exceptions
-                break if flows_size == size
+                break if @additions == additions
               end
             end
 
             def find_flow(source)
-              _, reached, containers, @raised[source] = flow([source], [])
+              _, reached, containers, raised = flow([source], [])
+              replace_objects(@raised, source, raised)
               @source_flows[source] = [reached, containers]
-              @stored[source] = kept_outside(definition(source), reached, containers)
+              replace_objects(@stored, source, kept_outside(definition(source), reached, containers))
               carriers = reached.keys + earlier_flow(source).keys
-              carriers.each { (@reaching[it] ||= {}.compare_by_identity)[source] = true }
+              carriers.each { add_key(@reaching[it] ||= {}.compare_by_identity, source) }
+            end
+
+            # A search ends when a round adds nothing to its tables, so the methods that write to the tables count what
+            # they add.
+            def add_key(table, key)
+              return if table.key?(key)
+
+              table[key] = true
+              @additions += 1
+            end
+
+            def replace_objects(table, source, stores)
+              @additions += 1 if objects_size(stores) > objects_size(table.fetch(source, {}))
+              table[source] = stores
             end
 
             # Where the object of the source goes from what kept it before the source gave it.
@@ -356,7 +378,8 @@ module BareRuby
             end
 
             def add_stores(table, node, stores)
-              (table[node] ||= {}).merge!(stores.to_h { [it, true] })
+              added = (table[node] ||= {})
+              stores.each { add_key(added, it) }
             end
 
             def stores_of(source, method)
@@ -389,17 +412,22 @@ module BareRuby
             # What kept the created object before a method gave it.
             def keeping_container(keeper, created) = container(keeper, @references.referred_objects(created))
 
-            def escapes_size = tables_size(@escapes) + stores_size(@escaped_stores)
-
-            def tables_size(*tables) = tables.sum { |table| table.each_value.sum(&:size) }
-
-            def stores_size(table) = table.each_value.sum { objects_size(it) }
-
-            def objects_size(stores) = stores.each_value.sum { it.size + 1 }
+            # Not a sum of each_value, which makes an Enumerator for every value that the searches write.
+            def objects_size(stores)
+              size = stores.size
+              stores.each_value { size += it.size }
+              size
+            end
 
             # The stores of a value are what keeps the value, each with the objects that take the value there.
             def add_objects(stores, added)
               added.each { |keeper, objects| stores[keeper] = stores.fetch(keeper, []) | objects }
+            end
+
+            def add_kept_objects(stores, added)
+              size = objects_size(stores)
+              add_objects(stores, added)
+              @additions += 1 if objects_size(stores) > size
             end
 
             # What keeps a value of the definition after a run of it. Whatever can call a block or a lambda refers to
@@ -415,8 +443,9 @@ module BareRuby
             end
 
             def add_escapes(definition, escapes, stores)
-              (@escapes[definition] ||= {}.compare_by_identity).merge!(escapes.to_h { [it, true] })
-              add_objects(@escaped_stores[definition] ||= {}.compare_by_identity, stores)
+              escaped = (@escapes[definition] ||= {}.compare_by_identity)
+              escapes.each { add_key(escaped, it) }
+              add_kept_objects(@escaped_stores[definition] ||= {}.compare_by_identity, stores)
             end
 
             def outside?(keeper, definition)
@@ -439,11 +468,6 @@ module BareRuby
               positions.any? || stored.any? || reached.each_key.any? { @used.key?(it) }
             end
 
-            def flows_size
-              tables = [@reaching, @raised, @earlier_stores, @thrown_stores]
-              [@permanent, @raising_again].sum(&:size) + tables_size(*tables) + stores_size(@stored) + escapes_size
-            end
-
             def gives_permanent?(call)
               methods_called(call).any? { permanent_reaches?(result(it)) }
             end
@@ -457,7 +481,7 @@ module BareRuby
                 next unless raises_again?(node)
 
                 definition = definition(node)
-                @raising_again[definition] = true if definition
+                add_key(@raising_again, definition) if definition
                 keep_stored_objects(throw_from(node, nil).first)
               end
             end
@@ -491,7 +515,7 @@ module BareRuby
             end
 
             def keep_stored_objects(clauses)
-              clauses.filter_map(&:variable).each { @permanent[it] = true }
+              clauses.filter_map(&:variable).each { add_key(@permanent, it) }
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop follows the values until they reach no new node
@@ -686,11 +710,11 @@ module BareRuby
               tables = [@reaching, @stored, @earlier_stores, @earlier_containers]
               @reaching, @stored, @earlier_stores = @closure_flows
               @earlier_containers = {}.compare_by_identity
-              @called = false
+              @closure_results_included = false
               flow([literal], [], [], clause)
             ensure
               @reaching, @stored, @earlier_stores, @earlier_containers = tables
-              @called = true
+              @closure_results_included = true
             end
 
             def fail_export(clause, line)
@@ -798,7 +822,7 @@ module BareRuby
 
             # The value of a call of a closure can be anything that the closure captures.
             def results(variable)
-              return [] unless @called
+              return [] unless @closure_results_included
 
               @results.fetch(variable, []).select do |call|
                 methods_called(call).any? { ObjectReferences.reference?(it.return_variable.type) }
@@ -1274,26 +1298,21 @@ module BareRuby
             def take_created_region(region, stored)
               method = @takers.fetch(region)
               take_region(method, region)
-              add_objects(@kept[region], stored)
-              @kept[region][method] = []
+              add_kept_objects(@kept[region], stored)
+              add_kept_objects(@kept[region], { method => [] })
             end
 
             # A region that a method takes adds a region to every call of the method, and the caller can take that one
             # from its own caller. The search repeats until no method takes or moves more.
             def find_passed_regions
               loop do
-                size = regions_size
+                additions = @additions
                 @calls.each do |call|
                   each_region(call) { |parameter| keep_region(call, parameter) }
                   keep_received_region(call)
                 end
-                break if regions_size == size
+                break if @additions == additions
               end
-            end
-
-            def regions_size
-              @taken.each_value.sum { |parameters| parameters.sum { objects_size(@kept.fetch(it)) + 1 } } +
-                @moved.each_value.sum { objects_size(it) + 1 } + escapes_size
             end
 
             def each_region(call, &)
@@ -1382,11 +1401,16 @@ module BareRuby
               reached.key?(result(method)) && (!method.block_literal? || @used.key?(result(method)))
             end
 
-            def moved_keepers(method) = @moved[method] ||= {}.compare_by_identity
+            def moved_keepers(method)
+              @moved.fetch(method) do
+                @additions += 1
+                @moved[method] = {}.compare_by_identity
+              end
+            end
 
             def keep(keepers, method, reached, stored, raised)
-              [kept_outside(method, reached, stored), raised].each { add_objects(keepers, it) }
-              keepers[method] = [] if returned?(method, reached)
+              [kept_outside(method, reached, stored), raised].each { add_kept_objects(keepers, it) }
+              add_kept_objects(keepers, { method => [] }) if returned?(method, reached)
             end
 
             def receives?(call) = methods_called(call).any? { @moved.key?(it) }
@@ -1477,6 +1501,7 @@ module BareRuby
 
               taken << region
               @kept[region] = {}.compare_by_identity
+              @additions += 1
             end
 
             # Every call of new puts its own object in the region it takes for it, so what initialize creates needs
