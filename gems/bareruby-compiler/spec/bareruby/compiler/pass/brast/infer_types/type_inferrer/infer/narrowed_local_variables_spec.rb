@@ -1,0 +1,173 @@
+# frozen_string_literal: true
+
+require "tmpdir"
+require_relative "../../../../../../../support/brast_tree"
+
+RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
+  include BrastTree
+
+  describe "#infer" do
+    subject(:tree) { bareruby_ast.to_tree }
+
+    around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
+
+    before { File.write("main.rb", "#{core_text}#{program_text}") }
+    before { described_class.new(root, definitions).infer }
+
+    let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
+    let(:bareruby_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
+    let(:root) { bareruby_ast.root }
+    let(:definitions) { BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector.new(root).collect }
+
+    let(:core_text) { <<~RUBY }
+      class BasicObject
+        def ! = self ? false : true
+      end
+      module Kernel
+        def nil? = false
+      end
+      class Object < BasicObject
+        include Kernel
+      end
+      class NilClass
+        def nil? = true
+      end
+      class Bool
+      end
+      class Integer
+        Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+      end
+      class Proc
+        def call = Primitive.proc_call
+      end
+    RUBY
+    let(:program) { children(tree, :programs).fetch(0) }
+    let(:scope) { children(program, :scope).fetch(0) }
+    let(:variable_types) { children(scope, :variables).to_h { [it[:fields][:name], it[:fields][:type]] } }
+
+    context "with an if whose condition reads a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        if a
+          b = a
+        else
+          c = a
+        end
+        d = a
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+      it { expect(variable_types[:c]).to eq(:nil) }
+      it { expect(variable_types[:d]).to eq(:Int32?) }
+    end
+
+    context "with an unless whose condition reads a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        unless a
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:nil) }
+      it { expect(variable_types[:c]).to eq(:Int32) }
+    end
+
+    context "with a conditional operator whose condition reads a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        b = a ? a : 0
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with a method that returns unless its parameter that may be nil is truthy" do
+      let(:program_text) { <<~RUBY }
+        def value(a)
+          return 0 unless a
+          a
+        end
+        t = true
+        b = value(t ? 1 : nil)
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with an if whose condition ends with a read of a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        if (1; a)
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+      it { expect(variable_types[:c]).to eq(:nil) }
+    end
+
+    context "with an if whose condition reads a variable that may be true, false or nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? true : nil)
+        if a
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Bool) }
+      it { expect(variable_types[:c]).to eq(:Bool?) }
+    end
+
+    context "with an if whose condition reads a variable that is never nil" do
+      let(:program_text) { <<~RUBY }
+        a = 1
+        if a
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+      it { expect(variable_types[:c]).to eq(:Int32) }
+    end
+
+    context "with an if whose condition reads a variable that a lambda assigns nil to" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        clear = -> { a = nil }
+        if a
+          clear.call
+          b = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+
+    context "with a call on a variable that may be nil in the truthy side of an if that reads it" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        b = a + 1 if a
+      RUBY
+
+      let(:addition) { nodes_of_kind(scope, :call).find { it[:fields][:name] == :+ } }
+
+      it { expect(addition[:fields][:nil_failure_class]).to be_nil }
+    end
+  end
+end

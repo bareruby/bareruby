@@ -893,18 +893,19 @@ module BareRuby
               block_given? ? yield : infer_statements(terminal)
             end
 
-            # A condition gives its type, whether it can be truthy and whether it can be falsy. Its type alone does not
-            # tell the last two: a.nil? is a Bool also where a is always nil.
+            # A condition gives its type, whether it can be truthy, whether it can be falsy, the types of the local
+            # variables after it was truthy and their types after it was falsy. Its type alone does not tell the
+            # others: a.nil? is a Bool also where a is always nil.
             def infer_condition(terminal)
-              sides = nil
+              result = nil
               type = infer_statements(terminal) do |last|
-                last_type, *sides = infer_condition_node(last)
-                last_type
+                result = infer_condition_node(last)
+                result.first
               end
               # The last statement decides nothing for a condition that does not reach it, and a condition whose type is
               # still unknown keeps both sides until a later round knows the type.
-              sides = reachable_sides(type, terminal.last) unless sides && type
-              [type, *sides]
+              result ||= [type, *reachable_sides(type, terminal.last), @current_types, @current_types]
+              type ? [type, *result.drop(1)] : [nil, true, true, *result.last(2)]
             end
 
             def infer_condition_node(node)
@@ -914,14 +915,28 @@ module BareRuby
               in AST::CallNode then infer_condition_call(node)
               else
                 type = infer_node(node)
-                [type, *reachable_sides(type, node)]
+                variable = node.variable if node.is_a?(AST::LocalVariableReadNode)
+                [type, *reachable_sides(type, node), *narrowed_tables(variable, type)]
               end
+            end
+
+            # A variable of a type T? holds a value where it was truthy and nil where it was falsy. A Bool? that was
+            # falsy stays a Bool?, since it holds false or nil there.
+            def narrowed_tables(variable, type)
+              return [@current_types, @current_types] unless variable && type && AST::TypeName.nilable?(type)
+
+              true_table = @current_types.dup
+              true_table[variable] = non_nil_type(type)
+              false_table = @current_types.dup
+              false_table[variable] = :nil unless type == :Bool?
+              [true_table, false_table]
             end
 
             def infer_if(node)
               entry = @current_types.dup
-              _, node.statements.reachable, node.subsequent.reachable = infer_condition(node.predicate)
-              branches = [[node.statements, @current_types], [node.subsequent, @current_types]]
+              _, node.statements.reachable, node.subsequent.reachable, true_table, false_table =
+                infer_condition(node.predicate)
+              branches = [[node.statements, true_table], [node.subsequent, false_table]]
               @current_types = entry
               infer_branches(branches)
             end
@@ -941,10 +956,10 @@ module BareRuby
               truthy, falsy = reachable_sides(node.type, nil)
               if and_node
                 [node.type, truthy && left_truthy && right_truthy,
-                 falsy && (left_falsy || (left_truthy && right_falsy))]
+                 falsy && (left_falsy || (left_truthy && right_falsy)), @current_types, @current_types]
               else
                 [node.type, truthy && (left_truthy || (left_falsy && right_truthy)),
-                 falsy && left_falsy && right_falsy]
+                 falsy && left_falsy && right_falsy, @current_types, @current_types]
               end
             end
 
@@ -1146,21 +1161,24 @@ module BareRuby
               plain = receiver && call.arguments.empty? && call.block.empty? && !call.safe_navigation
               unless plain
                 type = call.type = infer_call(call)
-                return [type, *reachable_sides(type, nil)]
+                return [type, *reachable_sides(type, nil), @current_types, @current_types]
               end
 
               receiver_type, receiver_truthy, receiver_falsy = infer_condition_node(receiver)
               type = call.type = infer_call_on(call, receiver_type)
               truthy, falsy = reachable_sides(type, nil)
+              undecided = [type, truthy, falsy, @current_types, @current_types]
               callees = [call.callee, *(call.nil_callee if receiver_type && AST::TypeName.nilable?(receiver_type))]
               accepted = call.failure_class.nil? && call.nil_failure_class.nil? && callees.all? { it&.kind == :def }
-              return [type, truthy, falsy] unless accepted
-              return [type, truthy && receiver_falsy, falsy && receiver_truthy] if callees.all? { negating_body?(it) }
+              return undecided unless accepted
+              if callees.all? { negating_body?(it) }
+                return [type, truthy && receiver_falsy, falsy && receiver_truthy, @current_types, @current_types]
+              end
 
               values = callees.map { constant_body(it) }
-              return [type, truthy, falsy] if values.any?(&:nil?)
+              return undecided if values.any?(&:nil?)
 
-              [type, truthy && values.include?(true), falsy && values.include?(false)]
+              [type, truthy && values.include?(true), falsy && values.include?(false), @current_types, @current_types]
             end
 
             def constant_body(method_definition)

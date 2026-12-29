@@ -339,11 +339,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             ::BareRuby::aot::Reading_1* reading_16{};
             int32_t arg_19{};
             std::size_t choice_20{};
-            ::BareRuby::aot::Reading_1* arg_21{};
+            ::BareRuby::Nilable<int32_t> arg_21{};
             ::BareRuby::Nilable<int32_t> arg_22{};
             ::BareRuby::Nilable<int32_t> arg_23{};
-            ::BareRuby::aot::Reading_1* arg_24{};
-            ::BareRuby::Nilable<int32_t> arg_25{};
             ::BareRuby::aot::Reading_1 region_17{};
             ::BareRuby::aot::Reading_1 region_18{};
             i_14 = 0;
@@ -354,10 +352,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
               reading_16 = ::BareRuby::aot::new_2(::BareRuby::moving::chosen({&region_17, &region_18}, choice_20), \
         arg_19);
               if (max_15 != nullptr) {
-                if ((arg_22 = (arg_21 = max_15, (arg_21 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::value_3(arg_21)), arg_23 = ::BareRuby::aot::value_3(reading_16), (arg_22.present ? \
-        static_cast<void>(0) : std::terminate()), (arg_23.present ? ::BareRuby::Integer::less(arg_22.value, \
-        arg_23.value) : (std::terminate(), bool{})))) {
+                if ((arg_21 = ::BareRuby::aot::value_3(max_15), arg_22 = ::BareRuby::aot::value_3(reading_16), \
+        (arg_21.present ? static_cast<void>(0) : std::terminate()), (arg_22.present ? \
+        ::BareRuby::Integer::less(arg_21.value, arg_22.value) : (std::terminate(), bool{})))) {
                   max_15 = reading_16;
                 }
               } else {
@@ -366,9 +363,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
               i_14 = ::BareRuby::Integer::plus(i_14, 1);
             }
             if (max_15 != nullptr) {
-              (arg_25 = (arg_24 = max_15, (arg_24 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::value_3(arg_24)), (arg_25.present ? static_cast<void>(::BareRuby::Object::show(arg_25.value)) \
-        : std::terminate()));
+              (arg_23 = ::BareRuby::aot::value_3(max_15), (arg_23.present ? \
+        static_cast<void>(::BareRuby::Object::show(arg_23.value)) : std::terminate()));
             }
           }
         }
@@ -544,12 +540,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             ::BareRuby::aot::Sensor_1* sensor_50{};
             ::BareRuby::aot::Reading_2* first_51{};
             ::BareRuby::aot::Reading_2* last_52{};
-            ::BareRuby::aot::Reading_2* arg_64{};
-            ::BareRuby::aot::Unit_3* arg_65{};
-            ::BareRuby::Nilable<int32_t> arg_66{};
-            ::BareRuby::aot::Reading_2* arg_67{};
-            ::BareRuby::aot::Unit_3* arg_68{};
-            ::BareRuby::Nilable<int32_t> arg_69{};
+            ::BareRuby::aot::Unit_3* arg_64{};
+            ::BareRuby::Nilable<int32_t> arg_65{};
+            ::BareRuby::aot::Unit_3* arg_66{};
+            ::BareRuby::Nilable<int32_t> arg_67{};
             ::BareRuby::aot::Sensor_1 region_53{};
             ::BareRuby::aot::Reading_2 region_54{};
             ::BareRuby::aot::Reading_2 region_55{};
@@ -567,16 +561,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             first_51 = ::BareRuby::aot::first_12(sensor_50);
             last_52 = ::BareRuby::aot::last_13(sensor_50);
             if (first_51 != nullptr) {
-              (arg_66 = (arg_65 = (arg_64 = first_51, (arg_64 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::unit_10(arg_64)), (arg_65 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::scale_8(arg_65)), (arg_66.present ? static_cast<void>(::BareRuby::Object::show(arg_66.value)) \
-        : std::terminate()));
+              (arg_65 = (arg_64 = ::BareRuby::aot::unit_10(first_51), (arg_64 != nullptr ? static_cast<void>(0) : \
+        std::terminate()), ::BareRuby::aot::scale_8(arg_64)), (arg_65.present ? \
+        static_cast<void>(::BareRuby::Object::show(arg_65.value)) : std::terminate()));
             }
             if (last_52 != nullptr) {
-              (arg_69 = (arg_68 = (arg_67 = last_52, (arg_67 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::unit_10(arg_67)), (arg_68 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::scale_8(arg_68)), (arg_69.present ? static_cast<void>(::BareRuby::Object::show(arg_69.value)) \
-        : std::terminate()));
+              (arg_67 = (arg_66 = ::BareRuby::aot::unit_10(last_52), (arg_66 != nullptr ? static_cast<void>(0) : \
+        std::terminate()), ::BareRuby::aot::scale_8(arg_66)), (arg_67.present ? \
+        static_cast<void>(::BareRuby::Object::show(arg_67.value)) : std::terminate()));
             }
           }
         }
@@ -779,13 +771,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             ::BareRuby::aot::Item_2* arg_71{};
             ::BareRuby::Array<::BareRuby::aot::Item_2*>* arg_72{};
             ::BareRuby::aot::Item_2* arg_73{};
-            ::BareRuby::aot::Box_3* arg_74{};
-            ::BareRuby::aot::Item_2* arg_75{};
+            ::BareRuby::Nilable<int32_t> arg_74{};
+            ::BareRuby::Nilable<int32_t> arg_75{};
             ::BareRuby::Nilable<int32_t> arg_76{};
-            ::BareRuby::aot::Item_2* arg_77{};
-            ::BareRuby::Nilable<int32_t> arg_78{};
-            ::BareRuby::aot::Item_2* arg_79{};
-            ::BareRuby::Nilable<int32_t> arg_80{};
             ::BareRuby::aot::Shelf_1 region_60{};
             ::BareRuby::ArrayRegion<::BareRuby::aot::Item_2*, 2> region_61{};
             ::BareRuby::aot::Item_2 region_62{};
@@ -827,25 +815,21 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             }
             box_56 = ::BareRuby::aot::box_15(shelf_52);
             if (box_56 != nullptr) {
-              kept_57 = (arg_74 = box_56, (arg_74 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::item_13(arg_74));
+              kept_57 = ::BareRuby::aot::item_13(box_56);
             }
             if (kept_57 != nullptr) {
-              (arg_76 = (arg_75 = kept_57, (arg_75 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::number_11(arg_75)), (arg_76.present ? \
-        static_cast<void>(::BareRuby::Object::show(arg_76.value)) : std::terminate()));
+              (arg_74 = ::BareRuby::aot::number_11(kept_57), (arg_74.present ? \
+        static_cast<void>(::BareRuby::Object::show(arg_74.value)) : std::terminate()));
             }
             first_58 = ::BareRuby::aot::aref_9(items_53, 0);
             if (first_58 != nullptr) {
-              (arg_78 = (arg_77 = first_58, (arg_77 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::number_11(arg_77)), (arg_78.present ? \
-        static_cast<void>(::BareRuby::Object::show(arg_78.value)) : std::terminate()));
+              (arg_75 = ::BareRuby::aot::number_11(first_58), (arg_75.present ? \
+        static_cast<void>(::BareRuby::Object::show(arg_75.value)) : std::terminate()));
             }
             best_59 = ::BareRuby::aot::best_17();
             if (best_59 != nullptr) {
-              (arg_80 = (arg_79 = best_59, (arg_79 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::number_11(arg_79)), (arg_80.present ? \
-        static_cast<void>(::BareRuby::Object::show(arg_80.value)) : std::terminate()));
+              (arg_76 = ::BareRuby::aot::number_11(best_59), (arg_76.present ? \
+        static_cast<void>(::BareRuby::Object::show(arg_76.value)) : std::terminate()));
             }
           }
         }
@@ -1822,23 +1806,20 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             ::BareRuby::Array<int32_t>* others_72{};
             ::BareRuby::aot::Range_2* last_73{};
             ::BareRuby::Array<::BareRuby::aot::Pair_1*>* received_79{};
-            ::BareRuby::aot::Pair_1* arg_81{};
-            ::BareRuby::Array<int32_t>* arg_82{};
-            ::BareRuby::Nilable<int32_t> arg_83{};
-            ::BareRuby::Array<int32_t>* arg_84{};
-            ::BareRuby::Nilable<int32_t> arg_85{};
-            ::BareRuby::aot::Pair_1* arg_86{};
+            ::BareRuby::Array<int32_t>* arg_81{};
+            ::BareRuby::Nilable<int32_t> arg_82{};
+            ::BareRuby::Array<int32_t>* arg_83{};
+            ::BareRuby::Nilable<int32_t> arg_84{};
+            ::BareRuby::aot::Range_2* arg_85{};
+            int32_t arg_86{};
             ::BareRuby::aot::Range_2* arg_87{};
             int32_t arg_88{};
-            ::BareRuby::aot::Range_2* arg_89{};
-            int32_t arg_90{};
-            ::BareRuby::aot::Pair_1* arg_91{};
-            ::BareRuby::Array<int32_t>* arg_92{};
-            ::BareRuby::Nilable<int32_t> arg_93{};
-            ::BareRuby::Array<int32_t>* arg_94{};
-            ::BareRuby::Nilable<int32_t> arg_95{};
-            int32_t arg_96{};
-            int32_t arg_97{};
+            ::BareRuby::Array<int32_t>* arg_89{};
+            ::BareRuby::Nilable<int32_t> arg_90{};
+            ::BareRuby::Array<int32_t>* arg_91{};
+            ::BareRuby::Nilable<int32_t> arg_92{};
+            int32_t arg_93{};
+            int32_t arg_94{};
             ::BareRuby::ArrayRegion<::BareRuby::aot::Pair_1*, 2> region_74{};
             ::BareRuby::aot::Pair_1 region_75{};
             ::BareRuby::ArrayRegion<int32_t, 2> region_76{};
@@ -1851,32 +1832,29 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             first_68 = ::BareRuby::aot::aref_5(all_67, 0);
             second_69 = ::BareRuby::aot::aref_5(all_67, 1);
             if (first_68 != nullptr) {
-              numbers_70 = (arg_81 = first_68, (arg_81 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::numbers_9(arg_81));
-              ::BareRuby::Object::show((arg_83 = (arg_82 = numbers_70, (arg_82 != nullptr ? static_cast<void>(0) : \
-        std::terminate()), ::BareRuby::aot::aref_6(arg_82, 0)), arg_85 = (arg_84 = numbers_70, (arg_84 != nullptr ? \
-        static_cast<void>(0) : std::terminate()), ::BareRuby::aot::aref_6(arg_84, 1)), (arg_83.present ? \
-        static_cast<void>(0) : std::terminate()), (arg_85.present ? ::BareRuby::Integer::plus(arg_83.value, \
-        arg_85.value) : (std::terminate(), int32_t{}))));
-              ends_71 = (arg_86 = first_68, (arg_86 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::span_10(arg_86));
-              ::BareRuby::Object::show((arg_88 = (arg_87 = ends_71, (arg_87 != nullptr ? static_cast<void>(0) : \
-        std::terminate()), ::BareRuby::aot::begin_7(arg_87)), arg_90 = (arg_89 = ends_71, (arg_89 != nullptr ? \
-        static_cast<void>(0) : std::terminate()), ::BareRuby::aot::end_8(arg_89)), ::BareRuby::Integer::plus(arg_88, \
-        arg_90)));
+              numbers_70 = ::BareRuby::aot::numbers_9(first_68);
+              ::BareRuby::Object::show((arg_82 = (arg_81 = numbers_70, (arg_81 != nullptr ? static_cast<void>(0) : \
+        std::terminate()), ::BareRuby::aot::aref_6(arg_81, 0)), arg_84 = (arg_83 = numbers_70, (arg_83 != nullptr ? \
+        static_cast<void>(0) : std::terminate()), ::BareRuby::aot::aref_6(arg_83, 1)), (arg_82.present ? \
+        static_cast<void>(0) : std::terminate()), (arg_84.present ? ::BareRuby::Integer::plus(arg_82.value, \
+        arg_84.value) : (std::terminate(), int32_t{}))));
+              ends_71 = ::BareRuby::aot::span_10(first_68);
+              ::BareRuby::Object::show((arg_86 = (arg_85 = ends_71, (arg_85 != nullptr ? static_cast<void>(0) : \
+        std::terminate()), ::BareRuby::aot::begin_7(arg_85)), arg_88 = (arg_87 = ends_71, (arg_87 != nullptr ? \
+        static_cast<void>(0) : std::terminate()), ::BareRuby::aot::end_8(arg_87)), ::BareRuby::Integer::plus(arg_86, \
+        arg_88)));
             }
             if (second_69 != nullptr) {
-              others_72 = (arg_91 = second_69, (arg_91 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::numbers_9(arg_91));
-              ::BareRuby::Object::show((arg_93 = (arg_92 = others_72, (arg_92 != nullptr ? static_cast<void>(0) : \
-        std::terminate()), ::BareRuby::aot::aref_6(arg_92, 0)), arg_95 = (arg_94 = others_72, (arg_94 != nullptr ? \
-        static_cast<void>(0) : std::terminate()), ::BareRuby::aot::aref_6(arg_94, 1)), (arg_93.present ? \
-        static_cast<void>(0) : std::terminate()), (arg_95.present ? ::BareRuby::Integer::plus(arg_93.value, \
-        arg_95.value) : (std::terminate(), int32_t{}))));
+              others_72 = ::BareRuby::aot::numbers_9(second_69);
+              ::BareRuby::Object::show((arg_90 = (arg_89 = others_72, (arg_89 != nullptr ? static_cast<void>(0) : \
+        std::terminate()), ::BareRuby::aot::aref_6(arg_89, 0)), arg_92 = (arg_91 = others_72, (arg_91 != nullptr ? \
+        static_cast<void>(0) : std::terminate()), ::BareRuby::aot::aref_6(arg_91, 1)), (arg_90.present ? \
+        static_cast<void>(0) : std::terminate()), (arg_92.present ? ::BareRuby::Integer::plus(arg_90.value, \
+        arg_92.value) : (std::terminate(), int32_t{}))));
             }
             last_73 = ::BareRuby::aot::span_14(self_66, &region_78, 2);
-            ::BareRuby::Object::show((arg_96 = ::BareRuby::aot::begin_7(last_73), arg_97 = \
-        ::BareRuby::aot::end_8(last_73), ::BareRuby::Integer::plus(arg_96, arg_97)));
+            ::BareRuby::Object::show((arg_93 = ::BareRuby::aot::begin_7(last_73), arg_94 = \
+        ::BareRuby::aot::end_8(last_73), ::BareRuby::Integer::plus(arg_93, arg_94)));
           }
         }
       CPP
@@ -2774,40 +2752,31 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           ::BareRuby::aot::KeepError_1 region_37{};
           ::BareRuby::aot::NoMethodError_2 region_38{};
           ::BareRuby::aot::NoMethodError_2 region_39{};
-          ::BareRuby::aot::NoMethodError_2 region_40{};
-          ::BareRuby::aot::NoMethodError_2 region_41{};
-          ::BareRuby::aot::KeepError_1 region_42{};
-          ::BareRuby::aot::NoMethodError_2 region_43{};
+          ::BareRuby::aot::KeepError_1 region_40{};
           try {
             {
-              ::BareRuby::aot::Object* self_44{&main_object};
-              int32_t i_45{};
-              ::BareRuby::aot::KeepError_1* kept_46{};
-              ::BareRuby::aot::NoMethodError_2* failed_47{};
-              std::size_t choice_48{};
-              ::BareRuby::aot::KeepError_1* arg_49{};
-              ::BareRuby::Nilable<int32_t> left_50{};
-              ::BareRuby::aot::NoMethodError_2* arg_51{};
-              ::BareRuby::Nilable<int32_t> left_52{};
-              i_45 = 0;
-              while (::BareRuby::Integer::less(i_45, 3)) {
-                choice_48 = ::BareRuby::moving::unused({{&region_36}, {&region_37}}, {::BareRuby::aot::kept_13});
-                ::BareRuby::aot::handle_10(self_44, ::BareRuby::moving::chosen({&region_36, &region_37}, choice_48));
-                kept_46 = ::BareRuby::aot::kept_13;
-                ::BareRuby::Object::show((kept_46 != nullptr ? ((left_50 = (arg_49 = kept_46, (arg_49 != nullptr ? \
-        static_cast<void>(0) : ::BareRuby::aot::fail_NoMethodError_3(::BareRuby::moving::chosen({&region_38, \
-        &region_39}, ::BareRuby::moving::unused({{&region_38}, {&region_39}}, {::BareRuby::aot::failed_12})))), \
-        ::BareRuby::aot::code_6(arg_49))).present ? left_50.value : 0) : 1));
-                i_45 = ::BareRuby::Integer::plus(i_45, 1);
+              ::BareRuby::aot::Object* self_41{&main_object};
+              int32_t i_42{};
+              ::BareRuby::aot::KeepError_1* kept_43{};
+              ::BareRuby::aot::NoMethodError_2* failed_44{};
+              std::size_t choice_45{};
+              ::BareRuby::Nilable<int32_t> left_46{};
+              ::BareRuby::Nilable<int32_t> left_47{};
+              i_42 = 0;
+              while (::BareRuby::Integer::less(i_42, 3)) {
+                choice_45 = ::BareRuby::moving::unused({{&region_36}, {&region_37}}, {::BareRuby::aot::kept_13});
+                ::BareRuby::aot::handle_10(self_41, ::BareRuby::moving::chosen({&region_36, &region_37}, choice_45));
+                kept_43 = ::BareRuby::aot::kept_13;
+                ::BareRuby::Object::show((kept_43 != nullptr ? ((left_46 = ::BareRuby::aot::code_6(kept_43)).present ? \
+        left_46.value : 0) : 1));
+                i_42 = ::BareRuby::Integer::plus(i_42, 1);
               }
-              ::BareRuby::aot::count_11(self_44, &region_40, true);
-              ::BareRuby::aot::count_11(self_44, &region_41, false);
-              ::BareRuby::aot::handle_10(self_44, &region_42);
-              failed_47 = ::BareRuby::aot::failed_12;
-              if (failed_47 != nullptr) {
-                ::BareRuby::Object::show(((left_52 = (arg_51 = failed_47, (arg_51 != nullptr ? static_cast<void>(0) : \
-        ::BareRuby::aot::fail_NoMethodError_3(&region_43)), ::BareRuby::aot::code_4(arg_51))).present ? left_52.value \
-        : 0));
+              ::BareRuby::aot::count_11(self_41, &region_38, true);
+              ::BareRuby::aot::count_11(self_41, &region_39, false);
+              ::BareRuby::aot::handle_10(self_41, &region_40);
+              failed_44 = ::BareRuby::aot::failed_12;
+              if (failed_44 != nullptr) {
+                ::BareRuby::Object::show(((left_47 = ::BareRuby::aot::code_4(failed_44)).present ? left_47.value : 0));
               }
             }
           } catch (...) {
@@ -3136,40 +3105,34 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           ::BareRuby::aot::Object main_object{};
           ::BareRuby::aot::NoMethodError_1 region_16{};
           ::BareRuby::aot::NoMethodError_1 region_17{};
-          ::BareRuby::aot::NoMethodError_1 region_18{};
-          ::BareRuby::aot::NoMethodError_1 region_19{};
-          ::BareRuby::aot::NoMethodError_1 region_20{};
           try {
             {
-              ::BareRuby::aot::Object* self_21{&main_object};
-              int32_t i_22{};
-              ::BareRuby::Nilable<int32_t> arg_23{};
-              ::BareRuby::aot::NoMethodError_1* arg_27{};
-              ::BareRuby::Nilable<int32_t> left_28{};
+              ::BareRuby::aot::Object* self_18{&main_object};
+              int32_t i_19{};
+              ::BareRuby::Nilable<int32_t> arg_20{};
+              ::BareRuby::Nilable<int32_t> left_24{};
               ::BareRuby::aot::count_6 = ::BareRuby::Nilable<int32_t>{true, 0};
               ::BareRuby::aot::kept_7 = nullptr;
-              i_22 = 0;
-              while (::BareRuby::Integer::less(i_22, 4)) {
+              i_19 = 0;
+              while (::BareRuby::Integer::less(i_19, 4)) {
                 {
-                  const std::size_t top_29 = ::BareRuby::exception_top;
+                  const std::size_t top_25 = ::BareRuby::exception_top;
                   try {
-                    ::BareRuby::Object::show((arg_23 = ::BareRuby::aot::maybe_5(self_21, \
-        ::BareRuby::Integer::same(i_22, 0)), (arg_23.present ? static_cast<void>(0) : \
+                    ::BareRuby::Object::show((arg_20 = ::BareRuby::aot::maybe_5(self_18, \
+        ::BareRuby::Integer::same(i_19, 0)), (arg_20.present ? static_cast<void>(0) : \
         ::BareRuby::aot::fail_NoMethodError_2(::BareRuby::moving::chosen({&region_16, &region_17}, \
         ::BareRuby::moving::unused({{&region_16}, {&region_17}}, {::BareRuby::aot::kept_7})))), \
-        ::BareRuby::Integer::plus(arg_23.value, 1)));
-                  } catch (::BareRuby::aot::NoMethodError_1* exception_24) {
-                    ::BareRuby::Handling handling_25{exception_24};
-                    ::BareRuby::aot::NoMethodError_1* kept_26{};
-                    kept_26 = ::BareRuby::aot::kept_7;
-                    ::BareRuby::Object::show((kept_26 != nullptr ? ((left_28 = (arg_27 = kept_26, (arg_27 != nullptr ? \
-        static_cast<void>(0) : ::BareRuby::aot::fail_NoMethodError_2(::BareRuby::moving::chosen({&region_18, \
-        &region_19, &region_20}, ::BareRuby::moving::unused({{&region_18}, {&region_19}, {&region_20}}, {kept_26, \
-        ::BareRuby::aot::kept_7})))), ::BareRuby::aot::code_3(arg_27))).present ? left_28.value : 0) : 0));
-                    ::BareRuby::exception_top = top_29;
+        ::BareRuby::Integer::plus(arg_20.value, 1)));
+                  } catch (::BareRuby::aot::NoMethodError_1* exception_21) {
+                    ::BareRuby::Handling handling_22{exception_21};
+                    ::BareRuby::aot::NoMethodError_1* kept_23{};
+                    kept_23 = ::BareRuby::aot::kept_7;
+                    ::BareRuby::Object::show((kept_23 != nullptr ? ((left_24 = \
+        ::BareRuby::aot::code_3(kept_23)).present ? left_24.value : 0) : 0));
+                    ::BareRuby::exception_top = top_25;
                   }
                 }
-                i_22 = ::BareRuby::Integer::plus(i_22, 1);
+                i_19 = ::BareRuby::Integer::plus(i_19, 1);
               }
             }
           } catch (...) {

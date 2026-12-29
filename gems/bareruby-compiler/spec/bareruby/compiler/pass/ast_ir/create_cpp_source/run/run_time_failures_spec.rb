@@ -949,18 +949,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           ::BareRuby::aot::Object main_object{};
           ::BareRuby::aot::Pin_1 region_27{};
           ::BareRuby::aot::Pin_1 region_28{};
-          ::BareRuby::aot::Pin_1 region_29{};
           try {
             {
-              ::BareRuby::aot::Object* self_30{&main_object};
-              ::BareRuby::aot::Pin_1* last_31{};
-              ::BareRuby::aot::Pin_1* arg_32{};
-              ::BareRuby::Object::show(::BareRuby::aot::failed_9(self_30, &region_27, false));
-              ::BareRuby::Object::show(::BareRuby::aot::failed_9(self_30, &region_28, false));
-              last_31 = ::BareRuby::aot::last_10;
-              ::BareRuby::Object::show((last_31 != nullptr ? (arg_32 = last_31, (arg_32 != nullptr ? \
-        static_cast<void>(0) : ::BareRuby::aot::fail_NoMethodError_3(&region_29)), \
-        ::BareRuby::aot::number_6(arg_32)) : 0));
+              ::BareRuby::aot::Object* self_29{&main_object};
+              ::BareRuby::aot::Pin_1* last_30{};
+              ::BareRuby::Object::show(::BareRuby::aot::failed_9(self_29, &region_27, false));
+              ::BareRuby::Object::show(::BareRuby::aot::failed_9(self_29, &region_28, false));
+              last_30 = ::BareRuby::aot::last_10;
+              ::BareRuby::Object::show((last_30 != nullptr ? ::BareRuby::aot::number_6(last_30) : 0));
             }
           } catch (...) {
             std::terminate();

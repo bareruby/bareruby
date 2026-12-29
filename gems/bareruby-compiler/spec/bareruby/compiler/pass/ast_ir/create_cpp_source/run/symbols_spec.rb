@@ -276,7 +276,6 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             uint32_t left_36{};
             uint32_t left_37{};
             uint32_t arg_38{};
-            uint32_t arg_39{};
             ::BareRuby::ArrayRegion<uint32_t, 2> region_33{};
             ::BareRuby::Object::show(((left_34 = ::BareRuby::aot::low_8(self_30, true)) != 0 ? left_34 : 3u));
             ::BareRuby::Object::show(((left_35 = ::BareRuby::aot::low_8(self_30, false)) != 0 ? left_35 : 3u));
@@ -291,7 +290,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             last_32 = uint32_t{};
             last_32 = ::BareRuby::aot::low_8(self_30, true);
             if (last_32 != 0) {
-              (arg_39 = last_32, (arg_39 != 0 ? static_cast<void>(::BareRuby::Object::show(arg_39)) : std::terminate()));
+              ::BareRuby::Object::show(last_32);
             }
           }
         }
