@@ -1,0 +1,92 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: class, line: 1}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: Proc, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        body:
+        - node: {kind: method_definition, line: 2, fields: {name: call, kind: def, forwarding: true, return_variable: {ref: 1}}}
+          block_parameter:
+          - node: {kind: parameter, fields: {variable: {ref: 2}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 1}
+            - node: {kind: variable_definition, id: 2}
+            body:
+            - node: {kind: proc_call, line: 2, fields: {forwarding: true}}
+              block:
+              - node: {kind: block_argument, line: 2}
+                expression:
+                - node: {kind: local_variable_read, line: 2, fields: {variable: {ref: 2}}}
+    - node: {kind: class, line: 4}
+      constant_path:
+      - node: {kind: constant_read, line: 4, fields: {name: Integer, qualified: false}}
+      body:
+      - node: {kind: scope, line: 4}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        body:
+        - node: {kind: method_definition, line: 5, fields: {name: give, kind: def, forwarding: false, return_variable: {ref: 4}}}
+          block_parameter:
+          - node: {kind: parameter, fields: {variable: {ref: 5}}}
+          body:
+          - node: {kind: scope, line: 5}
+            variables:
+            - node: {kind: variable_definition, id: 3, fields: {name: self}}
+            - node: {kind: variable_definition, id: 4}
+            - node: {kind: variable_definition, id: 5}
+            body:
+            - node: {kind: yield, line: 5, fields: {block_parameter: {ref: 5}}}
+              arguments:
+              - node: {kind: argument, line: 5}
+                value:
+                - node: {kind: local_variable_read, line: 5, fields: {variable: {ref: 3}}}
+    - node: {kind: call, line: 7, fields: {name: call, safe_navigation: false, forwarding: false, attribute_write: false}}
+      receiver:
+      - node: {kind: call, line: 7, fields: {name: proc, safe_navigation: false, forwarding: false, attribute_write: false}}
+        block:
+        - node: {kind: block_argument, line: 7}
+          expression:
+          - node: {kind: lambda, line: 7, fields: {return_variable: {ref: 6}}}
+            positional_parameters:
+            - node: {kind: parameter, line: 7, fields: {variable: {ref: 7}}}
+            block_parameter:
+            - node: {kind: parameter, line: 7, fields: {variable: {ref: 8}}}
+            body:
+            - node: {kind: scope, line: 7}
+              variables:
+              - node: {kind: variable_definition, id: 6}
+              - node: {kind: variable_definition, id: 7}
+              - node: {kind: variable_definition, id: 8}
+              body:
+              - node: {kind: call, line: 7, fields: {name: give, safe_navigation: false, forwarding: false, attribute_write: false}}
+                receiver:
+                - node: {kind: local_variable_read, line: 7, fields: {variable: {ref: 7}}}
+                block:
+                - node: {kind: block_argument, line: 7}
+                  expression:
+                  - node: {kind: local_variable_read, line: 7, fields: {variable: {ref: 8}}}
+      arguments:
+      - node: {kind: argument, line: 7}
+        value:
+        - node: {kind: integer, line: 7, fields: {value: 3}}
+      block:
+      - node: {kind: block, line: 7, fields: {trailing_comma: false, return_variable: {ref: 9}}}
+        body:
+        - node: {kind: scope, line: 7}
+          variables:
+          - node: {kind: variable_definition, id: 9}
+          body:
+          - node: {kind: integer, line: 7, fields: {value: 4}}

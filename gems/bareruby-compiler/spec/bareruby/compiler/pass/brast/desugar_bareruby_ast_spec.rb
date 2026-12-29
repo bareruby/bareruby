@@ -119,6 +119,42 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
       it { is_expected.to eq(expected_dump) }
     end
+
+    context "with a Symbol passed to a method that yields" do
+      let(:fixture) { "symbol_passed_to_method_that_yields" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
+
+    context "with a Symbol after other statements passed as a block" do
+      let(:fixture) { "symbol_after_other_statements_passed_as_block" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
+
+    context "with a Symbol passed to a method that yields different numbers of values" do
+      let(:fixture) { "symbol_passed_to_method_that_yields_different_numbers_of_values" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
+
+    context "with a Symbol passed to a method that yields a keyword argument" do
+      let(:fixture) { "symbol_passed_to_method_that_yields_keyword" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
+
+    context "with a Symbol passed as a Proc that takes a block" do
+      let(:fixture) { "symbol_passed_as_proc_that_takes_block" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
+
+    context "with a Symbol passed to lambda" do
+      let(:fixture) { "symbol_passed_to_lambda" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
   end
 
   describe "#run read by to_tree" do
