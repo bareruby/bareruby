@@ -120,7 +120,7 @@ module BareRuby
 
             def strings?
               nodes = [AST::StringNode, AST::InterpolatedStringNode]
-              descendants(@root.programs).any? { any_kind?(it, nodes) } || @native_headers.strings?
+              @nodes.any? { any_kind?(it, nodes) } || @native_headers.strings?
             end
 
             def procs? = @literals.any?
@@ -142,7 +142,7 @@ module BareRuby
 
             def symbol_names
               @symbol_names ||= begin
-                symbols = descendants(@root.programs).grep(AST::SymbolNode)
+                symbols = @nodes_by_class[AST::SymbolNode]
                 symbols.to_h { [it.id, it.value.name] }.sort.map(&:last)
               end
             end
@@ -177,13 +177,13 @@ module BareRuby
             def capacities = @capacities ||= pass_capacities(literal_capacities, region_arguments)
 
             def literal_capacities
-              arrays = descendants(@root.programs).grep(AST::ArrayNode).select(&:region)
+              arrays = @nodes_by_class[AST::ArrayNode].select(&:region)
               arrays.to_h { [it.region, chain(it.elements).size] }.compare_by_identity
             end
 
             def region_arguments
               passing = [*CALLS, AST::RaiseExceptionNode, AST::EmbeddedStatementsNode, AST::FailureNode]
-              nodes = [*descendants(@root.programs), *descendants(@root.failures)]
+              nodes = [*@nodes, *@failure_nodes]
               nodes.select { any_kind?(it, passing) }.flat_map { chain(it.region_arguments) }
             end
 
@@ -273,7 +273,7 @@ module BareRuby
             end
 
             def raises?
-              @failures.any? || descendants(@root.programs).any? { raising?(it) }
+              @failures.any? || @nodes.any? { raising?(it) }
             end
 
             # A C++ function raises the exceptions that its native_def names.
@@ -331,7 +331,7 @@ module BareRuby
             end
 
             def function_definitions
-              descendants(@root.programs).select { function?(it) && @reachable_code.method?(it) }
+              @nodes.select { function?(it) && @reachable_code.method?(it) }
             end
 
             def any_kind?(node, classes) = classes.any? { node.is_a?(it) }
@@ -435,7 +435,7 @@ module BareRuby
             end
 
             def raised_classes
-              nodes = [*descendants(@root.programs), *descendants(@root.failures)]
+              nodes = [*@nodes, *@failure_nodes]
               kinds = [AST::RaiseExceptionNode, AST::RescueNode]
               nodes.select { any_kind?(it, kinds) }.filter_map(&:exception_class).uniq
             end
@@ -611,7 +611,7 @@ module BareRuby
 
             # A variable whose type holds no C++ value has no data member.
             def stored_variables
-              nodes = descendants(@root.programs).select { any_kind?(it, INSTANCE_VARIABLES) }
+              nodes = @nodes.select { any_kind?(it, INSTANCE_VARIABLES) }
               nodes.reject { it.type.nil? || valueless?(it.type) }
             end
 
@@ -725,7 +725,7 @@ module BareRuby
             end
 
             def block_functions
-              calls = descendants(@root.programs).select(&:block_call?)
+              calls = @nodes.select(&:block_call?)
               reached = calls.select { @reachable_code.visited?(it) }
               bindings = reached.flat_map { |node| called_literals(node).map { [it, BlockBinding.new(node, it)] } }
               bindings.uniq { |literal, binding| [literal, binding.variant] }
@@ -739,9 +739,8 @@ module BareRuby
             def accepts?(literal, node) = @reachable_code.accepts?(literal, chain(node.arguments).map(&:name))
 
             def add_storages
-              nodes = descendants(@root.programs)
-              nodes.select { any_kind?(it, NAMED_DEFINITIONS) }.each { add_class(it) }
-              nodes.select { any_kind?(it, STORAGE_TARGETS) && defines_storage?(it) }.each { name_storage(it) }
+              @nodes.select { any_kind?(it, NAMED_DEFINITIONS) }.each { add_class(it) }
+              @nodes.select { any_kind?(it, STORAGE_TARGETS) && defines_storage?(it) }.each { name_storage(it) }
             end
 
             def descendants(terminal)
