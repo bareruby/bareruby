@@ -97,7 +97,7 @@ module BareRuby
                   AST::ConstantReadNode.new(span:, name:, qualified: false)
                 in Prism::ConstantPathNode[parent:, name:]
                   constant = AST::ConstantReadNode.new(span:, name:, qualified: true)
-                  statements(parent).each { constant.receiver.insert_before(it) }
+                  statements_or_nil(parent).each { constant.receiver.insert_before(it) }
                   constant
                 in Prism::LocalVariableWriteNode | Prism::InstanceVariableWriteNode | Prism::ClassVariableWriteNode |
                    Prism::GlobalVariableWriteNode | Prism::ConstantWriteNode | Prism::ConstantPathWriteNode
@@ -484,7 +484,10 @@ module BareRuby
               def statements(prism_node)
                 case prism_node
                 in nil then []
-                in Prism::StatementsNode[body:] then body.flat_map { statements(it) }
+                in Prism::StatementsNode[body:]
+                  *leading, last = body
+                  nodes = leading.flat_map { statements(it) }
+                  nodes.empty? ? statements(last) : [*nodes, *statements_or_nil(last)]
                 in Prism::ElseNode | Prism::EnsureNode then statements(prism_node.statements)
                 in Prism::ParenthesesNode[body:] then statements(body)
                 in Prism::BeginNode[statements: begin_statements, rescue_clause: nil, ensure_clause: nil]
@@ -496,6 +499,15 @@ module BareRuby
                   []
                 else [node(prism_node)]
                 end
+              end
+
+              # Not used where an empty chain gives nil. After other statements it leaves the value of the last one, and
+              # as a default value or before a :: it means that the program does not write that part.
+              def statements_or_nil(prism_node)
+                nodes = statements(prism_node)
+                return nodes if prism_node.nil? || nodes.any?
+
+                [AST::NilNode.new(span: span(prism_node.location))]
               end
 
               # Not used for the target of a compound assignment, because desugaring moves that receiver to the value of
@@ -546,7 +558,7 @@ module BareRuby
                 prism_nodes.zip(parameter_nodes.values.flatten) do |prism_node, parameter|
                   next unless prism_node in Prism::OptionalParameterNode | Prism::OptionalKeywordParameterNode
 
-                  statements(prism_node.value).each { parameter.value.insert_before(it) }
+                  statements_or_nil(prism_node.value).each { parameter.value.insert_before(it) }
                 end
                 @scopes.pop
                 nil
@@ -587,7 +599,7 @@ module BareRuby
                   span = span(path.location)
                   name = path.name
                   constant = AST::ConstantTargetNode.new(span:, name:, qualified: true)
-                  statements(path.parent).each { constant.receiver.insert_before(it) }
+                  statements_or_nil(path.parent).each { constant.receiver.insert_before(it) }
                   constant
                 in Prism::CallNode[name: :[]=, receiver:, arguments: Prism::ArgumentsNode[arguments: [*indexes, _]]]
                   span = span(receiver.location.join(prism_node.closing_loc))

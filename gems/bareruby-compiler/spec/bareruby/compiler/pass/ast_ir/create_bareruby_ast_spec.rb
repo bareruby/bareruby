@@ -627,6 +627,24 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       it { is_expected.to eq(expected_dump) }
     end
+
+    context "with empty parentheses and an empty begin after other statements" do
+      let(:fixture) { "empty_parentheses_and_empty_begin_after_other_statements" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
+
+    context "with empty parentheses and an empty begin as default values" do
+      let(:fixture) { "empty_parentheses_and_empty_begin_as_default_values" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
+
+    context "with empty parentheses before ::" do
+      let(:fixture) { "empty_parentheses_before_double_colon" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
   end
 
   # Long examples keep all checks for one input together so the compiler runs once per input.
