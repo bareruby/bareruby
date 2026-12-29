@@ -1411,6 +1411,167 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
+    context "with an object that a case passes to ===" do
+      let(:case_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+        end
+        class Small
+          def ===(rect) = rect.w < 3
+        end
+        class Integer
+          Primitive.native_def :<, function: :less, returns: Bool, parameters: { self: Int, other: Int }
+        end
+        class Keeper
+          attr_reader :rect
+          def ===(rect)
+            @rect = rect
+            false
+          end
+        end
+        class Frame
+          attr_accessor :rect
+        end
+        class Filler
+          def ===(frame)
+            frame.rect = Rect.new(1, 2)
+            true
+          end
+        end
+        flag = true
+      RUBY
+      let(:program_calls) { calls - nodes_of_kind(tree, :method_definition).flat_map { nodes_of_kind(it, :call) } }
+      let(:check_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :check } }
+      let(:rect_sites) { sites.select { it.fetch(:fields).fetch(:type) == :Rect } }
+      let(:site) { rect_sites.last }
+      let(:program_regions) { region_declarations(program_scope, :body) }
+      let(:if_node) { nodes_of_kind(program_scope, :if).fetch(0) }
+
+      context "with an === that stores it in an instance variable" do
+        let(:source) { <<~RUBY }
+          #{case_prelude}def check(keeper)
+            case Rect.new(1, 2)
+            when keeper then nil
+            end
+          end
+          keeper = Keeper.new
+          check(keeper)
+          keeper.rect
+        RUBY
+
+        it { expect(program_regions).to include(region_of(check_call)) }
+      end
+
+      context "with an === of the last condition that stores it" do
+        let(:source) { <<~RUBY }
+          #{case_prelude}keeper = Keeper.new
+          if flag
+            case Rect.new(1, 2)
+            when Small.new then nil
+            when Small.new, keeper then nil
+            end
+          end
+          keeper.rect
+        RUBY
+
+        it { expect(program_regions).to include(region_of(site)) }
+      end
+
+      context "with an === that stores it in a global variable" do
+        let(:source) { <<~RUBY }
+          #{case_prelude}class Publisher
+            def ===(rect)
+              $rect = rect
+              false
+            end
+          end
+          if flag
+            case Rect.new(1, 2)
+            when Publisher.new then nil
+            end
+          end
+        RUBY
+
+        it { expect(region_declarations(tree, :programs)).to match([region_of(site)]) }
+      end
+
+      context "with an === that stores another object in it" do
+        let(:source) { <<~RUBY }
+          #{case_prelude}def check(frame)
+            case frame
+            when Filler.new then nil
+            end
+          end
+          frame = Frame.new
+          check(frame)
+          frame.rect
+        RUBY
+
+        it { expect(program_regions).to include(region_of(check_call)) }
+      end
+
+      context "with a case as the value of another case" do
+        let(:source) { <<~RUBY }
+          #{case_prelude}keeper = Keeper.new
+          if flag
+            case (case Rect.new(1, 2) when Small.new then Rect.new(3, 4) else Rect.new(5, 6) end)
+            when keeper then nil
+            end
+          end
+          keeper.rect
+        RUBY
+
+        it { expect(program_regions).to include(*rect_sites.last(2).map { region_of(it) }) }
+      end
+
+      context "with a case that has another case as its condition" do
+        let(:source) { <<~RUBY }
+          #{case_prelude}keeper = Keeper.new
+          if flag
+            case Rect.new(1, 2)
+            when (case Rect.new(3, 4) when Small.new then keeper else keeper end) then nil
+            end
+          end
+          keeper.rect
+        RUBY
+
+        let(:kept_site) { rect_sites.fetch(-2) }
+        let(:read_site) { rect_sites.last }
+
+        it { expect(program_regions).to include(region_of(kept_site)) }
+        it { expect(program_regions).not_to include(region_of(read_site)) }
+      end
+
+      context "with an === that stores it in a loop" do
+        let(:source) { <<~RUBY }
+          #{case_prelude}keeper = Keeper.new
+          while flag
+            keeper.rect
+            case Rect.new(1, 2)
+            when keeper then nil
+            end
+          end
+        RUBY
+
+        let(:keeper) { variable_id(program_scope, :keeper) }
+
+        it { expect(program_regions.drop(1)).to match(region_choices_of(site)) }
+        it { expect(holders_of(site)).to eq([[keeper, :@rect]]) }
+      end
+
+      context "with an === that only reads it" do
+        let(:source) { <<~RUBY }
+          #{case_prelude}if flag
+            case Rect.new(1, 2)
+            when Small.new then nil
+            end
+          end
+        RUBY
+
+        it { expect(region_declarations(if_node, :statements)).to include(region_of(site)) }
+      end
+    end
+
     context "with an object that takes a value and that a second object stores" do
       let(:value_prelude) { <<~RUBY }
         #{prelude}class Detail
