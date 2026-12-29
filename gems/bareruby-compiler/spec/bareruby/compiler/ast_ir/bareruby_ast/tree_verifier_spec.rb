@@ -1,0 +1,71 @@
+# frozen_string_literal: true
+
+require "tmpdir"
+require "bareruby/compiler/ast_ir/bareruby_ast/tree_verifier"
+
+RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
+  let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
+
+  describe "#verify" do
+    subject(:verify) { described_class.new(root).verify }
+
+    context "with the tree that the passes made for a program" do
+      around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
+
+      before { File.write("main.rb", source) }
+
+      let(:passes) { BareRuby::Compiler::Pipeline::PASSES - [BareRuby::Compiler::Pass::ASTIR::CreateCppSource] }
+      let(:root) { passes.reduce("main.rb") { |input, pass| pass.new(input).run.result }.root }
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+        end
+        def twice
+          yield 1
+          yield 2
+        end
+        total = 0
+        twice { |n| total = n }
+        same = ->(n) { return n }
+        same.call(total)
+        while true
+          break
+        end
+      RUBY
+
+      it { is_expected.to be_nil }
+    end
+
+    context "with a scope that has two variables and one read" do
+      let(:coordinates) { { start_offset: 0, end_offset: 1, start_column: 0, end_column: 1 } }
+      let(:span) { ast::Span.new(path: "main.rb", start_line: 1, end_line: 1, **coordinates) }
+      let(:read_span) { span.with(start_line: 3, end_line: 3) }
+      let(:root) { ast::RootNode.new(span: nil) }
+      let(:program) { ast::ProgramNode.new(span:, path: "main.rb") }
+      let(:scope) { ast::ScopeNode.new(span:) }
+      let(:first_variable) { ast::VariableDefinitionNode.new(span:, name: :x) }
+      let(:second_variable) { ast::VariableDefinitionNode.new(span:, name: :y) }
+      let(:read) { ast::LocalVariableReadNode.new(span: read_span, variable:) }
+
+      before do
+        root.programs.insert_before(program)
+        program.scope.insert_before(scope)
+        [first_variable, second_variable].each { scope.variables.insert_before(it) }
+        scope.body.insert_before(read)
+      end
+
+      context "when the read refers to a variable of the scope" do
+        let(:variable) { second_variable }
+
+        it { is_expected.to be_nil }
+      end
+
+      context "when the read refers to the root" do
+        let(:variable) { root }
+
+        it { is_expected.to be_nil }
+      end
+    end
+  end
+end
