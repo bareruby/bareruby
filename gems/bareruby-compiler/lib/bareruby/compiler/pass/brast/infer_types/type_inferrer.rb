@@ -1202,7 +1202,17 @@ module BareRuby
               values = callees.map { constant_body(it) }
               return undecided if values.any?(&:nil?)
 
-              [type, truthy && values.include?(true), falsy && values.include?(false), @current_types, @current_types]
+              sides = [truthy && values.include?(true), falsy && values.include?(false)]
+              narrowed = values.uniq.size == 2 && receiver.is_a?(AST::LocalVariableReadNode)
+              return [type, *sides, @current_types, @current_types] unless narrowed
+
+              # The method for a value and the method for nil give different results, so the result tells which of
+              # the two the variable holds.
+              value_table = @current_types.dup
+              value_table[receiver.variable] = non_nil_type(receiver_type)
+              nil_table = @current_types.dup
+              nil_table[receiver.variable] = :nil
+              [type, *sides, *(values.first ? [value_table, nil_table] : [nil_table, value_table])]
             end
 
             def constant_body(method_definition)

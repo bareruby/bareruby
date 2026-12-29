@@ -403,5 +403,134 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(variable_types[:b]).to eq(:Int32?) }
     end
+
+    context "with an if whose condition calls a method whose body is false for a value and true for nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        if a.nil?
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:nil) }
+      it { expect(variable_types[:c]).to eq(:Int32) }
+    end
+
+    context "with an if whose condition calls such a method on a variable that may be true, false or nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? true : nil)
+        if a.nil?
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:nil) }
+      it { expect(variable_types[:c]).to eq(:Bool) }
+    end
+
+    context "with an if whose condition calls a method whose body is true for a value and false for nil" do
+      let(:program_text) { <<~RUBY }
+        module Kernel
+          def present? = true
+        end
+        class NilClass
+          def present? = false
+        end
+        t = true
+        a = (t ? 1 : nil)
+        if a.present?
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+      it { expect(variable_types[:c]).to eq(:nil) }
+    end
+
+    context "with an if whose condition calls nil? where a program defines it with the body true for an integer" do
+      let(:program_text) { <<~RUBY }
+        class Integer
+          def nil? = true
+        end
+        class NilClass
+          def nil? = false
+        end
+        t = true
+        a = (t ? 1 : nil)
+        if a.nil?
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+      it { expect(variable_types[:c]).to eq(:nil) }
+    end
+
+    context "with an if whose condition calls a method whose body for nil calls another method" do
+      let(:program_text) { <<~RUBY }
+        module Kernel
+          def blank? = false
+        end
+        class NilClass
+          def blank? = nil?
+        end
+        t = true
+        a = (t ? 1 : nil)
+        if a.blank?
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+      it { expect(variable_types[:c]).to eq(:Int32?) }
+    end
+
+    context "with an if whose condition calls a method whose body is true for a value and for nil" do
+      let(:program_text) { <<~RUBY }
+        module Kernel
+          def object? = true
+        end
+        class NilClass
+          def object? = true
+        end
+        t = true
+        a = (t ? 1 : nil)
+        if a.object?
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+      it { expect(variable_types[:c]).to eq(:Int32?) }
+    end
+
+    context "with an if whose condition calls a method whose body is true for nil on a global variable" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        $a = (t ? 1 : nil)
+        if $a.nil?
+          b = $a
+        else
+          c = $a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+      it { expect(variable_types[:c]).to eq(:Int32?) }
+    end
   end
 end
