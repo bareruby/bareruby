@@ -382,5 +382,79 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(rescue_node[:blocks][:statements][:reachable]).to be(true) }
       it { expect(raises.map { it[:fields].fetch(:failure_class) }).to eq([nil, :ArgumentError]) }
     end
+
+    context "with failures whose exception classes undefine initialize" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class NameError < Exception
+          undef_method :initialize
+        end
+        class NoMethodError < Exception
+        end
+        class RuntimeError < Exception
+          undef_method :initialize
+        end
+        class TypeError < Exception
+          undef_method :initialize
+        end
+        class Boom < Exception
+        end
+        N = 1
+        def read = N
+        def again = Primitive.raise_exception
+        def raised(value) = Primitive.raise_exception(value)
+        c = true
+        begin
+          read
+          again
+          raised(c ? Boom : nil)
+        rescue TypeError
+          1
+        rescue RuntimeError
+          2
+        rescue NoMethodError
+          3
+        rescue NameError
+          4
+        end
+      RUBY
+
+      let(:failures) { children(tree, :failures) }
+      let(:raises) { failures.map { children(children(it, :body).fetch(0), :body).fetch(0) } }
+      let(:failure_callees) { raises.map { it[:fields].fetch(:callee) } }
+      let(:methods) { nodes_of_kind(tree, :method_definition).to_h { [it.fetch(:id), it] } }
+      let(:clauses) { nodes_of_kind(tree, :rescue) }
+      let(:reached_clauses) { clauses.select { it[:blocks][:statements][:reachable] } }
+
+      it { expect(failures.map { it[:fields].fetch(:name) }).to eq(%i[NameError RuntimeError TypeError]) }
+      it { expect(raises.map { it[:fields].fetch(:exception_class) }).to eq(%i[NameError NoMethodError NoMethodError]) }
+      it { expect(failure_callees.map { methods.dig(it, :fields, :name) }).to eq([nil, :initialize, :initialize]) }
+      it { expect(reached_clauses.map { it[:fields].fetch(:exception_class) }).to eq(%i[NoMethodError NameError]) }
+    end
+
+    context "with a failure whose class undefines initialize in a program that does not define NoMethodError" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class TypeError < Exception
+          undef_method :initialize
+        end
+        class Boom < Exception
+        end
+        begin
+          Primitive.raise_exception(true ? nil : Boom)
+        rescue TypeError
+          1
+        end
+      RUBY
+
+      let(:rescue_node) { nodes_of_kind(tree, :rescue).fetch(0) }
+
+      it { expect(children(tree, :failures)).to be_empty }
+      it { expect(rescue_node[:blocks][:statements][:reachable]).to be(false) }
+    end
   end
 end
