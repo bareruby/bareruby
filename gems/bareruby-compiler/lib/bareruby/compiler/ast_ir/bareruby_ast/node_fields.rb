@@ -100,6 +100,11 @@ module BareRuby
 
           def references = self.class.reference_names.flat_map { public_send(it) }.compact
 
+          # The default inspect would follow the parent, the nodes beside it and the sub code blocks to the whole tree.
+          def inspect
+            "#<#{self.class.to_s.delete_prefix("BareRuby::Compiler::ASTIR::")} line #{span&.start_line}>"
+          end
+
           private
 
           def initialize_fields(**nil)

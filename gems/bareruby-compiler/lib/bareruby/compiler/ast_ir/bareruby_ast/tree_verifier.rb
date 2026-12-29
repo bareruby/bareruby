@@ -59,7 +59,6 @@ module BareRuby
             raise Error, "V2: #{name} of #{describe(node)} points to #{describe(outside)} outside the tree"
           end
 
-          # The inspect of a node goes through the whole tree and takes minutes.
           def describe(node)
             class_name = node.class.name.split("::").last
             node.span ? "#{class_name} at line #{node.span.start_line}" : class_name
