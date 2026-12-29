@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../pass"
+require_relative "ensure_copier"
 
 module BareRuby
   module Compiler
@@ -278,30 +279,27 @@ module BareRuby
 
             def update_references(statements, replacements)
               removed = [@call.block.after, *all_nodes(@call.block.after)].select(&:block_literal?)
+              update_ensures(statements, [[@call, statements], *replacements])
+              EnsureCopier.new(@call, statements, removed, @copies).copy
               update_callees(removed)
-              update_ensures(statements, [[@call, statements], *replacements], removed)
             end
 
             def update_callees(removed)
               callers.each { |node| node.callees = node.callees.flat_map { callees_for(it, removed) } }
             end
 
-            def update_ensures(statements, replacements, removed)
+            def update_ensures(statements, replacements)
               ensures = [root, statements].flat_map { all_nodes(it) }.grep(AST::EnsureNode)
-              ensures.each { update_ensure(it, replacements, removed, statements) }
+              ensures.each { update_ensure(it, replacements, statements) }
               nil
             end
 
-            def update_ensure(ensure_node, replacements, removed, statements)
+            def update_ensure(ensure_node, replacements, statements)
               replaced, body = replacements.find { |node, _| node.equal?(ensure_node.source) }
               return ensure_node.delete if foreign?(ensure_node, replaced)
 
               ensure_node.source = body if replaced
-              if ensure_node.target.equal?(@call.block.after)
-                ensure_node.target = statements
-              elsif removed.include?(ensure_node.target)
-                copy_ensure(ensure_node, removed)
-              end
+              ensure_node.target = statements if ensure_node.target.equal?(@call.block.after)
             end
 
             def foreign?(ensure_node, replaced)
@@ -316,22 +314,14 @@ module BareRuby
               end
             end
 
-            def copy_ensure(ensure_node, removed)
-              callees_for(ensure_node.target, removed).reverse_each do |literal|
-                copy = ensure_node.duplicate
-                copy.target = literal
-                ensure_node.insert_after(copy)
-              end
-              ensure_node.delete
-            end
-
             def callers
               all_nodes(root).select { it.block_call? && it.callees }
             end
 
             def callees_for(literal, removed)
               copies = @copies.select { |original, _| original.equal?(literal) }.map(&:last)
-              removed.include?(literal) ? copies : [literal, *copies]
+              callees = copies.flat_map { callees_for(it, removed) }
+              removed.include?(literal) ? callees : [literal, *callees]
             end
 
             def root
