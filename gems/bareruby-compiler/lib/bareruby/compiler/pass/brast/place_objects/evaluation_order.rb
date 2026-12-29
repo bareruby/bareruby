@@ -15,7 +15,9 @@ module BareRuby
             def initialize(frame)
               @frame = frame
               @following = []
-              @read = {}
+              @preceding = []
+              @read = Hash.new { |steps, variable| steps[variable] = [] }.compare_by_identity
+              @before_reads = {}.compare_by_identity
               @written = {}
               @arriving = []
               @jumps = []
@@ -51,17 +53,21 @@ module BareRuby
             def read?(steps, variable)
               return in_scope?(steps, variable) if @captured.key?(variable) || !variable.inside?(@frame)
 
+              before_reads = @before_reads[variable] ||= steps_before_reads(variable)
+              steps.any? { before_reads.key?(it) }
+            end
+
+            # The steps from which a path reads the variable before it writes the variable. One walk back from the reads
+            # answers for every node. A walk forward from each node would visit the same steps again for each node.
+            def steps_before_reads(variable)
               visited = {}
+              steps = @read.fetch(variable, [])
               until steps.empty?
-                current, *steps = steps
-                next if visited.key?(current)
-
-                visited[current] = true
-                return true if @read[current].equal?(variable)
-
-                steps += @following.fetch(current) unless @written[current].equal?(variable)
+                steps.each { visited[it] = true }
+                preceding = steps.flat_map { @preceding.fetch(it) }.uniq
+                steps = preceding.reject { visited.key?(it) || @written[it].equal?(variable) }
               end
-              false
+              visited
             end
 
             # A block or a lambda can run at any time, so a variable that it reads can be read at every step of the
@@ -94,6 +100,7 @@ module BareRuby
             def step
               added = @following.size
               @following << []
+              @preceding << @arriving
               @arriving.each { @following.fetch(it) << added }
               @arriving = [added]
               added
@@ -125,11 +132,11 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength -- one case covers every node that leaves or joins a path
             def paths(node)
               case node
-              when AST::LocalVariableReadNode then @read[step] = node.variable
+              when AST::LocalVariableReadNode then @read[node.variable] << step
               when AST::WriteNode then assign(node)
               when AST::OrWriteNode, AST::AndWriteNode
                 target = node.target.after
-                @read[step] = target.variable if target.is_a?(AST::LocalVariableTargetNode)
+                @read[target.variable] << step if target.is_a?(AST::LocalVariableTargetNode)
                 branches([node]) { assign(it) }
               when AST::IfNode
                 chain(node.predicate)
@@ -235,6 +242,7 @@ module BareRuby
             def start_again(node, steps)
               @returning[node] = steps
               steps.each { @following.fetch(it) << @started.fetch(node) }
+              @preceding[@started.fetch(node)] += steps
             end
 
             # Every run of the statements of an expanded call makes the environment of its own variables.
