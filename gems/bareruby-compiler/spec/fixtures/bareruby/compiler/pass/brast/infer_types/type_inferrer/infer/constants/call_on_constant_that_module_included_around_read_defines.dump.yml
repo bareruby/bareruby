@@ -1,0 +1,78 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: s, type: Int32}}
+    body:
+    - node: {kind: class, line: 1, fields: {type: nil, ancestors: [BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: BasicObject, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:BasicObject>"}}
+    - node: {kind: class, line: 3, fields: {type: nil, ancestors: [Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 3, fields: {name: Object, qualified: false}}
+      body:
+      - node: {kind: scope, line: 3}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Object>"}}
+    - node: {kind: module, line: 5}
+      constant_path:
+      - node: {kind: constant_read, line: 5, fields: {name: M, qualified: false}}
+      body:
+      - node: {kind: scope, line: 5}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:M>"}}
+        body:
+        - node: {kind: class, line: 6, fields: {ancestors: ['M::Q', Object, BasicObject]}}
+          constant_path:
+          - node: {kind: constant_read, line: 6, fields: {name: Q, qualified: false}}
+          body:
+          - node: {kind: scope, line: 6}
+            variables:
+            - node: {kind: variable_definition, id: 2, fields: {name: self, type: "#<Class:M::Q>"}}
+            body:
+            - node: {kind: method_definition, id: 3, line: 7, fields: {name: w, kind: def, forwarding: false, return_variable: {ref: 4}}}
+              receiver:
+              - node: {kind: local_variable_read, line: 7, fields: {variable: {ref: 2}}}
+              body:
+              - node: {kind: scope, line: 7}
+                variables:
+                - node: {kind: variable_definition, fields: {name: self, type: "#<Class:M::Q>"}}
+                - node: {kind: variable_definition, id: 4, fields: {type: Int32}}
+                body:
+                - node: {kind: integer, line: 7, fields: {value: 2}}
+    - node: {kind: module, line: 10}
+      constant_path:
+      - node: {kind: constant_read, line: 10, fields: {name: "N", qualified: false}}
+      body:
+      - node: {kind: scope, line: 10}
+        variables:
+        - node: {kind: variable_definition, id: 5, fields: {name: self, type: "#<Class:N>"}}
+        body:
+        - node: {kind: nil, line: 11}
+        - node: {kind: method_definition, id: 6, line: 12, fields: {name: "n", kind: def, forwarding: false, return_variable: {ref: 7}}}
+          receiver:
+          - node: {kind: local_variable_read, line: 12, fields: {variable: {ref: 5}}}
+          body:
+          - node: {kind: scope, line: 12}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:N>"}}
+            - node: {kind: variable_definition, id: 7, fields: {type: Int32}}
+            body:
+            - node: {kind: call, line: 12, fields: {name: w, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 3}, type: Int32}}
+              receiver:
+              - node: {kind: constant_read, line: 12, fields: {name: Q, qualified: false, type: "#<Class:M::Q>", owners: [M]}}
+    - node: {kind: write, line: 14}
+      target:
+      - node: {kind: local_variable_target, line: 14, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: call, line: 14, fields: {name: "n", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 6}, type: Int32}}
+        receiver:
+        - node: {kind: constant_read, line: 14, fields: {name: "N", qualified: false, type: "#<Class:N>", owners: [Object]}}
