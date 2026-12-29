@@ -437,7 +437,7 @@ module BareRuby
                   block_argument
                 in Prism::BlockArgumentNode[expression:]
                   block_argument = AST::BlockArgumentNode.new(span:)
-                  statements(expression).each { block_argument.expression.insert_before(it) }
+                  single_statement(expression).each { block_argument.expression.insert_before(it) }
                   block_argument
                 in Prism::SuperNode[arguments:, block:]
                   forwarding = (arguments in Prism::ArgumentsNode[arguments: [*, Prism::ForwardingArgumentsNode]])

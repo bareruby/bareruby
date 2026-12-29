@@ -621,6 +621,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
 
       it { is_expected.to eq(expected_dump) }
     end
+
+    context "with block arguments with two parenthesized statements, one and none" do
+      let(:fixture) { "parenthesized_statements_as_block_arguments" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
   end
 
   # Long examples keep all checks for one input together so the compiler runs once per input.
