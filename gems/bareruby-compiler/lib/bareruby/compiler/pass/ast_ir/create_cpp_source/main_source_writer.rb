@@ -2365,10 +2365,28 @@ module BareRuby
             end
 
             def logical_expression(node)
+              return passed_part_value(node) if passes_part_of_left?(node)
               return branch_value(node.left, node.type) if skipped?(node.right)
 
               parts = logical_parts(node)
               comma_code([*parts.prefix.map { expression(it) }, *logical_values(parts, node.type)])
+            end
+
+            # An && whose right side never runs gives the falsy values of its left side, and such an || gives the
+            # truthy ones. A left side of a type T? holds other values too, so its whole value does not convert to
+            # the type of the expression: the && of an Int32? that is always nil and a Bool is a Bool?.
+            def passes_part_of_left?(node)
+              return false unless skipped?(node.right)
+
+              type = chain_type(node.left)
+              nilable?(type) && !(type == :Bool? && node.is_a?(AST::AndNode))
+            end
+
+            def passed_part_value(node)
+              parts = logical_parts(node)
+              left_code, value = left_value(parts, value_needed?(parts))
+              part = typed_value(*other_value(parts, value), node.type)
+              comma_code([*parts.prefix.map { expression(it) }, (left_code unless parts.pure), part])
             end
 
             def logical_values(parts, type)
