@@ -90,6 +90,33 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
 
         it { expect { verify }.to raise_error(described_class::Error) }
       end
+
+      context "when a variable does not point back to the node before it" do
+        let(:variable) { first_variable }
+
+        before { second_variable.send(:before=, scope.variables) }
+
+        it { expect { verify }.to raise_error(described_class::Error) }
+      end
+
+      context "when the last variable is followed by the first one" do
+        let(:variable) { first_variable }
+
+        before do
+          second_variable.send(:after=, first_variable)
+          first_variable.send(:before=, second_variable)
+        end
+
+        it { expect { verify }.to raise_error(described_class::Error) }
+      end
+
+      context "when no node follows the last variable" do
+        let(:variable) { first_variable }
+
+        before { second_variable.send(:after=, nil) }
+
+        it { expect { verify }.to raise_error(described_class::Error) }
+      end
     end
   end
 end
