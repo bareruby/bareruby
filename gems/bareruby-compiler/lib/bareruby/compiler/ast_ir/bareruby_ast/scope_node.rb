@@ -9,6 +9,7 @@ module BareRuby
       class BareRubyAST
         class ScopeNode < NodeBase
           sub_code_blocks :variables, :body
+          value :completes, keyword: false
 
           def self_variable
             variable = variables.first

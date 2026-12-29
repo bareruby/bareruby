@@ -8,6 +8,7 @@ module BareRuby
       class BareRubyAST
         class StringNode < NodeBase
           value :value
+          value :completes, keyword: false
         end
       end
     end

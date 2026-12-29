@@ -12,6 +12,7 @@ module BareRuby
           value :begin_modifier
           value :type, keyword: false
           reference :received_region, keyword: false
+          value :completes, keyword: false
 
           def loop? = true
         end

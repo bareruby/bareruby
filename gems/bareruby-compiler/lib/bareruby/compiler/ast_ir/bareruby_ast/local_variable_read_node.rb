@@ -9,6 +9,7 @@ module BareRuby
         class LocalVariableReadNode < NodeBase
           reference :variable
           value :type, keyword: false
+          value :completes, keyword: false
         end
       end
     end

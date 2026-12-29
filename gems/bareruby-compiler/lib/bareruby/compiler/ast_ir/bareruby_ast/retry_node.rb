@@ -8,6 +8,7 @@ module BareRuby
       class BareRubyAST
         class RetryNode < NodeBase
           reference :target
+          value :completes, keyword: false
         end
       end
     end

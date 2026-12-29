@@ -9,6 +9,7 @@ module BareRuby
       class BareRubyAST
         class BlockArgumentNode < NodeBase
           sub_code_blocks :expression
+          value :completes, keyword: false
         end
       end
     end

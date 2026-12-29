@@ -9,6 +9,7 @@ module BareRuby
         class InstanceVariableReadNode < NodeBase
           value :name
           value :type, keyword: false
+          value :completes, keyword: false
         end
       end
     end

@@ -12,6 +12,7 @@ module BareRuby
           value :name
           value :type, keyword: false
           value :owners, keyword: false
+          value :completes, keyword: false
         end
       end
     end

@@ -98,6 +98,9 @@ module BareRuby
             nil
           end
 
+          # A class whose nodes the program can run declares the field, and no program runs a node of the others.
+          def completes = nil
+
           def references = self.class.reference_names.flat_map { public_send(it) }.compact
 
           # The default inspect would follow the parent, the nodes beside it and the sub code blocks to the whole tree.

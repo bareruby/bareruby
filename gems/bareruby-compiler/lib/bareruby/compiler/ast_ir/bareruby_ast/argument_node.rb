@@ -11,6 +11,7 @@ module BareRuby
           sub_code_blocks :value
           value :name
           reference :parameter, keyword: false
+          value :completes, keyword: false
         end
       end
     end

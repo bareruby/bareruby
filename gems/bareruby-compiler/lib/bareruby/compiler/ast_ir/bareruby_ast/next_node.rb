@@ -10,6 +10,7 @@ module BareRuby
         class NextNode < NodeBase
           sub_code_blocks :value
           reference :target, writer: true
+          value :completes, keyword: false
         end
       end
     end

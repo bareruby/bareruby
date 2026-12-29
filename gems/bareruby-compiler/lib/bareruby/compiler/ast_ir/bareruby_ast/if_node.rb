@@ -10,6 +10,7 @@ module BareRuby
         class IfNode < NodeBase
           sub_code_blocks :predicate, :statements, :subsequent
           value :type, keyword: false
+          value :completes, keyword: false
         end
       end
     end

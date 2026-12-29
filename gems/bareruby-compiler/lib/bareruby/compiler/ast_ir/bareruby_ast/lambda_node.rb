@@ -12,6 +12,7 @@ module BareRuby
                           :moved_regions, :body
           reference :return_variable
           reference :environment, keyword: false
+          value :completes, keyword: false
 
           def body_scope = body.after
 

@@ -12,6 +12,7 @@ module BareRuby
           reference :variable
           reference :each_callee, keyword: false
           reference :received_region, keyword: false
+          value :completes, keyword: false
         end
       end
     end

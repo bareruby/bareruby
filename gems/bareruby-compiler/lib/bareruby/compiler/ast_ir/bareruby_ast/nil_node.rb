@@ -7,6 +7,7 @@ module BareRuby
     module ASTIR
       class BareRubyAST
         class NilNode < NodeBase
+          value :completes, keyword: false
         end
       end
     end

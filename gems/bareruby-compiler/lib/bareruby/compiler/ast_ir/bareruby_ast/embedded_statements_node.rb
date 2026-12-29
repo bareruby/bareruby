@@ -15,6 +15,7 @@ module BareRuby
           value :failure_class, keyword: false
           value :nil_failure_class, keyword: false
           reference :received_region, keyword: false
+          value :completes, keyword: false
         end
       end
     end

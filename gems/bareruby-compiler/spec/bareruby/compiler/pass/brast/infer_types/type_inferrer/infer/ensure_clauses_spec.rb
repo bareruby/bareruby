@@ -52,10 +52,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(reads.fetch(1)[:kind]).to eq(:local_variable_read)
         expect(reads.fetch(0)[:line]).to eql(10)
         expect(reads.fetch(1)[:line]).to eql(11)
-        expect(reads.first[:fields].size).to eq(2)
+        expect(reads.first[:fields].size).to eq(3)
         expect(reads.first[:fields].fetch(:variable)).to eql(value.fetch(:id))
         expect(reads.first[:fields].fetch(:type)).to eq(:String)
-        expect(reads.last[:fields].size).to eq(2)
+        expect(reads.last[:fields].size).to eq(3)
         expect(reads.last[:fields].fetch(:variable)).to eql(count.fetch(:id))
         expect(reads.last[:fields].fetch(:type)).to eq(:Int32)
       end

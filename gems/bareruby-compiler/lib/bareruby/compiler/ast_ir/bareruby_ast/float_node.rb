@@ -8,6 +8,7 @@ module BareRuby
       class BareRubyAST
         class FloatNode < NodeBase
           value :value
+          value :completes, keyword: false
         end
       end
     end

@@ -11,6 +11,7 @@ module BareRuby
           sub_code_blocks :arguments, :failures
           value :name
           value :records_holder, keyword: false
+          value :completes, keyword: false
         end
       end
     end

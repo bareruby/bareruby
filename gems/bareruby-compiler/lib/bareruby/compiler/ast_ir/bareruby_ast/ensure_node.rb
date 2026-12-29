@@ -13,6 +13,7 @@ module BareRuby
           reference :source, keyword: false
           reference :target, keyword: false
           value :exception_class, keyword: false
+          value :completes, keyword: false
         end
       end
     end

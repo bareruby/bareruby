@@ -11,6 +11,7 @@ module BareRuby
           sub_code_blocks :exceptions, :variables, :statements, :ensure_clauses
           reference :variable
           value :exception_class, keyword: false
+          value :completes, keyword: false
         end
       end
     end
