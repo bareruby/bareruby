@@ -90,7 +90,7 @@ module BareRuby
               @escapes = {}.compare_by_identity
               @escaped_stores = {}.compare_by_identity
               @used = {}.compare_by_identity
-              @called = false
+              @closure_results_included = false
               @additions = 0
               RunningVariables.new(root).add
               EnvironmentBuilder.new(root).build
@@ -261,14 +261,20 @@ module BareRuby
               [method.positional_parameters, method.keyword_parameters].flat_map { it.map(&:variable) }
             end
 
-            # The first search follows a block or a lambda only where it goes itself. The second one also follows it to
-            # the values of its calls.
             def find_flows
-              repeat_flows
-              @closure_flows = [@reaching, @stored, @earlier_stores].map { |table| table.transform_values(&:dup) }
-              @called = true
-              repeat_flows
+              find_flows_without_closure_results
+              find_flows_with_closure_results
               find_used_results
+            end
+
+            # Follows a block or a lambda only where it goes itself.
+            def find_flows_without_closure_results = repeat_flows
+
+            # Also follows a block or a lambda to the values of its calls.
+            def find_flows_with_closure_results
+              @closure_flows = [@reaching, @stored, @earlier_stores].map { |table| table.transform_values(&:dup) }
+              @closure_results_included = true
+              repeat_flows
             end
 
             # An object stored in a container is read wherever the container is read, so a value also flows to every
@@ -704,11 +710,11 @@ module BareRuby
               tables = [@reaching, @stored, @earlier_stores, @earlier_containers]
               @reaching, @stored, @earlier_stores = @closure_flows
               @earlier_containers = {}.compare_by_identity
-              @called = false
+              @closure_results_included = false
               flow([literal], [], [], clause)
             ensure
               @reaching, @stored, @earlier_stores, @earlier_containers = tables
-              @called = true
+              @closure_results_included = true
             end
 
             def fail_export(clause, line)
@@ -816,7 +822,7 @@ module BareRuby
 
             # The value of a call of a closure can be anything that the closure captures.
             def results(variable)
-              return [] unless @called
+              return [] unless @closure_results_included
 
               @results.fetch(variable, []).select do |call|
                 methods_called(call).any? { ObjectReferences.reference?(it.return_variable.type) }
