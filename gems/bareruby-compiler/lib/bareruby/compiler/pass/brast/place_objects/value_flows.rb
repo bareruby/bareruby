@@ -17,6 +17,9 @@ module BareRuby
             # Stands for every variable outside a block or a lambda that keeps an object from inside it.
             CLOSURE = :closure
             REPEATING_NODES = [AST::WhileNode, AST::UntilNode, AST::ForNode, AST::BlockNode, AST::LambdaNode].freeze
+            # InferTypes copies a rescue clause for each class and an ensure clause for each way out of the statements.
+            # A run of a begin evaluates at most one node of all these chains together.
+            COPIED_CHAINS = %i[rescue_clauses ensure_clauses ensure_clause].freeze
 
             attr_reader :additions
 
@@ -166,10 +169,18 @@ module BareRuby
             end
 
             def runs_after?(node, clause)
-              reads_earlier_round?(node, clause) || (follows?(node, clause) && !node.inside?(clause.parent))
+              reads_earlier_round?(node, clause) || follows?(node, clause)
             end
 
-            def follows?(node, clause) = @sites.order.fetch(node) > @sites.order.fetch(clause)
+            # The node is after the clause in one run of the statements around both.
+            def follows?(node, clause)
+              @sites.order.fetch(node) > @sites.order.fetch(clause) && !in_other_copy?(node, clause)
+            end
+
+            def in_other_copy?(node, clause)
+              branch = [clause, *clause.each_ancestor].find { node.inside?(it.parent) }
+              COPIED_CHAINS.include?(branch.sub_code_block_name)
+            end
 
             # Something uses the value that the definition gives.
             def used_result?(definition) = @used.key?(NodeRoles.result(definition))
