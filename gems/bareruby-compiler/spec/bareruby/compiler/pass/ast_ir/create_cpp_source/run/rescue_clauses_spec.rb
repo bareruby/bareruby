@@ -1536,7 +1536,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
                   ::BareRuby::exception_top = top_27;
                 }
               }
-              ::BareRuby::Object::show((y_15.present ? y_15.value : 0));
+              ::BareRuby::Object::show(y_15.value);
               {
                 const std::size_t top_31 = ::BareRuby::exception_top;
                 try {

@@ -960,13 +960,28 @@ module BareRuby
               # Both the way that skips the right side and the right side itself lead to the falsy side of an && and
               # to the truthy side of an ||.
               joined = merge_tables([skip_table, *([and_node ? right_false : right_true] if ended)])
+              true_table, false_table = and_node ? [right_true, joined] : [joined, right_false]
+              variable = reassigned_variable(node)
+              # The value of a || (a = v) and of a && (a = v) is the value that a keeps after it. The table that the
+              # two ways give is wider where a way cannot run: an unassigned a is not nil after a ||= 1.
+              if variable && node.type && ended
+                @current_types[variable] = node.type
+                true_table, false_table = narrowed_tables(variable, node.type)
+              end
               if and_node
                 [node.type, truthy && left_truthy && right_truthy,
-                 falsy && (left_falsy || (left_truthy && right_falsy)), right_true, joined]
+                 falsy && (left_falsy || (left_truthy && right_falsy)), true_table, false_table]
               else
                 [node.type, truthy && (left_truthy || (left_falsy && right_truthy)),
-                 falsy && left_falsy && right_falsy, joined, right_false]
+                 falsy && left_falsy && right_falsy, true_table, false_table]
               end
+            end
+
+            def reassigned_variable(node)
+              return unless node.left.last in AST::LocalVariableReadNode[variable:]
+              return unless node.right.last in AST::WriteNode[target:]
+
+              variable if target.first in AST::LocalVariableTargetNode[variable: ^variable]
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method follows the conditions of every when in the order they are evaluated

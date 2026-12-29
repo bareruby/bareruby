@@ -306,5 +306,49 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(variable_types[:b]).to eq(:nil) }
     end
+
+    context "with an or-assignment to a variable that nothing assigned before" do
+      let(:program_text) { <<~RUBY }
+        a ||= 1
+        b = a
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with an and-assignment of nil to a variable that is never nil" do
+      let(:program_text) { <<~RUBY }
+        a = 1
+        a &&= nil
+        b = a
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:nil) }
+    end
+
+    context "with an if whose condition is an or-assignment of a value that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        if a ||= (t ? 2 : nil)
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+      it { expect(variable_types[:c]).to eq(:nil) }
+    end
+
+    context "with an || whose right side assigns to another variable than its left side reads" do
+      let(:program_text) { <<~RUBY }
+        a = nil
+        a || (b = 1)
+        c = b
+      RUBY
+
+      it { expect(variable_types[:c]).to eq(:Int32?) }
+    end
   end
 end
