@@ -102,7 +102,7 @@ module BareRuby
 
           # The default inspect would follow the parent, the nodes beside it and the sub code blocks to the whole tree.
           def inspect
-            "#<#{self.class.to_s.delete_prefix("BareRuby::Compiler::ASTIR::")} line #{span&.start_line}>"
+            "#<#{self.class.to_s.delete_prefix("BareRuby::Compiler::ASTIR::")}#{" line #{span.start_line}" if span}>"
           end
 
           private

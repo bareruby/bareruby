@@ -74,6 +74,12 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
 
       it { is_expected.to eq("#<BareRubyAST::IfNode line 2>") }
     end
+
+    context "with a node that has no start line" do
+      let(:node) { brast.root }
+
+      it { is_expected.to eq("#<BareRubyAST::RootNode>") }
+    end
   end
 
   describe "#each_descendant" do
