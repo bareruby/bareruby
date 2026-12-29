@@ -66,6 +66,30 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
 
         it { is_expected.to be_nil }
       end
+
+      context "when a variable has another parent" do
+        let(:variable) { first_variable }
+
+        before { second_variable.send(:parent=, program) }
+
+        it { expect { verify }.to raise_error(described_class::Error) }
+      end
+
+      context "when a variable has the name of another sub code block" do
+        let(:variable) { first_variable }
+
+        before { second_variable.send(:sub_code_block_name=, :body) }
+
+        it { expect { verify }.to raise_error(described_class::Error) }
+      end
+
+      context "when the terminal node of the variables has another parent" do
+        let(:variable) { first_variable }
+
+        before { scope.variables.send(:parent=, program) }
+
+        it { expect { verify }.to raise_error(described_class::Error) }
+      end
     end
   end
 end
