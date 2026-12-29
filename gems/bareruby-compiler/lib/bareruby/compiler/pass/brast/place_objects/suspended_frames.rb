@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 
 module BareRuby
   module Compiler
@@ -35,36 +35,19 @@ module BareRuby
 
             def collect(node, frame)
               add(node, frame)
-              frame = node if frame?(node)
-              node.sub_code_blocks.each_value do |terminal|
-                child = terminal.after
-                until child.terminal?
-                  collect(child, frame)
-                  child = child.after
-                end
-              end
+              frame = node if node.frame?
+              node.sub_code_blocks.each_value { |terminal| terminal.each { collect(it, frame) } }
             end
 
             def add(node, frame)
-              (@variables[frame] ||= []) << node if node.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              (@variables[frame] ||= []) << node if node.is_a?(AST::VariableDefinitionNode)
               (@calls[frame] ||= []) << node if call?(node)
             end
 
             def call?(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
-                   Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode,
-                   Compiler::ASTIR::BareRubyAST::ProcCallNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode,
-                   Compiler::ASTIR::BareRubyAST::FailureNode
-                true
-              else false
-              end
-            end
-
-            def frame?(node)
-              case node
-              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
-                   Compiler::ASTIR::BareRubyAST::LambdaNode
+              when AST::CallNode, AST::SuperNode, AST::NewInstanceNode, AST::YieldNode, AST::ProcCallNode,
+                   AST::EmbeddedStatementsNode, AST::FailureNode
                 true
               else false
               end
@@ -72,9 +55,9 @@ module BareRuby
 
             def called(call)
               case call
-              when Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode
+              when AST::YieldNode, AST::ProcCallNode
                 call.callees || []
-              when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+              when AST::CallNode, AST::EmbeddedStatementsNode
                 [call.callee, call.nil_callee].compact
               else [call.callee].compact
               end

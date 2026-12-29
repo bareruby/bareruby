@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 
 module BareRuby
   module Compiler
@@ -25,11 +25,7 @@ module BareRuby
               names[name] = true if name
               called(node).each { enter(it, names, visited) } unless visited.key?(node)
               node.sub_code_blocks.each_value do |terminal|
-                child = terminal.after
-                until child.terminal?
-                  collect(child, names, visited) unless child.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-                  child = child.after
-                end
+                terminal.each { collect(it, names, visited) unless it.is_a?(AST::MethodDefinitionNode) }
               end
             end
 
@@ -42,21 +38,20 @@ module BareRuby
 
             def assigned_name(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode,
-                   Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode,
-                   Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode, Compiler::ASTIR::BareRubyAST::ConstantTargetNode
+              when AST::InstanceVariableTargetNode, AST::GlobalVariableTargetNode, AST::ClassVariableTargetNode,
+                   AST::ConstantTargetNode
                 node.name
-              when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then node.name == :array_store ? :element : nil
+              when AST::PrimitiveCallNode then node.name == :array_store ? :element : nil
               end
             end
 
             def called(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+              when AST::CallNode, AST::EmbeddedStatementsNode
                 [node.callee, node.nil_callee].compact
-              when Compiler::ASTIR::BareRubyAST::SuperNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode
+              when AST::SuperNode, AST::NewInstanceNode
                 [node.callee].compact
-              when Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode
+              when AST::YieldNode, AST::ProcCallNode
                 node.callees || []
               else []
               end

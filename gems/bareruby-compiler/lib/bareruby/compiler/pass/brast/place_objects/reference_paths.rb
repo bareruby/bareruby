@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 require_relative "object_references"
 
 module BareRuby
@@ -60,20 +60,12 @@ module BareRuby
               return [field] unless field == :element
 
               arrays = objects.select { @references.contents(it, :element).any? }
-              return unless arrays.all?(Compiler::ASTIR::BareRubyAST::ArrayNode)
+              return unless arrays.all?(AST::ArrayNode)
 
               (0...arrays.map { length(it) }.max).to_a
             end
 
-            def length(array)
-              count = 0
-              element = array.elements.after
-              until element.terminal?
-                count += 1
-                element = element.after
-              end
-              count
-            end
+            def length(array) = array.elements.count
           end
         end
       end

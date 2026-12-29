@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 require_relative "../../ast_ir/create_cpp_source/raising_code"
 require_relative "../../ast_ir/create_cpp_source/reachable_code"
 

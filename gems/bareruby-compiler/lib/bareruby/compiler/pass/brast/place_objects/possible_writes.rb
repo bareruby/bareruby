@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 
 module BareRuby
   module Compiler
@@ -38,11 +38,7 @@ module BareRuby
               write(node, created)
               called(node).each { enter(it, creates?(node, created)) }
               node.sub_code_blocks.each_value do |terminal|
-                child = terminal.after
-                until child.terminal?
-                  collect(child, created) unless child.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-                  child = child.after
-                end
+                terminal.each { collect(it, created) unless it.is_a?(AST::MethodDefinitionNode) }
               end
             end
 
@@ -56,9 +52,8 @@ module BareRuby
 
             def write(node, created)
               case node
-              when Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode then @variables[node.variable] = true
-              when Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode,
-                   Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode
+              when AST::LocalVariableTargetNode then @variables[node.variable] = true
+              when AST::GlobalVariableTargetNode, AST::ClassVariableTargetNode
                 add(node, node.name)
               else write_self(node) unless created
               end
@@ -66,8 +61,8 @@ module BareRuby
 
             def write_self(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode then add(node, node.name)
-              when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then add(node, :element) if node.name == :array_store
+              when AST::InstanceVariableTargetNode then add(node, node.name)
+              when AST::PrimitiveCallNode then add(node, :element) if node.name == :array_store
               end
             end
 
@@ -77,9 +72,9 @@ module BareRuby
             end
 
             def keepers(node)
-              return @references.keepers(node) unless node.is_a?(Compiler::ASTIR::BareRubyAST::PrimitiveCallNode)
+              return @references.keepers(node) unless node.is_a?(AST::PrimitiveCallNode)
 
-              @references.objects_of(@references.self_variable(node))
+              @references.objects_of(node.enclosing_self_variable)
             end
 
             # DesugarBareRubyAST turns @a ||= b into @a || (@a = b).
@@ -88,17 +83,17 @@ module BareRuby
               return false unless write.sub_code_block_name == :right
 
               junction = write.parent
-              junction.is_a?(Compiler::ASTIR::BareRubyAST::OrNode) && (junction.left.before in { name: ^name })
+              junction.is_a?(AST::OrNode) && (junction.left.before in { name: ^name })
             end
 
             # Whether the self of what the node calls is an object that new just created.
             def creates?(node, created)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode) || (created && calls_self?(node))
+              node.is_a?(AST::NewInstanceNode) || (created && calls_self?(node))
             end
 
             def calls_self?(node)
-              return true if node.is_a?(Compiler::ASTIR::BareRubyAST::SuperNode)
-              return false unless node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode)
+              return true if node.is_a?(AST::SuperNode)
+              return false unless node.is_a?(AST::CallNode)
 
               receiver = node.receiver.after
               receiver.terminal? || (receiver in { variable: { name: :self } })
@@ -106,12 +101,11 @@ module BareRuby
 
             def called(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+              when AST::CallNode, AST::EmbeddedStatementsNode
                 [node.callee, node.nil_callee].compact
-              when Compiler::ASTIR::BareRubyAST::SuperNode, Compiler::ASTIR::BareRubyAST::NewInstanceNode,
-                   Compiler::ASTIR::BareRubyAST::RaiseExceptionNode, Compiler::ASTIR::BareRubyAST::FailureNode
+              when AST::SuperNode, AST::NewInstanceNode, AST::RaiseExceptionNode, AST::FailureNode
                 [node.callee].compact
-              when Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode
+              when AST::YieldNode, AST::ProcCallNode
                 node.callees || []
               else []
               end

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 require_relative "evaluation_order"
 
 module BareRuby
@@ -41,26 +41,17 @@ module BareRuby
 
             def enclosing_frame(node)
               node = node.parent
-              node = node.parent until node.parent.nil? || frame?(node)
+              node = node.parent until node.parent.nil? || node.frame?
               node
             end
 
             private
 
-            def frame?(node)
-              case node
-              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
-                   Compiler::ASTIR::BareRubyAST::LambdaNode
-                true
-              else false
-              end
-            end
-
             def repeats?(node, name)
               case node
-              when Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode then true
-              when Compiler::ASTIR::BareRubyAST::ForNode then name == :statements
-              when Compiler::ASTIR::BareRubyAST::BeginNode then %i[statements rescue_clauses].include?(name)
+              when AST::WhileNode, AST::UntilNode then true
+              when AST::ForNode then name == :statements
+              when AST::BeginNode then %i[statements rescue_clauses].include?(name)
               else false
               end
             end

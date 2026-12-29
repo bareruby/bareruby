@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 
 module BareRuby
   module Compiler
@@ -49,7 +49,7 @@ module BareRuby
             private
 
             def read?(steps, variable)
-              return in_scope?(steps, variable) if @captured.key?(variable) || !inside?(variable)
+              return in_scope?(steps, variable) if @captured.key?(variable) || !variable.inside?(@frame)
 
               visited = {}
               until steps.empty?
@@ -70,12 +70,6 @@ module BareRuby
             def in_scope?(steps, variable)
               scope = @scopes[variable]
               scope.nil? || steps.any? { scope.cover?(it) }
-            end
-
-            def inside?(variable)
-              node = variable
-              node = node.parent until node.nil? || node.equal?(@frame)
-              !node.nil?
             end
 
             def steps_after(run, start)
@@ -105,22 +99,12 @@ module BareRuby
               added
             end
 
-            def nodes(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
-            end
-
-            def chain(terminal) = nodes(terminal).each { evaluate(it) }
+            def chain(terminal) = terminal.each { evaluate(it) }
 
             def evaluate(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then nil
-              when Compiler::ASTIR::BareRubyAST::BlockNode, Compiler::ASTIR::BareRubyAST::LambdaNode then capture(node)
+              when AST::MethodDefinitionNode then nil
+              when AST::BlockNode, AST::LambdaNode then capture(node)
               else paths(node)
               end
               @arriving += jumps_to(node, :leave)
@@ -129,45 +113,43 @@ module BareRuby
 
             def capture(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode,
-                   Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode
+              when AST::LocalVariableReadNode, AST::LocalVariableTargetNode
                 @captured[node.variable] = true
-                assigned = node.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode)
+                assigned = node.is_a?(AST::LocalVariableTargetNode)
                 @assigned_in_literals[node.variable] = true if assigned
               end
-              node.sub_code_blocks.each_value { |terminal| nodes(terminal).each { capture(it) } }
+              node.sub_code_blocks.each_value { |terminal| terminal.each { capture(it) } }
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every node that leaves or joins a path
             # rubocop:disable-next Metrics/MethodLength -- one case covers every node that leaves or joins a path
             def paths(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then @read[step] = node.variable
-              when Compiler::ASTIR::BareRubyAST::WriteNode then assign(node)
-              when Compiler::ASTIR::BareRubyAST::OrWriteNode, Compiler::ASTIR::BareRubyAST::AndWriteNode
+              when AST::LocalVariableReadNode then @read[step] = node.variable
+              when AST::WriteNode then assign(node)
+              when AST::OrWriteNode, AST::AndWriteNode
                 target = node.target.after
-                @read[step] = target.variable if target.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode)
+                @read[step] = target.variable if target.is_a?(AST::LocalVariableTargetNode)
                 branches([node]) { assign(it) }
-              when Compiler::ASTIR::BareRubyAST::IfNode
+              when AST::IfNode
                 chain(node.predicate)
                 branches([node.statements, node.subsequent], skipped: false) { chain(it) }
-              when Compiler::ASTIR::BareRubyAST::UnlessNode
+              when AST::UnlessNode
                 chain(node.predicate)
                 branches([node.statements, node.else_clause], skipped: false) { chain(it) }
-              when Compiler::ASTIR::BareRubyAST::CaseNode then case_paths(node)
-              when Compiler::ASTIR::BareRubyAST::AndNode, Compiler::ASTIR::BareRubyAST::OrNode
+              when AST::CaseNode then case_paths(node)
+              when AST::AndNode, AST::OrNode
                 chain(node.left)
                 branches([node.right]) { chain(it) }
-              when Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode
+              when AST::WhileNode, AST::UntilNode
                 loop_paths(node)
-              when Compiler::ASTIR::BareRubyAST::ForNode then for_paths(node)
-              when Compiler::ASTIR::BareRubyAST::BeginNode then begin_paths(node)
-              when Compiler::ASTIR::BareRubyAST::StatementsNode then statements_paths(node)
-              when Compiler::ASTIR::BareRubyAST::RescueModifierNode
+              when AST::ForNode then for_paths(node)
+              when AST::BeginNode then begin_paths(node)
+              when AST::StatementsNode then statements_paths(node)
+              when AST::RescueModifierNode
                 interrupted = interrupted_steps { chain(node.expression) }
                 branches([node.rescue_expression], from: interrupted) { chain(it) }
-              when Compiler::ASTIR::BareRubyAST::BreakNode, Compiler::ASTIR::BareRubyAST::NextNode,
-                   Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::RetryNode
+              when AST::BreakNode, AST::NextNode, AST::ReturnNode, AST::RetryNode
                 jump(node)
               else sequence(node)
               end
@@ -177,7 +159,7 @@ module BareRuby
               chain(node.value)
               chain(node.failures)
               target = node.target.after
-              return chain(node.target) unless target.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode)
+              return chain(node.target) unless target.is_a?(AST::LocalVariableTargetNode)
 
               @written[step] = target.variable
             end
@@ -192,7 +174,7 @@ module BareRuby
             end
 
             def safe_navigation?(node)
-              node in Compiler::ASTIR::BareRubyAST::CallNode[safe_navigation: true]
+              node in AST::CallNode[safe_navigation: true]
             end
 
             # Evaluates only one of the branches, or none of them when the node can skip them.
@@ -208,7 +190,7 @@ module BareRuby
 
             def case_paths(node)
               chain(node.predicate)
-              completed = nodes(node.conditions).grep(Compiler::ASTIR::BareRubyAST::WhenNode).flat_map { clause_end(it) }
+              completed = node.conditions.grep(AST::WhenNode).flat_map { clause_end(it) }
               chain(node.else_clause)
               @arriving += completed
             end
@@ -257,11 +239,11 @@ module BareRuby
 
             # Every run of the statements of an expanded call makes the environment of its own variables.
             def statements_paths(node)
-              nodes(node.body).each do |statement|
+              node.body.each do |statement|
                 evaluate(statement)
-                start_scopes(statement.variables) if statement.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
+                start_scopes(statement.variables) if statement.is_a?(AST::EnvironmentNode)
               end
-              environments = nodes(node.body).grep(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
+              environments = node.body.grep(AST::EnvironmentNode)
               end_scopes(environments.flat_map(&:variables))
             end
 
@@ -283,7 +265,7 @@ module BareRuby
               @started[node] = step
               jumps = @jumps.size
               steps = interrupted_steps { rescued_paths(node) }
-              ensure_paths(nodes(node.ensure_clause), steps, jumps)
+              ensure_paths(node.ensure_clause.to_a, steps, jumps)
               start_again(node, jumps_to(node, :retry))
             end
 
@@ -291,7 +273,7 @@ module BareRuby
               raised = interrupted_steps { chain(node.statements) }
               @runs[node] = [@started.fetch(node)...@following.size]
               chain(node.else_clause) if node.else_clause
-              branches(nodes(node.rescue_clauses), from: raised) { rescue_run(node, it) }
+              branches(node.rescue_clauses.to_a, from: raised) { rescue_run(node, it) }
             end
 
             def rescue_run(node, clause)
@@ -307,7 +289,7 @@ module BareRuby
                 take_exception(clause.variable) if clause.variable
                 chain(clause.statements)
               end
-              ensure_paths(nodes(clause.ensure_clauses), steps, jumps)
+              ensure_paths(clause.ensure_clauses.to_a, steps, jumps)
               end_scopes([clause.variable]) if clause.variable
             end
 
@@ -332,16 +314,15 @@ module BareRuby
             end
 
             def jump_kind(node)
-              return :retry if node.is_a?(Compiler::ASTIR::BareRubyAST::RetryNode)
+              return :retry if node.is_a?(AST::RetryNode)
 
-              repeated = node.is_a?(Compiler::ASTIR::BareRubyAST::NextNode) && loop?(node.target)
+              repeated = node.is_a?(AST::NextNode) && loop?(node.target)
               repeated ? :next : :leave
             end
 
             def loop?(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode,
-                   Compiler::ASTIR::BareRubyAST::ForNode
+              when AST::WhileNode, AST::UntilNode, AST::ForNode
                 true
               else false
               end

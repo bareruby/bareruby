@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 
 module BareRuby
   module Compiler
@@ -21,16 +21,11 @@ module BareRuby
             UNUSED_CHAINS = %i[predicate exceptions target variables ensure_clause ensure_clauses].freeze
             ELEMENT_CHAINS = %i[elements conditions rescue_clauses].freeze
 
-            CLASS_DEFINITIONS = [
-              Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode,
-              Compiler::ASTIR::BareRubyAST::SingletonClassNode
-            ].freeze
-
             MAIN = :main
             GLOBALS = :globals
             OBJECT = :"#<Class:Object>"
 
-            def self.reference?(type) = !type.nil? && !VALUE_TYPES.include?(type.to_s.delete_suffix("?"))
+            def self.reference?(type) = !type.nil? && !VALUE_TYPES.include?(AST::TypeName.non_nil(type).to_s)
 
             # rubocop:disable-next Metrics/MethodLength -- one line makes each table that the nodes fill
             def initialize(root)
@@ -89,8 +84,8 @@ module BareRuby
             # The root stands for everything that lasts until the program ends.
             def referred_objects(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::RootNode then permanent_objects
-              when Compiler::ASTIR::BareRubyAST::VariableDefinitionNode then objects_of(node)
+              when AST::RootNode then permanent_objects
+              when AST::VariableDefinitionNode then objects_of(node)
               else value(node)
               end
             end
@@ -113,55 +108,40 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength -- one case covers every node that has a value
             def value(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode then objects_of(node.variable)
-              when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode then call_value(node)
-              when Compiler::ASTIR::BareRubyAST::NewInstanceNode then @created.fetch(enclosing_method(node), [])
-              when Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode,
-                   Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
+              when AST::LocalVariableReadNode then objects_of(node.variable)
+              when AST::CallNode, AST::SuperNode then call_value(node)
+              when AST::NewInstanceNode then @created.fetch(enclosing_method(node), [])
+              when AST::ArrayNode, AST::RangeNode, AST::InterpolatedStringNode
                 [node]
-              when Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode then text_value(node)
-              when Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then raised_value(node)
-              when Compiler::ASTIR::BareRubyAST::BlockNode, Compiler::ASTIR::BareRubyAST::LambdaNode
+              when AST::EmbeddedStatementsNode then text_value(node)
+              when AST::RaiseExceptionNode then raised_value(node)
+              when AST::BlockNode, AST::LambdaNode
                 [node.environment].compact
-              when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then primitive_value(node)
-              when Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
-                   Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode,
-                   Compiler::ASTIR::BareRubyAST::ClassVariableReadNode, Compiler::ASTIR::BareRubyAST::ConstantReadNode
+              when AST::PrimitiveCallNode then primitive_value(node)
+              when AST::InstanceVariableReadNode, AST::GlobalVariableReadNode, AST::ClassVariableReadNode,
+                   AST::ConstantReadNode
                 self.class.reference?(node.type) ? kept_value(node) : []
-              when Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode
+              when AST::YieldNode, AST::ProcCallNode
                 (node.callees || []).flat_map { objects_of(it) }
-              when Compiler::ASTIR::BareRubyAST::OrWriteNode, Compiler::ASTIR::BareRubyAST::AndWriteNode
+              when AST::OrWriteNode, AST::AndWriteNode
                 last_value(node.value) + target_value(node.target.after)
-              when Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode,
-                   Compiler::ASTIR::BareRubyAST::ForNode
+              when AST::WhileNode, AST::UntilNode, AST::ForNode
                 objects_of(node)
               else nested_value(node)
               end
-            end
-
-            def self_variable(node)
-              scope = node.parent
-              until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (scope.variables.after in { name: :self })
-                scope = scope.parent
-                scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-              end
-              scope.variables.after
             end
 
             # The objects that keep the variable that the node reads or writes.
             # rubocop:disable-next Metrics/MethodLength -- one case covers every kind of variable
             def keepers(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
-                   Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
-                objects_of(self_variable(node))
-              when Compiler::ASTIR::BareRubyAST::GlobalVariableReadNode,
-                   Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode
+              when AST::InstanceVariableReadNode, AST::InstanceVariableTargetNode
+                objects_of(node.enclosing_self_variable)
+              when AST::GlobalVariableReadNode, AST::GlobalVariableTargetNode
                 [GLOBALS]
-              when Compiler::ASTIR::BareRubyAST::ConstantTargetNode
+              when AST::ConstantTargetNode
                 node.owners ? owner_classes(node) : assigned_classes(node)
-              when Compiler::ASTIR::BareRubyAST::ClassVariableReadNode,
-                   Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode, Compiler::ASTIR::BareRubyAST::ConstantReadNode
+              when AST::ClassVariableReadNode, AST::ClassVariableTargetNode, AST::ConstantReadNode
                 owner_classes(node)
               else []
               end
@@ -182,7 +162,7 @@ module BareRuby
 
             private
 
-            def owner_classes(node) = (node.owners || []).map { :"#<Class:#{it}>" }
+            def owner_classes(node) = (node.owners || []).map { AST::TypeName.singleton_of(it) }
 
             # InferTypes gives no owners to a target that only writes, because the place of the target tells the class
             # that keeps the constant.
@@ -190,9 +170,8 @@ module BareRuby
               return last_value(target.receiver) unless target.receiver.after.terminal?
               return [OBJECT] if target.qualified
 
-              definition = target.parent
-              definition = definition.parent until definition.nil? || CLASS_DEFINITIONS.any? { definition.is_a?(it) }
-              [definition ? definition.body.after.variables.after.type : OBJECT]
+              definition = target.each_ancestor.find(&:class_definition?)
+              [definition ? definition.body_scope.variables.after.type : OBJECT]
             end
 
             def kept_contents(object)
@@ -207,50 +186,37 @@ module BareRuby
               @nodes << node
               (@created[node.callee] ||= []) << node if creates?(node)
               @classes[constant_class(node)] ||= node if class_constant?(node)
-              node.sub_code_blocks.each_value { |terminal| nodes(terminal).each { collect(it) } }
+              node.sub_code_blocks.each_value { |terminal| terminal.each { collect(it) } }
             end
 
             def creates?(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode
+              when AST::CallNode, AST::SuperNode
                 return false unless node.callee
 
                 body = node.callee.body.after.sub_code_blocks[:body]
-                body&.before.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode)
+                body&.before.is_a?(AST::NewInstanceNode)
               else false
               end
             end
 
             def class_constant?(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::ConstantReadNode) && class_type?(node.type)
+              node.is_a?(AST::ConstantReadNode) && class_type?(node.type)
             end
 
-            def class_type?(type) = type.to_s.start_with?("#<Class:")
+            def class_type?(type) = !type.nil? && AST::TypeName.singleton?(type)
 
             # The type has a ? at the end when the constant can hold nil in place of its class.
-            def constant_class(constant) = constant.type.to_s.delete_suffix("?").to_sym
+            def constant_class(constant) = AST::TypeName.non_nil(constant.type)
 
             def references_size
               [@referred, *@contents.values].sum { |table| table.each_value.sum(&:size) }
             end
 
-            def nodes(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
-            end
-
-            def enclosing_method(node)
-              node = node.parent until node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-              node
-            end
+            def enclosing_method(node) = node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
 
             def refer(holder, objects)
-              return if holder.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) && value_type?(holder.type)
+              return if holder.is_a?(AST::VariableDefinitionNode) && value_type?(holder.type)
 
               referred = (@referred[holder] ||= {}.compare_by_identity)
               objects.each { referred[it] = true }
@@ -270,9 +236,9 @@ module BareRuby
             # The type of an element or an end. The target of the assignment tells the types of the other parts.
             def part_type(object, field)
               case [object, field]
-              in [Compiler::ASTIR::BareRubyAST::ArrayNode, :element] then object.type.to_s[/\AArray\[(.*)\]\z/, 1]
-              in [Compiler::ASTIR::BareRubyAST::RangeNode, :@begin] then object.type.to_s[/\ARange\[(.*), /, 1]
-              in [Compiler::ASTIR::BareRubyAST::RangeNode, :@end] then object.type.to_s[/, (.*)\]\z/, 1]
+              in [AST::ArrayNode[type: Symbol => type], :element] then AST::TypeName.element(type)
+              in [AST::RangeNode[type: Symbol => type], :@begin] then AST::TypeName.ends(type).first
+              in [AST::RangeNode[type: Symbol => type], :@end] then AST::TypeName.ends(type).last
               else nil
               end
             end
@@ -281,41 +247,39 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every node that gives a value to a variable
             def give(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::WriteNode, Compiler::ASTIR::BareRubyAST::OrWriteNode,
-                   Compiler::ASTIR::BareRubyAST::AndWriteNode
+              when AST::WriteNode, AST::OrWriteNode, AST::AndWriteNode
                 assign(node.target.after, last_value(node.value))
-              when Compiler::ASTIR::BareRubyAST::ParameterNode then refer(node.variable, last_value(node.value))
-              when Compiler::ASTIR::BareRubyAST::ArrayNode
-                keep(node, :element, nodes(node.elements).flat_map { value(it) })
-              when Compiler::ASTIR::BareRubyAST::RangeNode
+              when AST::ParameterNode then refer(node.variable, last_value(node.value))
+              when AST::ArrayNode
+                keep(node, :element, node.elements.flat_map { value(it) })
+              when AST::RangeNode
                 keep(node, :@begin, last_value(node.left))
                 keep(node, :@end, last_value(node.right))
-              when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then store_element(node) if node.name == :array_store
-              when Compiler::ASTIR::BareRubyAST::EnvironmentNode
+              when AST::PrimitiveCallNode then store_element(node) if node.name == :array_store
+              when AST::EnvironmentNode
                 keep(node, :captured, [*node.variables.flat_map { objects_of(it) }, *node.outer])
-              when Compiler::ASTIR::BareRubyAST::ScopeNode
+              when AST::ScopeNode
                 refer(node.variables.after, permanent_self(node))
                 refer(node.parent, last_value(node.body))
-              when Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::NextNode
+              when AST::ReturnNode, AST::NextNode
                 refer(node.target, last_value(node.value)) if node.target
-              when Compiler::ASTIR::BareRubyAST::BreakNode
+              when AST::BreakNode
                 # The call that takes the block gives the value.
                 target = node.target
-                target = target.parent if target.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
+                target = target.parent if target.is_a?(AST::BlockNode)
                 refer(target, last_value(node.value)) if target
-              when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
-                   Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::RaiseExceptionNode
+              when AST::CallNode, AST::SuperNode, AST::NewInstanceNode, AST::RaiseExceptionNode
                 give_arguments(node)
-              when Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+              when AST::EmbeddedStatementsNode
                 bodies = methods_called(node).map(&:body).reject { it.after.terminal? }
                 bodies.each { refer(it.after.variables.after, last_value(node.body)) }
-              when Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode
-                values = nodes(node.arguments).flat_map { last_value(it.value) }
+              when AST::YieldNode, AST::ProcCallNode
+                values = node.arguments.flat_map { last_value(it.value) }
                 (node.callees || []).each do |literal|
                   parameters(literal).each { refer(it, values) }
                   give_block(node, literal)
                 end
-              when Compiler::ASTIR::BareRubyAST::RescueNode
+              when AST::RescueNode
                 refer(node.variable, raised_objects) if node.variable
               end
             end
@@ -323,9 +287,8 @@ module BareRuby
             # The programs and the bodies of the classes run with a self that no call gives them.
             def permanent_self(scope)
               case scope.parent
-              when Compiler::ASTIR::BareRubyAST::ProgramNode then [MAIN]
-              when Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode,
-                   Compiler::ASTIR::BareRubyAST::SingletonClassNode
+              when AST::ProgramNode then [MAIN]
+              when AST::ClassNode, AST::ModuleNode, AST::SingletonClassNode
                 [scope.variables.after.type]
               else []
               end
@@ -345,10 +308,10 @@ module BareRuby
 
             def store_element(call)
               objects = last_value(call.arguments)
-              objects_of(self_variable(call)).each { keep(it, :element, objects) }
+              objects_of(call.enclosing_self_variable).each { keep(it, :element, objects) }
             end
 
-            def local?(target) = target.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode)
+            def local?(target) = target.is_a?(AST::LocalVariableTargetNode)
 
             def kept_value(node)
               return [constant_class(node)] if class_constant?(node)
@@ -359,26 +322,26 @@ module BareRuby
             def primitive_value(call)
               return nested_value(call) unless call.name == :array_element
 
-              objects_of(self_variable(call)).flat_map { contents(it, :element) }
+              objects_of(call.enclosing_self_variable).flat_map { contents(it, :element) }
             end
 
             def parameters(definition)
               terminals = [definition.positional_parameters, definition.keyword_parameters]
-              terminals.flat_map { nodes(it) }.map(&:variable)
+              terminals.flat_map(&:to_a).map(&:variable)
             end
 
             def give_arguments(call)
               methods_called(call).each do |method|
                 next if method.body.after.terminal?
 
-                refer(method.body.after.variables.after, receiver_value(call))
-                nodes(call.arguments).each { give_argument(call, method, it) }
+                refer(method.body_scope.variables.after, receiver_value(call))
+                call.arguments.each { give_argument(call, method, it) }
                 give_block(call, method)
               end
             end
 
             def give_block(call, method)
-              nodes(method.block_parameter).each { refer(it.variable, block_value(call)) }
+              method.block_parameter.each { refer(it.variable, block_value(call)) }
             end
 
             # The tree keeps no parameter of nil_callee for an argument, so the argument can be any parameter.
@@ -393,13 +356,12 @@ module BareRuby
 
             # These nodes call initialize of the object that they create.
             def creates_receiver?(call)
-              call.is_a?(Compiler::ASTIR::BareRubyAST::NewInstanceNode) ||
-                call.is_a?(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode)
+              call.is_a?(AST::NewInstanceNode) || call.is_a?(AST::RaiseExceptionNode)
             end
 
             def methods_called(call)
               case call
-              when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode
+              when AST::CallNode, AST::EmbeddedStatementsNode
                 [call.callee, call.nil_callee].compact
               else [call.callee].compact
               end
@@ -407,11 +369,9 @@ module BareRuby
 
             def receiver_value(call)
               return value(call) if creates_receiver?(call)
-              if call.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && !call.receiver.after.terminal?
-                return last_value(call.receiver)
-              end
+              return last_value(call.receiver) if call.is_a?(AST::CallNode) && !call.receiver.after.terminal?
 
-              objects_of(self_variable(call))
+              objects_of(call.enclosing_self_variable)
             end
 
             def last_value(terminal) = terminal.after.terminal? ? [] : value(terminal.before)
@@ -436,7 +396,7 @@ module BareRuby
             end
 
             def attribute_write?(call)
-              call in Compiler::ASTIR::BareRubyAST::CallNode[attribute_write: true]
+              call in AST::CallNode[attribute_write: true]
             end
 
             # A node that jumps out of other nodes gives its value to the node that it goes to.
@@ -445,18 +405,18 @@ module BareRuby
                 next [] if UNUSED_CHAINS.include?(name)
                 next last_value(terminal) unless ELEMENT_CHAINS.include?(name)
 
-                node.is_a?(Compiler::ASTIR::BareRubyAST::WhenNode) ? [] : nodes(terminal).flat_map { value(it) }
+                node.is_a?(AST::WhenNode) ? [] : terminal.flat_map { value(it) }
               end
               inner + objects_of(node)
             end
 
             # A raise of a class creates the exception, and other raises take an exception.
             def raised_value(node)
-              node.exception_class ? [node] : nodes(node.arguments).flat_map { last_value(it.value) }
+              node.exception_class ? [node] : node.arguments.flat_map { last_value(it.value) }
             end
 
             def raised_objects
-              @nodes.grep(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode).flat_map { value(it) }
+              @nodes.grep(AST::RaiseExceptionNode).flat_map { value(it) }
             end
           end
         end

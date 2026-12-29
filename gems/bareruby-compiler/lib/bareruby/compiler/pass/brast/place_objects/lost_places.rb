@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 require_relative "possible_writes"
 
 module BareRuby
@@ -48,7 +48,7 @@ module BareRuby
             end
 
             def referred_objects(base)
-              base.is_a?(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode) ? @references.objects_of(base) : [base]
+              base.is_a?(AST::VariableDefinitionNode) ? @references.objects_of(base) : [base]
             end
 
             # The objects that a caller of the frame can refer to.
@@ -63,21 +63,13 @@ module BareRuby
             # A variable that a literal captures needs no place here, because a region that it leads to is outside the
             # literal.
             def given_variables(frame)
-              own = frame.body.after.variables.after
+              own = frame.body_scope.variables.after
               parameters = [frame.positional_parameters, frame.keyword_parameters, frame.block_parameter]
               variables = parameters.flat_map { parameter_variables(it) }
               (own in { name: :self }) ? [own, *variables] : variables
             end
 
-            def parameter_variables(terminal)
-              variables = []
-              parameter = terminal.after
-              until parameter.terminal?
-                variables << parameter.variable
-                parameter = parameter.after
-              end
-              variables
-            end
+            def parameter_variables(terminal) = terminal.map(&:variable)
           end
         end
       end

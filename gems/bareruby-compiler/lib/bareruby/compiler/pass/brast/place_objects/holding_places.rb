@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 require_relative "assigned_names"
 require_relative "lost_places"
 require_relative "object_references"
@@ -17,12 +17,9 @@ module BareRuby
           class HoldingPlaces # rubocop:disable Metrics/ClassLength
             # These nodes evaluate every operand before they use the first one.
             OPERATORS = [
-              Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
-              Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::YieldNode,
-              Compiler::ASTIR::BareRubyAST::ProcCallNode, Compiler::ASTIR::BareRubyAST::PrimitiveCallNode,
-              Compiler::ASTIR::BareRubyAST::RaiseExceptionNode, Compiler::ASTIR::BareRubyAST::ArrayNode,
-              Compiler::ASTIR::BareRubyAST::RangeNode, Compiler::ASTIR::BareRubyAST::CaseNode,
-              Compiler::ASTIR::BareRubyAST::InterpolatedStringNode
+              AST::CallNode, AST::SuperNode, AST::NewInstanceNode, AST::YieldNode, AST::ProcCallNode,
+              AST::PrimitiveCallNode, AST::RaiseExceptionNode, AST::ArrayNode, AST::RangeNode, AST::CaseNode,
+              AST::InterpolatedStringNode
             ].freeze
 
             def initialize(references, keepers, root)
@@ -57,7 +54,7 @@ module BareRuby
 
             def environments(node)
               literal = @keepers.enclosing_frame(node)
-              return [] if literal.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) || literal.parent.nil?
+              return [] if literal.is_a?(AST::MethodDefinitionNode) || literal.parent.nil?
 
               environments = [literal.environment]
               environments << environments.last.outer while environments.last
@@ -83,12 +80,12 @@ module BareRuby
             def all_places(call, keepers, waiting, paths)
               variables = variables_in(@keepers.enclosing_frame(call), keepers)
               places = variables.map { variable_places(call, it, waiting, paths) }
-              permanent = keepers.any?(Compiler::ASTIR::BareRubyAST::RootNode)
+              permanent = keepers.any?(AST::RootNode)
               permanent ? [*places, permanent_places(call, paths)] : places
             end
 
             def variables_in(frame, keepers)
-              variables = keepers.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              variables = keepers.grep(AST::VariableDefinitionNode)
               variables.select { @keepers.enclosing_frame(it).equal?(frame) }
             end
 
@@ -145,7 +142,7 @@ module BareRuby
               operands = []
               earlier = node.before
               until earlier.terminal?
-                operands << (earlier.is_a?(Compiler::ASTIR::BareRubyAST::ArgumentNode) ? earlier.value.before : earlier)
+                operands << (earlier.is_a?(AST::ArgumentNode) ? earlier.value.before : earlier)
                 earlier = earlier.before
               end
               operands
@@ -173,21 +170,13 @@ module BareRuby
             end
 
             def variables_read(node)
-              return [node.variable] if node.is_a?(Compiler::ASTIR::BareRubyAST::LocalVariableReadNode)
+              return [node.variable] if node.is_a?(AST::LocalVariableReadNode)
 
-              node.sub_code_blocks.values.flat_map do |terminal|
-                variables = []
-                child = terminal.after
-                until child.terminal?
-                  variables.concat(variables_read(child))
-                  child = child.after
-                end
-                variables
-              end
+              node.sub_code_blocks.values.flat_map { |terminal| terminal.flat_map { variables_read(it) } }
             end
 
             def writes?(node, variable)
-              return true if node in Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode[variable: ^variable]
+              return true if node in AST::LocalVariableTargetNode[variable: ^variable]
 
               node.sub_code_blocks.each_value.any? do |terminal|
                 child = terminal.after
@@ -250,7 +239,7 @@ module BareRuby
             end
 
             def main_variable(call)
-              variable = @references.self_variable(call)
+              variable = call.enclosing_self_variable
               variable if @references.objects_of(variable) == [ObjectReferences::MAIN] && nameable?(call, variable)
             end
           end

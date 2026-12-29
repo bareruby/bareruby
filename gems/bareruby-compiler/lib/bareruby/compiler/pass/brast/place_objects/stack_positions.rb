@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 
 module BareRuby
   module Compiler
@@ -11,10 +11,7 @@ module BareRuby
           # objects that a call or a loop receives is known only when the program runs, so they are on the stack above
           # the frame.
           class StackPositions
-            JUMPS = [Compiler::ASTIR::BareRubyAST::ReturnNode, Compiler::ASTIR::BareRubyAST::BreakNode,
-                     Compiler::ASTIR::BareRubyAST::NextNode].freeze
-            FRAMES = [Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
-                      Compiler::ASTIR::BareRubyAST::LambdaNode].freeze
+            JUMPS = [AST::ReturnNode, AST::BreakNode, AST::NextNode].freeze
 
             # The nodes are the calls, the literals, and the loops that take a region.
             def initialize(root, nodes)
@@ -32,7 +29,7 @@ module BareRuby
 
             private
 
-            def exception_region?(region) = region.is_a?(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
+            def exception_region?(region) = region.is_a?(AST::ExceptionRegionNode)
 
             # A loop that packs an exception region also gives back the rest of what the run put there.
             def keep_exception_regions(sized)
@@ -62,32 +59,25 @@ module BareRuby
             def handles_exceptions?(terminal)
               owner = terminal.parent
               case [owner, terminal.sub_code_block_name]
-              in [Compiler::ASTIR::BareRubyAST::BeginNode, :statements] then rescues?(owner) || cancels?(owner)
-              in [Compiler::ASTIR::BareRubyAST::BeginNode, :else_clause] then cancels?(owner)
-              in [Compiler::ASTIR::BareRubyAST::RescueNode, :statements]
-                cancels?(owner.parent, owner.ensure_clauses)
+              in [AST::BeginNode, :statements] then rescues?(owner) || cancels?(owner)
+              in [AST::BeginNode, :else_clause] then cancels?(owner)
+              in [AST::RescueNode, :statements] then cancels?(owner.parent, owner.ensure_clauses)
               else false
               end
             end
 
-            def rescues?(begin_node) = nodes_in(begin_node.rescue_clauses).any?(&:exception_class)
+            def rescues?(begin_node) = begin_node.rescue_clauses.any?(&:exception_class)
 
             # An ensure clause that jumps out of its begin ends the exception. A rescue clause has its own copies of it.
             def cancels?(begin_node, ensures = begin_node.ensure_clause)
-              nodes_under(ensures).any? { JUMPS.include?(it.class) && !inside?(it.target, begin_node) }
-            end
-
-            def nodes_under(terminal)
-              nodes_in(terminal).flat_map { [it, *it.sub_code_blocks.values.flat_map { |inner| nodes_under(inner) }] }
+              ensures.each_descendant.any? { JUMPS.include?(it.class) && !it.target&.inside?(begin_node) }
             end
 
             def sized_regions(node)
               regions =
                 case node
-                when Compiler::ASTIR::BareRubyAST::InterpolatedStringNode then [node.region]
-                when Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode,
-                     Compiler::ASTIR::BareRubyAST::EnvironmentNode
-                  []
+                when AST::InterpolatedStringNode then [node.region]
+                when AST::ArrayNode, AST::RangeNode, AST::EnvironmentNode then []
                 else [node.received_region, *string_arguments(node)]
                 end
               regions.compact
@@ -96,7 +86,7 @@ module BareRuby
             def string_arguments(node)
               return [] unless node.sub_code_blocks.key?(:region_arguments)
 
-              nodes_in(node.region_arguments).map(&:region).select { it.type == :String }
+              node.region_arguments.map(&:region).select { it.type == :String }
             end
 
             def packing_loops = @nodes.select { it.sub_code_blocks.key?(:moved_regions) }
@@ -106,26 +96,11 @@ module BareRuby
               loops.flat_map { |node| [node.statements, *regions_inside(node).map { chain_of(it) }] }
             end
 
-            def regions_inside(loop_node) = moved_regions(loop_node).select { inside?(it, loop_node) }
+            def regions_inside(loop_node) = moved_regions(loop_node).select { it.inside?(loop_node) }
 
-            def regions_outside(loop_node) = moved_regions(loop_node).reject { inside?(it, loop_node) }
+            def regions_outside(loop_node) = moved_regions(loop_node).reject { it.inside?(loop_node) }
 
-            def moved_regions(loop_node) = nodes_in(loop_node.moved_regions).map(&:region)
-
-            def inside?(node, ancestor)
-              node = node.parent until node.nil? || node.equal?(ancestor)
-              !node.nil?
-            end
-
-            def nodes_in(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
-            end
+            def moved_regions(loop_node) = loop_node.moved_regions.map(&:region)
 
             def chain_of(node) = node.parent.sub_code_blocks.fetch(node.sub_code_block_name)
 
@@ -142,10 +117,8 @@ module BareRuby
             # The end of a function and the end of the program give back the stack without a record.
             def ends_frame?(terminal)
               owner = terminal.parent
-              owner.equal?(@root) || frame?(owner) || frame?(owner.parent)
+              owner.equal?(@root) || owner.frame? || owner.parent.frame?
             end
-
-            def frame?(node) = FRAMES.include?(node.class)
           end
         end
       end
