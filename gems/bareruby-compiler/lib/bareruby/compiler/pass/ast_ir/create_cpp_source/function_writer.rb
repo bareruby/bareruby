@@ -1114,6 +1114,16 @@ module BareRuby
               crossed.reverse.flat_map { |node, regions, chain| packing_lines(node, regions, chain, held) }
             end
 
+            # A retry runs a rescue clause again too, so a jump out of the clause ends a run of its begin. The bytes in
+            # a room outlast the C++ catch clause, so they need no move here.
+            def rescued_run_lines(owner, held)
+              node, regions, chain = @loops.find { |repeated, _regions, _chain| repeated.equal?(owner.parent) }
+              return [] unless rescue_clause?(owner) && node
+              return [] unless makes_objects?(node, regions) || ends_exception?(node, chain)
+
+              packing_lines(node, regions, chain, held)
+            end
+
             # The next run writes new objects into the regions of the loop, so the objects that are still read move to a
             # room before that.
             def packing_lines(node, regions, chain, held)
@@ -1125,10 +1135,10 @@ module BareRuby
             end
 
             def packs?(node, regions, chain)
-              return true if regions.any? { it.inside?(node) && !it.equal?(node.received_region) }
-
-              string_rooms(node, chain).any? || ends_exception?(node, chain)
+              makes_objects?(node, regions) || string_rooms(node, chain).any? || ends_exception?(node, chain)
             end
+
+            def makes_objects?(node, regions) = regions.any? { it.inside?(node) && !it.equal?(node.received_region) }
 
             # The run that raised the exception left its objects in the area of the exceptions.
             def ends_exception?(node, chain) = !chain.nil? && rescue_clause?(chain.parent) && packs_raised?(node)
@@ -1353,7 +1363,7 @@ module BareRuby
                 paths.exits.assoc(clause) || paths.add_exit(clause, @name_counter.numbered("leave"), jump, held)
               lines = held_value_lines(held, destination) unless destination.equal?(held)
               lines = [*lines, *crossed_loop_lines(paths.owner, destination)]
-              [*lines, *area_exit_lines(paths.owner), "goto #{label};"]
+              [*lines, *rescued_run_lines(paths.owner, destination), *area_exit_lines(paths.owner), "goto #{label};"]
             end
 
             def arrival_lines(jump, held)
