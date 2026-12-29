@@ -985,10 +985,12 @@ module BareRuby
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- the loop consumes transfers only after their cleanup has run
             def infer_loop(node)
               @current_types = merge_tables([@current_types, @loop_tables[node]].compact)
-              (_, true_side, false_side), predicate_exits = collect_completions { infer_condition(node.predicate) }
-              exit_table = @current_types
-              @current_types = exit_table.dup
-              continue_side = node.is_a?(AST::UntilNode) ? false_side : true_side
+              (_, true_side, false_side, true_table, false_table), predicate_exits =
+                collect_completions { infer_condition(node.predicate) }
+              until_node = node.is_a?(AST::UntilNode)
+              continue_side, continue_table, exit_table =
+                until_node ? [false_side, false_table, true_table] : [true_side, true_table, false_table]
+              @current_types = continue_table.dup
               body_type, body_exits = collect_completions { infer_reachable(node.statements, continue_side) }
               local, outgoing = (predicate_exits + body_exits).partition { it.target.equal?(node) }
               outgoing.each { route_completion(it) }

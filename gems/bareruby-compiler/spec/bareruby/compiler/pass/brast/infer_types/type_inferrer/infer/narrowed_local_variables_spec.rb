@@ -169,5 +169,49 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(addition[:fields][:nil_failure_class]).to be_nil }
     end
+
+    context "with a while whose condition reads a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        while a
+          b = a
+          a = nil
+        end
+        c = a
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+      it { expect(variable_types[:c]).to eq(:nil) }
+    end
+
+    context "with an until whose condition reads a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        until a
+          b = a
+          a = 1
+        end
+        c = a
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:nil) }
+      it { expect(variable_types[:c]).to eq(:Int32) }
+    end
+
+    context "with a while whose condition reads a variable that may be nil and whose body breaks" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        while a
+          break if t
+          a = nil
+        end
+        c = a
+      RUBY
+
+      it { expect(variable_types[:c]).to eq(:Int32?) }
+    end
   end
 end

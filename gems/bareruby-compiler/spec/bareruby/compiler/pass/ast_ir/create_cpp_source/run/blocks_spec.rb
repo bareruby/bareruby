@@ -1707,20 +1707,16 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             ::BareRuby::moving::Room region_38{};
             ::BareRuby::aot::Node_1* list_36{};
             ::BareRuby::aot::Node_1* received_37{};
-            ::BareRuby::aot::Node_1* arg_39{};
-            ::BareRuby::Nilable<int32_t> arg_40{};
-            ::BareRuby::aot::Node_1* arg_41{};
-            ::BareRuby::moving::Frame frame_42{{}, {&region_38}};
+            ::BareRuby::Nilable<int32_t> arg_39{};
+            ::BareRuby::moving::Frame frame_40{{}, {&region_38}};
             received_37 = ::BareRuby::aot::build_7(environment_34->self_10, count_35);
             if (region_38.small()) region_38.start = __builtin_alloca(region_38.grow());
             ::BareRuby::moving::receive(region_38, received_37);
             list_36 = received_37;
             while (list_36 != nullptr) {
-              (arg_40 = (arg_39 = list_36, (arg_39 != nullptr ? static_cast<void>(0) : std::terminate()), \
-          ::BareRuby::aot::value_4(arg_39)), (arg_40.present ? \
-          static_cast<void>(::BareRuby::Kernel::show(arg_40.value)) : std::terminate()));
-              list_36 = (arg_41 = list_36, (arg_41 != nullptr ? static_cast<void>(0) : std::terminate()), \
-          ::BareRuby::aot::rest_5(arg_41));
+              (arg_39 = ::BareRuby::aot::value_4(list_36), (arg_39.present ? \
+          static_cast<void>(::BareRuby::Kernel::show(arg_39.value)) : std::terminate()));
+              list_36 = ::BareRuby::aot::rest_5(list_36);
             }
           }
           }
@@ -1732,11 +1728,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           int main() {
             ::BareRuby::aot::Object main_object{};
             {
-              ::BareRuby::aot::Object* self_43{&main_object};
-              ::BareRuby::aot::Environment_2 region_44{};
-              region_44 = ::BareRuby::aot::Environment_2{};
-              region_44.self_10 = self_43;
-              ::BareRuby::aot::again_8(self_43, 3, ::BareRuby::Proc{1, &region_44});
+              ::BareRuby::aot::Object* self_41{&main_object};
+              ::BareRuby::aot::Environment_2 region_42{};
+              region_42 = ::BareRuby::aot::Environment_2{};
+              region_42.self_10 = self_41;
+              ::BareRuby::aot::again_8(self_41, 3, ::BareRuby::Proc{1, &region_42});
             }
           }
         CPP
@@ -2038,9 +2034,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             int32_t arg_29{};
             int32_t arg_30{};
             ::BareRuby::aot::Node_1* arg_31{};
-            ::BareRuby::aot::Node_1* arg_33{};
-            ::BareRuby::Nilable<int32_t> arg_34{};
-            ::BareRuby::aot::Node_1* arg_35{};
+            ::BareRuby::Nilable<int32_t> arg_33{};
             list_25 = nullptr;
             index_26 = 0;
             while (::BareRuby::Integer::less(index_26, 3)) {
@@ -2053,11 +2047,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
               ::BareRuby::moving::receive(region_32, list_25);
             }
             while (list_25 != nullptr) {
-              (arg_34 = (arg_33 = list_25, (arg_33 != nullptr ? static_cast<void>(0) : std::terminate()), \
-          ::BareRuby::aot::value_4(arg_33)), (arg_34.present ? \
-          static_cast<void>(::BareRuby::Kernel::show(arg_34.value)) : std::terminate()));
-              list_25 = (arg_35 = list_25, (arg_35 != nullptr ? static_cast<void>(0) : std::terminate()), \
-          ::BareRuby::aot::rest_5(arg_35));
+              (arg_33 = ::BareRuby::aot::value_4(list_25), (arg_33.present ? \
+          static_cast<void>(::BareRuby::Kernel::show(arg_33.value)) : std::terminate()));
+              list_25 = ::BareRuby::aot::rest_5(list_25);
             }
           }
           }
@@ -2065,11 +2057,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           int main() {
             ::BareRuby::aot::Object main_object{};
             {
-              ::BareRuby::aot::Object* self_36{&main_object};
-              ::BareRuby::aot::Environment_2 region_37{};
-              region_37 = ::BareRuby::aot::Environment_2{};
-              region_37.self_9 = self_36;
-              ::BareRuby::aot::again_7(self_36, 2, ::BareRuby::Proc{1, &region_37});
+              ::BareRuby::aot::Object* self_34{&main_object};
+              ::BareRuby::aot::Environment_2 region_35{};
+              region_35 = ::BareRuby::aot::Environment_2{};
+              region_35.self_9 = self_34;
+              ::BareRuby::aot::again_7(self_34, 2, ::BareRuby::Proc{1, &region_35});
             }
           }
         CPP
