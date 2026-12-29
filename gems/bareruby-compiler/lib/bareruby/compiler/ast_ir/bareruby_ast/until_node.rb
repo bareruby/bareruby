@@ -27,6 +27,8 @@ module BareRuby
           def predicate = @sub_code_blocks[:predicate]
           def statements = @sub_code_blocks[:statements]
 
+          def loop? = true
+
           def deconstruct_keys(_keys)
             { span:, moved_regions:, predicate:, statements:, begin_modifier:, type:, received_region: }
           end

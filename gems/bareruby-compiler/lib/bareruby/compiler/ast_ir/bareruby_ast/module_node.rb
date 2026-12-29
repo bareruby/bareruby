@@ -21,6 +21,9 @@ module BareRuby
 
           def constant_path = @sub_code_blocks[:constant_path]
           def body = @sub_code_blocks[:body]
+          def body_scope = body.after
+
+          def class_definition? = true
 
           def deconstruct_keys(_keys) = { span:, constant_path:, body:, type: }
         end

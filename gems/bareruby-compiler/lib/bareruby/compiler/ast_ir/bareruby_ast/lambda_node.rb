@@ -33,6 +33,10 @@ module BareRuby
           def region_parameters = @sub_code_blocks[:region_parameters]
           def moved_regions = @sub_code_blocks[:moved_regions]
           def body = @sub_code_blocks[:body]
+          def body_scope = body.after
+
+          def frame? = true
+          def block_literal? = true
 
           def deconstruct_keys(_keys)
             {

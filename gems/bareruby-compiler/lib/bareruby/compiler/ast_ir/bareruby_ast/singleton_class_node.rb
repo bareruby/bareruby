@@ -21,6 +21,9 @@ module BareRuby
 
           def expression = @sub_code_blocks[:expression]
           def body = @sub_code_blocks[:body]
+          def body_scope = body.after
+
+          def class_definition? = true
 
           def deconstruct_keys(_keys) = { span:, expression:, body:, type: }
         end

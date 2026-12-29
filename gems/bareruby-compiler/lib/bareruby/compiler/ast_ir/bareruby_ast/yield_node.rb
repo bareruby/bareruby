@@ -31,6 +31,8 @@ module BareRuby
           def region_holders = @sub_code_blocks[:region_holders]
           def failures = @sub_code_blocks[:failures]
 
+          def block_call? = true
+
           def deconstruct_keys(_keys)
             { span:, arguments:, region_arguments:, region_holders:, failures:, block_parameter:, callees:,
               received_region:, type: }

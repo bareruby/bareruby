@@ -462,7 +462,7 @@ module BareRuby
 
             # A yield has no way to pass a block.
             def reach_passed_values(node)
-              [node.arguments, *node.sub_code_blocks[:block]].all? { reach_chain(it) }
+              [node.arguments, node.sub_code_blocks[:block]].compact.all? { reach_chain(it) }
             end
 
             def destructures?(node, literal) = !BlockBinding.new(node, literal).array_type.nil?

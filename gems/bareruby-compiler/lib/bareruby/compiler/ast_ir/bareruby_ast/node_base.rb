@@ -17,6 +17,38 @@ module BareRuby
           end
 
           def terminal? = false
+          def loop? = false
+          def class_definition? = false
+          def frame? = false
+          def block_literal? = false
+          def block_call? = false
+
+          def each_descendant(&)
+            return to_enum(:each_descendant) unless block_given?
+
+            sub_code_blocks.each_value { it.each_descendant(&) }
+            self
+          end
+
+          def each_ancestor(&)
+            return to_enum(:each_ancestor) unless block_given?
+
+            node = self
+            yield node while (node = node.parent)
+            self
+          end
+
+          def inside?(ancestor) = equal?(ancestor) || each_ancestor.any? { it.equal?(ancestor) }
+
+          # A default value of a parameter is outside the body of the method, but self is the self of the body there.
+          def enclosing_self_variable
+            scope = parent
+            until scope.is_a?(ScopeNode) && scope.self_variable
+              scope = scope.parent
+              scope = scope.body_scope if scope.is_a?(MethodDefinitionNode)
+            end
+            scope.self_variable
+          end
 
           def replace(replacement)
             insert_before(replacement)
@@ -91,17 +123,8 @@ module BareRuby
             @sub_code_block_name = nil
             @before = nil
             @after = nil
-            @sub_code_blocks = source.sub_code_blocks.to_h do |name, terminal_node|
-              [name, copy_terminal_node(name, terminal_node)]
-            end
-          end
-
-          def copy_terminal_node(name, terminal_node)
-            copy = SubCodeBlockTerminalNode.new(self, name)
-            copy.reachable = terminal_node.reachable
-            copy.restores_stack_position = terminal_node.restores_stack_position
-            copy.keeps_exception_region = terminal_node.keeps_exception_region
-            copy
+            @sub_code_blocks = source.sub_code_blocks.transform_values(&:dup)
+            @sub_code_blocks.each_value { it.parent = self }
           end
         end
       end

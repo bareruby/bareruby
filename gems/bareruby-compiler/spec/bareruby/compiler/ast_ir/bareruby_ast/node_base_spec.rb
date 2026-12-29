@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
+  let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
   let(:coordinates) { { start_offset: 0, end_offset: 1, start_line: 1, end_line: 1, start_column: 0, end_column: 1 } }
   let(:span) { BareRuby::Compiler::ASTIR::BareRubyAST::Span.new(path: "main.rb", **coordinates) }
   let(:parent) { described_class.new(span:) }
@@ -9,6 +10,8 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
   let(:second_node) { described_class.new(span:) }
   let(:third_node) { described_class.new(span:) }
   let(:new_node) { described_class.new(span:) }
+  let(:names) { { name: :m, kind: :def, function: nil, namespace: nil } }
+  let(:method_definition) { ast::MethodDefinitionNode.new(span:, **names, forwarding: false, return_variable: nil) }
 
   before { parent.sub_code_blocks[:body] = terminal_node }
 
@@ -47,6 +50,275 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     subject { new_node.terminal? }
 
     it { is_expected.to be(false) }
+  end
+
+  describe "#each_descendant" do
+    subject(:returned) { parent.each_descendant(&block) }
+
+    let(:other_terminal_node) { BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode.new(parent, :value) }
+    let(:child_terminal_node) { BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode.new(first_node, :body) }
+
+    before do
+      parent.sub_code_blocks[:value] = other_terminal_node
+      first_node.sub_code_blocks[:body] = child_terminal_node
+      [first_node, second_node].each { terminal_node.insert_before(it) }
+      child_terminal_node.insert_before(third_node)
+      other_terminal_node.insert_before(new_node)
+    end
+
+    context "without a block" do
+      let(:block) { nil }
+
+      it { is_expected.to be_an(Enumerator) }
+      it { expect(returned.to_a).to match([first_node, third_node, second_node, new_node]) }
+    end
+
+    context "with a block" do
+      let(:block) { :itself.to_proc }
+
+      it { is_expected.to equal(parent) }
+    end
+
+    context "when the block detaches the node" do
+      let(:visited) { [] }
+      let(:block) { ->(node) { visited << node.detach } }
+
+      before { returned }
+
+      it { expect(visited).to match([first_node, third_node, second_node, new_node]) }
+    end
+  end
+
+  describe "#each_ancestor" do
+    subject(:returned) { second_node.each_ancestor(&block) }
+
+    let(:child_terminal_node) { BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode.new(first_node, :body) }
+
+    before do
+      terminal_node.insert_before(first_node)
+      child_terminal_node.insert_before(second_node)
+    end
+
+    context "without a block" do
+      let(:block) { nil }
+
+      it { is_expected.to be_an(Enumerator) }
+      it { expect(returned.to_a).to match([first_node, parent]) }
+    end
+
+    context "with a block" do
+      let(:block) { :itself.to_proc }
+
+      it { is_expected.to equal(second_node) }
+    end
+  end
+
+  describe "#inside?" do
+    subject { second_node.inside?(ancestor) }
+
+    let(:child_terminal_node) { BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode.new(first_node, :body) }
+
+    before do
+      [first_node, third_node].each { terminal_node.insert_before(it) }
+      child_terminal_node.insert_before(second_node)
+    end
+
+    context "with the node itself" do
+      let(:ancestor) { second_node }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with the parent of its parent" do
+      let(:ancestor) { parent }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a node beside its parent" do
+      let(:ancestor) { third_node }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
+  describe "#enclosing_self_variable" do
+    subject { new_node.enclosing_self_variable }
+
+    let(:scope) { ast::ScopeNode.new(span:) }
+    let(:self_variable) { ast::VariableDefinitionNode.new(span:, name: :self) }
+    let(:method_scope) { ast::ScopeNode.new(span:) }
+    let(:method_self_variable) { ast::VariableDefinitionNode.new(span:, name: :self) }
+
+    before do
+      scope.variables.insert_before(self_variable)
+      method_scope.variables.insert_before(method_self_variable)
+      method_definition.body.insert_before(method_scope)
+      scope.body.insert_before(method_definition)
+    end
+
+    context "with a node in the scope of a program" do
+      before { scope.body.insert_before(new_node) }
+
+      it { is_expected.to equal(self_variable) }
+    end
+
+    context "with a node in the body of a method" do
+      before { method_scope.body.insert_before(new_node) }
+
+      it { is_expected.to equal(method_self_variable) }
+    end
+
+    context "with a node in the scope of a block" do
+      let(:block_scope) { ast::ScopeNode.new(span:) }
+
+      before do
+        block_scope.variables.insert_before(ast::VariableDefinitionNode.new(span:, name: :x))
+        block_scope.body.insert_before(new_node)
+        method_scope.body.insert_before(block_scope)
+      end
+
+      it { is_expected.to equal(method_self_variable) }
+    end
+
+    context "with the default value of a parameter" do
+      let(:parameter) { ast::ParameterNode.new(span:, variable: nil) }
+
+      before do
+        parameter.value.insert_before(new_node)
+        method_definition.positional_parameters.insert_before(parameter)
+      end
+
+      it { is_expected.to equal(method_self_variable) }
+    end
+
+    context "with the receiver of a method definition" do
+      before { method_definition.receiver.insert_before(new_node) }
+
+      it { is_expected.to equal(self_variable) }
+    end
+  end
+
+  describe "#loop?" do
+    subject { node.loop? }
+
+    context "with a WhileNode" do
+      let(:node) { ast::WhileNode.new(span:, begin_modifier: false) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a UntilNode" do
+      let(:node) { ast::UntilNode.new(span:, begin_modifier: false) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a ForNode" do
+      let(:node) { ast::ForNode.new(span:, variable: nil) }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
+  describe "#class_definition?" do
+    subject { node.class_definition? }
+
+    context "with a ClassNode" do
+      let(:node) { ast::ClassNode.new(span:) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a ModuleNode" do
+      let(:node) { ast::ModuleNode.new(span:) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a SingletonClassNode" do
+      let(:node) { ast::SingletonClassNode.new(span:) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a MethodDefinitionNode" do
+      let(:node) { method_definition }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
+  describe "#frame?" do
+    subject { node.frame? }
+
+    context "with a MethodDefinitionNode" do
+      let(:node) { method_definition }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a BlockNode" do
+      let(:node) { ast::BlockNode.new(span:, trailing_comma: false, return_variable: nil) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a LambdaNode" do
+      let(:node) { ast::LambdaNode.new(span:, return_variable: nil) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a ClassNode" do
+      let(:node) { ast::ClassNode.new(span:) }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
+  describe "#block_literal?" do
+    subject { node.block_literal? }
+
+    context "with a BlockNode" do
+      let(:node) { ast::BlockNode.new(span:, trailing_comma: false, return_variable: nil) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a LambdaNode" do
+      let(:node) { ast::LambdaNode.new(span:, return_variable: nil) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a MethodDefinitionNode" do
+      let(:node) { method_definition }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
+  describe "#block_call?" do
+    subject { node.block_call? }
+
+    context "with a YieldNode" do
+      let(:node) { ast::YieldNode.new(span:, block_parameter: nil) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a ProcCallNode" do
+      let(:node) { ast::ProcCallNode.new(span:, forwarding: false) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a SuperNode" do
+      let(:node) { ast::SuperNode.new(span:, forwarding: false) }
+
+      it { is_expected.to be(false) }
+    end
   end
 
   describe "#insert_after" do
@@ -257,7 +529,6 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     end
 
     context "when a node refers to a node outside the duplicated node" do
-      let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
       let(:referencing) { ast::ReturnNode.new(span:, target: new_node) }
 
       before { terminal_node.insert_before(referencing) }
@@ -266,7 +537,6 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     end
 
     context "when a node refers to a later node in the duplicated node" do
-      let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
       let(:referenced) { described_class.new(span:) }
       let(:copied_referencing) { copied_nodes[-2] }
       let(:copied_referenced) { copied_nodes[-1] }
