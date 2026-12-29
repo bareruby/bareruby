@@ -2,6 +2,7 @@
 
 require "psych"
 require_relative "node_base"
+require_relative "begin_node"
 require_relative "sub_code_block_terminal_node"
 
 module BareRuby
@@ -35,7 +36,8 @@ module BareRuby
           def entry(node)
             entry = { "node" => header(node) }
             node.sub_code_blocks.each do |name, terminal_node|
-              entry[name.name] = terminal_node.map { entry(it) } unless terminal_node.empty?
+              begin_else = name == :else_clause && node.is_a?(BeginNode)
+              entry[name.name] = terminal_node.map { entry(it) } if begin_else || !terminal_node.empty?
             end
             entry
           end

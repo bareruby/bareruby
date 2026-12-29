@@ -177,6 +177,44 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Dumper do
 
       it { is_expected.to eq(expected_text) }
     end
+
+    context "with a begin that has an empty body" do
+      let(:root) { ast::BeginNode.new(span:, else_present:) }
+
+      context "when it has no else clause" do
+        let(:else_present) { false }
+
+        let(:expected_text) { <<~YAML }
+          ---
+          node: {kind: begin, line: 1}
+        YAML
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "when it has an empty else clause" do
+        let(:else_present) { true }
+
+        let(:expected_text) { <<~YAML }
+          ---
+          node: {kind: begin, line: 1}
+          else_clause: []
+        YAML
+
+        it { is_expected.to eq(expected_text) }
+      end
+    end
+
+    context "with a case that has an empty else clause" do
+      let(:root) { ast::CaseNode.new(span:) }
+
+      let(:expected_text) { <<~YAML }
+        ---
+        node: {kind: case, line: 1}
+      YAML
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 
   describe "#dump read by YAML.safe_load" do
