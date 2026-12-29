@@ -118,9 +118,11 @@ module BareRuby
 
             def uses_later?(node, clause)
               return reads_earlier_exception?(node, clause) if node.inside?(clause)
-              return false if PASSING_NODES.include?(node.class)
+              return @flows.followed?(node, clause) if node.is_a?(AST::LocalVariableReadNode)
+              return false if PASSING_NODES.include?(node.class) || node.is_a?(AST::VariableDefinitionNode)
 
-              !node.is_a?(AST::VariableDefinitionNode) && @flows.followed?(node, clause)
+              # A value of an earlier round comes to another copy only through the read of a variable.
+              !@flows.in_other_copy?(node, clause) && @flows.followed?(node, clause)
             end
 
             def reads_earlier_exception?(node, clause)
