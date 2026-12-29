@@ -1,0 +1,152 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: t, type: Bool}}
+    - node: {kind: variable_definition, id: 2, fields: {name: l, type: 'Proc[(Int32) -> Int32]?'}}
+    - node: {kind: variable_definition, id: 3, fields: {name: a, type: Int32}}
+    - node: {kind: variable_definition, id: 4, fields: {name: b}}
+    body:
+    - node: {kind: class, line: 1, fields: {type: nil, ancestors: [BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: BasicObject, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:BasicObject>"}}
+    - node: {kind: class, line: 3, fields: {type: nil, ancestors: [Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 3, fields: {name: Object, qualified: false}}
+      body:
+      - node: {kind: scope, line: 3}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Object>"}}
+    - node: {kind: class, line: 5, fields: {ancestors: [A, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 5, fields: {name: A, qualified: false}}
+      body:
+      - node: {kind: scope, line: 5}
+        variables:
+        - node: {kind: variable_definition, id: 5, fields: {name: self, type: "#<Class:A>"}}
+        body:
+        - node: {kind: method_definition, id: 6, line: 6, fields: {name: "y", kind: def, forwarding: false, return_variable: {ref: 7}}}
+          receiver:
+          - node: {kind: local_variable_read, line: 6, fields: {variable: {ref: 5}}}
+          block_parameter:
+          - node: {kind: parameter, fields: {variable: {ref: 8}}}
+          body:
+          - node: {kind: scope, line: 6}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:B>"}}
+            - node: {kind: variable_definition, id: 7, fields: {type: Int32}}
+            - node: {kind: variable_definition, id: 8, fields: {type: 'Proc[(Int32) -> Int32]?'}}
+            body:
+            - node: {kind: yield, line: 6, fields: {block_parameter: {ref: 8}, callees: [{ref: 19}], type: Int32}}
+              arguments:
+              - node: {kind: argument, line: 6}
+                value:
+                - node: {kind: integer, line: 6, fields: {value: 1}}
+        - node: {kind: method_definition, id: 9, line: 6, fields: {name: "y", kind: def, forwarding: false, return_variable: {ref: 10}}}
+          receiver:
+          - node: {kind: local_variable_read, line: 6, fields: {variable: {ref: 5}}}
+          block_parameter:
+          - node: {kind: parameter, fields: {variable: {ref: 11}}}
+          body:
+          - node: {kind: scope, line: 6}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:B>"}}
+            - node: {kind: variable_definition, id: 10}
+            - node: {kind: variable_definition, id: 11, fields: {type: Int32}}
+            body:
+            - node: {kind: yield, line: 6, fields: {block_parameter: {ref: 11}, callees: []}}
+              arguments:
+              - node: {kind: argument, line: 6}
+                value:
+                - node: {kind: integer, line: 6, fields: {value: 1}}
+    - node: {kind: class, line: 8, fields: {ancestors: [B, A, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 8, fields: {name: B, qualified: false}}
+      body:
+      - node: {kind: scope, line: 8}
+        variables:
+        - node: {kind: variable_definition, id: 12, fields: {name: self, type: "#<Class:B>"}}
+        body:
+        - node: {kind: method_definition, id: 13, line: 9, fields: {name: "y", kind: def, forwarding: false, return_variable: {ref: 14}}}
+          receiver:
+          - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 12}}}
+          block_parameter:
+          - node: {kind: parameter, fields: {variable: {ref: 15}}}
+          body:
+          - node: {kind: scope, line: 9}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:B>"}}
+            - node: {kind: variable_definition, id: 14, fields: {type: Int32}}
+            - node: {kind: variable_definition, id: 15, fields: {type: 'Proc[(Int32) -> Int32]?'}}
+            body:
+            - node: {kind: super, line: 9, fields: {forwarding: false, callee: {ref: 6}, type: Int32}}
+        - node: {kind: method_definition, id: 16, line: 9, fields: {name: "y", kind: def, forwarding: false, return_variable: {ref: 17}}}
+          receiver:
+          - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 12}}}
+          block_parameter:
+          - node: {kind: parameter, fields: {variable: {ref: 18}}}
+          body:
+          - node: {kind: scope, line: 9}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:B>"}}
+            - node: {kind: variable_definition, id: 17}
+            - node: {kind: variable_definition, id: 18, fields: {type: Int32}}
+            body:
+            - node: {kind: super, line: 9, fields: {forwarding: false, callee: {ref: 9}}}
+    - node: {kind: write, line: 11}
+      target:
+      - node: {kind: local_variable_target, line: 11, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: 'true', line: 11}
+    - node: {kind: write, line: 12}
+      target:
+      - node: {kind: local_variable_target, line: 12, fields: {variable: {ref: 2}}}
+      value:
+      - node: {kind: if, line: 12, fields: {type: 'Proc[(Int32) -> Int32]?'}}
+        predicate:
+        - node: {kind: local_variable_read, line: 12, fields: {variable: {ref: 1}, type: Bool}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: lambda, id: 19, line: 12, fields: {return_variable: {ref: 21}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 12, fields: {variable: {ref: 20}}}
+          body:
+          - node: {kind: scope, line: 12}
+            variables:
+            - node: {kind: variable_definition, id: 20, fields: {name: x, type: Int32}}
+            - node: {kind: variable_definition, id: 21, fields: {type: Int32}}
+            body:
+            - node: {kind: local_variable_read, line: 12, fields: {variable: {ref: 20}, type: Int32}}
+        subsequent:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: nil, line: 12}
+    - node: {kind: write, line: 13}
+      target:
+      - node: {kind: local_variable_target, line: 13, fields: {variable: {ref: 3}}}
+      value:
+      - node: {kind: call, line: 13, fields: {name: "y", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 13}, type: Int32}}
+        receiver:
+        - node: {kind: constant_read, line: 13, fields: {name: B, qualified: false, type: "#<Class:B>", owners: [Object]}}
+        block:
+        - node: {kind: block_argument, line: 13}
+          expression:
+          - node: {kind: local_variable_read, line: 13, fields: {variable: {ref: 2}, type: 'Proc[(Int32) -> Int32]?'}}
+    - node: {kind: write, line: 14}
+      target:
+      - node: {kind: local_variable_target, line: 14, fields: {variable: {ref: 4}}}
+      value:
+      - node: {kind: call, line: 14, fields: {name: "y", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 16}}}
+        receiver:
+        - node: {kind: constant_read, line: 14, fields: {name: B, qualified: false, type: "#<Class:B>", owners: [Object]}}
+        block:
+        - node: {kind: block_argument, line: 14}
+          expression:
+          - node: {kind: integer, line: 14, fields: {value: 1}}

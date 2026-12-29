@@ -1,0 +1,126 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: q}}
+    - node: {kind: variable_definition, id: 2, fields: {name: r}}
+    - node: {kind: variable_definition, id: 3, fields: {name: s}}
+    body:
+    - node: {kind: class, line: 1, fields: {type: nil, ancestors: [BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: BasicObject, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:BasicObject>"}}
+    - node: {kind: class, line: 3, fields: {type: nil, ancestors: [Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 3, fields: {name: Object, qualified: false}}
+      body:
+      - node: {kind: scope, line: 3}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Object>"}}
+    - node: {kind: class, line: 5, fields: {ancestors: [A, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 5, fields: {name: A, qualified: false}}
+      body:
+      - node: {kind: scope, line: 5}
+        variables:
+        - node: {kind: variable_definition, id: 4, fields: {name: self, type: "#<Class:A>"}}
+        body:
+        - node: {kind: method_definition, line: 6, fields: {name: j, kind: def, forwarding: false, return_variable: {ref: 5}}}
+          receiver:
+          - node: {kind: local_variable_read, line: 6, fields: {variable: {ref: 4}}}
+          body:
+          - node: {kind: scope, line: 6}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 5}
+            body:
+            - node: {kind: integer, line: 6, fields: {value: 1}}
+    - node: {kind: class, line: 8, fields: {ancestors: [E, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 8, fields: {name: E, qualified: false}}
+      body:
+      - node: {kind: scope, line: 8}
+        variables:
+        - node: {kind: variable_definition, id: 6, fields: {name: self, type: "#<Class:E>"}}
+        body:
+        - node: {kind: method_definition, id: 7, line: 9, fields: {name: q, kind: def, forwarding: false, return_variable: {ref: 8}}}
+          receiver:
+          - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 6}}}
+          block_parameter:
+          - node: {kind: parameter, fields: {variable: {ref: 9}}}
+          body:
+          - node: {kind: scope, line: 9}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:E>"}}
+            - node: {kind: variable_definition, id: 8}
+            - node: {kind: variable_definition, id: 9, fields: {type: nil}}
+            body:
+            - node: {kind: super, line: 9, fields: {forwarding: false}}
+    - node: {kind: class, line: 11, fields: {ancestors: [F, A, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 11, fields: {name: F, qualified: false}}
+      body:
+      - node: {kind: scope, line: 11}
+        variables:
+        - node: {kind: variable_definition, id: 10, fields: {name: self, type: "#<Class:F>"}}
+        body:
+        - node: {kind: singleton_class, line: 12}
+          expression:
+          - node: {kind: local_variable_read, line: 12, fields: {variable: {ref: 10}}}
+          body:
+          - node: {kind: scope, line: 12}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:#<Class:F>>"}}
+            body:
+            - node: {kind: method_definition, line: 13, fields: {name: j, kind: undef_method, forwarding: false}}
+    - node: {kind: class, line: 16, fields: {ancestors: [G, F, A, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 16, fields: {name: G, qualified: false}}
+      body:
+      - node: {kind: scope, line: 16}
+        variables:
+        - node: {kind: variable_definition, id: 11, fields: {name: self, type: "#<Class:G>"}}
+        body:
+        - node: {kind: method_definition, id: 12, line: 17, fields: {name: j, kind: def, forwarding: false, return_variable: {ref: 13}}}
+          receiver:
+          - node: {kind: local_variable_read, line: 17, fields: {variable: {ref: 11}}}
+          block_parameter:
+          - node: {kind: parameter, fields: {variable: {ref: 14}}}
+          body:
+          - node: {kind: scope, line: 17}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:G>"}}
+            - node: {kind: variable_definition, id: 13}
+            - node: {kind: variable_definition, id: 14, fields: {type: nil}}
+            body:
+            - node: {kind: super, line: 17, fields: {forwarding: false}}
+    - node: {kind: write, line: 19}
+      target:
+      - node: {kind: local_variable_target, line: 19, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: call, line: 19, fields: {name: q, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 7}}}
+        receiver:
+        - node: {kind: constant_read, line: 19, fields: {name: E, qualified: false, type: "#<Class:E>", owners: [Object]}}
+    - node: {kind: write, line: 20}
+      target:
+      - node: {kind: local_variable_target, line: 20, fields: {variable: {ref: 2}}}
+      value:
+      - node: {kind: call, line: 20, fields: {name: j, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 12}}}
+        receiver:
+        - node: {kind: constant_read, line: 20, fields: {name: G, qualified: false, type: "#<Class:G>", owners: [Object]}}
+    - node: {kind: write, line: 21}
+      target:
+      - node: {kind: local_variable_target, line: 21, fields: {variable: {ref: 3}}}
+      value:
+      - node: {kind: super, line: 21, fields: {forwarding: false}}
+        arguments:
+        - node: {kind: argument, line: 21}
+          value:
+          - node: {kind: integer, line: 21, fields: {value: 1}}
