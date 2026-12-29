@@ -1466,6 +1466,158 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with expanded blocks that pass a block that breaks through an ensure whose clause passes a block" do
+      let(:source) { <<~RUBY }
+        #{prelude}def held
+          @h = 1
+          yield
+        end
+        def closing
+          @h = 1
+          begin
+            yield
+          ensure
+            held { 5 }
+          end
+        end
+        def two
+          yield
+          yield
+        end
+        two { closing { break 4 } }
+      RUBY
+
+      let(:held_yield) { children(children(statements.fetch(2), :body).fetch(0), :body).fetch(1) }
+      let(:closing_begin) { children(children(statements.fetch(3), :body).fetch(0), :body).fetch(1) }
+      let(:closing_blocks) { nodes_of_kind(closing_begin, :block) }
+
+      it do
+        expect(closing_blocks.size).to eq(2)
+        expect(held_yield[:fields].fetch(:callees)).to match_array(closing_blocks.map { it.fetch(:id) })
+      end
+    end
+
+    context "with expanded blocks that pass a block that breaks through an ensure whose clause yields in an ensure" do
+      let(:source) { <<~RUBY }
+        #{prelude}def closing
+          @h = 1
+          begin
+            begin
+              yield 1
+            ensure
+              yield 2
+            end
+          ensure
+            5
+          end
+        end
+        def two
+          yield
+          yield
+        end
+        two { closing { break 4 } }
+      RUBY
+
+      let(:outer_begin) { children(children(statements.fetch(2), :body).fetch(0), :body).fetch(1) }
+      let(:inner_begin) { children(outer_begin, :statements).fetch(0) }
+      let(:clause_yields) { nodes_of_kind(inner_begin, :yield).drop(1) }
+      let(:closing_blocks) { nodes_of_kind(statements.last, :block) }
+      let(:outer_ensures) { children(outer_begin, :ensure_clause) }
+      let(:ways) { clause_yields.product(closing_blocks).map { |nodes| nodes.map { it.fetch(:id) } } }
+
+      it do
+        expect(clause_yields.size).to eq(2)
+        expect(outer_ensures.map { it[:fields].values_at(:source, :target) }).to match_array(ways)
+      end
+    end
+
+    context "with expanded blocks that pass a block that breaks through an ensure whose clause has a closure" do
+      let(:source) { <<~RUBY }
+        #{prelude}def held
+          @h = 1
+          yield
+        end
+        def once = yield(4)
+        def closing
+          @h = 1
+          begin
+            yield
+          ensure
+            once { |x| held { x } }
+          end
+        end
+        def two
+          yield
+          yield
+        end
+        two { closing { break 4 } }
+      RUBY
+
+      let(:closing_scope) { children(statements.fetch(4), :body).fetch(0) }
+      let(:definitions) { children(closing_scope, :variables).select { it[:fields].fetch(:name) == :x } }
+      let(:environments) { nodes_of_kind(closing_scope, :environment) }
+
+      it do
+        expect(definitions.size).to eq(2)
+        expect(environments.map { it[:fields].fetch(:variables) }).to match_array(definitions.map { [it.fetch(:id)] })
+      end
+    end
+
+    context "with an expanded method that passes a block that breaks through an ensure of an unexpanded method" do
+      let(:source) { <<~RUBY }
+        #{prelude}def held
+          @h = 1
+          begin
+            yield
+          ensure
+            5
+          end
+        end
+        def once
+          yield
+          held { break 4 }
+        end
+        once { 3 }
+      RUBY
+
+      let(:held_begin) { children(children(statements.fetch(2), :body).fetch(0), :body).fetch(1) }
+      let(:held_ensures) { children(held_begin, :ensure_clause) }
+      let(:held_blocks) { nodes_of_kind(scope, :block) }
+
+      it do
+        expect(held_blocks.size).to eq(2)
+        expect(held_ensures.map { it[:fields].fetch(:kind) }).to eq(%i[break break])
+        expect(held_ensures.map { it[:fields].fetch(:target) }).to match_array(held_blocks.map { it.fetch(:id) })
+      end
+    end
+
+    context "with an expanded method that passes a block that breaks through an ensure in the block" do
+      let(:source) { <<~RUBY }
+        #{prelude}def held
+          @h = 1
+          yield
+        end
+        def once
+          yield
+          held do
+            break 4
+          ensure
+            5
+          end
+        end
+        once { 3 }
+      RUBY
+
+      let(:held_blocks) { nodes_of_kind(scope, :block) }
+      let(:block_ensures) { held_blocks.map { nodes_of_kind(it, :ensure) } }
+
+      it do
+        expect(held_blocks.size).to eq(2)
+        expect(block_ensures.map { |nodes| nodes.map { it[:fields].fetch(:target) } })
+          .to eq(held_blocks.map { [it.fetch(:id)] })
+      end
+    end
+
     context "with expanded calls to a method whose copy other blocks that break and return share" do
       let(:source) { <<~RUBY }
         #{prelude}def m
