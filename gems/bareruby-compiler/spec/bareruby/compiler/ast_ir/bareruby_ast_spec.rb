@@ -152,6 +152,24 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
   end
 
+  describe "#dump" do
+    subject { brast.dump }
+
+    context "with two programs" do
+      before { with_children(brast.root, programs: [first_program, second_program]) }
+
+      let(:expected_text) { <<~YAML }
+        ---
+        node: {kind: root}
+        programs:
+        - node: {kind: program, line: 1, fields: {path: {string: a.rb}}}
+        - node: {kind: program, line: 1, fields: {path: {string: b.rb}}}
+      YAML
+
+      it { is_expected.to eq(expected_text) }
+    end
+  end
+
   describe "#inspect_text" do
     subject { brast.inspect_text }
 
