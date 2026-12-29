@@ -6,6 +6,7 @@ require_relative "cpp_types"
 require_relative "element_binding"
 require_relative "ensure_paths"
 require_relative "name_counter"
+require_relative "node_queries"
 require_relative "program_layout"
 
 module BareRuby
@@ -15,6 +16,7 @@ module BareRuby
         class CreateCppSource
           class MainSourceWriter # rubocop:disable Metrics/ClassLength -- one class writes every kind of node into main.cpp
             include CppTypes
+            include NodeQueries
 
             LOOPS = [AST::WhileNode, AST::UntilNode].freeze
             COMPOUNDS = [
@@ -26,10 +28,6 @@ module BareRuby
               AST::NewInstanceNode, AST::BeginNode, AST::InterpolatedStringNode
             ].freeze
             CALLS = ProgramLayout::CALLS
-            ARRAY_AND_RANGE_LITERALS = [AST::ArrayNode, AST::RangeNode].freeze
-            CREATIONS = [
-              *ARRAY_AND_RANGE_LITERALS, AST::NewInstanceNode, AST::RaiseExceptionNode, AST::InterpolatedStringNode
-            ].freeze
             CONSTANT_NODES = [
               AST::IntegerNode, AST::FloatNode, AST::TrueNode, AST::FalseNode, AST::NilNode, AST::SymbolNode,
               AST::StringNode
@@ -180,19 +178,7 @@ module BareRuby
               end
             end
 
-            # A declaration in a chain is not one of the statements or elements of the chain.
-            #
-            # The writer reads the chains of the whole tree many times and most of them are empty, so an empty chain
-            # returns first and the test of a node is a lookup of its class.
-            def chain(terminal)
-              return [] if terminal.empty?
-
-              terminal.reject { ProgramLayout::DECLARATIONS.include?(it.class) }
-            end
-
             def environments(terminal) = terminal.grep(AST::EnvironmentNode)
-
-            def variables(terminal) = terminal.grep(AST::VariableDefinitionNode)
 
             # Nothing runs after a node that does not complete, so it is the last one written.
             def evaluated(terminal)
@@ -229,8 +215,6 @@ module BareRuby
               @nodes.select { function?(it) && @reachable_code.method?(it) }
             end
 
-            def any_kind?(node, classes) = classes.any? { node.is_a?(it) }
-
             def function?(node)
               node.is_a?(AST::MethodDefinitionNode) && FUNCTION_KINDS.include?(node.kind) &&
                 !node.body_scope.self_variable.type.nil?
@@ -244,7 +228,7 @@ module BareRuby
               failures = named_failures
               functions = named_functions
               blocks = named_block_functions
-              @layout.add_storages(storage_keys)
+              @layout.add_storages
               lines = [*@layout.struct_lines, *@layout.storage_lines, *jump_value_lines_of_program, *visit_lines]
               lines.concat(callable_lines(failures, functions, blocks))
               @layout.qualify_storages
@@ -441,31 +425,9 @@ module BareRuby
               chain(terminal).flat_map { [it, *it.sub_code_blocks.values.flat_map { |block| descendants(block) }] }
             end
 
-            # The receiver of a constant may be any expression, and the layout does not know the types of expressions.
-            def storage_keys = @layout.storage_targets.to_h { [it, storage_key(it)] }.compare_by_identity
-
-            def storage_key(target)
-              case target
-              in AST::GlobalVariableTargetNode[name:] then name
-              in AST::ConstantTargetNode[name:] then [constant_owner(target), name]
-              in AST::ClassVariableTargetNode[name:, owners:] then [owners.first, name]
-              in AST::InstanceVariableTargetNode[name:] then [@layout.enclosing_self(target).type, name]
-              end
-            end
-
-            def constant_owner(target)
-              return @layout.lexical_class(target) unless target.qualified
-
-              target.receiver.after.terminal? ? :Object : class_name(chain_type(target.receiver))
-            end
-
-            def class_name(type) = AST::TypeName.class_of_singleton(type)
-
             def function_declaration(method)
               "#{function_header(method, parameter_variables(method).map { parameter_type(it) })};"
             end
-
-            def parameters(method) = [*chain(method.positional_parameters), *chain(method.keyword_parameters)]
 
             # Calls that pass different parameters call different copies of a method, so a parameter that no
             # argument of the program passes is a local variable that always takes its default value.
@@ -475,10 +437,6 @@ module BareRuby
               passed = parameters(method).map(&:variable).select { @passed_variables.key?(it) }
               [method.body_scope.self_variable, *variables(method.region_parameters), *passed, *block_variable(method)]
             end
-
-            def block_variable(method) = chain(method.block_parameter).map(&:variable)
-
-            def native?(method) = method.kind == :native_def
 
             def parameter_variables(method) = bound_variables(method).reject { valueless?(it.type) }
 
@@ -494,8 +452,6 @@ module BareRuby
             def environment_pointer(literal)
               "#{struct_type(environment_type(literal.environment))}*" if literal.environment
             end
-
-            def block_parameters(binding) = binding.values.keys.reject { valueless?(it.type) }
 
             def block_parameter_types(literal, binding)
               values = binding.array_type ? [cpp_type(binding.array_type)] : []
@@ -998,8 +954,6 @@ module BareRuby
                 [created, *[node, *failures].flat_map { passed_regions(it) }].compact
               end
             end
-
-            def failures_of(node) = (terminal = node.sub_code_blocks[:failures]) ? chain(terminal) : []
 
             def passed_regions(node)
               terminal = node.sub_code_blocks[:region_arguments]
@@ -2172,34 +2126,6 @@ module BareRuby
 
             def nilable_class?(type) = nilable?(type) && class_value?(non_nil_type(type))
 
-            # A method that creates an instance only on some of its ways may return nil, but its region never holds nil.
-            def instance_type(node) = non_nil_type(node.region.type)
-
-            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case gives the type of every kind of expression
-            def expression_type(node)
-              case node
-              in AST::IntegerNode then node.value.bit_length < 32 ? :Int32 : :Int64
-              in AST::FloatNode then :Float
-              in AST::SymbolNode then :Symbol
-              in AST::StringNode | AST::InterpolatedStringNode then :String
-              in AST::TrueNode | AST::FalseNode then :Bool
-              in AST::NilNode | AST::MethodDefinitionNode then :nil
-              in AST::LocalVariableReadNode | AST::IfNode | AST::CaseNode | AST::AndNode | AST::OrNode |
-                 AST::WhileNode | AST::UntilNode | AST::StatementsNode | AST::ConstantReadNode |
-                 AST::GlobalVariableReadNode | AST::ClassVariableReadNode | AST::InstanceVariableReadNode |
-                 AST::AndWriteNode | AST::OrWriteNode | AST::CallNode | AST::SuperNode | AST::YieldNode |
-                 AST::ProcCallNode | AST::ClassNode | AST::ModuleNode | AST::SingletonClassNode | AST::ArrayNode |
-                 AST::RangeNode | AST::BeginNode
-                node.type
-              in AST::PrimitiveCallNode then primitive_type(node)
-              in AST::WriteNode then chain_type(node.value)
-              in AST::ReturnNode then :never
-              in AST::NewInstanceNode then instance_type(node)
-              # Every Proc has the same C++ type, so this type leaves out the parameters and the value.
-              in AST::LambdaNode then :"Proc[]"
-              end
-            end
-
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case writes every kind of expression
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case writes every kind of expression
             def expression(node)
@@ -2468,7 +2394,7 @@ module BareRuby
               case target
               in AST::LocalVariableTargetNode[variable:] then variable_storage(variable)
               in AST::InstanceVariableTargetNode then instance_storage(target)
-              else @layout.storage(storage_key(target)) { Storage.new(nil, target.type, nil) }
+              else @layout.storage(@layout.storage_key(target)) { Storage.new(nil, target.type, nil) }
               end
             end
 
@@ -2514,8 +2440,6 @@ module BareRuby
               codes = codes.compact
               codes.size > 1 ? "(#{codes.join(", ")})" : codes.first
             end
-
-            def chain_type(terminal) = terminal.after.terminal? ? :nil : expression_type(terminal.before)
 
             def call(node)
               branching_call?(node) ? branching_call(node) : lowered_call(node, value_used: false).last
@@ -2602,36 +2526,6 @@ module BareRuby
             # A call whose receiver may be nil takes one of two ways, each with its own method. A way without
             # a method that takes the arguments fails, so it has no path and the other way is written alone.
             def value_path(node) = call_path(node, node.callee)
-
-            def nil_path(node) = call_path(node, node.nil_callee)
-
-            def call_path(node, callee)
-              variables = argument_variables(callee, passed_arguments(node).map(&:name)) if callee
-              [callee, variables] if variables
-            end
-
-            # The tree tells the parameters of the arguments for the method of the other way only.
-            def argument_variables(callee, names)
-              positional = positional_variables(callee, names.count(nil))
-              keywords = keyword_variables(callee, names.compact)
-              names.map { |name| name ? keywords.fetch(name) : positional.shift } if positional && keywords
-            end
-
-            def positional_variables(callee, count)
-              parameters = chain(callee.positional_parameters)
-              optional = parameters.select { default?(it) }
-              omitted = parameters.size - count
-              (parameters - optional.last(omitted)).map(&:variable) if omitted.between?(0, optional.size)
-            end
-
-            def keyword_variables(callee, names)
-              parameters = chain(callee.keyword_parameters)
-              required = parameters.reject { default?(it) }.map { it.variable.name }
-              variables = parameters.to_h { [it.variable.name, it.variable] }
-              variables if (names - variables.keys).empty? && (required - names).empty?
-            end
-
-            def default?(parameter) = !parameter.value.after.terminal?
 
             def nilable_receiver?(node)
               receiver = node.receiver.before
@@ -2853,12 +2747,6 @@ module BareRuby
               receiver ? [[callee.body_scope.self_variable, receiver], *values] : values
             end
 
-            # A raise takes a class before the argument that it passes to initialize.
-            def passed_arguments(node)
-              arguments = chain(node.arguments)
-              node.is_a?(AST::RaiseExceptionNode) ? arguments.drop(1) : arguments
-            end
-
             def passed_code(value, codes, type) = argument_code(codes[value], expression_type(value), type)
 
             # A C++ expression cannot hold a jump or a loop, so an expression that has one is written as
@@ -3075,19 +2963,6 @@ module BareRuby
               return "NilClass" if type == :nil
 
               type.match?(/\AU?Int\d+\z/) ? "Integer" : type[/\A[^\[{]+/]
-            end
-
-            def primitive_type(node)
-              case node.name
-              in :array_length | :pointer_size then :Int32
-              in :array_element then element_read_type(element_type(node.enclosing_self_variable.type))
-              in :array_store then chain_type(node.arguments.before.value)
-              end
-            end
-
-            # An index outside the array reads nil.
-            def element_read_type(type)
-              %i[never nil].include?(type) ? :nil : AST::TypeName.nilable(type)
             end
 
             def lowered_primitive(node)

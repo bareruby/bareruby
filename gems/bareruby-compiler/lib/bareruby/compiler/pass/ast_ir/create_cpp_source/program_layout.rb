@@ -2,6 +2,7 @@
 
 require_relative "cpp_lines"
 require_relative "cpp_types"
+require_relative "node_queries"
 
 module BareRuby
   module Compiler
@@ -12,9 +13,8 @@ module BareRuby
           # declarations.
           class ProgramLayout # rubocop:disable Metrics/ClassLength -- one class keeps the tables that the functions share
             include CppTypes
+            include NodeQueries
 
-            # A declaration in a chain is not one of the statements or elements of the chain.
-            DECLARATIONS = [AST::VariableDefinitionNode, AST::ExceptionRegionNode, AST::EnvironmentNode].freeze
             NAMED_DEFINITIONS = [AST::ClassNode, AST::ModuleNode].freeze
             CLASS_DEFINITIONS = [*NAMED_DEFINITIONS, AST::SingletonClassNode].freeze
             CALLS = [AST::CallNode, AST::SuperNode, AST::NewInstanceNode, AST::YieldNode, AST::ProcCallNode].freeze
@@ -114,13 +114,10 @@ module BareRuby
               "&::BareRuby::aot::#{name}"
             end
 
-            # The targets whose assignments may give the program a storage.
-            def storage_targets = @nodes.select { any_kind?(it, STORAGE_TARGETS) && defines_storage?(it) }
-
-            # The keys tell which variable or constant each target writes to.
-            def add_storages(keys)
+            def add_storages
               @nodes.select { any_kind?(it, NAMED_DEFINITIONS) }.each { add_class(it) }
-              keys.each { |target, key| name_storage(target, key) }
+              targets = @nodes.select { any_kind?(it, STORAGE_TARGETS) && defines_storage?(it) }
+              targets.each { name_storage(it, storage_key(it)) }
             end
 
             # The functions are inside the namespace of the storages, but main, which comes after them, is not.
@@ -135,6 +132,15 @@ module BareRuby
 
             # The block gives the storage for a key that has none.
             def storage(key, &) = @storages.fetch(key, &)
+
+            def storage_key(target)
+              case target
+              in AST::GlobalVariableTargetNode[name:] then name
+              in AST::ConstantTargetNode[name:] then [constant_owner(target), name]
+              in AST::ClassVariableTargetNode[name:, owners:] then [owners.first, name]
+              in AST::InstanceVariableTargetNode[name:] then [enclosing_self(target).type, name]
+              end
+            end
 
             # The names of the storages whose objects a move follows.
             def visited_storages = @storages.each_value.select { it.name && visited?(it.type) }.map(&:name)
@@ -206,11 +212,6 @@ module BareRuby
               variable || enclosing_self(parent)
             end
 
-            def lexical_class(node, definitions = CLASS_DEFINITIONS)
-              definition = node.each_ancestor.find { any_kind?(it, definitions) }
-              definition ? class_name(definition.body_scope.self_variable.type) : :Object
-            end
-
             # C++ rejects a data member named after a keyword. A name that is a keyword followed by underscores
             # takes one more underscore too, so that no two names meet.
             def field_name(name)
@@ -239,7 +240,7 @@ module BareRuby
 
             def literal_capacities
               arrays = @nodes_by_class[AST::ArrayNode].select(&:region)
-              sizes = arrays.to_h { |array| [array.region, array.elements.count { !DECLARATIONS.include?(it.class) }] }
+              sizes = arrays.to_h { |array| [array.region, chain(array.elements).size] }
               sizes.compare_by_identity
             end
 
@@ -296,9 +297,6 @@ module BareRuby
               else nil
               end
             end
-
-            # A method that creates an instance only on some of its ways may return nil, but its region never holds nil.
-            def instance_type(node) = non_nil_type(node.region.type)
 
             def struct_name(type) = range?(type) ? "Range" : type[/[^:]+\z/]
 
@@ -473,16 +471,23 @@ module BareRuby
             # An array points to its elements, whose struct needs a declaration too.
             def pointed_type(type) = array?(type) ? pointed_type(element_type(type)) : non_nil_type(type)
 
+            def lexical_class(node, definitions = CLASS_DEFINITIONS)
+              definition = node.each_ancestor.find { any_kind?(it, definitions) }
+              definition ? class_name(definition.body_scope.self_variable.type) : :Object
+            end
+
+            def constant_owner(target)
+              return lexical_class(target) unless target.qualified
+
+              target.receiver.after.terminal? ? :Object : class_name(chain_type(target.receiver))
+            end
+
             def symbol_names
               @symbol_names ||= begin
                 symbols = @nodes_by_class[AST::SymbolNode]
                 symbols.to_h { [it.id, it.value.name] }.sort.map(&:last)
               end
             end
-
-            def class_name(type) = AST::TypeName.class_of_singleton(type)
-
-            def any_kind?(node, classes) = classes.any? { node.is_a?(it) }
           end
         end
       end
