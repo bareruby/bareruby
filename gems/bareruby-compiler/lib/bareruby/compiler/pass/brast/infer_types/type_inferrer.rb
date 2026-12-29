@@ -38,6 +38,7 @@ module BareRuby
               @storage_types = {}
               @member_names = Hash.new { |names, type| names[type] = [] }
               @constructed = {}
+              @unassigned_reads = {}.compare_by_identity
               @methods = []
               @class_variable_types = {}
               @block_keys = {}.compare_by_identity
@@ -528,7 +529,7 @@ module BareRuby
 
             def infer_read(read)
               type = @current_types.fetch(read.variable, :nil)
-              keep_nil_of_unassigned if read.variable.name == :self
+              note_self_value(read)
               if @rewritten.key?(read.variable) || outside_deferred_block?(read.variable)
                 type = least_upper_bound(type, read.variable.type)
               end
@@ -604,8 +605,11 @@ module BareRuby
               key = storage_key(read)
               return read.type = range_member_type(*key) if key in [/\ARange\[/, :@begin | :@end | :@exclude_end]
 
-              note_member(key) if read.is_a?(AST::InstanceVariableReadNode)
-              widen_storage(key, :nil) unless constructed?(key) && assigned_before?(read)
+              if read.is_a?(AST::InstanceVariableReadNode)
+                note_member(key)
+                read_unassigned(read.name) unless @current_types.key?(read.name)
+              end
+              widen_storage(key, :nil) unless constructed?(key)
               read.type = @storage_types[key]
             end
 
@@ -660,12 +664,6 @@ module BareRuby
               end
             end
 
-            # A read outside initialize follows it. A read in initialize follows an assignment when every path to it has
-            # assigned the variable.
-            def assigned_before?(read)
-              @methods.last&.name != :initialize || @current_types.key?(read.name)
-            end
-
             def note_member(key)
               names = @member_names[key.first]
               return if names.include?(key.last)
@@ -673,6 +671,43 @@ module BareRuby
               names << key.last
               @changed = true
               nil
+            end
+
+            # The method reads the variable at a point where it has not assigned it on every path. In initialize the
+            # read may see the nil that no assignment wrote. In another method it tells what a call from initialize
+            # reads. :all stands for self used as a value, after which any code may read any variable of the object.
+            def read_unassigned(name)
+              method = @methods.last
+              return unless method
+
+              reads = @unassigned_reads[method] ||= {}
+              @changed = true unless reads.key?(name)
+              reads[name] = true
+              return unless method.name == :initialize
+              return keep_nil_of_unassigned if name == :all
+
+              widen_storage([method.body_scope.self_variable.type, name], :nil)
+            end
+
+            # A callee that runs on the same object reads its variables, so the caller reads what the callee reads and
+            # the caller has not assigned.
+            def read_unassigned_of(callees)
+              names = callees.compact.flat_map { @unassigned_reads.fetch(it, {}).keys }.uniq
+              names.each { read_unassigned(it) unless @current_types.key?(it) }
+              nil
+            end
+
+            # self as the receiver of a call does not leave the method, and the callee tells what the call reads.
+            def note_self_value(read)
+              return unless read.variable.name == :self
+
+              receiver = read.sub_code_block_name == :receiver && read.parent.is_a?(AST::CallNode) &&
+                         read.before.terminal? && read.after.terminal?
+              read_unassigned(:all) unless receiver
+            end
+
+            def on_self?(call)
+              call.receiver.empty? || (call.receiver.to_a in [AST::LocalVariableReadNode[variable: { name: :self }]])
             end
 
             # Other code may read the object from here on, so the variables that initialize has not assigned on every
@@ -1124,7 +1159,6 @@ module BareRuby
               receiver = call.receiver.after
               return infer_call_on(call, infer_node(receiver)) unless receiver.terminal?
 
-              keep_nil_of_unassigned
               scope = call.parent
               until scope.is_a?(AST::ScopeNode) && (scope.variables.after in { name: :self })
                 scope = scope.parent
@@ -1165,6 +1199,7 @@ module BareRuby
                 retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
                 infer_block(block, deferred)
               end
+              read_unassigned_of([callee, call.nil_callee]) if on_self?(call)
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               nil_path_rows = parameters ? place_nil_argument_paths(call, rows, value_type, positional_types) : []
@@ -1208,7 +1243,6 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the method around a super, its owner and the next method after the owner and binds the arguments to it
             def infer_super(super_node)
               method_definition = super_node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
-              keep_nil_of_unassigned
               argument_types = infer_arguments(super_node)
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
               block = super_node.block.after
@@ -1244,6 +1278,7 @@ module BareRuby
                 retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
                 infer_block(block, deferred)
               end
+              read_unassigned_of([callee])
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               nil_path_rows = parameters ? place_nil_argument_paths(super_node, rows, self_type, positional_types) : []

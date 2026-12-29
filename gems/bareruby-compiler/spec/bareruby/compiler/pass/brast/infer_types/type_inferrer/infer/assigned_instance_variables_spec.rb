@@ -415,5 +415,114 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(storage_types[:@code]).to eq(:Int32?) }
     end
+
+    context "with an initialize that calls a method that reads no instance variable before it assigns one" do
+      let(:program_text) { <<~RUBY }
+        class Counter
+          def initialize(start)
+            check(start)
+            @count = start
+          end
+          def check(start) = show(start)
+        end
+        Counter.new(3)
+      RUBY
+
+      it { expect(storage_types[:@count]).to eq(:Int32) }
+    end
+
+    context "with an initialize that calls a method through self before it assigns an instance variable" do
+      let(:program_text) { <<~RUBY }
+        class Counter
+          def initialize(start)
+            self.check(start)
+            @count = start
+          end
+          def check(start) = show(start)
+        end
+        Counter.new(3)
+      RUBY
+
+      it { expect(storage_types[:@count]).to eq(:Int32) }
+    end
+
+    context "with an initialize that calls a method that reads one of the two instance variables it assigns later" do
+      let(:program_text) { <<~RUBY }
+        class Counter
+          def initialize(start)
+            peek
+            @count = start
+            @limit = start
+          end
+          def peek = show(@count)
+        end
+        Counter.new(3)
+      RUBY
+
+      it { expect(storage_types).to eq({ :@count => :Int32?, :@limit => :Int32 }) }
+    end
+
+    context "with an initialize that calls a method whose callee reads an instance variable it assigns later" do
+      let(:program_text) { <<~RUBY }
+        class Counter
+          def initialize(start)
+            outer
+            @count = start
+            @limit = start
+          end
+          def outer = inner
+          def inner = show(@count)
+        end
+        Counter.new(3)
+      RUBY
+
+      it { expect(storage_types).to eq({ :@count => :Int32?, :@limit => :Int32 }) }
+    end
+
+    context "with an initialize that calls a method that returns self before it assigns instance variables" do
+      let(:program_text) { <<~RUBY }
+        class Counter
+          def initialize(start)
+            me
+            @count = start
+            @limit = start
+          end
+          def me = self
+        end
+        Counter.new(3)
+      RUBY
+
+      it { expect(storage_types).to eq({ :@count => :Int32?, :@limit => :Int32? }) }
+    end
+
+    context "with an initialize that calls an attribute reader before it assigns the instance variable" do
+      let(:program_text) { <<~RUBY }
+        class Counter
+          attr_reader :count
+          def initialize(start)
+            show(count)
+            @count = start
+          end
+        end
+        Counter.new(3)
+      RUBY
+
+      it { expect(storage_types[:@count]).to eq(:Int32?) }
+    end
+
+    context "with an initialize that makes a lambda that calls a method that reads no instance variable" do
+      let(:program_text) { <<~RUBY }
+        class Counter
+          def initialize(start)
+            @count = start
+            reader = -> { show(1) }
+            reader.call
+          end
+        end
+        Counter.new(3)
+      RUBY
+
+      it { expect(storage_types[:@count]).to eq(:Int32) }
+    end
   end
 end
