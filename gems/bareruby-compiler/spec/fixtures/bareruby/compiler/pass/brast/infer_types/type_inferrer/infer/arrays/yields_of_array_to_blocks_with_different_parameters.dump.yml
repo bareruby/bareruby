@@ -1,0 +1,313 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: a, type: 'Int32?'}}
+    - node: {kind: variable_definition, id: 2, fields: {name: b, type: 'Array[Int32]'}}
+    - node: {kind: variable_definition, id: 3, fields: {name: c, type: 'Int32?'}}
+    - node: {kind: variable_definition, id: 4, fields: {name: d, type: Int32}}
+    - node: {kind: variable_definition, id: 5, fields: {name: e, type: 'Array[Int32]'}}
+    - node: {kind: variable_definition, id: 6, fields: {name: f, type: 'Array[Int32]'}}
+    - node: {kind: variable_definition, id: 7, fields: {name: g, type: 'Int32?'}}
+    - node: {kind: variable_definition, id: 8, fields: {name: h, type: 'Array[Int32]'}}
+    body:
+    - node: {kind: class, line: 1, fields: {type: nil, ancestors: [BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: BasicObject, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:BasicObject>"}}
+    - node: {kind: class, line: 3, fields: {type: nil, ancestors: [Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 3, fields: {name: Object, qualified: false}}
+      body:
+      - node: {kind: scope, line: 3}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Object>"}}
+    - node: {kind: method_definition, id: 9, line: 5, fields: {name: pair, kind: def, forwarding: false, return_variable: {ref: 10}}}
+      block_parameter:
+      - node: {kind: parameter, fields: {variable: {ref: 11}}}
+      body:
+      - node: {kind: scope, line: 5}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: Object}}
+        - node: {kind: variable_definition, id: 10, fields: {type: 'Array[Int32]'}}
+        - node: {kind: variable_definition, id: 11, fields: {type: 'Proc[(Array[Int32], k: Int32) -> Array[Int32]]'}}
+        body:
+        - node: {kind: yield, line: 5, fields: {block_parameter: {ref: 11}, callees: [{ref: 47}], type: 'Array[Int32]'}}
+          arguments:
+          - node: {kind: argument, line: 5}
+            value:
+            - node: {kind: array, line: 5, fields: {type: 'Array[Int32]'}}
+              elements:
+              - node: {kind: integer, line: 5, fields: {value: 1}}
+              - node: {kind: integer, line: 5, fields: {value: 2}}
+    - node: {kind: method_definition, id: 12, line: 5, fields: {name: pair, kind: def, forwarding: false, return_variable: {ref: 13}}}
+      block_parameter:
+      - node: {kind: parameter, fields: {variable: {ref: 14}}}
+      body:
+      - node: {kind: scope, line: 5}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: Object}}
+        - node: {kind: variable_definition, id: 13, fields: {type: 'Int32?'}}
+        - node: {kind: variable_definition, id: 14, fields: {type: 'Proc[(Int32?, Int32?) -> Int32?]'}}
+        body:
+        - node: {kind: yield, line: 5, fields: {block_parameter: {ref: 14}, callees: [{ref: 30}], type: 'Int32?'}}
+          arguments:
+          - node: {kind: argument, line: 5}
+            value:
+            - node: {kind: array, line: 5, fields: {type: 'Array[Int32]'}}
+              elements:
+              - node: {kind: integer, line: 5, fields: {value: 1}}
+              - node: {kind: integer, line: 5, fields: {value: 2}}
+    - node: {kind: method_definition, id: 15, line: 5, fields: {name: pair, kind: def, forwarding: false, return_variable: {ref: 16}}}
+      block_parameter:
+      - node: {kind: parameter, fields: {variable: {ref: 17}}}
+      body:
+      - node: {kind: scope, line: 5}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: Object}}
+        - node: {kind: variable_definition, id: 16, fields: {type: 'Array[Int32]'}}
+        - node: {kind: variable_definition, id: 17, fields: {type: 'Proc[(Array[Int32]) -> Array[Int32]]'}}
+        body:
+        - node: {kind: yield, line: 5, fields: {block_parameter: {ref: 17}, callees: [{ref: 34}, {ref: 44}], type: 'Array[Int32]'}}
+          arguments:
+          - node: {kind: argument, line: 5}
+            value:
+            - node: {kind: array, line: 5, fields: {type: 'Array[Int32]'}}
+              elements:
+              - node: {kind: integer, line: 5, fields: {value: 1}}
+              - node: {kind: integer, line: 5, fields: {value: 2}}
+    - node: {kind: method_definition, id: 18, line: 5, fields: {name: pair, kind: def, forwarding: false, return_variable: {ref: 19}}}
+      block_parameter:
+      - node: {kind: parameter, fields: {variable: {ref: 20}}}
+      body:
+      - node: {kind: scope, line: 5}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: Object}}
+        - node: {kind: variable_definition, id: 19, fields: {type: 'Int32?'}}
+        - node: {kind: variable_definition, id: 20, fields: {type: 'Proc[(Int32?) -> Int32?]'}}
+        body:
+        - node: {kind: yield, line: 5, fields: {block_parameter: {ref: 20}, callees: [{ref: 37}], type: 'Int32?'}}
+          arguments:
+          - node: {kind: argument, line: 5}
+            value:
+            - node: {kind: array, line: 5, fields: {type: 'Array[Int32]'}}
+              elements:
+              - node: {kind: integer, line: 5, fields: {value: 1}}
+              - node: {kind: integer, line: 5, fields: {value: 2}}
+    - node: {kind: method_definition, id: 21, line: 5, fields: {name: pair, kind: def, forwarding: false, return_variable: {ref: 22}}}
+      block_parameter:
+      - node: {kind: parameter, fields: {variable: {ref: 23}}}
+      body:
+      - node: {kind: scope, line: 5}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: Object}}
+        - node: {kind: variable_definition, id: 22, fields: {type: Int32}}
+        - node: {kind: variable_definition, id: 23, fields: {type: 'Proc[(Int32?, Int32) -> Int32]'}}
+        body:
+        - node: {kind: yield, line: 5, fields: {block_parameter: {ref: 23}, callees: [{ref: 40}], type: Int32}}
+          arguments:
+          - node: {kind: argument, line: 5}
+            value:
+            - node: {kind: array, line: 5, fields: {type: 'Array[Int32]'}}
+              elements:
+              - node: {kind: integer, line: 5, fields: {value: 1}}
+              - node: {kind: integer, line: 5, fields: {value: 2}}
+    - node: {kind: method_definition, id: 24, line: 6, fields: {name: maybe, kind: def, forwarding: false, return_variable: {ref: 25}}}
+      block_parameter:
+      - node: {kind: parameter, fields: {variable: {ref: 26}}}
+      body:
+      - node: {kind: scope, line: 6}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: Object}}
+        - node: {kind: variable_definition, id: 25, fields: {type: 'Int32?'}}
+        - node: {kind: variable_definition, id: 26, fields: {type: 'Proc[(Int32?, Int32?) -> Int32?]'}}
+        body:
+        - node: {kind: yield, line: 6, fields: {block_parameter: {ref: 26}, callees: [{ref: 51}], type: 'Int32?'}}
+          arguments:
+          - node: {kind: argument, line: 6}
+            value:
+            - node: {kind: statements, line: 6, fields: {type: 'Array[Int32]?'}}
+              body:
+              - node: {kind: if, line: 6, fields: {type: 'Array[Int32]?'}}
+                predicate:
+                - node: {kind: 'false', line: 6}
+                statements:
+                - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+                - node: {kind: array, line: 6, fields: {type: 'Array[Int32]'}}
+                  elements:
+                  - node: {kind: integer, line: 6, fields: {value: 3}}
+                subsequent:
+                - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+    - node: {kind: method_definition, id: 27, line: 7, fields: {name: two, kind: def, forwarding: false, return_variable: {ref: 28}}}
+      block_parameter:
+      - node: {kind: parameter, fields: {variable: {ref: 29}}}
+      body:
+      - node: {kind: scope, line: 7}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: Object}}
+        - node: {kind: variable_definition, id: 28, fields: {type: 'Array[Int32]'}}
+        - node: {kind: variable_definition, id: 29, fields: {type: 'Proc[(Array[Int32], Int32) -> Array[Int32]]'}}
+        body:
+        - node: {kind: yield, line: 7, fields: {block_parameter: {ref: 29}, callees: [{ref: 55}], type: 'Array[Int32]'}}
+          arguments:
+          - node: {kind: argument, line: 7}
+            value:
+            - node: {kind: array, line: 7, fields: {type: 'Array[Int32]'}}
+              elements:
+              - node: {kind: integer, line: 7, fields: {value: 1}}
+              - node: {kind: integer, line: 7, fields: {value: 2}}
+          - node: {kind: argument, line: 7}
+            value:
+            - node: {kind: integer, line: 7, fields: {value: 3}}
+    - node: {kind: write, line: 8}
+      target:
+      - node: {kind: local_variable_target, line: 8, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: call, line: 8, fields: {name: pair, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 12}, type: 'Int32?'}}
+        block:
+        - node: {kind: block, id: 30, line: 8, fields: {trailing_comma: false, return_variable: {ref: 33}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 8, fields: {variable: {ref: 31}}}
+          - node: {kind: parameter, line: 8, fields: {variable: {ref: 32}}}
+          body:
+          - node: {kind: scope, line: 8}
+            variables:
+            - node: {kind: variable_definition, id: 31, fields: {name: p, type: 'Int32?'}}
+            - node: {kind: variable_definition, id: 32, fields: {name: q, type: 'Int32?'}}
+            - node: {kind: variable_definition, id: 33, fields: {type: 'Int32?'}}
+            body:
+            - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 32}, type: 'Int32?'}}
+    - node: {kind: write, line: 9}
+      target:
+      - node: {kind: local_variable_target, line: 9, fields: {variable: {ref: 2}}}
+      value:
+      - node: {kind: call, line: 9, fields: {name: pair, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 15}, type: 'Array[Int32]'}}
+        block:
+        - node: {kind: block, id: 34, line: 9, fields: {trailing_comma: false, return_variable: {ref: 36}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 9, fields: {variable: {ref: 35}}}
+          body:
+          - node: {kind: scope, line: 9}
+            variables:
+            - node: {kind: variable_definition, id: 35, fields: {name: p, type: 'Array[Int32]'}}
+            - node: {kind: variable_definition, id: 36, fields: {type: 'Array[Int32]'}}
+            body:
+            - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 35}, type: 'Array[Int32]'}}
+    - node: {kind: write, line: 10}
+      target:
+      - node: {kind: local_variable_target, line: 10, fields: {variable: {ref: 3}}}
+      value:
+      - node: {kind: call, line: 10, fields: {name: pair, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 18}, type: 'Int32?'}}
+        block:
+        - node: {kind: block, id: 37, line: 10, fields: {trailing_comma: true, return_variable: {ref: 39}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 10, fields: {variable: {ref: 38}}}
+          body:
+          - node: {kind: scope, line: 10}
+            variables:
+            - node: {kind: variable_definition, id: 38, fields: {name: p, type: 'Int32?'}}
+            - node: {kind: variable_definition, id: 39, fields: {type: 'Int32?'}}
+            body:
+            - node: {kind: local_variable_read, line: 10, fields: {variable: {ref: 38}, type: 'Int32?'}}
+    - node: {kind: write, line: 11}
+      target:
+      - node: {kind: local_variable_target, line: 11, fields: {variable: {ref: 4}}}
+      value:
+      - node: {kind: call, line: 11, fields: {name: pair, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 21}, type: Int32}}
+        block:
+        - node: {kind: block, id: 40, line: 11, fields: {trailing_comma: false, return_variable: {ref: 43}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 11, fields: {variable: {ref: 41}}}
+          - node: {kind: parameter, line: 11, fields: {variable: {ref: 42}}}
+            value:
+            - node: {kind: integer, line: 11, fields: {value: 9}}
+          body:
+          - node: {kind: scope, line: 11}
+            variables:
+            - node: {kind: variable_definition, id: 41, fields: {name: p, type: 'Int32?'}}
+            - node: {kind: variable_definition, id: 42, fields: {name: q, type: Int32}}
+            - node: {kind: variable_definition, id: 43, fields: {type: Int32}}
+            body:
+            - node: {kind: local_variable_read, line: 11, fields: {variable: {ref: 42}, type: Int32}}
+    - node: {kind: write, line: 12}
+      target:
+      - node: {kind: local_variable_target, line: 12, fields: {variable: {ref: 5}}}
+      value:
+      - node: {kind: call, line: 12, fields: {name: pair, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 15}, type: 'Array[Int32]'}}
+        block:
+        - node: {kind: block, id: 44, line: 12, fields: {trailing_comma: false, return_variable: {ref: 46}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 12, fields: {variable: {ref: 45}}}
+            value:
+            - node: {kind: integer, line: 12, fields: {value: 5}}
+          body:
+          - node: {kind: scope, line: 12}
+            variables:
+            - node: {kind: variable_definition, id: 45, fields: {name: p, type: 'Array[Int32]'}}
+            - node: {kind: variable_definition, id: 46, fields: {type: 'Array[Int32]'}}
+            body:
+            - node: {kind: local_variable_read, line: 12, fields: {variable: {ref: 45}, type: 'Array[Int32]'}}
+    - node: {kind: write, line: 13}
+      target:
+      - node: {kind: local_variable_target, line: 13, fields: {variable: {ref: 6}}}
+      value:
+      - node: {kind: call, line: 13, fields: {name: pair, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 9}, type: 'Array[Int32]'}}
+        block:
+        - node: {kind: block, id: 47, line: 13, fields: {trailing_comma: false, return_variable: {ref: 50}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 13, fields: {variable: {ref: 48}}}
+          keyword_parameters:
+          - node: {kind: parameter, line: 13, fields: {variable: {ref: 49}}}
+            value:
+            - node: {kind: integer, line: 13, fields: {value: 1}}
+          body:
+          - node: {kind: scope, line: 13}
+            variables:
+            - node: {kind: variable_definition, id: 48, fields: {name: p, type: 'Array[Int32]'}}
+            - node: {kind: variable_definition, id: 49, fields: {name: k, type: Int32}}
+            - node: {kind: variable_definition, id: 50, fields: {type: 'Array[Int32]'}}
+            body:
+            - node: {kind: local_variable_read, line: 13, fields: {variable: {ref: 48}, type: 'Array[Int32]'}}
+    - node: {kind: write, line: 14}
+      target:
+      - node: {kind: local_variable_target, line: 14, fields: {variable: {ref: 7}}}
+      value:
+      - node: {kind: call, line: 14, fields: {name: maybe, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 24}, type: 'Int32?'}}
+        block:
+        - node: {kind: block, id: 51, line: 14, fields: {trailing_comma: false, return_variable: {ref: 54}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 14, fields: {variable: {ref: 52}}}
+          - node: {kind: parameter, line: 14, fields: {variable: {ref: 53}}}
+          body:
+          - node: {kind: scope, line: 14}
+            variables:
+            - node: {kind: variable_definition, id: 52, fields: {name: p, type: 'Int32?'}}
+            - node: {kind: variable_definition, id: 53, fields: {name: q, type: 'Int32?'}}
+            - node: {kind: variable_definition, id: 54, fields: {type: 'Int32?'}}
+            body:
+            - node: {kind: local_variable_read, line: 14, fields: {variable: {ref: 52}, type: 'Int32?'}}
+    - node: {kind: write, line: 15}
+      target:
+      - node: {kind: local_variable_target, line: 15, fields: {variable: {ref: 8}}}
+      value:
+      - node: {kind: call, line: 15, fields: {name: two, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 27}, type: 'Array[Int32]'}}
+        block:
+        - node: {kind: block, id: 55, line: 15, fields: {trailing_comma: false, return_variable: {ref: 58}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 15, fields: {variable: {ref: 56}}}
+          - node: {kind: parameter, line: 15, fields: {variable: {ref: 57}}}
+          body:
+          - node: {kind: scope, line: 15}
+            variables:
+            - node: {kind: variable_definition, id: 56, fields: {name: p, type: 'Array[Int32]'}}
+            - node: {kind: variable_definition, id: 57, fields: {name: q, type: Int32}}
+            - node: {kind: variable_definition, id: 58, fields: {type: 'Array[Int32]'}}
+            body:
+            - node: {kind: local_variable_read, line: 15, fields: {variable: {ref: 56}, type: 'Array[Int32]'}}
