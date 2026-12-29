@@ -23,6 +23,12 @@ module BareRuby
 
           def terminal? = true
 
+          def inspect
+            return super unless parent
+
+            "#{super.delete_suffix(">")} #{sub_code_block_name} of #{parent.inspect.delete_prefix("#<BareRubyAST::")}"
+          end
+
           # The next node is read first because the block may detach or replace the node that it takes.
           def each(&)
             return to_enum(:each) unless block_given?
