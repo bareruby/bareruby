@@ -3,6 +3,7 @@
 require_relative "../../../pass"
 require_relative "failure_placer"
 require_relative "rescue_variable_separator"
+require_relative "unused_copy_remover"
 
 module BareRuby
   module Compiler
@@ -79,8 +80,8 @@ module BareRuby
                 break unless @changed
               end
               FailurePlacer.new(@root, @failures.slice(*@failed_classes), @failing_nodes).place
-              remove_unused_instances
-              redirect_mismatched_callees
+              copies = [@instances, @rescue_copies, @ensure_copies]
+              UnusedCopyRemover.new(@inferred, copies, @mismatched_callees).remove
             end
 
             private
@@ -137,29 +138,6 @@ module BareRuby
                   exception_class = AST::TypeName.class_of_singleton(infer_node(constant))
                   @raised[row] << [exception_class, :unknown]
                 end
-              end
-              nil
-            end
-
-            def remove_unused_instances
-              @instances.each_value do |instances|
-                instances.each_value { it.delete unless @inferred.key?(it) }
-              end
-              @rescue_copies.each_value do |copies|
-                copies.each_value { it.delete unless @inferred.key?(it) }
-              end
-              @ensure_copies.each_value do |copies|
-                copies.each_value { it.delete unless @inferred.key?(it) }
-              end
-              nil
-            end
-
-            def redirect_mismatched_callees
-              @mismatched_callees.each do |node, field|
-                method_definition = node.public_send(field)
-                next if @inferred.key?(method_definition) || !@instances.key?(method_definition)
-
-                node.public_send(:"#{field}=", @instances[method_definition].values.find { @inferred.key?(it) })
               end
               nil
             end
