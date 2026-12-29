@@ -7,130 +7,26 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
   include CppCompiler
 
   describe "#run" do
-    subject(:files) { described_class.new(bareruby_ast).run.result }
+    subject(:main_source) { files.fetch("main.cpp") }
 
     around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
 
     before { File.write("main.rb", source) }
 
+    let(:fixtures_path) { "../../../../../../fixtures/bareruby/compiler/pass/ast_ir/create_cpp_source/run" }
+    let(:fixtures) { File.expand_path("#{fixtures_path}/ensure_clauses", __dir__) }
+    let(:source) { File.read(File.join(fixtures, "#{fixture}.rb")) }
+    let(:expected_source) { File.read(File.join(fixtures, "#{fixture}.cpp")) }
     let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
     let(:desugared_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
     let(:typed_ast) { BareRuby::Compiler::Pass::BRAST::InferTypes.new(desugared_ast).run.result }
     let(:inlined_ast) { BareRuby::Compiler::Pass::BRAST::InlineBlocks.new(typed_ast).run.result }
     let(:converted_ast) { BareRuby::Compiler::Pass::BRAST::ConvertSymbolsToIDs.new(inlined_ast).run.result }
     let(:bareruby_ast) { BareRuby::Compiler::Pass::BRAST::PlaceObjects.new(converted_ast).run.result }
+    let(:files) { described_class.new(bareruby_ast).run.result }
 
     context "with an ensure clause that reads the variable its begin is assigned to" do
-      let(:source) { <<~RUBY }
-        class BasicObject
-          def initialize = nil
-        end
-        class Object < BasicObject
-          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
-        end
-        class Exception
-        end
-        class StandardError < Exception
-        end
-        class Boom < StandardError
-          def initialize
-            @code = 4
-          end
-          def code = @code || 0
-        end
-        def fail_with(a)
-          Primitive.raise_exception(Boom) if a
-          1
-        end
-        def run(a)
-          x = 0
-          x = begin
-            fail_with(a)
-          ensure
-            show(x)
-          end
-          x
-        end
-        show(run(false))
-        begin
-          run(true)
-        rescue Boom
-          show(2)
-        end
-        show(3)
-      RUBY
-
-      let(:expected_text) { <<~CPP }
-        #include <cstdint>
-        #include "nilable.hpp"
-        #include "exception.hpp"
-        #include "main.native.hpp"
-
-        namespace BareRuby::aot {
-        struct Boom_1;
-        struct Object {};
-        struct Boom_1 {
-          ::BareRuby::Nilable<int32_t> code{};
-        };
-        int32_t initialize_2(::BareRuby::aot::Boom_1*);
-        int32_t fail_with_3(::BareRuby::aot::Object*, bool);
-        int32_t run_4(::BareRuby::aot::Object*, bool);
-        int32_t initialize_2(::BareRuby::aot::Boom_1* self_5) {
-          return (self_5->code = ::BareRuby::Nilable<int32_t>{true, 4}).value;
-        }
-        int32_t fail_with_3(::BareRuby::aot::Object* self_6, bool a_7) {
-          if (a_7) {
-            ::BareRuby::aot::Boom_1* region_8 = ::BareRuby::allocate_exception<::BareRuby::aot::Boom_1>();
-            if (::BareRuby::handled != nullptr) std::terminate();
-            ::BareRuby::aot::initialize_2(region_8);
-            throw region_8;
-          }
-          return 1;
-        }
-        int32_t run_4(::BareRuby::aot::Object* self_9, bool a_10) {
-          int32_t x_11{};
-          int32_t value_12{};
-          x_11 = 0;
-          {
-            try {
-              value_12 = ::BareRuby::aot::fail_with_3(self_9, a_10);
-            } catch (::BareRuby::aot::Boom_1* exception_13) {
-              ::BareRuby::Handling handling_14{exception_13};
-              ::BareRuby::Object::show(x_11);
-              throw;
-            }
-            {
-              ::BareRuby::Object::show(x_11);
-            }
-            x_11 = value_12;
-          }
-          return x_11;
-        }
-        }
-
-        int main() {
-          ::BareRuby::aot::Object main_object{};
-          try {
-            {
-              ::BareRuby::aot::Object* self_15{&main_object};
-              ::BareRuby::Object::show(::BareRuby::aot::run_4(self_15, false));
-              {
-                const std::size_t top_18 = ::BareRuby::exception_top;
-                try {
-                  ::BareRuby::aot::run_4(self_15, true);
-                } catch (::BareRuby::aot::Boom_1* exception_16) {
-                  ::BareRuby::Handling handling_17{exception_16};
-                  ::BareRuby::Object::show(2);
-                  ::BareRuby::exception_top = top_18;
-                }
-              }
-              ::BareRuby::Object::show(3);
-            }
-          } catch (...) {
-            std::terminate();
-          }
-        }
-      CPP
+      let(:fixture) { "ensure_clause_that_reads_variable_its_begin_is_assigned_to" }
 
       let(:native_text) { <<~CPP }
         #include "main.native.hpp"
@@ -142,7 +38,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
       CPP
 
-      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { is_expected.to eq(expected_source) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("0 0\n1 0\n0 8\n2 8\n3 0\n") }
     end
 
@@ -354,102 +250,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
     end
 
     context "with a return through two ensure clauses that write the returned variable" do
-      let(:source) { <<~RUBY }
-        class BasicObject
-          def initialize = nil
-        end
-        class Object < BasicObject
-          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
-        end
-        class Exception
-        end
-        class StandardError < Exception
-        end
-        class Boom < StandardError
-          def initialize
-            @code = 4
-          end
-          def code = @code || 0
-        end
-        def returned(a)
-          x = 1
-          begin
-            begin
-              return x if a
-              show(2)
-            ensure
-              x = 3
-              show(x)
-            end
-            show(4)
-          ensure
-            show(5)
-          end
-          x
-        end
-        show(returned(true))
-        show(returned(false))
-      RUBY
-
-      let(:expected_text) { <<~CPP }
-        #include <cstdint>
-        #include "nilable.hpp"
-        #include "main.native.hpp"
-
-        namespace BareRuby::aot {
-        struct Object {};
-        int32_t returned_1(::BareRuby::aot::Object*, bool);
-        int32_t returned_1(::BareRuby::aot::Object* self_2, bool a_3) {
-          int32_t x_4{};
-          int32_t value_5{};
-          x_4 = 1;
-          {
-            {
-              {
-                {
-                  if (a_3) {
-                    value_5 = x_4;
-                    goto leave_6;
-                  }
-                  ::BareRuby::Object::show(2);
-                }
-                {
-                  x_4 = 3;
-                  ::BareRuby::Object::show(x_4);
-                }
-                goto end_1;
-                leave_6: {
-                  x_4 = 3;
-                  ::BareRuby::Object::show(x_4);
-                  goto leave_7;
-                }
-                end_1:;
-              }
-              ::BareRuby::Object::show(4);
-            }
-            {
-              ::BareRuby::Object::show(5);
-            }
-            goto end_2;
-            leave_7: {
-              ::BareRuby::Object::show(5);
-              return value_5;
-            }
-            end_2:;
-          }
-          return x_4;
-        }
-        }
-
-        int main() {
-          ::BareRuby::aot::Object main_object{};
-          {
-            ::BareRuby::aot::Object* self_8{&main_object};
-            ::BareRuby::Object::show(::BareRuby::aot::returned_1(self_8, true));
-            ::BareRuby::Object::show(::BareRuby::aot::returned_1(self_8, false));
-          }
-        }
-      CPP
+      let(:fixture) { "return_through_two_ensure_clauses" }
 
       let(:native_text) { <<~CPP }
         #include "main.native.hpp"
@@ -472,7 +273,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         3 0
       TEXT
 
-      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { is_expected.to eq(expected_source) }
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
     end
 
