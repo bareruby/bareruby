@@ -1,6 +1,14 @@
+# The lists under Exclude add to the default lists of RuboCop, which exclude tmp and vendor.
+inherit_mode:
+  merge:
+    - Exclude
+
 AllCops:
   TargetRubyVersion: 4.0
   NewCops: enable
+  # The files under spec/fixtures are BareRuby programs that the specs compile, not code of the compiler.
+  Exclude:
+    - "spec/fixtures/**/*"
 
 Style/StringLiterals:
   EnforcedStyle: double_quotes
