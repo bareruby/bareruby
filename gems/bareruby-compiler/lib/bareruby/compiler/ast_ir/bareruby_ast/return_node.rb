@@ -10,7 +10,7 @@ module BareRuby
         class ReturnNode < NodeBase
           sub_code_blocks :value, :failures
           reference :target, writer: true
-          value :running_variable, keyword: false
+          reference :running_variable, keyword: false
         end
       end
     end

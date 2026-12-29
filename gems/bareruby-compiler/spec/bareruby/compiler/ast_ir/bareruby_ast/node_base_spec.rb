@@ -919,6 +919,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
 
         it { expect(copied_referencing.parameter).to equal(copied_referenced) }
       end
+
+      context "with the running variable of a BreakNode" do
+        let(:referencing) { ast::BreakNode.new(span:, target: nil).tap { it.running_variable = referenced } }
+
+        it { expect(copied_referencing.running_variable).to equal(copied_referenced) }
+      end
+
+      context "with the running variable of a ReturnNode" do
+        let(:referencing) { ast::ReturnNode.new(span:, target: nil).tap { it.running_variable = referenced } }
+
+        it { expect(copied_referencing.running_variable).to equal(copied_referenced) }
+      end
     end
   end
 end
