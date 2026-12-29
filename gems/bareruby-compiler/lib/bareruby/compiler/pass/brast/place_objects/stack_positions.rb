@@ -66,7 +66,7 @@ module BareRuby
               end
             end
 
-            def rescues?(begin_node) = begin_node.rescue_clauses.any?(&:exception_class)
+            def rescues?(begin_node) = begin_node.rescue_clauses.grep(AST::RescueNode).any?(&:exception_class)
 
             # An ensure clause that jumps out of its begin ends the exception. A rescue clause has its own copies of it.
             def cancels?(begin_node, ensures = begin_node.ensure_clause)

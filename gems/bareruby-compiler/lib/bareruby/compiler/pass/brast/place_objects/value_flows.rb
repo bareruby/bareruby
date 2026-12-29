@@ -677,13 +677,14 @@ module BareRuby
             end
 
             # InferTypes gives a class to every clause that an exception can reach. An exception of an unknown class can
-            # reach all of them.
+            # reach all of them. The regions that several clauses use are declared before the clauses in the same chain.
             def clauses_taking(node, type)
               begin_node = node.parent
               return [] unless begin_node.is_a?(AST::BeginNode)
               return [] unless node.sub_code_block_name == :statements
 
-              begin_node.rescue_clauses.select { it.exception_class && [nil, it.exception_class].include?(type) }
+              clauses = begin_node.rescue_clauses.grep(AST::RescueNode)
+              clauses.select { it.exception_class && [nil, it.exception_class].include?(type) }
             end
 
             def add_kept_objects(stores, added)
