@@ -106,7 +106,7 @@ module BareRuby
           fields = node.deconstruct_keys(nil).except(:span).reject { |_, value| value.is_a?(SubCodeBlockTerminalNode) }
           fields.transform_values! { field_value(it) }
           blocks = node.sub_code_blocks.transform_values { block_tree(it) }
-          { id: node.object_id, kind: kind_name(node).to_sym, line: node.span&.start_line, fields:, blocks: }
+          { id: node.object_id, kind: node.class.kind_name.to_sym, line: node.span&.start_line, fields:, blocks: }
         end
 
         def field_value(value)
@@ -176,12 +176,7 @@ module BareRuby
           number = ("##{numbers[node]}" if numbers.key?(node))
           fields = node.deconstruct_keys(nil).except(:span)
           inspected_fields = fields.filter_map { |name, value| inspect_field(name, value, numbers) }
-          [kind_name(node), number, *inspected_fields, inspect_span(node.span)].compact.join(" ")
-        end
-
-        def kind_name(node)
-          class_name = node.class.name.split("::").last
-          class_name.delete_suffix("Node").gsub(/(?<=.)(?=[A-Z])/, "_").downcase
+          [node.class.kind_name, number, *inspected_fields, inspect_span(node.span)].compact.join(" ")
         end
 
         def inspect_span(span) = ("@#{span.start_line}" if span)

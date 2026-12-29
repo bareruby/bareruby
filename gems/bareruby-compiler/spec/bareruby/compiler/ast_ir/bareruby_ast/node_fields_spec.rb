@@ -12,6 +12,28 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeFields do
     declaring_class.value(:stored, keyword: false, default: false)
   end
 
+  describe ".kind_name" do
+    subject { node_class.kind_name }
+
+    context "with a class named with one word" do
+      let(:node_class) { BareRuby::Compiler::ASTIR::BareRubyAST::IfNode }
+
+      it { is_expected.to eq("if") }
+    end
+
+    context "with a class named with several words" do
+      let(:node_class) { BareRuby::Compiler::ASTIR::BareRubyAST::LocalVariableReadNode }
+
+      it { is_expected.to eq("local_variable_read") }
+    end
+
+    context "with the class of the nil literal" do
+      let(:node_class) { BareRuby::Compiler::ASTIR::BareRubyAST::NilNode }
+
+      it { is_expected.to eq("nil") }
+    end
+  end
+
   describe ".field_names" do
     subject { node_class.field_names }
 

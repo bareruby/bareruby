@@ -24,6 +24,10 @@ module BareRuby
               value(name, keyword:, writer:, default:)
             end
 
+            def kind_name
+              name.split("::").last.delete_suffix("Node").gsub(/(?<=.)(?=[A-Z])/, "_").downcase
+            end
+
             def field_names = @field_names ||= []
             def reference_names = @reference_names ||= []
             def keyword_names = @keyword_names ||= []
