@@ -356,5 +356,29 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(children(tree, :failures)).to be_empty }
     end
+
+    context "with rescue clauses for an exception of a default value and for one that the body raises after it" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class Foo < Exception
+        end
+        class Bar < Exception
+        end
+        def raiser(a = Primitive.raise_exception(Foo)) = Primitive.raise_exception(Bar)
+        begin
+          raiser
+        rescue Bar
+          nil
+        rescue Foo
+          nil
+        end
+      RUBY
+
+      let(:rescues) { nodes_of_kind(tree, :rescue) }
+
+      it { expect(rescues.map { |node| node[:blocks][:statements][:reachable] }).to eq([false, true]) }
+    end
   end
 end

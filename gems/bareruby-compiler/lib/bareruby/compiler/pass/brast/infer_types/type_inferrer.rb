@@ -2382,13 +2382,7 @@ module BareRuby
                 end
                 with_current_types([scope.variables.after, *(parameters - omitted).map(&:variable)]) do
                   @current_types.merge!(@initialize_entries.fetch(method_definition, {}))
-                  omitted.each do |parameter|
-                    type = infer_statements(parameter.value)
-                    value_type = type == :never ? :nil : type
-                    @current_types[parameter.variable] = value_type
-                    widen(parameter.variable, value_type)
-                  end
-                  type = infer_statements(scope.body)
+                  type = infer_default_values_and_body(omitted, scope.body)
                   end_table = @current_types unless type == :never
                   type
                 end
@@ -2404,6 +2398,25 @@ module BareRuby
               raises = exceptions.select { it.kind == :exception }.map { [it.exception_class, it.exception_origin] }
               widen_raised(method_definition, raises)
               record_transfers(method_definition, exceptions.reject { %i[exception pending].include?(it.kind) })
+              nil
+            end
+
+            # Ruby evaluates the default values before the body, so what follows a default value that never completes is
+            # dead code, like the statements that follow a statement that never completes.
+            def infer_default_values_and_body(omitted, body)
+              depth = @completions.size
+              omitted.each { infer_default_value(it) }
+              body_type = infer_statements(body)
+              dead_code_markers = @completions.pop(@completions.size - depth)
+              dead_code_markers.empty? ? body_type : :never
+            end
+
+            def infer_default_value(parameter)
+              type = infer_statements(parameter.value)
+              value_type = type == :never ? :nil : type
+              @current_types[parameter.variable] = value_type
+              widen(parameter.variable, value_type)
+              @completions << nil if type == :never
               nil
             end
 
