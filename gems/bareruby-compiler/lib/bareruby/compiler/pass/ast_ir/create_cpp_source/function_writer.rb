@@ -62,6 +62,7 @@ module BareRuby
               @rooms = []
               @contents = {}.compare_by_identity
               @declared = {}.compare_by_identity
+              @hoisted = {}.compare_by_identity
               @guarded = {}.compare_by_identity
               @tops = {}.compare_by_identity
               @frame_regions = nil
@@ -697,7 +698,7 @@ module BareRuby
             def hoisted?(region)
               return false unless @frame_regions && @object_moves.holder?(region.type)
 
-              @temporaries.last << region_declaration(region) unless @names.key?(region)
+              hoist(region) unless @names.key?(region)
               true
             end
 
@@ -1137,11 +1138,14 @@ module BareRuby
                *receiving_lines(node, roots), *forgetting_lines(node, regions)]
             end
 
-            # The next run makes a new object in the same place, which is not in the list.
+            # The next run makes a new object in the same place, which is not in the list and has not moved.
             def forgetting_lines(node, regions)
-              left = regions.select { it.inside?(node) && !exception_kind?(it) && @object_moves.holder?(it.type) }
+              left = regions.select { it.inside?(node) && !exception_kind?(it) && reused?(it) }
               left.map { "::BareRuby::moving::forget(#{region_code(it)}#{".array" if array?(it.type)});" }
             end
+
+            # A region that C++ declares in the loop is new in every run, so it keeps nothing of the move before.
+            def reused?(region) = @object_moves.holder?(region.type) || @hoisted.key?(region)
 
             # A break in the condition still needs the C++ loop to leave.
             def idle_loop?(node) = skipped?(node.statements) && !stepwise_in?(node.predicate)
@@ -2169,9 +2173,14 @@ module BareRuby
               return room_name(region) unless region.type
               return @names.fetch(region) if exception_kind?(region)
 
-              @temporaries.last << region_declaration(region) unless @names.key?(region)
+              hoist(region) unless @names.key?(region)
               pointer = @region_pointers.key?(region) || region.sub_code_block_name == :region_parameters
               "#{"&" unless pointer}#{@names.fetch(region)}"
+            end
+
+            def hoist(region)
+              @hoisted[region] = true
+              @temporaries.last << region_declaration(region)
             end
 
             def room_name(region) = @names[region] ||= new_room("region")
