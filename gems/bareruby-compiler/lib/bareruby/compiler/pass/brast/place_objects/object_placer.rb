@@ -74,7 +74,8 @@ module BareRuby
 
             def place
               @sites = PlacementSites.new(@root, @running_raises).collect
-              @flows = ValueFlows.new(@sites, @running_raises, @references).find
+              @direct_flows = ValueFlows.new(@sites, @running_raises, @references).find
+              @flows = @direct_flows.find_with_closure_results
               check_exports
               pass_regions
               add_region_parameters
@@ -177,7 +178,7 @@ module BareRuby
               literal = NodeRoles.definition(read)
               while literal&.inside?(clause)
                 called = flows.last.fetch(1).key?(NodeRoles.result(literal))
-                flows << (called ? @flows.flow([literal], [], [], clause) : @flows.closure_flow(literal, clause))
+                flows << (called ? @flows : @direct_flows).flow([literal], [], [], clause)
                 literal = NodeRoles.definition(literal)
               end
               flows

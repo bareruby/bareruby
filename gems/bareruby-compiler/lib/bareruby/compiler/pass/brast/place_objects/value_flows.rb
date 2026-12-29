@@ -42,11 +42,18 @@ module BareRuby
               @additions = 0
             end
 
+            # Follows a block or a lambda only where it goes itself.
             def find
-              find_flows_without_closure_results
-              find_flows_with_closure_results
-              find_used_results
+              repeat_flows
               self
+            end
+
+            # Gives other flows that also follow a block or a lambda to the values of its calls. What they add to the
+            # raised exceptions, to the escapes, and to what lasts until the program ends is also added to these flows.
+            def find_with_closure_results
+              flows = dup
+              flows.include_closure_results
+              flows
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop follows the values until they reach no new node
@@ -159,31 +166,21 @@ module BareRuby
 
             def follows?(node, clause) = @sites.order.fetch(node) > @sites.order.fetch(clause)
 
-            def closure_flow(literal, clause)
-              tables = [@reaching, @stored, @earlier_stores, @earlier_containers]
-              @reaching, @stored, @earlier_stores = @closure_flows
-              @earlier_containers = {}.compare_by_identity
-              @closure_results_included = false
-              flow([literal], [], [], clause)
-            ensure
-              @reaching, @stored, @earlier_stores, @earlier_containers = tables
-              @closure_results_included = true
-            end
-
             # Something uses the value that the definition gives.
             def used_result?(definition) = @used.key?(NodeRoles.result(definition))
 
-            private
+            protected
 
-            # Follows a block or a lambda only where it goes itself.
-            def find_flows_without_closure_results = repeat_flows
-
-            # Also follows a block or a lambda to the values of its calls.
-            def find_flows_with_closure_results
-              @closure_flows = [@reaching, @stored, @earlier_stores].map { |table| table.transform_values(&:dup) }
+            def include_closure_results
+              tables = [@reaching, @stored, @earlier_stores]
+              @reaching, @stored, @earlier_stores = tables.map { |table| table.transform_values(&:dup) }
+              @earlier_containers = {}.compare_by_identity
               @closure_results_included = true
               repeat_flows
+              find_used_results
             end
+
+            private
 
             # An object stored in a container is read wherever the container is read, so a value also flows to every
             # source that the container can come from. The search repeats until no source reaches more.
