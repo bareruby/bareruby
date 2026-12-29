@@ -930,10 +930,9 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method follows the two sides in the order they are evaluated and joins what each of them can give
             def infer_short_circuit(node)
               left_type, left_truthy, left_falsy = infer_condition(node.left)
-              true_side, false_side = reachable_sides(left_type, node.left.last)
               and_node = node.is_a?(AST::AndNode)
               passed_type = and_node ? falsy_type(left_type) : non_nil_type(left_type)
-              node.right.reachable = and_node ? true_side : false_side
+              node.right.reachable = and_node ? left_truthy : left_falsy
               skip_table = @current_types.dup
               right_type, right_truthy, right_falsy = infer_condition(node.right)
               @current_types = merge_tables([skip_table, *([@current_types] unless right_type == :never)])

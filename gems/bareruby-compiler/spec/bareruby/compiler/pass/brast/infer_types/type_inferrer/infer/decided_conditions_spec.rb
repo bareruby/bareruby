@@ -44,6 +44,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
     let(:true_side) { if_node[:blocks][:statements] }
     let(:false_side) { if_node[:blocks][:subsequent] }
     let(:loop_body) { children(scope, :body).last[:blocks][:statements] }
+    let(:right_side) { children(scope, :body).last[:blocks][:right] }
 
     context "with an if whose condition calls a method whose body is true" do
       let(:program_text) { <<~RUBY }
@@ -518,6 +519,68 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       RUBY
 
       it { expect(loop_body[:reachable]).to be(false) }
+    end
+
+    context "with an && whose left side calls a method whose body is true" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        y = nil
+        x.nil? && y.nil?
+      RUBY
+
+      it { expect(right_side[:reachable]).to be(true) }
+    end
+
+    context "with an && whose left side calls a method whose body is false" do
+      let(:program_text) { <<~RUBY }
+        x = 1
+        y = nil
+        x.nil? && y.nil?
+      RUBY
+
+      it { expect(right_side[:reachable]).to be(false) }
+    end
+
+    context "with an && whose left side is an && of a variable that is always nil and an integer" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        y = 1
+        z = 2
+        (x && y) && z
+      RUBY
+
+      it { expect(right_side[:reachable]).to be(false) }
+    end
+
+    context "with an || whose left side calls a method whose body is false" do
+      let(:program_text) { <<~RUBY }
+        x = 1
+        y = nil
+        x.nil? || y.nil?
+      RUBY
+
+      it { expect(right_side[:reachable]).to be(true) }
+    end
+
+    context "with an || whose left side calls a method whose body is true" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        y = nil
+        x.nil? || y.nil?
+      RUBY
+
+      it { expect(right_side[:reachable]).to be(false) }
+    end
+
+    context "with an || whose left side is an || of an integer and a variable that is always nil" do
+      let(:program_text) { <<~RUBY }
+        x = 1
+        y = nil
+        z = 2
+        (x || y) || z
+      RUBY
+
+      it { expect(right_side[:reachable]).to be(false) }
     end
   end
 end

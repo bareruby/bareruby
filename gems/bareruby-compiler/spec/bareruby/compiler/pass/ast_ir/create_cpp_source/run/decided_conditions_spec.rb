@@ -129,5 +129,49 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("0\n6\n") }
     end
+
+    context "with a method that compares its parameters only where an && of them is truthy" do
+      let(:program_text) { <<~RUBY }
+        def gap(x, y)
+          if x && y && y < x then x - y else 0 end
+        end
+        show(gap(nil, 1))
+        show(gap(5, 2))
+      RUBY
+
+      it { is_expected.to eq("0\n3\n") }
+    end
+
+    context "with a condition that is an && whose left side is an && that is always nil" do
+      let(:program_text) { <<~RUBY }
+        def pick(c, v) = c ? v : nil
+        a = pick(true, 1)
+        b = pick(true, 2)
+        a = nil
+        show(((a && b) && b.nil?) ? 1 : 2)
+      RUBY
+
+      it { is_expected.to eq("2\n") }
+    end
+
+    context "with a method whose value is an && whose left side is an && that is always nil" do
+      let(:program_text) { <<~RUBY }
+        def both(a, b) = (a && b) && b.nil?
+        show(both(nil, 2) ? 1 : 2)
+        show(both(1, 2) ? 1 : 2)
+      RUBY
+
+      it { is_expected.to eq("2\n2\n") }
+    end
+
+    context "with a method whose value is an || whose left side is an || that is never nil" do
+      let(:program_text) { <<~RUBY }
+        def first(x, y, z) = (x || y) || z
+        show(first(1, nil, 3))
+        show(first(nil, nil, 3))
+      RUBY
+
+      it { is_expected.to eq("1\n3\n") }
+    end
   end
 end
