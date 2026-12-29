@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require "pp"
+require "tmpdir"
+
 RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
   let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
   let(:coordinates) { { start_offset: 0, end_offset: 1, start_line: 1, end_line: 1, start_column: 0, end_column: 1 } }
@@ -50,6 +53,58 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     subject { new_node.terminal? }
 
     it { is_expected.to be(false) }
+  end
+
+  describe "#inspect" do
+    subject { node.inspect }
+
+    around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
+
+    let(:brast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
+    let(:source) { <<~RUBY }
+      value = 1
+      if value
+        value = 2
+      end
+    RUBY
+
+    before { File.write("main.rb", source) }
+
+    context "with a node that has a start line" do
+      let(:node) { brast.root.programs.first.scope.first.body.last }
+
+      it { is_expected.to eq("#<BareRubyAST::IfNode line 2>") }
+    end
+
+    context "with a node that has no start line" do
+      let(:node) { brast.root }
+
+      it { is_expected.to eq("#<BareRubyAST::RootNode>") }
+    end
+  end
+
+  describe "#pretty_print" do
+    subject { PP.pp(node, +"") }
+
+    context "with a node in the tree" do
+      let(:node) { ast::IfNode.new(span:) }
+
+      before { terminal_node.insert_before(node) }
+
+      it { is_expected.to eq("#<BareRubyAST::IfNode line 1>\n") }
+    end
+  end
+
+  describe "Hash#fetch with a node" do
+    subject(:fetched) { {}.compare_by_identity.fetch(node) }
+
+    context "without the node in the Hash" do
+      let(:node) { ast::IfNode.new(span:) }
+
+      before { terminal_node.insert_before(node) }
+
+      it { expect { fetched }.to raise_error(KeyError, /#<BareRubyAST::IfNode line 1>/) }
+    end
   end
 
   describe "#each_descendant" do

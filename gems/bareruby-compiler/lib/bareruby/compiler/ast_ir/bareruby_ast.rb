@@ -93,6 +93,9 @@ module BareRuby
           @root = root
         end
 
+        # The default inspect would follow the root node to the whole tree. inspect_text and dump write the tree.
+        def inspect = "#<BareRubyAST>"
+
         def inspect_text
           nodes = []
           nodes_in_order(@root, nodes)

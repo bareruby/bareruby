@@ -29,6 +29,28 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode 
     it { is_expected.to be(true) }
   end
 
+  describe "#inspect" do
+    subject { terminal_node.inspect }
+
+    context "with a parent that has a start line" do
+      let(:terminal_node) { BareRuby::Compiler::ASTIR::BareRubyAST::IfNode.new(span:).statements }
+
+      it { is_expected.to eq("#<BareRubyAST::SubCodeBlockTerminalNode statements of IfNode line 1>") }
+    end
+
+    context "with a parent that has no start line" do
+      let(:terminal_node) { BareRuby::Compiler::ASTIR::BareRubyAST::RootNode.new(span: nil).programs }
+
+      it { is_expected.to eq("#<BareRubyAST::SubCodeBlockTerminalNode programs of RootNode>") }
+    end
+
+    context "without a parent" do
+      let(:terminal_node) { described_class.new(nil, :body) }
+
+      it { is_expected.to eq("#<BareRubyAST::SubCodeBlockTerminalNode>") }
+    end
+  end
+
   describe "#each" do
     subject(:returned) { terminal_node.each(&block) }
 
