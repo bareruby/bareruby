@@ -21,7 +21,7 @@ module BareRuby
               in _ if instance?(type) then "#{struct_type(type)}*"
               in _ if proc?(type) then "::BareRuby::Proc"
               in /\A#<Class:.*\?\z/ then "bool"
-              in /\?\z/ then "::BareRuby::Nilable<#{cpp_type(non_nil_type(type))}>"
+              in _ if nilable?(type) then "::BareRuby::Nilable<#{cpp_type(non_nil_type(type))}>"
               in /\AU?Int\d+\z/ then "#{type.downcase}_t"
               end
             end
@@ -36,10 +36,7 @@ module BareRuby
             end
 
             # The type of a nested class is its path, so the classes around it are the shorter paths.
-            def enclosing_types(type)
-              names = type.to_s.split("::")
-              (1...names.size).map { names.first(it).join("::").to_sym }
-            end
+            def enclosing_types(type) = AST::TypeName.enclosing(type)
 
             # An octal escape ends after three digits, so a digit that follows it is not a part of it.
             def string_literal(bytes)
@@ -47,25 +44,25 @@ module BareRuby
               "\"#{characters.join}\""
             end
 
-            def proc?(type) = type.start_with?("Proc[")
+            def proc?(type) = AST::TypeName.proc?(type)
 
             def environment_type(environment) = :"Environment{#{environment.number}}"
 
-            def nilable?(type) = type.end_with?("?")
+            def nilable?(type) = AST::TypeName.nilable?(type)
 
-            def non_nil_type(type) = type.to_s.delete_suffix("?").to_sym
+            def non_nil_type(type) = AST::TypeName.non_nil(type)
 
             def string?(type) = non_nil_type(type) == :String
 
-            def array?(type) = type.start_with?("Array[")
+            def array?(type) = AST::TypeName.array?(type)
 
-            def element_type(type) = type[/\AArray\[(.*)\]\??\z/, 1].to_sym
+            def element_type(type) = AST::TypeName.element(type)
 
-            def range?(type) = type.start_with?("Range[")
+            def range?(type) = AST::TypeName.range?(type)
 
-            def end_types(type) = type[/\[(.*)\]/, 1].split(", ").map(&:to_sym)
+            def end_types(type) = AST::TypeName.ends(type)
 
-            def class_value?(type) = type.start_with?("#<Class:") && !nilable?(type)
+            def class_value?(type) = AST::TypeName.singleton?(type) && !nilable?(type)
 
             # The type alone tells which class or module a value is, so it has no C++ value to store or pass.
             # A method whose type is never gives no value either, and a native method without self: has no type for it.
