@@ -1720,6 +1720,28 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         it { expect(environment_variables).to eq([variable_ids.call(:count)]) }
       end
 
+      context "with a variable of a method that an expanded method calls" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}class Object
+            def keep(flag)
+              count = 1 if flag
+              $last = proc { count }
+              yield
+            end
+            def run(flag)
+              keep(flag) { 2 }
+              yield
+            end
+          end
+          run(true) { 3 }
+        RUBY
+
+        let(:writes) { nodes_of_kind(statements.last, :write) }
+        let(:target_variables) { writes.map { children(it, :target).fetch(0)[:fields][:variable] } }
+
+        it { expect(target_variables.count(variable_ids.call(:count).fetch(0))).to eq(2) }
+      end
+
       context "with a variable of a block that an expanded method calls" do
         let(:source) { <<~RUBY }
           #{closure_prelude}class Object

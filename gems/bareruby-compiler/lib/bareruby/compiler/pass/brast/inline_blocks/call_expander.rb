@@ -22,12 +22,11 @@ module BareRuby
               restore_callees
               write_receivers
               yield_nodes = evaluated_nodes.grep(AST::YieldNode)
-              # The writes take the default values out of the definition, so the environment comes first.
-              writes = [new_environment(callee_variables, @definition), *entry_writes]
+              entry = entry_statements
               move_variables
               statements = new_statements(@call.type)
               replacements = replace_yields(yield_nodes, statements)
-              [*writes, *body_statements(@definition)].each { statements.body.insert_before(it) }
+              [*entry, *body_statements(@definition)].each { statements.body.insert_before(it) }
               update_references(statements, replacements)
               statements
             end
@@ -67,13 +66,15 @@ module BareRuby
               write
             end
 
-            def entry_writes
+            def entry_statements
+              # The writes take the default values out of the definition, so the environment comes first.
+              environment = new_environment(callee_variables, @definition)
               receiver_write = write(callee_scope.variables.after, receiver_values)
               # A parameter counts as left out once its argument leaves the call, so the defaults come first.
-              defaults = [*nil_writes(locals), *default_writes]
+              defaults = [*nil_writes(locals(environment)), *default_writes]
               writes = [receiver_write, *argument_writes]
               move_failures(writes.last)
-              [*writes, *defaults]
+              [environment, *writes, *defaults]
             end
 
             def argument_writes
@@ -98,10 +99,11 @@ module BareRuby
               nilable.map { write(it, [nil_node]) }
             end
 
-            def locals
+            # The environment leaves out the variables of the calls expanded before. Those calls write nil to them again
+            # each time they run, and the variables that a block captures have no place before their own environment.
+            def locals(environment)
               passed = parameters - omitted_parameters
-              bound = [callee_scope.variables.after, *passed.map(&:variable), *unused_variables]
-              callee_scope.variables.reject { bound.include?(it) }
+              environment.variables - [callee_scope.variables.after, *passed.map(&:variable)]
             end
 
             def receiver_values
