@@ -5,6 +5,7 @@ require_relative "cpp_lines"
 require_relative "cpp_types"
 require_relative "element_binding"
 require_relative "ensure_paths"
+require_relative "name_counter"
 
 module BareRuby
   module Compiler
@@ -85,7 +86,7 @@ module BareRuby
               @names = {}.compare_by_identity
               @members = {}.compare_by_identity
               @region_pointers = {}.compare_by_identity
-              @name_count = 0
+              @name_counter = NameCounter.new
               @storages = {}
               @strings = {}
               @destinations = {}.compare_by_identity
@@ -170,7 +171,8 @@ module BareRuby
             # its arguments, and another literal with the same content gives another object.
             def string_address(node)
               span = node.span
-              "&::BareRuby::aot::#{@strings[[span.path, span.start_offset, node.value]] ||= numbered("string")}"
+              name = @strings[[span.path, span.start_offset, node.value]] ||= @name_counter.numbered("string")
+              "&::BareRuby::aot::#{name}"
             end
 
             # The region of an array has room for the elements of its literal, which a method may write into a region
@@ -368,7 +370,7 @@ module BareRuby
             def empty_line(type)
               return unless visited?(type)
 
-              @empty_values[type] = numbered("empty_value")
+              @empty_values[type] = @name_counter.numbered("empty_value")
               declaration(@empty_values.fetch(type), type)
             end
 
@@ -428,7 +430,7 @@ module BareRuby
               classes = raised_classes.select { @structs.key?(it) && visited?(it) }
               return [] if classes.empty?
 
-              @raised_visit = numbered("visit_raised")
+              @raised_visit = @name_counter.numbered("visit_raised")
               clauses = classes.sort_by { -@native_headers.exposed_ancestors(it).size }.flat_map do |type|
                 ["} catch (#{struct_type(type)}* exception) {",
                  *CppLines.nested(["::BareRuby::moving::visit_exception(exception);"])]
@@ -445,7 +447,7 @@ module BareRuby
 
             # One object stands for every variable that lasts until the program ends.
             def stored_visit_lines
-              @stored_root = numbered("storages")
+              @stored_root = @name_counter.numbered("storages")
               names = @storages.each_value.select { it.name && visited?(it.type) }.map(&:name)
               struct = "Storages_#{@stored_root[/\d+\z/]}"
               definition = "struct #{struct} : ::BareRuby::moving::Movable {} #{@stored_root}{};"
@@ -495,9 +497,9 @@ module BareRuby
               names = [:Object, *@native_headers.exposed_types].to_h { [it, it.to_s] }
               [*@nodes, *@failure_nodes].each do |node|
                 type = created_type(node)
-                names[type] ||= numbered(struct_name(type)) if type
+                names[type] ||= @name_counter.numbered(struct_name(type)) if type
               end
-              @environments.each_key { names[it] = numbered("Environment") }
+              @environments.each_key { names[it] = @name_counter.numbered("Environment") }
               names
             end
 
@@ -575,7 +577,7 @@ module BareRuby
 
             def named_members(environment)
               keys = environment_keys(environment).reject { valueless?(key_type(it)) }
-              keys.each { @members[it] = numbered(it == key_variable(it) ? variable_name(it) : "block") }
+              keys.each { @members[it] = @name_counter.numbered(it == key_variable(it) ? variable_name(it) : "block") }
             end
 
             # The objects that a block stores in the variables outside of it live in regions outside of it.
@@ -659,11 +661,8 @@ module BareRuby
             # A variable that was never assigned is nil, which is 2 for a Bool that may be nil.
             def declaration(name, type) = "#{cpp_type(type)} #{name}{#{"2" if type == :Bool?}};"
 
-            # A node may take a second name, so the names are counted apart from the nodes that have one.
-            def numbered(name) = "#{name}_#{@name_count += 1}"
-
             def named_failures
-              @failures.each { @names[it] = numbered("fail_#{it.name[/[^:]+\z/]}") }
+              @failures.each { @names[it] = @name_counter.numbered("fail_#{it.name[/[^:]+\z/]}") }
             end
 
             def failure_declaration(failure)
@@ -715,7 +714,7 @@ module BareRuby
             end
 
             def named_functions
-              function_definitions.each { @names[it] = numbered(function_name(it.name)) }
+              function_definitions.each { @names[it] = @name_counter.numbered(function_name(it.name)) }
             end
 
             # Each call passes a block its own number of arguments, so the calls of one block may reach several
@@ -723,7 +722,7 @@ module BareRuby
             def named_block_functions
               @block_names = {}.compare_by_identity
               block_functions.each do |literal, binding|
-                (@block_names[literal] ||= {})[binding.variant] = numbered("block")
+                (@block_names[literal] ||= {})[binding.variant] = @name_counter.numbered("block")
               end
             end
 
@@ -786,7 +785,7 @@ module BareRuby
               stateful = known.nil? && any_kind?(target, STATEFUL_TARGETS)
               return if known&.name || (!stateful && valueless?(type))
 
-              name = @names[target] = numbered(target.name.to_s.delete("$@"))
+              name = @names[target] = @name_counter.numbered(target.name.to_s.delete("$@"))
               @storages[key] = Storage.new(name, type, stateful ? "#{name}_initialized" : known&.initialized)
             end
 
@@ -898,12 +897,12 @@ module BareRuby
             def block_parameter_names(literal, binding)
               environment = name_environments(literal) if literal.environment
               variables = name_variables([*variables(literal.region_parameters), *block_parameters(binding)])
-              [*environment, *@names.values_at(*variables), *(numbered("values") if binding.array_type)]
+              [*environment, *@names.values_at(*variables), *(@name_counter.numbered("values") if binding.array_type)]
             end
 
             # A block reaches the variables outside of it through its environment and the ones around that.
             def name_environments(literal)
-              name = pointer = numbered("environment")
+              name = pointer = @name_counter.numbered("environment")
               environment = literal.environment
               while environment
                 name_environment(environment, pointer, "#{pointer}->", environment_keys(environment))
@@ -950,7 +949,7 @@ module BareRuby
                 name = @names[@assigned_blocks[variable]] = @names[variable]
                 next [] if captured?(variable)
 
-                @names[variable] = numbered(variable_name(variable))
+                @names[variable] = @name_counter.numbered(variable_name(variable))
                 "::BareRuby::Proc #{@names[variable]}{#{name}};"
               end
             end
@@ -986,7 +985,7 @@ module BareRuby
 
               parts = [@frame_regions.map { @names.fetch(it) }, object_rooms]
               codes = parts.map { |names| "{#{names.map { "&#{it}" }.join(", ")}}" }
-              ["::BareRuby::moving::Frame #{numbered("frame")}{#{codes.join(", ")}};"]
+              ["::BareRuby::moving::Frame #{@name_counter.numbered("frame")}{#{codes.join(", ")}};"]
             end
 
             def framed?(definition)
@@ -1040,7 +1039,7 @@ module BareRuby
 
             def element_lines(literal, type, array)
               parameters = chain(literal.positional_parameters)
-              binding = ElementBinding.new(parameters, array, nilable?(type)) { numbered(it) }
+              binding = ElementBinding.new(parameters, array, nilable?(type)) { @name_counter.numbered(it) }
               @temporaries.concat(binding.counts.keys.map { "int32_t #{it}{};" })
               [*binding.counts.map { |name, code| "#{name} = #{code};" },
                *parameters.flat_map { element_line(it, binding, element_type(type)) }]
@@ -1207,7 +1206,7 @@ module BareRuby
 
             def exception_kind?(region) = region.is_a?(AST::ExceptionRegionNode)
 
-            def owner_top(owner) = @tops[owner] ||= numbered("top")
+            def owner_top(owner) = @tops[owner] ||= @name_counter.numbered("top")
 
             def owner_top_lines(owner)
               @tops.key?(owner) ? ["const std::size_t #{@tops[owner]} = ::BareRuby::exception_top;"] : []
@@ -1248,7 +1247,7 @@ module BareRuby
 
             def content_room(node) = @contents[node] ||= new_room("contents")
 
-            def new_room(prefix) = numbered(prefix).tap { @rooms << it }
+            def new_room(prefix) = @name_counter.numbered(prefix).tap { @rooms << it }
 
             def root_codes(moves)
               moves.flat_map(&:destinations).uniq(&:object_id).flat_map { destination_codes(it) }
@@ -1338,9 +1337,9 @@ module BareRuby
 
             def top_line(area) = "::BareRuby::exception_top = #{top_name(area)};"
 
-            def top_name(area) = @names[area] ||= numbered("top")
+            def top_name(area) = @names[area] ||= @name_counter.numbered("top")
 
-            def name_regions(regions) = regions.each { @names[it] = numbered("region") }
+            def name_regions(regions) = regions.each { @names[it] = @name_counter.numbered("region") }
 
             def exception_regions(terminal)
               return [] if skipped?(terminal)
@@ -1415,7 +1414,7 @@ module BareRuby
               return [[], region_code(environment.regions.first)] if @object_moves.candidates(environment).empty?
 
               choice = choice_line(environment)
-              name = numbered("environment")
+              name = @name_counter.numbered("environment")
               @temporaries << "#{struct_type(environment_type(environment))}* #{name}{};"
               regions = environment.regions.map { region_code(it) }.join(", ")
               chosen = "::BareRuby::moving::chosen({#{regions}}, #{@choices.fetch(environment)})"
@@ -1427,7 +1426,7 @@ module BareRuby
               return [] unless jumps?
 
               variables = environment.variables.select { @leaving_code.ending?(it) }
-              variables.map { "::BareRuby::Running #{numbered("running")}{&#{@names.fetch(it)}};" }
+              variables.map { "::BareRuby::Running #{@name_counter.numbered("running")}{&#{@names.fetch(it)}};" }
             end
 
             def kept_values(environment)
@@ -1679,7 +1678,7 @@ module BareRuby
               lines = clause_lines(clause)
               return lines if lines.empty? || !rescue_clause?(clause.parent)
 
-              ["::BareRuby::Rescued #{numbered("rescued")}{};", *lines]
+              ["::BareRuby::Rescued #{@name_counter.numbered("rescued")}{};", *lines]
             end
 
             def clause_lines(clause)
@@ -1713,9 +1712,9 @@ module BareRuby
               type = struct_type(clause.exception_class)
               return ["} catch (#{type}*) {"] if rescue_clause?(clause.parent)
 
-              caught = numbered("exception")
+              caught = @name_counter.numbered("exception")
               [*moved_catch_lines(clause.exception_class, caught),
-               *CppLines.nested(["::BareRuby::Handling #{numbered("handling")}{#{caught}};"])]
+               *CppLines.nested(["::BareRuby::Handling #{@name_counter.numbered("handling")}{#{caught}};"])]
             end
 
             def rescue_clause?(node) = node.is_a?(AST::RescueNode)
@@ -1742,7 +1741,7 @@ module BareRuby
 
             def rescue_lines(clause, destination, followed)
               caught = caught_name(clause)
-              handling = numbered("handling")
+              handling = @name_counter.numbered("handling")
               opening = moved_catch_lines(clause.exception_class, caught)
               lines = ["::BareRuby::Handling #{handling}{#{caught}};", *exception_lines(clause, caught),
                        *handler_lines(clause, destination)]
@@ -1756,13 +1755,13 @@ module BareRuby
               code = struct_type(type)
               return ["} catch (#{code}* #{name}) {"] unless @object_moves.moved?(type)
 
-              raised = numbered("raised")
+              raised = @name_counter.numbered("raised")
               ["} catch (#{code}* #{raised}) {",
                *CppLines.nested(["#{code}* #{name} = ::BareRuby::moved_exception(#{raised});"])]
             end
 
             def caught_name(clause)
-              return numbered("exception") unless own_variable?(clause)
+              return @name_counter.numbered("exception") unless own_variable?(clause)
 
               name_variables([clause.variable])
               @names.fetch(clause.variable)
@@ -1949,7 +1948,7 @@ module BareRuby
               type = @leaving_code.breaks?(target) ? expression_type(target.parent) : value_type(target)
               return if type.nil? || valueless?(type)
 
-              [:assign, @jump_values[type] ||= "::BareRuby::aot::#{numbered("jump_value")}", type]
+              [:assign, @jump_values[type] ||= "::BareRuby::aot::#{@name_counter.numbered("jump_value")}", type]
             end
 
             def value_type(target)
@@ -2012,7 +2011,7 @@ module BareRuby
             end
 
             def pointer_temporary
-              name = numbered("running")
+              name = @name_counter.numbered("running")
               @temporaries << "const bool* #{name}{};"
               name
             end
@@ -2114,7 +2113,7 @@ module BareRuby
               return arrival_lines(jump, held) unless paths
 
               _, label, _, destination =
-                paths.exits.assoc(clause) || paths.add_exit(clause, numbered("leave"), jump, held)
+                paths.exits.assoc(clause) || paths.add_exit(clause, @name_counter.numbered("leave"), jump, held)
               lines = held_value_lines(held, destination) unless destination.equal?(held)
               lines = [*lines, *crossed_loop_lines(paths.owner, destination)]
               [*lines, *area_exit_lines(paths.owner), "goto #{label};"]
@@ -2138,7 +2137,7 @@ module BareRuby
             end
 
             def retry_lines(node)
-              @retries[node.target] ||= numbered("retry")
+              @retries[node.target] ||= @name_counter.numbered("retry")
               lines = [*crossed_loop_lines(node.target, nil), *area_exit_lines(node.target)]
               [*lines, "goto #{@retries.fetch(node.target)};"]
             end
@@ -2518,7 +2517,7 @@ module BareRuby
             end
 
             def name_variables(variables)
-              variables.each { @names[it] = numbered(variable_name(it)) }
+              variables.each { @names[it] = @name_counter.numbered(variable_name(it)) }
             end
 
             def variable_name(variable)
@@ -3384,7 +3383,7 @@ module BareRuby
 
               region = region_code(node.region)
               object = region.start_with?("&") ? region.delete_prefix("&") : "*#{region}"
-              parts = numbered("parts")
+              parts = @name_counter.numbered("parts")
               @temporaries << "std::array<const ::BareRuby::String*, #{texts.size}> #{parts}{};"
               allocation, bytes = joined_bytes(node, "::BareRuby::joined_length(#{parts})")
               [[*lines, "#{parts} = {#{texts.join(", ")}};", "#{allocation};",
@@ -3399,7 +3398,7 @@ module BareRuby
                 return ["if (#{room}.small(#{length})) #{start} = __builtin_alloca(#{room}.grow())", start]
               end
 
-              bytes = numbered("bytes")
+              bytes = @name_counter.numbered("bytes")
               @temporaries << "void* #{bytes}{};"
               ["#{bytes} = #{raising ? "::BareRuby::allocate_exception_bytes" : "__builtin_alloca"}(#{length})", bytes]
             end
@@ -3454,12 +3453,12 @@ module BareRuby
               return "(#{call}, nullptr)" if returned == :never
 
               name = object_class(type)
-              holder = numbered("named")
+              holder = @name_counter.numbered("named")
               @temporaries << "::BareRuby::NamedText<#{name.bytesize}> #{holder}{};"
               written = "#{holder}.write(#{string_literal(name)}, #{value || "nullptr"})"
               return "(#{call}, #{written})" unless returned == :String?
 
-              given = numbered("given")
+              given = @name_counter.numbered("given")
               @temporaries << "::BareRuby::String* #{given}{};"
               "((#{given} = #{call}) != nullptr ? #{given} : #{written})"
             end
@@ -3521,7 +3520,7 @@ module BareRuby
               return "#{found} != nullptr" if nilable_class?(type)
 
               element = element_type(@self_variable.type)
-              name = numbered("element")
+              name = @name_counter.numbered("element")
               @temporaries << "#{cpp_type(element)}* #{name}{};"
               read = convert("*#{name}", element, type)
               "(#{name} = #{found}, #{name} != nullptr ? #{read} : #{convert(nil, :nil, type)})"
@@ -3531,7 +3530,7 @@ module BareRuby
             def store_codes(node, array, index, (code, type))
               element = element_type(@self_variable.type)
               value = valueless?(element) ? "false" : convert(code, type, element)
-              name = numbered("element")
+              name = @name_counter.numbered("element")
               @temporaries << "#{element_cpp_type(@self_variable.type)}* #{name}{};"
               ["#{name} = #{array}->at(#{index_code(*index)})", element_check(node, name, index),
                *(listing_code(array, @self_variable.type) if node.records_holder), "*#{name} = #{value}",
@@ -3940,7 +3939,7 @@ module BareRuby
             end
 
             def choice_line(node)
-              name = @choices[node] = numbered("choice")
+              name = @choices[node] = @name_counter.numbered("choice")
               @temporaries << "std::size_t #{name}{};"
               "#{name} = #{unused_code(node)};"
             end
@@ -4100,7 +4099,7 @@ module BareRuby
             end
 
             def temporary(value, type, prefix = "arg")
-              @names[value] = numbered(prefix)
+              @names[value] = @name_counter.numbered(prefix)
               @temporaries << "#{cpp_type(type)} #{@names[value]}{};"
               @names[value]
             end
