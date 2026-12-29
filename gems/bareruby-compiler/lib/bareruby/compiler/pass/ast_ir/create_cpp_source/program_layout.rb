@@ -181,12 +181,12 @@ module BareRuby
               "::BareRuby::ArrayRegion<#{element_cpp_type(region.type)}, #{capacities.fetch(region)}>"
             end
 
-            # The region of an array has room for the elements of its literal, which a method may write into a region
-            # that its callers pass.
-            def capacities = @capacities ||= pass_capacities(literal_capacities, region_arguments)
-
             def visited?(type)
               !valueless?(type) && (instance?(type) || proc?(type)) && @object_moves.movable?(type)
+            end
+
+            def parameter_type(variable)
+              capacities.key?(variable) ? "#{region_type(variable)}*" : cpp_type(variable.type)
             end
 
             def environment_keys(environment) = environment.variables.flat_map { [it, *@assigned_blocks[it]] }
@@ -237,6 +237,10 @@ module BareRuby
               @assigned_blocks = assigned_blocks
               @structs = struct_names
             end
+
+            # The region of an array has room for the elements of its literal, which a method may write into a region
+            # that its callers pass.
+            def capacities = @capacities ||= pass_capacities(literal_capacities, region_arguments)
 
             def literal_capacities
               arrays = @nodes_by_class[AST::ArrayNode].select(&:region)

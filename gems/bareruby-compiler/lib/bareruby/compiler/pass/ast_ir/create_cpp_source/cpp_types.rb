@@ -46,6 +46,10 @@ module BareRuby
 
             def proc?(type) = AST::TypeName.proc?(type)
 
+            def environment_pointer(literal)
+              "#{struct_type(environment_type(literal.environment))}*" if literal.environment
+            end
+
             def environment_type(environment) = :"Environment{#{environment.number}}"
 
             def nilable?(type) = AST::TypeName.nilable?(type)
