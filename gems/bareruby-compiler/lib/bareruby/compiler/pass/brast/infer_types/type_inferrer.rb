@@ -73,6 +73,8 @@ module BareRuby
               @handled = []
               @transfers = { summaries: {}.compare_by_identity, origins: {}.compare_by_identity,
                              blocks: {}.compare_by_identity }
+              @transfers_changed = false
+              @accumulates_transfers = false
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -80,8 +82,10 @@ module BareRuby
               resolve_native_types
               collect_native_raises
               RescueVariableSeparator.new(@root).separate
+              earlier_summaries = []
               loop do
                 @changed = false
+                @transfers_changed = false
                 @inferred = {}.compare_by_identity
                 @mismatched_callees.clear
                 @transfers.fetch(:origins).clear
@@ -89,8 +93,11 @@ module BareRuby
                 @failing_nodes.clear
                 @root.programs.each { infer_program(it) }
                 infer_failures
-                finalize_types unless @changed
-                break unless @changed
+                finalize_types unless @changed || @transfers_changed
+                break unless @changed || @transfers_changed
+
+                earlier_summaries.clear if @changed
+                accumulate_repeated_transfers(earlier_summaries)
               end
               FailurePlacer.new(@root, @failures.slice(*@failed_classes), @failing_nodes).place
               copies = [@instances, @rescue_copies, @ensure_copies]
@@ -98,6 +105,17 @@ module BareRuby
             end
 
             private
+
+            # Where blocks and methods call one another in a cycle, a transfer recorded with an earlier type goes around
+            # it forever. Summaries that come back while no type changes tell that this happens, and from then on they
+            # only grow. They do not grow from the start, because a transfer that a later round finds unreachable would
+            # stay in them.
+            def accumulate_repeated_transfers(earlier_summaries)
+              summaries = @transfers.fetch(:summaries)
+              @accumulates_transfers ||= earlier_summaries.include?(summaries)
+              earlier_summaries << summaries.dup
+              nil
+            end
 
             # The C++ source of a class defines the function of every row, so a row that another definition replaced
             # takes its types too.
@@ -399,16 +417,20 @@ module BareRuby
             end
 
             def record_transfers(owner, completions)
-              transfers = completions.map do |completion|
-                visible = completion.table.reject { |variable, _| variable.is_a?(Symbol) || variable.inside?(owner) }
-                [completion.with(table: visible), @transfers.fetch(:origins).fetch(completion, [])]
-              end.uniq
               summaries = @transfers.fetch(:summaries)
-              return if summaries.fetch(owner, []) == transfers
+              recorded = summaries.fetch(owner, [])
+              transfers = completions.map { visible_transfer(it, owner) }.uniq
+              transfers = recorded | transfers if @accumulates_transfers
+              return if recorded == transfers
 
               summaries[owner] = transfers
-              @changed = true
+              @transfers_changed = true
               nil
+            end
+
+            def visible_transfer(completion, owner)
+              table = completion.table.reject { |variable, _| variable.is_a?(Symbol) || variable.inside?(owner) }
+              [completion.with(table:), @transfers.fetch(:origins).fetch(completion, [])]
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- a shared yield summary must be filtered at the call that supplied the block

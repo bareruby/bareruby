@@ -423,5 +423,33 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(read.fetch(:fields).fetch(:variable)).to eql(definition.fetch(:id))
       end
     end
+
+    context "with a return through ensure after a call that always raises" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Exception
+          def initialize = nil
+        end
+        def inner(n, &b) = b.call(n)
+        def outer(n, &b) = inner(n) { |x| b.call(x) }
+        def find(a)
+          begin
+            outer(a) do |x|
+              inner(x) { Primitive.raise_exception(Exception) }
+              return x
+            end
+          ensure
+            0
+          end
+        end
+        find(1)
+      RUBY
+
+      let(:clauses) { nodes_of_kind(tree, :ensure) }
+
+      it { expect(clauses.map { it[:fields].fetch(:kind) }).not_to include(:return) }
+    end
   end
 end
