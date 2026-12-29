@@ -39,6 +39,8 @@ module BareRuby
               @member_names = Hash.new { |names, type| names[type] = [] }
               @constructed = {}
               @unassigned_reads = {}.compare_by_identity
+              @initialize_entries = {}.compare_by_identity
+              @initialize_exits = {}.compare_by_identity
               @methods = []
               @class_variable_types = {}
               @block_keys = {}.compare_by_identity
@@ -1269,7 +1271,8 @@ module BareRuby
                     :"Proc{#{numbers}}#{"?" if received_type.end_with?("?")}"
                   end
               end
-              callee, parameters = resolve_call(self_type, rows, arguments, block_type)
+              marks = (assignment_marks if method_definition&.name == :initialize)
+              callee, parameters = resolve_call(self_type, rows, arguments, block_type, marks:)
               super_node.callee = callee
               mismatched = callee && !parameters
               @mismatched_callees << [super_node, :callee] if mismatched
@@ -1278,7 +1281,9 @@ module BareRuby
                 retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
                 infer_block(block, deferred)
               end
-              read_unassigned_of([callee])
+              # The initialize of the superclass went on from the assignments made here and read what it reads there.
+              continued = marks && @initialize_entries.key?(callee)
+              continued ? @current_types.merge!(@initialize_exits.fetch(callee, {})) : read_unassigned_of([callee])
               argument_types.keys.zip(parameters) { |argument, parameter| argument.parameter = parameter } if parameters
               positional_types = arguments.filter_map { |argument_name, type| type unless argument_name }
               nil_path_rows = parameters ? place_nil_argument_paths(super_node, rows, self_type, positional_types) : []
@@ -1844,7 +1849,7 @@ module BareRuby
             # A block that runs later may run before the assignments that follow it and after any of them, so its body
             # starts without the marks. Making the block runs none of it, so the caller puts the marks back after it.
             def drop_marks(entry, deferred)
-              marks = deferred ? entry.select { |variable, _| variable.is_a?(Symbol) } : {}
+              marks = deferred ? assignment_marks(entry) : {}
               marks.each_key { @current_types.delete(it) }
               marks
             end
@@ -1938,7 +1943,7 @@ module BareRuby
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds, binds and infers the method a call reaches
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds, binds and infers the method a call reaches
-            def resolve_call(self_type, rows, arguments, block_type)
+            def resolve_call(self_type, rows, arguments, block_type, marks: nil)
               names = arguments.map(&:first)
               return [rows.last, nil] if rows&.none? { accepts_arguments?(@templates.fetch(it, it), names) }
               return [rows.last, bind_arguments(rows.last, names)] if rows&.first&.kind == :builtin_def
@@ -1960,7 +1965,9 @@ module BareRuby
                 bound_types << [callee.block_parameter.after.variable, passed_type]
                 widen_block_type(callee, passed_type)
               end
-              infer_method(callee, self_type, bound_types) if %i[def attr_reader attr_writer].include?(callee.kind)
+              if %i[def attr_reader attr_writer].include?(callee.kind)
+                infer_method(callee, self_type, bound_types, marks:)
+              end
               [callee, parameters]
             end
 
@@ -2144,10 +2151,11 @@ module BareRuby
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method widens self and each parameter before the body
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method widens self and each parameter before the body
-            def infer_method(method_definition, self_type, bound_types)
+            def infer_method(method_definition, self_type, bound_types, marks: nil)
               scope = method_definition.body.after
               widen(scope.variables.after, self_type)
               bound_types.each { |parameter, type| widen(parameter, type) }
+              continue_initialize(method_definition, marks) if marks
               return if @inferred.key?(method_definition)
 
               @inferred[method_definition] = true
@@ -2177,6 +2185,7 @@ module BareRuby
                   candidate.value.after.terminal? || bound_types.any? { it.first.equal?(candidate.variable) }
                 end
                 with_current_types([scope.variables.after, *(parameters - omitted).map(&:variable)]) do
+                  @current_types.merge!(@initialize_entries.fetch(method_definition, {}))
                   omitted.each do |parameter|
                     type = infer_statements(parameter.value)
                     value_type = type == :never ? :nil : type
@@ -2191,15 +2200,38 @@ module BareRuby
               @handled = handled
               returns, exceptions = raised.partition { it.kind == :return && it.target.equal?(method_definition) }
               returns.each { widen(method_definition.return_variable, it.type) }
-              # new returns the object where initialize ends, so the variables that some end leaves unassigned keep nil.
               ends = [end_table, *returns.map(&:table)].compact
-              keep_nil_of_unassigned(merge_tables(ends)) if ends.any? && method_definition.name == :initialize
+              finish_initialize(method_definition, ends) if ends.any? && method_definition.name == :initialize
               @methods.pop
               raises = exceptions.select { it.kind == :exception }.map { [it.exception_class, it.exception_origin] }
               widen_raised(method_definition, raises)
               record_transfers(method_definition, exceptions.reject { %i[exception pending].include?(it.kind) })
               nil
             end
+
+            # The initialize of a superclass that super calls goes on from the assignments of the initialize that calls
+            # it. Every super that reaches it has made the assignments it starts from.
+            def continue_initialize(method_definition, marks)
+              known = @initialize_entries[method_definition]
+              common = known ? known.slice(*marks.keys) : marks
+              return if known == common
+
+              @initialize_entries[method_definition] = common
+              @changed = true if @inferred.key?(method_definition)
+              nil
+            end
+
+            # new returns the object where initialize ends, so the variables that some end leaves unassigned keep nil.
+            # The initialize that super calls returns to its caller, which goes on from the assignments made up to
+            # that end.
+            def finish_initialize(method_definition, ends)
+              marks = assignment_marks(merge_tables(ends))
+              @initialize_exits[method_definition] = marks
+              keep_nil_of_unassigned(marks) unless @initialize_entries.key?(method_definition)
+              nil
+            end
+
+            def assignment_marks(table = @current_types) = table.select { |variable, _| variable.is_a?(Symbol) }
 
             def lookup_method(type_name, name, after: nil)
               owners = ancestors(class_of(type_name))

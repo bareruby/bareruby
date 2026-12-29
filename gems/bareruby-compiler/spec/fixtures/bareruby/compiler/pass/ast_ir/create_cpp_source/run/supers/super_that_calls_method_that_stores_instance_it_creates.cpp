@@ -1,5 +1,4 @@
 #include <cstdint>
-#include <exception>
 #include "nilable.hpp"
 
 namespace BareRuby::aot {
@@ -52,10 +51,9 @@ int main() {
     ::BareRuby::aot::Object* self_25{&main_object};
     ::BareRuby::aot::Blue_1* blue_26{};
     int32_t a_27{};
-    ::BareRuby::aot::Pin_2* arg_30{};
     ::BareRuby::aot::Blue_1 region_28{};
     ::BareRuby::aot::Pin_2 region_29{};
     blue_26 = ::BareRuby::aot::new_3(&region_28, &region_29, 4);
-    a_27 = (arg_30 = ::BareRuby::aot::pin_7(blue_26), (arg_30 != nullptr ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::number_5(arg_30));
+    a_27 = ::BareRuby::aot::number_5(::BareRuby::aot::pin_7(blue_26));
   }
 }

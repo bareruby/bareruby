@@ -524,5 +524,126 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(storage_types[:@count]).to eq(:Int32) }
     end
+
+    context "with an initialize that assigns an instance variable after the initialize of its superclass ran" do
+      let(:program_text) { <<~RUBY }
+        class Base
+          def initialize(number)
+            @number = number
+          end
+        end
+        class Child < Base
+          def initialize(number, level)
+            super(number)
+            @level = level
+          end
+        end
+        Child.new(3, 4)
+      RUBY
+
+      it { expect(storage_types).to eq({ :@number => :Int32, :@level => :Int32 }) }
+    end
+
+    context "with an initialize that assigns an instance variable before the initialize of its superclass reads it" do
+      let(:program_text) { <<~RUBY }
+        class Base
+          def initialize(number)
+            show(@level)
+            @number = number
+          end
+        end
+        class Child < Base
+          def initialize(number, level)
+            @level = level
+            super(number)
+          end
+        end
+        Child.new(3, 4)
+      RUBY
+
+      it { expect(storage_types).to eq({ :@number => :Int32, :@level => :Int32 }) }
+    end
+
+    context "with an initialize of a superclass that calls a method that reads a variable assigned after it" do
+      let(:program_text) { <<~RUBY }
+        class Base
+          def initialize(number)
+            @number = number
+            peek
+          end
+          def peek = show(@number)
+        end
+        class Child < Base
+          def initialize(number, level)
+            super(number)
+            @level = level
+          end
+          def peek = show(@level)
+        end
+        Child.new(3, 4)
+      RUBY
+
+      it { expect(storage_types).to eq({ :@number => :Int32, :@level => :Int32? }) }
+    end
+
+    context "with two initializes that call the initialize of their superclass after one of them assigned a variable" do
+      let(:program_text) { <<~RUBY }
+        class Base
+          def initialize(number)
+            show(@level)
+            @number = number
+          end
+        end
+        class Child < Base
+          def initialize(number, level)
+            if number < 3
+              @level = level
+              super(number)
+            else
+              super(number)
+              @level = level
+            end
+          end
+        end
+        Child.new(3, 4)
+      RUBY
+
+      it { expect(storage_types).to eq({ :@number => :Int32, :@level => :Int32? }) }
+    end
+
+    context "with a class that inherits the initialize of its superclass" do
+      let(:program_text) { <<~RUBY }
+        class Base
+          def initialize(number)
+            @number = number
+          end
+        end
+        class Child < Base
+          def number = @number
+        end
+        Child.new(3).number
+      RUBY
+
+      it { expect(read_types[:@number]).to eq(:Int32) }
+    end
+
+    context "with an initialize that does not call the initialize of its superclass" do
+      let(:program_text) { <<~RUBY }
+        class Base
+          def initialize(number)
+            @number = number
+          end
+          def number = @number
+        end
+        class Child < Base
+          def initialize(level)
+            @level = level
+          end
+        end
+        Child.new(3).number
+      RUBY
+
+      it { expect(read_types[:@number]).to eq(:nil) }
+    end
   end
 end
