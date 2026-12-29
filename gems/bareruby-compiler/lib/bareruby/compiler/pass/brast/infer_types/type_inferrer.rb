@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../pass"
+require_relative "failure_placer"
 require_relative "rescue_variable_separator"
 
 module BareRuby
@@ -77,7 +78,7 @@ module BareRuby
                 finalize_types unless @changed
                 break unless @changed
               end
-              place_failures
+              FailurePlacer.new(@root, @failures.slice(*@failed_classes), @failing_nodes).place
               remove_unused_instances
               redirect_mismatched_callees
             end
@@ -1349,36 +1350,6 @@ module BareRuby
                 @mismatched_callees << [failure, :callee] if mismatched
               end
               nil
-            end
-
-            def place_failures
-              definitions = @failures.slice(*@failed_classes).transform_values { failure_definition(it) }
-              definitions.each_value { @root.failures.insert_before(it) }
-              @failing_nodes.each do |node, class_names|
-                definitions.values_at(*class_names).compact.each do |callee|
-                  node.failures.insert_before(AST::FailureNode.new(span: node.span, callee:))
-                end
-              end
-              nil
-            end
-
-            # An expression that raises an exception such as NameError without a raise calls this definition. Its only
-            # statement raises the exception.
-            # rubocop:disable-next Metrics/MethodLength -- one method builds the whole definition
-            def failure_definition(raise_node)
-              scope = AST::ScopeNode.new(span: nil)
-              self_variable = AST::VariableDefinitionNode.new(span: nil, name: :self)
-              self_variable.type = :Object
-              scope.variables.insert_before(self_variable)
-              return_variable = AST::VariableDefinitionNode.new(span: nil, name: nil)
-              return_variable.type = :never
-              scope.variables.insert_before(return_variable)
-              scope.body.insert_before(raise_node)
-              name = raise_node.exception_class
-              attributes = { span: nil, name:, kind: :failure, function: nil, namespace: nil, forwarding: false }
-              definition = AST::MethodDefinitionNode.new(**attributes, return_variable:)
-              definition.body.insert_before(scope)
-              definition
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- an exception cannot be routed until panic and re-raise are distinguished
