@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "pp"
 require "tmpdir"
 
 RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
@@ -79,6 +80,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
       let(:node) { brast.root }
 
       it { is_expected.to eq("#<BareRubyAST::RootNode>") }
+    end
+  end
+
+  describe "#pretty_print" do
+    subject { PP.pp(node, +"") }
+
+    context "with a node in the tree" do
+      let(:node) { ast::IfNode.new(span:) }
+
+      before { terminal_node.insert_before(node) }
+
+      it { is_expected.to eq("#<BareRubyAST::IfNode line 1>\n") }
     end
   end
 

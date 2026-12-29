@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "pp"
+
 RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
   let(:brast) { described_class.new }
   let(:path) { "main.rb" }
@@ -36,6 +38,12 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     subject { brast.inspect }
 
     it { is_expected.to eq("#<BareRubyAST>") }
+  end
+
+  describe "#pretty_print" do
+    subject { PP.pp(brast, +"") }
+
+    it { is_expected.to eq("#<BareRubyAST>\n") }
   end
 
   describe "BeginNode.new" do
