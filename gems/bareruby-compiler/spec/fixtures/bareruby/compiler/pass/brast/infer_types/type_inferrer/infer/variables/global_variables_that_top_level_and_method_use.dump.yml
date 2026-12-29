@@ -68,9 +68,9 @@ programs:
       target:
       - node: {kind: global_variable_target, line: 12, fields: {name: "$h", type: 'Int32?'}}
       value:
-      - node: {kind: call, line: 12, fields: {name: "+", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 2}, nil_failure_class: NoMethodError, type: Int32}}
+      - node: {kind: call, line: 12, fields: {name: "+", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 2}, type: Int32}}
         receiver:
-        - node: {kind: global_variable_read, line: 12, fields: {name: "$h", type: 'Int32?'}}
+        - node: {kind: global_variable_read, line: 12, fields: {name: "$h", type: Int32}}
         arguments:
         - node: {kind: argument, line: 12, fields: {parameter: {ref: 3}}}
           value:

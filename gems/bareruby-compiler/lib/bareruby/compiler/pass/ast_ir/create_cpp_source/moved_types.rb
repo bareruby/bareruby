@@ -114,7 +114,8 @@ module BareRuby
             end
 
             def types_of_members
-              variables = @nodes.select { |node| node.type if INSTANCE_VARIABLES.any? { node.is_a?(it) } }
+              # A read has the type of the value at that point, so the assignments come last and give the type.
+              variables = INSTANCE_VARIABLES.flat_map { |kind| @nodes.select { it.is_a?(kind) && it.type } }
               captured = @environments.map { environment_members(it) }
               variables.to_h { [[self_type(it), it.name], it.type] }.merge(*captured)
             end

@@ -133,6 +133,15 @@ module BareRuby
             # The block gives the storage for a key that has none.
             def storage(key, &) = @storages.fetch(key, &)
 
+            # The type of the data member of an instance variable: the type that its assignments have, since a read has
+            # the type of the value at that point.
+            def member_type(node)
+              @member_types ||= member_nodes.group_by { [enclosing_self(it).type, it.name] }.transform_values do |same|
+                (same.grep(AST::InstanceVariableTargetNode).first || same.first).type
+              end
+              @member_types[[enclosing_self(node).type, node.name]]
+            end
+
             def storage_key(target)
               case target
               in AST::GlobalVariableTargetNode[name:] then name
@@ -394,8 +403,10 @@ module BareRuby
               members.filter_map { |name, member| declaration(name, member) unless valueless?(member) }
             end
 
+            # A read has the type of the value at that point, so the assignments give the type of the data member.
             def fields(nodes)
               types = nodes.to_h { [field_name(it.name), it.type] }
+              nodes.grep(AST::InstanceVariableTargetNode).each { types[field_name(it.name)] = it.type }
               types.map { |name, type| declaration(name, type) }
             end
 
@@ -406,10 +417,9 @@ module BareRuby
             end
 
             # A variable whose type holds no C++ value has no data member.
-            def stored_variables
-              nodes = @nodes.select { any_kind?(it, INSTANCE_VARIABLES) }
-              nodes.reject { it.type.nil? || valueless?(it.type) }
-            end
+            def stored_variables = member_nodes.reject { valueless?(it.type) }
+
+            def member_nodes = @nodes.select { any_kind?(it, INSTANCE_VARIABLES) && it.type }
 
             # The statements of the top level run on one object only, so the subclasses do not have their variables.
             def in_method?(node)
@@ -425,7 +435,7 @@ module BareRuby
 
             # One struct has one type for each data member, whatever subclass the instance is of.
             def check_types(nodes)
-              nodes.group_by(&:name).each do |name, same|
+              nodes.grep(AST::InstanceVariableTargetNode).group_by(&:name).each do |name, same|
                 types = same.map(&:type).uniq
                 next if types.one?
 

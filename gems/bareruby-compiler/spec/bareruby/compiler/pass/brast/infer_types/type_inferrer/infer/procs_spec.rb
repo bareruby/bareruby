@@ -242,7 +242,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       let(:proc_type) { :"Proc[(never) -> never]" }
       let(:keyword_type) { :"Proc[(never, k: never) -> Int32]" }
       let(:nested_type) { :"Proc[(never) -> #{proc_type}]" }
-      let(:kept_types) { [:"Array[#{proc_type}]", :"#{proc_type}?", :"#{proc_type}?"] }
+      let(:kept_types) { [:"Array[#{proc_type}]", :"#{proc_type}?", proc_type] }
 
       it { expect(types).to match([proc_type, keyword_type, nested_type, :"Proc[() -> never]", *kept_types]) }
     end

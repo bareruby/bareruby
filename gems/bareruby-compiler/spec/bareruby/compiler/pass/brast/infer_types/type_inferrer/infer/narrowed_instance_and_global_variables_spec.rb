@@ -1,0 +1,212 @@
+# frozen_string_literal: true
+
+require "tmpdir"
+require_relative "../../../../../../../support/brast_tree"
+
+RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
+  include BrastTree
+
+  describe "#infer" do
+    subject(:tree) { bareruby_ast.to_tree }
+
+    around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
+
+    before { File.write("main.rb", "#{core_text}#{program_text}") }
+    before { described_class.new(root, definitions).infer }
+
+    let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
+    let(:bareruby_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
+    let(:root) { bareruby_ast.root }
+    let(:definitions) { BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector.new(root).collect }
+
+    let(:core_text) { <<~RUBY }
+      class BasicObject
+        def ! = self ? false : true
+      end
+      module Kernel
+        def nil? = false
+      end
+      class Object < BasicObject
+        include Kernel
+        Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+      end
+      class NilClass
+        def nil? = true
+      end
+      class Bool
+      end
+      class Integer
+        Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
+      end
+      class Proc
+        def call = Primitive.proc_call
+      end
+      class Exception
+      end
+      class StandardError < Exception
+      end
+      class Boom < StandardError
+      end
+      def boom = Primitive.raise_exception(Boom)
+      def pick(chosen, value) = chosen ? value : nil
+      def twice
+        yield
+        yield
+      end
+    RUBY
+    let(:program) { children(tree, :programs).fetch(0) }
+    let(:scope) { children(program, :scope).fetch(0) }
+    let(:variable_types) { children(scope, :variables).to_h { [it[:fields][:name], it[:fields][:type]] } }
+
+    context "with reads of an instance variable and a global variable after assignments to them" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        $g = pick(true, 1)
+        @v = 3
+        $g = 4
+        b = @v
+        c = $g
+      RUBY
+
+      it { expect(variable_types.slice(:b, :c)).to eq({ b: :Int32, c: :Int32 }) }
+    end
+
+    context "with reads of an instance variable and a global variable after assignments of values that may be nil" do
+      let(:program_text) { <<~RUBY }
+        @v = 3
+        $g = 4
+        @v = pick(true, 1)
+        $g = pick(true, 1)
+        b = @v
+        c = $g
+      RUBY
+
+      it { expect(variable_types.slice(:b, :c)).to eq({ b: :Int32?, c: :Int32? }) }
+    end
+
+    context "with a read of an instance variable after an if that assigns it in both sides" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        @v = pick(true, 1)
+        if t
+          @v = 3
+        else
+          @v = 4
+        end
+        b = @v
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with a read of an instance variable after an if that assigns it in one side" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        @v = pick(true, 1)
+        @v = 3 if t
+        b = @v
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+
+    context "with a read of an instance variable after a call of a method that assigns nil to it" do
+      let(:program_text) { <<~RUBY }
+        def clear
+          @v = nil
+        end
+        @v = 3
+        clear
+        b = @v
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+
+    context "with a read of a global variable after a call of a method that assigns nil to it" do
+      let(:program_text) { <<~RUBY }
+        def clear
+          $g = nil
+        end
+        $g = 3
+        clear
+        b = $g
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+
+    context "with a method that reads an instance variable that its caller assigned" do
+      let(:program_text) { <<~RUBY }
+        def value = @v
+        @v = pick(true, 1)
+        @v = 3
+        b = value
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+
+    context "with a read of an instance variable after a block that assigns nil to it" do
+      let(:program_text) { <<~RUBY }
+        @v = 3
+        twice { @v = nil }
+        b = @v
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+
+    context "with a lambda that reads an instance variable that the code around it assigned" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        @v = 3
+        reader = -> { @v }
+        b = reader.call
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+
+    context "with a read of an instance variable after the code makes a lambda" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        @v = 3
+        reader = -> { 1 }
+        b = @v
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with a read of an instance variable in a rescue clause" do
+      let(:program_text) { <<~RUBY }
+        def clear
+          @v = nil
+          boom
+        end
+        @v = 3
+        b = 5
+        begin
+          clear
+        rescue Boom
+          b = @v
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+
+    context "with a read of a global variable after the body of a class that assigns nil to it" do
+      let(:program_text) { <<~RUBY }
+        $g = 3
+        class Holder
+          $g = nil
+        end
+        b = $g
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+  end
+end
