@@ -602,7 +602,7 @@ module BareRuby
               outer = @frame_regions
               @frame_regions = []
               roomed_lines(definition) do
-                scope_lines(definition.body.after, variables) do
+                scope_lines(variables) do
                   lines = yield return_destination(definition)
                   [*owner_top_lines(definition), *frame_lines(definition), *lines]
                 end
@@ -698,27 +698,26 @@ module BareRuby
               @program = program
               scope = program.scope.after
               lines = roomed_lines(program) do
-                scope_lines(scope, variables(scope.variables)) { body_lines(scope.body, nil) }
+                scope_lines(variables(scope.variables)) { body_lines(scope.body, nil) }
               end
               ["{", *CppLines.nested(lines), "}", *label_lines(program)]
             end
 
-            # The body of a class is written inside the scope around it, which goes on using its own self
-            # and temporaries after the body. The block gives the lines of the body.
-            def scope_lines(scope, variables)
-              outer = [@self_variable, @temporaries]
-              @self_variable = scope.self_variable || @layout.enclosing_self(scope.parent)
+            # The body of a class is written inside the scope around it, which goes on using its own
+            # temporaries after the body. The block gives the lines of the body.
+            def scope_lines(variables)
+              outer = @temporaries
               @temporaries = []
               declarations = declaration_lines(variables)
               statements = yield
               [*declarations, *@temporaries, *statements]
             ensure
-              @self_variable, @temporaries = outer
+              @temporaries = outer
             end
 
             def class_lines(node, destination)
               scope = node.body.after
-              lines = scope_lines(scope, variables(scope.variables)) { body_lines(scope.body, destination) }
+              lines = scope_lines(variables(scope.variables)) { body_lines(scope.body, destination) }
               lines.empty? ? [] : ["{", *CppLines.nested(lines), "}"]
             end
 
@@ -2159,7 +2158,7 @@ module BareRuby
             def captured?(variable) = @layout.member?(variable) && !unchanging?(variable)
 
             def initial_value(variable)
-              return "&main_object" if variable.equal?(@self_variable)
+              return "&main_object" if variable.equal?(variable.enclosing_self_variable)
 
               "2" if variable.type == :Bool?
             end
@@ -2474,11 +2473,12 @@ module BareRuby
             end
 
             def instance_storage(node)
-              type = @self_variable.type
+              variable = node.enclosing_self_variable
+              type = variable.type
               return @layout.storage([type, node.name]) { Storage.new(nil, node.type, nil) } if class_value?(type)
               return frozen_storage(node, type) if frozen_variable?(type, node)
 
-              Storage.new("#{@names.fetch(@self_variable)}->#{@layout.field_name(node.name)}", node.type, nil)
+              Storage.new("#{@names.fetch(variable)}->#{@layout.field_name(node.name)}", node.type, nil)
             end
 
             # A range is frozen too, but its ends are instance variables that hold something.
@@ -2523,7 +2523,9 @@ module BareRuby
 
             def invocation(node, callee, codes)
               codes = { **codes, **region_codes(node, @choices[node]), **block_codes(node, callee, codes) }
-              arguments = parameter_variables(callee).map { codes.fetch(it) { @names.fetch(@self_variable) } }
+              arguments = parameter_variables(callee).map do |variable|
+                codes.fetch(variable) { @names.fetch(node.enclosing_self_variable) }
+              end
               function = native?(callee) ? @native_headers.function_name(callee) : "::BareRuby::aot::#{@names.fetch(callee)}"
               "#{function}(#{arguments.join(", ")})"
             end
@@ -3078,7 +3080,7 @@ module BareRuby
             def primitive_type(node)
               case node.name
               in :array_length | :pointer_size then :Int32
-              in :array_element then element_read_type(element_type(@self_variable.type))
+              in :array_element then element_read_type(element_type(node.enclosing_self_variable.type))
               in :array_store then chain_type(node.arguments.before.value)
               end
             end
@@ -3108,7 +3110,7 @@ module BareRuby
             end
 
             def primitive_codes(node, arguments)
-              array = @names[@self_variable]
+              array = @names[node.enclosing_self_variable]
               case node.name
               in :pointer_size then ["static_cast<int32_t>(sizeof(void*))"]
               in :array_length then ["#{array}->length"]
@@ -3123,7 +3125,7 @@ module BareRuby
               return "static_cast<void>(#{found})" if valueless?(type)
               return "#{found} != nullptr" if nilable_class?(type)
 
-              element = element_type(@self_variable.type)
+              element = element_type(node.enclosing_self_variable.type)
               name = @name_counter.numbered("element")
               @temporaries << "#{cpp_type(element)}* #{name}{};"
               read = convert("*#{name}", element, type)
@@ -3132,12 +3134,13 @@ module BareRuby
 
             # The value of the assignment is the value assigned, whatever the element holds.
             def store_codes(node, array, index, (code, type))
-              element = element_type(@self_variable.type)
+              array_type = node.enclosing_self_variable.type
+              element = element_type(array_type)
               value = valueless?(element) ? "false" : convert(code, type, element)
               name = @name_counter.numbered("element")
-              @temporaries << "#{@layout.element_cpp_type(@self_variable.type)}* #{name}{};"
+              @temporaries << "#{@layout.element_cpp_type(array_type)}* #{name}{};"
               ["#{name} = #{array}->at(#{index_code(*index)})", element_check(node, name, index),
-               *(listing_code(array, @self_variable.type) if node.records_holder), "*#{name} = #{value}",
+               *(listing_code(array, array_type) if node.records_holder), "*#{name} = #{value}",
                code || "static_cast<void>(0)"]
             end
 
@@ -3230,9 +3233,10 @@ module BareRuby
 
             # The object of a class has no address, and every move starts from its variables.
             def member_holding_code(target)
-              return if valueless?(@self_variable.type) || !target.records_holder
+              variable = target.enclosing_self_variable
+              return if valueless?(variable.type) || !target.records_holder
 
-              listing_code(@names.fetch(@self_variable), @self_variable.type)
+              listing_code(@names.fetch(variable), variable.type)
             end
 
             def captured_holding_code(target)
@@ -3559,23 +3563,26 @@ module BareRuby
               base = holder.base.after
               type = expression_type(base)
               codes = any_kind?(base, OWNED_READS) ? storages(base).map(&:name) : [expression(base)]
-              codes.uniq.map { held_code(it, type, holder.path, []) }
+              self_name = @names[holder.enclosing_self_variable]
+              codes.uniq.map { held_code(it, type, holder.path, self_name, []) }
             end
 
             # The path leads nowhere when a variable on it is nil or an array on it has no such element. The region of a
             # Proc is the one of its environment.
-            def held_code(code, type, path, conditions)
+            def held_code(code, type, path, self_name, conditions)
               return guarded_code(proc?(type) ? "#{operand(code)}.environment" : code, conditions) if path.empty?
 
               step, *rest = path
               type = non_nil_type(type)
-              return stored_code(type, step, rest) if class_value?(type)
+              return stored_code(type, step, rest, self_name) if class_value?(type)
 
-              conditions += ["#{code} != nullptr"] unless code == @names[@self_variable]
-              return held_code(member_code(code, step), member_type(type, step), rest, conditions) if step.is_a?(Symbol)
+              conditions += ["#{code} != nullptr"] unless code == self_name
+              if step.is_a?(Symbol)
+                return held_code(member_code(code, step), member_type(type, step), rest, self_name, conditions)
+              end
 
               found = "#{operand(code)}->at(#{step})"
-              held_code("*#{found}", element_type(type), rest, [*conditions, "#{found} != nullptr"])
+              held_code("*#{found}", element_type(type), rest, self_name, [*conditions, "#{found} != nullptr"])
             end
 
             def guarded_code(code, conditions)
@@ -3583,9 +3590,9 @@ module BareRuby
             end
 
             # The object that a class is keeps its instance variables, its class variables and its constants.
-            def stored_code(type, name, path)
+            def stored_code(type, name, path, self_name)
               storage = @layout.storage([name.match?(/\A@[^@]/) ? type : class_name(type), name])
-              held_code(storage.name, storage.type, path, [])
+              held_code(storage.name, storage.type, path, self_name, [])
             end
 
             def member_code(code, name) = "#{operand(code)}->#{@layout.field_name(name)}"
