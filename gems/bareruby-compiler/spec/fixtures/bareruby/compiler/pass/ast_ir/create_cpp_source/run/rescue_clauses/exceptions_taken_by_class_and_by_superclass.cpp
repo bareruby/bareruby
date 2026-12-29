@@ -8,7 +8,7 @@ struct Boom_1;
 struct Stop_2;
 struct Object {};
 struct Boom_1 {
-  ::BareRuby::Nilable<int32_t> code{};
+  int32_t code{};
 };
 struct Stop_2 {};
 void initialize_3(::BareRuby::aot::Stop_2*);
@@ -19,14 +19,10 @@ int32_t kind_7(::BareRuby::aot::Object*, bool, bool);
 void initialize_3(::BareRuby::aot::Stop_2* self_8) {
 }
 int32_t initialize_4(::BareRuby::aot::Boom_1* self_9) {
-  return (self_9->code = ::BareRuby::Nilable<int32_t>{true, 4}).value;
+  return (self_9->code = 4);
 }
 int32_t code_5(::BareRuby::aot::Boom_1* self_10) {
-  if (self_10->code.present) {
-    return self_10->code.value;
-  } else {
-    return 0;
-  }
+  return self_10->code;
 }
 int32_t risky_6(::BareRuby::aot::Object* self_11, bool a_12, bool b_13) {
   if (a_12) {

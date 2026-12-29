@@ -1,5 +1,4 @@
 #include <cstdint>
-#include <exception>
 #include "nilable.hpp"
 
 namespace BareRuby::aot {
@@ -10,11 +9,11 @@ struct Blue_1 {
   ::BareRuby::aot::Pin_2* pin{};
 };
 struct Pin_2 {
-  ::BareRuby::Nilable<int32_t> number{};
+  int32_t number{};
 };
 ::BareRuby::aot::Blue_1* new_3(::BareRuby::aot::Blue_1*, ::BareRuby::aot::Pin_2*, int32_t);
 ::BareRuby::aot::Pin_2* new_4(::BareRuby::aot::Pin_2*, int32_t);
-::BareRuby::Nilable<int32_t> number_5(::BareRuby::aot::Pin_2*);
+int32_t number_5(::BareRuby::aot::Pin_2*);
 int32_t initialize_6(::BareRuby::aot::Pin_2*, int32_t);
 ::BareRuby::aot::Pin_2* pin_7(::BareRuby::aot::Blue_1*);
 ::BareRuby::aot::Pin_2* initialize_8(::BareRuby::aot::Blue_1*, ::BareRuby::aot::Pin_2*, int32_t);
@@ -29,11 +28,11 @@ int32_t initialize_6(::BareRuby::aot::Pin_2*, int32_t);
   ::BareRuby::aot::initialize_6(region_13, forwarded_14);
   return region_13;
 }
-::BareRuby::Nilable<int32_t> number_5(::BareRuby::aot::Pin_2* self_15) {
+int32_t number_5(::BareRuby::aot::Pin_2* self_15) {
   return self_15->number;
 }
 int32_t initialize_6(::BareRuby::aot::Pin_2* self_16, int32_t number_17) {
-  return (self_16->number = ::BareRuby::Nilable<int32_t>{true, number_17}).value;
+  return (self_16->number = number_17);
 }
 ::BareRuby::aot::Pin_2* pin_7(::BareRuby::aot::Blue_1* self_18) {
   return self_18->pin;
@@ -51,11 +50,10 @@ int main() {
   {
     ::BareRuby::aot::Object* self_25{&main_object};
     ::BareRuby::aot::Blue_1* blue_26{};
-    ::BareRuby::Nilable<int32_t> a_27{};
-    ::BareRuby::aot::Pin_2* arg_30{};
+    int32_t a_27{};
     ::BareRuby::aot::Blue_1 region_28{};
     ::BareRuby::aot::Pin_2 region_29{};
     blue_26 = ::BareRuby::aot::new_3(&region_28, &region_29, 4);
-    a_27 = (arg_30 = ::BareRuby::aot::pin_7(blue_26), (arg_30 != nullptr ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::number_5(arg_30));
+    a_27 = ::BareRuby::aot::number_5(::BareRuby::aot::pin_7(blue_26));
   }
 }

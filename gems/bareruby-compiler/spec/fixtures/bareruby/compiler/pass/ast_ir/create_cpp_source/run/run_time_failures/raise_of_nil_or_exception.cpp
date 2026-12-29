@@ -8,7 +8,7 @@ struct Boom_1;
 struct TypeError_2;
 struct Object {};
 struct Boom_1 {
-  ::BareRuby::Nilable<int32_t> code{};
+  int32_t code{};
 };
 struct TypeError_2 {};
 [[noreturn]] void fail_TypeError_3();
@@ -34,14 +34,10 @@ void initialize_4(::BareRuby::aot::TypeError_2* self_13) {
   return region_14;
 }
 int32_t initialize_6(::BareRuby::aot::Boom_1* self_15) {
-  return (self_15->code = ::BareRuby::Nilable<int32_t>{true, 4}).value;
+  return (self_15->code = 4);
 }
 int32_t code_7(::BareRuby::aot::Boom_1* self_16) {
-  if (self_16->code.present) {
-    return self_16->code.value;
-  } else {
-    return 0;
-  }
+  return self_16->code;
 }
 ::BareRuby::aot::Boom_1* created_8(::BareRuby::aot::Object* self_17, ::BareRuby::aot::Boom_1* region_18, bool a_19) {
   if (a_19) {

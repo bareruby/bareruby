@@ -40,7 +40,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       CPP
 
       it { is_expected.to eq(expected_source) }
-      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("0 0\n1 0\n0 8\n2 8\n3 0\n") }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("0 0\n1 0\n0 4\n2 4\n3 0\n") }
     end
 
     context "with ensure clauses that follow rescue and else clauses" do
@@ -108,14 +108,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         5 0
         1 0
         3 0
-        4 8
-        6 8
-        2 8
-        4 8
+        4 4
+        6 4
+        2 4
+        4 4
         5 0
-        2 8
-        4 8
-        6 8
+        2 4
+        4 4
+        6 4
       TEXT
 
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
@@ -187,10 +187,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       let(:expected_output) { <<~TEXT }
         1 0
-        1 8
-        3 8
-        2 8
-        5 8
+        1 4
+        3 4
+        2 4
+        5 4
         1 1
         4 1
         2 1
@@ -247,7 +247,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       CPP
 
       it { expect(files.fetch("main.cpp").scan("throw;")).to be_empty }
-      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1 0\n2 8\n") }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1 0\n2 4\n") }
     end
 
     context "with a return through two ensure clauses that write the returned variable" do
@@ -427,7 +427,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
       CPP
 
-      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1 8\n4 0\n1 8\n2 0\n") }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1 4\n4 0\n1 4\n2 0\n") }
     end
 
     context "with a return of the program through an ensure clause" do
@@ -559,7 +559,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       let(:expected_output) { <<~TEXT }
         2 0
         3 0
-        2 8
+        2 4
         3 0
         4 0
         5 0
@@ -675,7 +675,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         3 0
         4 0
         5 0
-        7 8
+        7 4
         6 0
         4 0
         8 0

@@ -5,10 +5,10 @@ namespace BareRuby::aot {
 struct Pin_1;
 struct Object {};
 struct Pin_1 {
-  ::BareRuby::Nilable<int32_t> number{};
+  int32_t number{};
 };
 ::BareRuby::aot::Pin_1* new_2(::BareRuby::aot::Pin_1*, int32_t);
-::BareRuby::Nilable<int32_t> number_3(::BareRuby::aot::Pin_1*);
+int32_t number_3(::BareRuby::aot::Pin_1*);
 int32_t initialize_4(::BareRuby::aot::Pin_1*, int32_t);
 int32_t number_5();
 ::BareRuby::Nilable<int32_t> pick_6(::BareRuby::aot::Object*, bool);
@@ -19,11 +19,11 @@ bool set_p_8(::BareRuby::aot::Object*, ::BareRuby::aot::Pin_1*);
   ::BareRuby::aot::initialize_4(region_9, forwarded_10);
   return region_9;
 }
-::BareRuby::Nilable<int32_t> number_3(::BareRuby::aot::Pin_1* self_11) {
+int32_t number_3(::BareRuby::aot::Pin_1* self_11) {
   return self_11->number;
 }
 int32_t initialize_4(::BareRuby::aot::Pin_1* self_12, int32_t number_13) {
-  return (self_12->number = ::BareRuby::Nilable<int32_t>{true, number_13}).value;
+  return (self_12->number = number_13);
 }
 int32_t number_5() {
   return 9;
@@ -36,7 +36,7 @@ int32_t number_5() {
     pin_16 = nullptr;
   }
   if (pin_16 != nullptr) {
-    return ::BareRuby::aot::number_3(pin_16);
+    return ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::number_3(pin_16)};
   } else {
     return ::BareRuby::Nilable<int32_t>{};
   }
@@ -65,9 +65,9 @@ int main() {
     ::BareRuby::aot::Pin_1* some_25{};
     ::BareRuby::Nilable<int32_t> a_26{};
     bool b_27{};
-    ::BareRuby::Nilable<int32_t> c_28{};
-    ::BareRuby::Nilable<int32_t> d_29{};
-    ::BareRuby::Nilable<int32_t> e_30{};
+    int32_t c_28{};
+    int32_t d_29{};
+    int32_t e_30{};
     ::BareRuby::aot::Pin_1 region_31{};
     pin_24 = ::BareRuby::aot::new_2(&region_31, 3);
     some_25 = ::BareRuby::aot::maybe_7(self_23, pin_24, true);
@@ -76,7 +76,7 @@ int main() {
     if (some_25 != nullptr) {
       c_28 = ::BareRuby::aot::number_3(some_25);
     } else {
-      c_28 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::number_5()};
+      c_28 = ::BareRuby::aot::number_5();
     }
     d_29 = ::BareRuby::aot::number_3((some_25 != nullptr ? some_25 : pin_24));
     some_25 = pin_24;

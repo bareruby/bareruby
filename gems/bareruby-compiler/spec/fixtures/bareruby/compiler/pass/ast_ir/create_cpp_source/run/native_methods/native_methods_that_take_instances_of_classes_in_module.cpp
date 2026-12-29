@@ -7,7 +7,7 @@ namespace BareRuby::aot {
 struct Bus_1;
 struct Object {};
 struct Bus_1 {
-  ::BareRuby::Nilable<int32_t> id{};
+  int32_t id{};
 };
 ::BareRuby::aot::Bus_1* new_2(::BareRuby::aot::Bus_1*, int32_t);
 ::BareRuby::aot::Board::Pin* new_3(::BareRuby::aot::Board::Pin*, int32_t, ::BareRuby::aot::Bus_1*);
@@ -30,7 +30,7 @@ void initialize_5(::BareRuby::aot::Board::Pin*, int32_t, ::BareRuby::aot::Bus_1*
   return region_10;
 }
 int32_t initialize_4(::BareRuby::aot::Bus_1* self_15, int32_t id_16) {
-  return (self_15->id = ::BareRuby::Nilable<int32_t>{true, id_16}).value;
+  return (self_15->id = id_16);
 }
 void initialize_5(::BareRuby::aot::Board::Pin* self_17, int32_t level_18, ::BareRuby::aot::Bus_1* bus_19) {
   self_17->level = ::BareRuby::Nilable<int32_t>{true, level_18};

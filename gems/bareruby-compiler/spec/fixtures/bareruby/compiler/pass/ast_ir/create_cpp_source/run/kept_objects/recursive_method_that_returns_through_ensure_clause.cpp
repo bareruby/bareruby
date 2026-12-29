@@ -1,5 +1,4 @@
 #include <cstdint>
-#include <exception>
 #include "nilable.hpp"
 #include "moving.hpp"
 #include "main.native.hpp"
@@ -8,14 +7,14 @@ namespace BareRuby::aot {
 struct Node_1;
 struct Object {};
 struct Node_1 : ::BareRuby::moving::Movable {
-  ::BareRuby::Nilable<int32_t> value{};
+  int32_t value{};
   ::BareRuby::aot::Node_1* rest{};
 };
 void visit_references(Node_1& object) {
   ::BareRuby::moving::visit(object.rest);
 }
 ::BareRuby::aot::Node_1* new_2(::BareRuby::aot::Node_1*, int32_t, ::BareRuby::aot::Node_1*);
-::BareRuby::Nilable<int32_t> value_3(::BareRuby::aot::Node_1*);
+int32_t value_3(::BareRuby::aot::Node_1*);
 ::BareRuby::aot::Node_1* rest_4(::BareRuby::aot::Node_1*);
 ::BareRuby::aot::Node_1* initialize_5(::BareRuby::aot::Node_1*, int32_t, ::BareRuby::aot::Node_1*);
 ::BareRuby::aot::Node_1* build_6(::BareRuby::aot::Object*, int32_t);
@@ -28,14 +27,14 @@ void visit_references(Node_1& object) {
   ::BareRuby::aot::initialize_5(region_7, arg_10, arg_11);
   return region_7;
 }
-::BareRuby::Nilable<int32_t> value_3(::BareRuby::aot::Node_1* self_12) {
+int32_t value_3(::BareRuby::aot::Node_1* self_12) {
   return self_12->value;
 }
 ::BareRuby::aot::Node_1* rest_4(::BareRuby::aot::Node_1* self_13) {
   return self_13->rest;
 }
 ::BareRuby::aot::Node_1* initialize_5(::BareRuby::aot::Node_1* self_14, int32_t value_15, ::BareRuby::aot::Node_1* rest_16) {
-  self_14->value = ::BareRuby::Nilable<int32_t>{true, value_15};
+  self_14->value = value_15;
   return ((::BareRuby::moving::hold(self_14), self_14->rest = rest_16));
 }
 ::BareRuby::aot::Node_1* build_6(::BareRuby::aot::Object* self_17, int32_t count_18) {
@@ -86,13 +85,12 @@ int main() {
     ::BareRuby::aot::Object* self_29{&main_object};
     ::BareRuby::aot::Node_1* list_30{};
     ::BareRuby::aot::Node_1* received_31{};
-    ::BareRuby::Nilable<int32_t> arg_33{};
     received_31 = ::BareRuby::aot::build_6(self_29, 3);
     if (region_32.small()) region_32.start = __builtin_alloca(region_32.grow());
     ::BareRuby::moving::receive(region_32, received_31);
     list_30 = received_31;
     while (list_30 != nullptr) {
-      (arg_33 = ::BareRuby::aot::value_3(list_30), (arg_33.present ? static_cast<void>(::BareRuby::Object::show(arg_33.value)) : std::terminate()));
+      ::BareRuby::Object::show(::BareRuby::aot::value_3(list_30));
       list_30 = ::BareRuby::aot::rest_4(list_30);
     }
   }

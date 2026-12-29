@@ -8,7 +8,7 @@ struct Pin_1;
 struct Boom_2;
 struct Object {};
 struct Pin_1 {
-  ::BareRuby::Nilable<int32_t> number{};
+  int32_t number{};
 };
 struct Boom_2 {
   ::BareRuby::aot::Pin_1* pin{};
@@ -27,14 +27,10 @@ int32_t outer_10(::BareRuby::aot::Object*);
   return region_11;
 }
 int32_t initialize_4(::BareRuby::aot::Pin_1* self_13, int32_t number_14) {
-  return (self_13->number = ::BareRuby::Nilable<int32_t>{true, number_14}).value;
+  return (self_13->number = number_14);
 }
 int32_t number_5(::BareRuby::aot::Pin_1* self_15) {
-  if (self_15->number.present) {
-    return self_15->number.value;
-  } else {
-    return 0;
-  }
+  return self_15->number;
 }
 ::BareRuby::aot::Pin_1* initialize_6(::BareRuby::aot::Boom_2* self_16, ::BareRuby::aot::Pin_1* region_17) {
   return (self_16->pin = ::BareRuby::aot::new_3(region_17, 6));
@@ -65,11 +61,7 @@ int32_t outer_10(::BareRuby::aot::Object* self_24) {
       ::BareRuby::Handling handling_26{e_25};
       ::BareRuby::aot::Pin_1* pin_27{};
       pin_27 = ::BareRuby::aot::pin_7(e_25);
-      if (pin_27 != nullptr) {
-        value_28 = ::BareRuby::aot::number_5(pin_27);
-      } else {
-        value_28 = 0;
-      }
+      value_28 = ::BareRuby::aot::number_5(pin_27);
       ::BareRuby::exception_top = top_29;
       return value_28;
     }

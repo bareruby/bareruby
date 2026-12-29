@@ -1,5 +1,4 @@
 #include <cstdint>
-#include <exception>
 #include "nilable.hpp"
 #include "proc.hpp"
 #include "moving.hpp"
@@ -10,7 +9,7 @@ struct Node_1;
 struct Environment_2;
 struct Object {};
 struct Node_1 : ::BareRuby::moving::Movable {
-  ::BareRuby::Nilable<int32_t> value{};
+  int32_t value{};
   ::BareRuby::aot::Node_1* rest{};
 };
 struct Environment_2 {
@@ -20,7 +19,7 @@ void visit_references(Node_1& object) {
   ::BareRuby::moving::visit(object.rest);
 }
 ::BareRuby::aot::Node_1* new_3(::BareRuby::aot::Node_1*, int32_t, ::BareRuby::aot::Node_1*);
-::BareRuby::Nilable<int32_t> value_4(::BareRuby::aot::Node_1*);
+int32_t value_4(::BareRuby::aot::Node_1*);
 ::BareRuby::aot::Node_1* rest_5(::BareRuby::aot::Node_1*);
 ::BareRuby::aot::Node_1* initialize_6(::BareRuby::aot::Node_1*, int32_t, ::BareRuby::aot::Node_1*);
 ::BareRuby::aot::Node_1* build_7(::BareRuby::aot::Object*, int32_t);
@@ -35,14 +34,14 @@ void block_9(::BareRuby::aot::Environment_2*, int32_t);
   ::BareRuby::aot::initialize_6(region_11, arg_14, arg_15);
   return region_11;
 }
-::BareRuby::Nilable<int32_t> value_4(::BareRuby::aot::Node_1* self_16) {
+int32_t value_4(::BareRuby::aot::Node_1* self_16) {
   return self_16->value;
 }
 ::BareRuby::aot::Node_1* rest_5(::BareRuby::aot::Node_1* self_17) {
   return self_17->rest;
 }
 ::BareRuby::aot::Node_1* initialize_6(::BareRuby::aot::Node_1* self_18, int32_t value_19, ::BareRuby::aot::Node_1* rest_20) {
-  self_18->value = ::BareRuby::Nilable<int32_t>{true, value_19};
+  self_18->value = value_19;
   return ((::BareRuby::moving::hold(self_18), self_18->rest = rest_20));
 }
 ::BareRuby::aot::Node_1* build_7(::BareRuby::aot::Object* self_21, int32_t count_22) {
@@ -79,14 +78,13 @@ void block_9(::BareRuby::aot::Environment_2* environment_34, int32_t count_35) {
   ::BareRuby::moving::Room region_38{};
   ::BareRuby::aot::Node_1* list_36{};
   ::BareRuby::aot::Node_1* received_37{};
-  ::BareRuby::Nilable<int32_t> arg_39{};
-  ::BareRuby::moving::Frame frame_40{{}, {&region_38}};
+  ::BareRuby::moving::Frame frame_39{{}, {&region_38}};
   received_37 = ::BareRuby::aot::build_7(environment_34->self_10, count_35);
   if (region_38.small()) region_38.start = __builtin_alloca(region_38.grow());
   ::BareRuby::moving::receive(region_38, received_37);
   list_36 = received_37;
   while (list_36 != nullptr) {
-    (arg_39 = ::BareRuby::aot::value_4(list_36), (arg_39.present ? static_cast<void>(::BareRuby::Kernel::show(arg_39.value)) : std::terminate()));
+    ::BareRuby::Kernel::show(::BareRuby::aot::value_4(list_36));
     list_36 = ::BareRuby::aot::rest_5(list_36);
   }
 }
@@ -99,10 +97,10 @@ void detach_holders() { detach<::BareRuby::aot::Node_1>(); }
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::aot::Object* self_41{&main_object};
-    ::BareRuby::aot::Environment_2 region_42{};
-    region_42 = ::BareRuby::aot::Environment_2{};
-    region_42.self_10 = self_41;
-    ::BareRuby::aot::again_8(self_41, 3, ::BareRuby::Proc{1, &region_42});
+    ::BareRuby::aot::Object* self_40{&main_object};
+    ::BareRuby::aot::Environment_2 region_41{};
+    region_41 = ::BareRuby::aot::Environment_2{};
+    region_41.self_10 = self_40;
+    ::BareRuby::aot::again_8(self_40, 3, ::BareRuby::Proc{1, &region_41});
   }
 }

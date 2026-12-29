@@ -1,5 +1,4 @@
 #include <cstdint>
-#include <exception>
 #include "nilable.hpp"
 #include "moving.hpp"
 #include "main.native.hpp"
@@ -17,13 +16,13 @@ struct Reading_2 {
   ::BareRuby::aot::Unit_3* unit{};
 };
 struct Unit_3 {
-  ::BareRuby::Nilable<int32_t> scale{};
+  int32_t scale{};
 };
 void initialize_4(::BareRuby::aot::Sensor_1*);
 ::BareRuby::aot::Sensor_1* new_5(::BareRuby::aot::Sensor_1*);
 ::BareRuby::aot::Reading_2* new_6(::BareRuby::aot::Reading_2*, ::BareRuby::aot::Unit_3*, int32_t);
 ::BareRuby::aot::Unit_3* new_7(::BareRuby::aot::Unit_3*, int32_t);
-::BareRuby::Nilable<int32_t> scale_8(::BareRuby::aot::Unit_3*);
+int32_t scale_8(::BareRuby::aot::Unit_3*);
 int32_t initialize_9(::BareRuby::aot::Unit_3*, int32_t);
 ::BareRuby::aot::Unit_3* unit_10(::BareRuby::aot::Reading_2*);
 ::BareRuby::aot::Unit_3* initialize_11(::BareRuby::aot::Reading_2*, ::BareRuby::aot::Unit_3*, int32_t);
@@ -47,11 +46,11 @@ void initialize_4(::BareRuby::aot::Sensor_1* self_15) {
   ::BareRuby::aot::initialize_9(region_20, forwarded_21);
   return region_20;
 }
-::BareRuby::Nilable<int32_t> scale_8(::BareRuby::aot::Unit_3* self_22) {
+int32_t scale_8(::BareRuby::aot::Unit_3* self_22) {
   return self_22->scale;
 }
 int32_t initialize_9(::BareRuby::aot::Unit_3* self_23, int32_t scale_24) {
-  return (self_23->scale = ::BareRuby::Nilable<int32_t>{true, scale_24}).value;
+  return (self_23->scale = scale_24);
 }
 ::BareRuby::aot::Unit_3* unit_10(::BareRuby::aot::Reading_2* self_25) {
   return self_25->unit;
@@ -93,10 +92,6 @@ int main() {
     ::BareRuby::aot::Sensor_1* sensor_50{};
     ::BareRuby::aot::Reading_2* first_51{};
     ::BareRuby::aot::Reading_2* last_52{};
-    ::BareRuby::aot::Unit_3* arg_64{};
-    ::BareRuby::Nilable<int32_t> arg_65{};
-    ::BareRuby::aot::Unit_3* arg_66{};
-    ::BareRuby::Nilable<int32_t> arg_67{};
     ::BareRuby::aot::Sensor_1 region_53{};
     ::BareRuby::aot::Reading_2 region_54{};
     ::BareRuby::aot::Reading_2 region_55{};
@@ -113,10 +108,10 @@ int main() {
     first_51 = ::BareRuby::aot::first_12(sensor_50);
     last_52 = ::BareRuby::aot::last_13(sensor_50);
     if (first_51 != nullptr) {
-      (arg_65 = (arg_64 = ::BareRuby::aot::unit_10(first_51), (arg_64 != nullptr ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::scale_8(arg_64)), (arg_65.present ? static_cast<void>(::BareRuby::Object::show(arg_65.value)) : std::terminate()));
+      ::BareRuby::Object::show(::BareRuby::aot::scale_8(::BareRuby::aot::unit_10(first_51)));
     }
     if (last_52 != nullptr) {
-      (arg_67 = (arg_66 = ::BareRuby::aot::unit_10(last_52), (arg_66 != nullptr ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::scale_8(arg_66)), (arg_67.present ? static_cast<void>(::BareRuby::Object::show(arg_67.value)) : std::terminate()));
+      ::BareRuby::Object::show(::BareRuby::aot::scale_8(::BareRuby::aot::unit_10(last_52)));
     }
   }
 }

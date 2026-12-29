@@ -6,8 +6,8 @@ struct Pin_1;
 struct Led_2;
 struct Object {};
 struct Pin_1 {
-  ::BareRuby::Nilable<int32_t> number{};
-  uint8_t switch_{2};
+  int32_t number{};
+  bool switch_{};
 };
 struct Led_2 {
   ::BareRuby::Nilable<int32_t> level{};
@@ -15,10 +15,10 @@ struct Led_2 {
 void initialize_3(::BareRuby::aot::Led_2*);
 ::BareRuby::aot::Pin_1* new_4(::BareRuby::aot::Pin_1*, int32_t);
 ::BareRuby::aot::Led_2* new_5(::BareRuby::aot::Led_2*);
-::BareRuby::Nilable<int32_t> number_6(::BareRuby::aot::Pin_1*);
+int32_t number_6(::BareRuby::aot::Pin_1*);
 bool initialize_7(::BareRuby::aot::Pin_1*, int32_t);
-uint8_t on_p_8(::BareRuby::aot::Pin_1*);
-uint8_t label_9(::BareRuby::aot::Pin_1*);
+bool on_p_8(::BareRuby::aot::Pin_1*);
+bool label_9(::BareRuby::aot::Pin_1*);
 ::BareRuby::Nilable<int32_t> level_10(::BareRuby::aot::Led_2*);
 int32_t level_set_11(::BareRuby::aot::Led_2*, int32_t);
 void initialize_3(::BareRuby::aot::Led_2* self_12) {
@@ -33,17 +33,17 @@ void initialize_3(::BareRuby::aot::Led_2* self_12) {
   ::BareRuby::aot::initialize_3(region_15);
   return region_15;
 }
-::BareRuby::Nilable<int32_t> number_6(::BareRuby::aot::Pin_1* self_16) {
+int32_t number_6(::BareRuby::aot::Pin_1* self_16) {
   return self_16->number;
 }
 bool initialize_7(::BareRuby::aot::Pin_1* self_17, int32_t number_18) {
-  self_17->number = ::BareRuby::Nilable<int32_t>{true, number_18};
-  return ((self_17->switch_ = static_cast<uint8_t>(true)) == 1);
+  self_17->number = number_18;
+  return (self_17->switch_ = true);
 }
-uint8_t on_p_8(::BareRuby::aot::Pin_1* self_19) {
+bool on_p_8(::BareRuby::aot::Pin_1* self_19) {
   return self_19->switch_;
 }
-uint8_t label_9(::BareRuby::aot::Pin_1* self_20) {
+bool label_9(::BareRuby::aot::Pin_1* self_20) {
   return ::BareRuby::aot::on_p_8(self_20);
 }
 ::BareRuby::Nilable<int32_t> level_10(::BareRuby::aot::Led_2* self_21) {
@@ -60,10 +60,10 @@ int main() {
     ::BareRuby::aot::Object* self_24{&main_object};
     ::BareRuby::aot::Pin_1* pin_25{};
     ::BareRuby::aot::Led_2* led_26{};
-    ::BareRuby::Nilable<int32_t> a_27{};
+    int32_t a_27{};
     ::BareRuby::Nilable<int32_t> b_28{};
     ::BareRuby::Nilable<int32_t> c_29{};
-    uint8_t d_30{2};
+    bool d_30{};
     ::BareRuby::aot::Pin_1 region_31{};
     ::BareRuby::aot::Led_2 region_32{};
     pin_25 = ::BareRuby::aot::new_4(&region_31, 4);

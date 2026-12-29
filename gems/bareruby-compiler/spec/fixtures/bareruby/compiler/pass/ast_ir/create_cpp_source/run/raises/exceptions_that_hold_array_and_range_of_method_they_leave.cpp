@@ -47,54 +47,52 @@ int32_t begin_5(::BareRuby::aot::Range_2* self_20) {
   return (self_21->range = range_23);
 }
 int32_t second_7(::BareRuby::aot::ListError_1* self_24) {
-  ::BareRuby::Array<int32_t>* arg_25{};
-  ::BareRuby::Nilable<int32_t> left_26{};
-  if ((left_26 = (arg_25 = self_24->list, (arg_25 != nullptr ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::aref_4(arg_25, 1))).present) {
-    return left_26.value;
+  ::BareRuby::Nilable<int32_t> left_25{};
+  if ((left_25 = ::BareRuby::aot::aref_4(self_24->list, 1)).present) {
+    return left_25.value;
   } else {
     return 0;
   }
 }
-int32_t start_8(::BareRuby::aot::ListError_1* self_27) {
-  ::BareRuby::aot::Range_2* arg_28{};
-  return (arg_28 = self_27->range, (arg_28 != nullptr ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::begin_5(arg_28));
+int32_t start_8(::BareRuby::aot::ListError_1* self_26) {
+  return ::BareRuby::aot::begin_5(self_26->range);
 }
-[[noreturn]] void failed_9(::BareRuby::aot::Object* self_29, int32_t value_30) {
-  ::BareRuby::aot::ListError_1* exception_34{};
-  ::BareRuby::Array<int32_t>* arg_35{};
-  ::BareRuby::aot::Range_2* arg_36{};
-  ::BareRuby::aot::ListError_1* region_31 = ::BareRuby::allocate_exception<::BareRuby::aot::ListError_1>();
-  ::BareRuby::ArrayRegion<int32_t, 2>* region_32 = ::BareRuby::allocate_exception<::BareRuby::ArrayRegion<int32_t, 2>>();
-  ::BareRuby::aot::Range_2* region_33 = ::BareRuby::allocate_exception<::BareRuby::aot::Range_2>();
-  exception_34 = (arg_35 = region_32->assign({4, value_30}), arg_36 = &(*region_33 = ::BareRuby::aot::Range_2{value_30, 6, false}), ::BareRuby::aot::new_3(region_31, arg_35, arg_36));
-  if (::BareRuby::handled != nullptr && ::BareRuby::handled != exception_34) std::terminate();
-  throw exception_34;
+[[noreturn]] void failed_9(::BareRuby::aot::Object* self_27, int32_t value_28) {
+  ::BareRuby::aot::ListError_1* exception_32{};
+  ::BareRuby::Array<int32_t>* arg_33{};
+  ::BareRuby::aot::Range_2* arg_34{};
+  ::BareRuby::aot::ListError_1* region_29 = ::BareRuby::allocate_exception<::BareRuby::aot::ListError_1>();
+  ::BareRuby::ArrayRegion<int32_t, 2>* region_30 = ::BareRuby::allocate_exception<::BareRuby::ArrayRegion<int32_t, 2>>();
+  ::BareRuby::aot::Range_2* region_31 = ::BareRuby::allocate_exception<::BareRuby::aot::Range_2>();
+  exception_32 = (arg_33 = region_30->assign({4, value_28}), arg_34 = &(*region_31 = ::BareRuby::aot::Range_2{value_28, 6, false}), ::BareRuby::aot::new_3(region_29, arg_33, arg_34));
+  if (::BareRuby::handled != nullptr && ::BareRuby::handled != exception_32) std::terminate();
+  throw exception_32;
 }
-int32_t second_10(::BareRuby::aot::Object* self_37) {
-  int32_t value_40{};
+int32_t second_10(::BareRuby::aot::Object* self_35) {
+  int32_t value_38{};
   {
-    const std::size_t top_41 = ::BareRuby::exception_top;
+    const std::size_t top_39 = ::BareRuby::exception_top;
     try {
-      ::BareRuby::aot::failed_9(self_37, 5);
-    } catch (::BareRuby::aot::ListError_1* e_38) {
-      ::BareRuby::Handling handling_39{e_38};
-      value_40 = ::BareRuby::aot::second_7(e_38);
-      ::BareRuby::exception_top = top_41;
-      return value_40;
+      ::BareRuby::aot::failed_9(self_35, 5);
+    } catch (::BareRuby::aot::ListError_1* e_36) {
+      ::BareRuby::Handling handling_37{e_36};
+      value_38 = ::BareRuby::aot::second_7(e_36);
+      ::BareRuby::exception_top = top_39;
+      return value_38;
     }
   }
 }
-int32_t start_11(::BareRuby::aot::Object* self_42) {
-  int32_t value_45{};
+int32_t start_11(::BareRuby::aot::Object* self_40) {
+  int32_t value_43{};
   {
-    const std::size_t top_46 = ::BareRuby::exception_top;
+    const std::size_t top_44 = ::BareRuby::exception_top;
     try {
-      ::BareRuby::aot::failed_9(self_42, 3);
-    } catch (::BareRuby::aot::ListError_1* e_43) {
-      ::BareRuby::Handling handling_44{e_43};
-      value_45 = ::BareRuby::aot::start_8(e_43);
-      ::BareRuby::exception_top = top_46;
-      return value_45;
+      ::BareRuby::aot::failed_9(self_40, 3);
+    } catch (::BareRuby::aot::ListError_1* e_41) {
+      ::BareRuby::Handling handling_42{e_41};
+      value_43 = ::BareRuby::aot::start_8(e_41);
+      ::BareRuby::exception_top = top_44;
+      return value_43;
     }
   }
 }
@@ -104,9 +102,9 @@ int main() {
   ::BareRuby::aot::Object main_object{};
   try {
     {
-      ::BareRuby::aot::Object* self_47{&main_object};
-      ::BareRuby::Object::show(::BareRuby::aot::second_10(self_47));
-      ::BareRuby::Object::show(::BareRuby::aot::start_11(self_47));
+      ::BareRuby::aot::Object* self_45{&main_object};
+      ::BareRuby::Object::show(::BareRuby::aot::second_10(self_45));
+      ::BareRuby::Object::show(::BareRuby::aot::start_11(self_45));
     }
   } catch (...) {
     std::terminate();

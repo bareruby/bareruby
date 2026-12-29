@@ -5,8 +5,8 @@ namespace BareRuby::aot {
 struct Explicit_1;
 struct Object {};
 struct Explicit_1 {
-  ::BareRuby::Nilable<float> n{};
-  ::BareRuby::Nilable<int32_t> m{};
+  float n{};
+  int32_t m{};
 };
 ::BareRuby::aot::Explicit_1* new_2(::BareRuby::aot::Explicit_1*, int32_t, float);
 float initialize_3(::BareRuby::aot::Explicit_1*, float);
@@ -25,7 +25,7 @@ int32_t size_8(::BareRuby::aot::Explicit_1*, int32_t, int32_t);
   return region_9;
 }
 float initialize_3(::BareRuby::aot::Explicit_1* self_14, float n_15) {
-  return (self_14->n = ::BareRuby::Nilable<float>{true, n_15}).value;
+  return (self_14->n = n_15);
 }
 int32_t size_4(::BareRuby::aot::Explicit_1* self_16, int32_t a_17, int32_t k_18) {
   return a_17;
@@ -45,7 +45,7 @@ int32_t size_6(::BareRuby::aot::Explicit_1* self_24, int32_t a_25, int32_t k_26)
 }
 int32_t initialize_7(::BareRuby::aot::Explicit_1* self_27, int32_t n_28, float m_29) {
   ::BareRuby::aot::initialize_3(self_27, m_29);
-  return (self_27->m = ::BareRuby::Nilable<int32_t>{true, n_28}).value;
+  return (self_27->m = n_28);
 }
 int32_t size_8(::BareRuby::aot::Explicit_1* self_30, int32_t a_31, int32_t k_32) {
   int32_t arg_33{};

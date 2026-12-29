@@ -200,7 +200,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       CPP
 
       it { is_expected.to eq(expected_source) }
-      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4 8\n") }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4 4\n") }
     end
 
     context "with rescue clauses that leave with return, break and next" do
@@ -234,7 +234,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       CPP
 
       it { is_expected.to eq(expected_source) }
-      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4 0\n5 8\n") }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4 0\n5 4\n") }
     end
 
     context "with strings that begins and the body of an if store in an exception raised after them" do
@@ -348,18 +348,18 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       let(:expected_output) { <<~TEXT }
         1 64
-        2 80
-        3 80
-        4 95
-        5 95
-        6 95
+        2 76
+        3 76
+        4 87
+        5 87
+        6 87
         7 0
         8 40
         8 72
         9 48
         10 48
-        11 56
-        12 56
+        11 52
+        12 52
       TEXT
 
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq(expected_output) }
@@ -396,7 +396,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       CPP
 
       it { is_expected.to eq(expected_source) }
-      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4 8\n5 0\n") }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4 4\n5 0\n") }
     end
 
     context "with a rescue clause that takes the exception that initialize always raises" do

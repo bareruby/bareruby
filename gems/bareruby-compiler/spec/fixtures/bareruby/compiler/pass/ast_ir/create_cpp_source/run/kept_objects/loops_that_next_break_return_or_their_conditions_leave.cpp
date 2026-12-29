@@ -1,5 +1,4 @@
 #include <cstdint>
-#include <exception>
 #include "nilable.hpp"
 #include "moving.hpp"
 #include "main.native.hpp"
@@ -8,14 +7,14 @@ namespace BareRuby::aot {
 struct Node_1;
 struct Object {};
 struct Node_1 : ::BareRuby::moving::Movable {
-  ::BareRuby::Nilable<int32_t> number{};
+  int32_t number{};
   ::BareRuby::aot::Node_1* following{};
 };
 void visit_references(Node_1& object) {
   ::BareRuby::moving::visit(object.following);
 }
 ::BareRuby::aot::Node_1* new_2(::BareRuby::aot::Node_1*, int32_t, ::BareRuby::aot::Node_1*);
-::BareRuby::Nilable<int32_t> number_3(::BareRuby::aot::Node_1*);
+int32_t number_3(::BareRuby::aot::Node_1*);
 ::BareRuby::aot::Node_1* following_4(::BareRuby::aot::Node_1*);
 ::BareRuby::aot::Node_1* initialize_5(::BareRuby::aot::Node_1*, int32_t, ::BareRuby::aot::Node_1*);
 int32_t total_6(::BareRuby::aot::Object*, ::BareRuby::aot::Node_1*);
@@ -33,14 +32,14 @@ int32_t nested_11(::BareRuby::aot::Object*);
   ::BareRuby::aot::initialize_5(region_12, arg_15, arg_16);
   return region_12;
 }
-::BareRuby::Nilable<int32_t> number_3(::BareRuby::aot::Node_1* self_17) {
+int32_t number_3(::BareRuby::aot::Node_1* self_17) {
   return self_17->number;
 }
 ::BareRuby::aot::Node_1* following_4(::BareRuby::aot::Node_1* self_18) {
   return self_18->following;
 }
 ::BareRuby::aot::Node_1* initialize_5(::BareRuby::aot::Node_1* self_19, int32_t number_20, ::BareRuby::aot::Node_1* following_21) {
-  self_19->number = ::BareRuby::Nilable<int32_t>{true, number_20};
+  self_19->number = number_20;
   return ((::BareRuby::moving::hold(self_19), self_19->following = following_21));
 }
 int32_t total_6(::BareRuby::aot::Object* self_22, ::BareRuby::aot::Node_1* node_23) {
@@ -48,10 +47,10 @@ int32_t total_6(::BareRuby::aot::Object* self_22, ::BareRuby::aot::Node_1* node_
   int32_t arg_25{};
   int32_t arg_26{};
   int32_t arg_27{};
-  ::BareRuby::Nilable<int32_t> arg_28{};
+  int32_t arg_28{};
   sum_24 = 0;
   while (node_23 != nullptr) {
-    sum_24 = (arg_27 = (arg_25 = sum_24, arg_26 = sum_24, ::BareRuby::Integer::plus(arg_25, arg_26)), arg_28 = ::BareRuby::aot::number_3(node_23), (arg_28.present ? ::BareRuby::Integer::plus(arg_27, arg_28.value) : (std::terminate(), int32_t{})));
+    sum_24 = (arg_27 = (arg_25 = sum_24, arg_26 = sum_24, ::BareRuby::Integer::plus(arg_25, arg_26)), arg_28 = ::BareRuby::aot::number_3(node_23), ::BareRuby::Integer::plus(arg_27, arg_28));
     node_23 = ::BareRuby::aot::following_4(node_23);
   }
   return sum_24;

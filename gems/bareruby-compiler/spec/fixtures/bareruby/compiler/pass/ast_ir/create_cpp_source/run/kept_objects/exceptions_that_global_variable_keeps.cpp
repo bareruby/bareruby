@@ -12,12 +12,12 @@ struct KeepError_1 {
   ::BareRuby::Nilable<int32_t> code{};
 };
 struct NoMethodError_2 {
-  ::BareRuby::Nilable<int32_t> code{};
+  int32_t code{};
 };
 ::BareRuby::aot::NoMethodError_2* failed_12{};
 ::BareRuby::aot::KeepError_1* kept_13{};
 [[noreturn]] void fail_NoMethodError_3(::BareRuby::aot::NoMethodError_2*);
-::BareRuby::Nilable<int32_t> code_4(::BareRuby::aot::NoMethodError_2*);
+int32_t code_4(::BareRuby::aot::NoMethodError_2*);
 ::BareRuby::aot::NoMethodError_2* initialize_5(::BareRuby::aot::NoMethodError_2*);
 ::BareRuby::Nilable<int32_t> code_6(::BareRuby::aot::KeepError_1*);
 ::BareRuby::aot::KeepError_1* initialize_7(::BareRuby::aot::KeepError_1*);
@@ -31,11 +31,11 @@ int32_t handle_10(::BareRuby::aot::Object*, ::BareRuby::aot::KeepError_1*);
   ::BareRuby::aot::initialize_5(region_14);
   throw region_14;
 }
-::BareRuby::Nilable<int32_t> code_4(::BareRuby::aot::NoMethodError_2* self_15) {
+int32_t code_4(::BareRuby::aot::NoMethodError_2* self_15) {
   return self_15->code;
 }
 ::BareRuby::aot::NoMethodError_2* initialize_5(::BareRuby::aot::NoMethodError_2* self_16) {
-  self_16->code = ::BareRuby::Nilable<int32_t>{true, 5};
+  self_16->code = 5;
   return (failed_12 = self_16);
 }
 ::BareRuby::Nilable<int32_t> code_6(::BareRuby::aot::KeepError_1* self_17) {
@@ -107,7 +107,6 @@ int main() {
       ::BareRuby::aot::NoMethodError_2* failed_44{};
       std::size_t choice_45{};
       ::BareRuby::Nilable<int32_t> left_46{};
-      ::BareRuby::Nilable<int32_t> left_47{};
       i_42 = 0;
       while (::BareRuby::Integer::less(i_42, 3)) {
         choice_45 = ::BareRuby::moving::unused({{&region_36}, {&region_37}}, {::BareRuby::aot::kept_13});
@@ -121,7 +120,7 @@ int main() {
       ::BareRuby::aot::handle_10(self_41, &region_40);
       failed_44 = ::BareRuby::aot::failed_12;
       if (failed_44 != nullptr) {
-        ::BareRuby::Object::show(((left_47 = ::BareRuby::aot::code_4(failed_44)).present ? left_47.value : 0));
+        ::BareRuby::Object::show(::BareRuby::aot::code_4(failed_44));
       }
     }
   } catch (...) {

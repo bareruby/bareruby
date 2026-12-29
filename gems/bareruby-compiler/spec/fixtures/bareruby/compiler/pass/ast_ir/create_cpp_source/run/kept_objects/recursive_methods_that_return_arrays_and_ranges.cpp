@@ -139,20 +139,14 @@ int main() {
     ::BareRuby::Array<int32_t>* others_72{};
     ::BareRuby::aot::Range_2* last_73{};
     ::BareRuby::Array<::BareRuby::aot::Pair_1*>* received_79{};
-    ::BareRuby::Array<int32_t>* arg_81{};
+    ::BareRuby::Nilable<int32_t> arg_81{};
     ::BareRuby::Nilable<int32_t> arg_82{};
-    ::BareRuby::Array<int32_t>* arg_83{};
-    ::BareRuby::Nilable<int32_t> arg_84{};
-    ::BareRuby::aot::Range_2* arg_85{};
-    int32_t arg_86{};
-    ::BareRuby::aot::Range_2* arg_87{};
+    int32_t arg_83{};
+    int32_t arg_84{};
+    ::BareRuby::Nilable<int32_t> arg_85{};
+    ::BareRuby::Nilable<int32_t> arg_86{};
+    int32_t arg_87{};
     int32_t arg_88{};
-    ::BareRuby::Array<int32_t>* arg_89{};
-    ::BareRuby::Nilable<int32_t> arg_90{};
-    ::BareRuby::Array<int32_t>* arg_91{};
-    ::BareRuby::Nilable<int32_t> arg_92{};
-    int32_t arg_93{};
-    int32_t arg_94{};
     ::BareRuby::ArrayRegion<::BareRuby::aot::Pair_1*, 2> region_74{};
     ::BareRuby::aot::Pair_1 region_75{};
     ::BareRuby::ArrayRegion<int32_t, 2> region_76{};
@@ -166,15 +160,15 @@ int main() {
     second_69 = ::BareRuby::aot::aref_5(all_67, 1);
     if (first_68 != nullptr) {
       numbers_70 = ::BareRuby::aot::numbers_9(first_68);
-      ::BareRuby::Object::show((arg_82 = (arg_81 = numbers_70, (arg_81 != nullptr ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::aref_6(arg_81, 0)), arg_84 = (arg_83 = numbers_70, (arg_83 != nullptr ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::aref_6(arg_83, 1)), (arg_82.present ? static_cast<void>(0) : std::terminate()), (arg_84.present ? ::BareRuby::Integer::plus(arg_82.value, arg_84.value) : (std::terminate(), int32_t{}))));
+      ::BareRuby::Object::show((arg_81 = ::BareRuby::aot::aref_6(numbers_70, 0), arg_82 = ::BareRuby::aot::aref_6(numbers_70, 1), (arg_81.present ? static_cast<void>(0) : std::terminate()), (arg_82.present ? ::BareRuby::Integer::plus(arg_81.value, arg_82.value) : (std::terminate(), int32_t{}))));
       ends_71 = ::BareRuby::aot::span_10(first_68);
-      ::BareRuby::Object::show((arg_86 = (arg_85 = ends_71, (arg_85 != nullptr ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::begin_7(arg_85)), arg_88 = (arg_87 = ends_71, (arg_87 != nullptr ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::end_8(arg_87)), ::BareRuby::Integer::plus(arg_86, arg_88)));
+      ::BareRuby::Object::show((arg_83 = ::BareRuby::aot::begin_7(ends_71), arg_84 = ::BareRuby::aot::end_8(ends_71), ::BareRuby::Integer::plus(arg_83, arg_84)));
     }
     if (second_69 != nullptr) {
       others_72 = ::BareRuby::aot::numbers_9(second_69);
-      ::BareRuby::Object::show((arg_90 = (arg_89 = others_72, (arg_89 != nullptr ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::aref_6(arg_89, 0)), arg_92 = (arg_91 = others_72, (arg_91 != nullptr ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::aref_6(arg_91, 1)), (arg_90.present ? static_cast<void>(0) : std::terminate()), (arg_92.present ? ::BareRuby::Integer::plus(arg_90.value, arg_92.value) : (std::terminate(), int32_t{}))));
+      ::BareRuby::Object::show((arg_85 = ::BareRuby::aot::aref_6(others_72, 0), arg_86 = ::BareRuby::aot::aref_6(others_72, 1), (arg_85.present ? static_cast<void>(0) : std::terminate()), (arg_86.present ? ::BareRuby::Integer::plus(arg_85.value, arg_86.value) : (std::terminate(), int32_t{}))));
     }
     last_73 = ::BareRuby::aot::span_14(self_66, &region_78, 2);
-    ::BareRuby::Object::show((arg_93 = ::BareRuby::aot::begin_7(last_73), arg_94 = ::BareRuby::aot::end_8(last_73), ::BareRuby::Integer::plus(arg_93, arg_94)));
+    ::BareRuby::Object::show((arg_87 = ::BareRuby::aot::begin_7(last_73), arg_88 = ::BareRuby::aot::end_8(last_73), ::BareRuby::Integer::plus(arg_87, arg_88)));
   }
 }

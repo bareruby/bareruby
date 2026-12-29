@@ -7,21 +7,17 @@ namespace BareRuby::aot {
 struct Boom_1;
 struct Object {};
 struct Boom_1 {
-  ::BareRuby::Nilable<int32_t> code{};
+  int32_t code{};
 };
 int32_t initialize_2(::BareRuby::aot::Boom_1*);
 int32_t code_3(::BareRuby::aot::Boom_1*);
 int32_t fail_with_4(::BareRuby::aot::Object*, bool);
 void pair_5(::BareRuby::aot::Object*, int32_t, int32_t);
 int32_t initialize_2(::BareRuby::aot::Boom_1* self_6) {
-  return (self_6->code = ::BareRuby::Nilable<int32_t>{true, 4}).value;
+  return (self_6->code = 4);
 }
 int32_t code_3(::BareRuby::aot::Boom_1* self_7) {
-  if (self_7->code.present) {
-    return self_7->code.value;
-  } else {
-    return 0;
-  }
+  return self_7->code;
 }
 int32_t fail_with_4(::BareRuby::aot::Object* self_8, bool a_9) {
   if (a_9) {

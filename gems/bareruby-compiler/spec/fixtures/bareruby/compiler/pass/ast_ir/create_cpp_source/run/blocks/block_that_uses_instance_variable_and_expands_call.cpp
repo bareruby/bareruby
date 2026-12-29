@@ -1,5 +1,4 @@
 #include <cstdint>
-#include <exception>
 #include "nilable.hpp"
 #include "proc.hpp"
 #include "main.native.hpp"
@@ -10,10 +9,10 @@ struct Flag_2;
 struct Environment_3;
 struct Object {};
 struct Counter_1 {
-  ::BareRuby::Nilable<int32_t> value{};
+  int32_t value{};
 };
 struct Flag_2 {
-  uint8_t value{2};
+  bool value{};
 };
 struct Environment_3 {
   ::BareRuby::aot::Counter_1* self_11{};
@@ -36,10 +35,10 @@ void block_10(::BareRuby::aot::Environment_3*, int32_t);
   return region_13;
 }
 bool initialize_6(::BareRuby::aot::Flag_2* self_14) {
-  return ((self_14->value = static_cast<uint8_t>(true)) == 1);
+  return (self_14->value = true);
 }
 int32_t initialize_7(::BareRuby::aot::Counter_1* self_15) {
-  return (self_15->value = ::BareRuby::Nilable<int32_t>{true, 7}).value;
+  return (self_15->value = 7);
 }
 void again_8(::BareRuby::aot::Counter_1* self_16, int32_t n_17, ::BareRuby::Proc block_18) {
   ::BareRuby::aot::block_10(static_cast<::BareRuby::aot::Environment_3*>(block_18.environment), n_17);
@@ -58,8 +57,6 @@ void block_10(::BareRuby::aot::Environment_3* environment_22, int32_t v_23) {
   int32_t w_25{};
   int32_t arg_27{};
   int32_t arg_28{};
-  ::BareRuby::Nilable<int32_t> arg_29{};
-  ::BareRuby::Nilable<int32_t> arg_30{};
   {
     ::BareRuby::aot::Flag_2 region_26{};
     self_24 = ::BareRuby::aot::new_5(&region_26);
@@ -68,16 +65,16 @@ void block_10(::BareRuby::aot::Environment_3* environment_22, int32_t v_23) {
       ::BareRuby::Kernel::show((arg_27 = w_25, arg_28 = v_23, ::BareRuby::Integer::plus(arg_27, arg_28)));
     }
   }
-  environment_22->self_11->value = ::BareRuby::Nilable<int32_t>{true, (arg_29 = environment_22->self_11->value, (arg_29.present ? static_cast<void>(0) : std::terminate()), ::BareRuby::Integer::plus(arg_29.value, 1))};
-  (arg_30 = environment_22->self_11->value, (arg_30.present ? static_cast<void>(::BareRuby::Kernel::show(arg_30.value)) : std::terminate()));
+  environment_22->self_11->value = ::BareRuby::Integer::plus(environment_22->self_11->value, 1);
+  ::BareRuby::Kernel::show(environment_22->self_11->value);
 }
 }
 
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::aot::Object* self_31{&main_object};
-    ::BareRuby::aot::Counter_1 region_32{};
-    ::BareRuby::aot::count_9(::BareRuby::aot::new_4(&region_32), 2);
+    ::BareRuby::aot::Object* self_29{&main_object};
+    ::BareRuby::aot::Counter_1 region_30{};
+    ::BareRuby::aot::count_9(::BareRuby::aot::new_4(&region_30), 2);
   }
 }

@@ -7,7 +7,7 @@ namespace BareRuby::aot {
 struct Boom_1;
 struct Object {};
 struct Boom_1 {
-  ::BareRuby::Nilable<int32_t> code{};
+  int32_t code{};
 };
 ::BareRuby::aot::Boom_1* new_2(::BareRuby::aot::Boom_1*);
 int32_t initialize_3(::BareRuby::aot::Boom_1*);
@@ -24,17 +24,13 @@ int32_t code_5(::BareRuby::aot::Boom_1*);
   return region_11;
 }
 int32_t initialize_3(::BareRuby::aot::Boom_1* self_12) {
-  return (self_12->code = ::BareRuby::Nilable<int32_t>{true, 4}).value;
+  return (self_12->code = 4);
 }
 int32_t add_4(::BareRuby::aot::Boom_1* self_13, int32_t value_14) {
-  return (self_13->code = ::BareRuby::Nilable<int32_t>{true, value_14}).value;
+  return (self_13->code = value_14);
 }
 int32_t code_5(::BareRuby::aot::Boom_1* self_15) {
-  if (self_15->code.present) {
-    return self_15->code.value;
-  } else {
-    return 0;
-  }
+  return self_15->code;
 }
 [[noreturn]] void again_6(::BareRuby::aot::Object* self_16) {
   if (::BareRuby::current == nullptr) std::terminate();
