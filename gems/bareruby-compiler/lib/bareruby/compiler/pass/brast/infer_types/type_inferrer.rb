@@ -81,7 +81,7 @@ module BareRuby
               end
               FailurePlacer.new(@root, @failures.slice(*@failed_classes), @failing_nodes).place
               copies = [@instances, @rescue_copies, @ensure_copies]
-              UnusedCopyRemover.new(@inferred, copies, @mismatched_callees).remove
+              UnusedCopyRemover.new(@root, @inferred, copies, @mismatched_callees).remove
             end
 
             private
