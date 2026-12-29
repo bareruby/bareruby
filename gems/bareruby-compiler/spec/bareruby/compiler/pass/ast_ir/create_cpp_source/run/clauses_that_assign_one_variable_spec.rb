@@ -42,6 +42,10 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       end
       class StandardError < Exception
       end
+      class ReadError < StandardError
+      end
+      class CloseError < StandardError
+      end
       class Node
         attr_reader :value
         def initialize(value) = @value = value
@@ -129,6 +133,60 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       RUBY
 
       it { is_expected.to eq("none\nr1\ne1\nbody\ne2\n2\nr1\ne1\n1\n") }
+    end
+
+    context "with a rescue clause and an ensure clause that assign strings after a string in an if of the begin" do
+      let(:program_text) { <<~'RUBY' }
+        def read(n)
+          begin
+            if n < 3
+              show("a#{n}")
+              Primitive.raise_exception(ReadError) if n < 2
+            end
+            show("body")
+          rescue ReadError
+            text = "r#{n}"
+            show(text)
+          ensure
+            text = "e#{n}"
+            show(text)
+          end
+          nil
+        end
+        read(1)
+        read(2)
+        read(3)
+      RUBY
+
+      it { is_expected.to eq("a1\nr1\ne1\na2\nbody\ne2\nbody\ne3\n") }
+    end
+
+    context "with rescue clauses that assign strings after a string in a loop of the begin" do
+      let(:program_text) { <<~'RUBY' }
+        def read(n)
+          text = nil
+          begin
+            while n < 4
+              show("a#{n}")
+              Primitive.raise_exception(ReadError) if n < 2
+              Primitive.raise_exception(CloseError)
+            end
+            show("body")
+          rescue ReadError
+            text = "r#{n}"
+            show(text)
+          rescue CloseError
+            text = "c#{n}"
+            show(text)
+          end
+          nil
+        end
+        read(1)
+        read(2)
+        read(4)
+      RUBY
+
+      it { is_expected.to eq("a1\nr1\na2\nc2\nbody\n") }
     end
   end
 end

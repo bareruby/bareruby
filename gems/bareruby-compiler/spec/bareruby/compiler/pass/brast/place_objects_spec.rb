@@ -9729,6 +9729,36 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(restores_stack_position?(begin_node, :statements)).to be(true) }
       end
 
+      context "with a string that an exception leaves before clauses that assign strings to one variable" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}def read(name, flag)
+            begin
+              if flag
+                text = "a \#{name}"
+                text.size
+                check
+              end
+            rescue OtherError
+              kept = "b \#{name}"
+              kept.size
+            ensure
+              kept = "c \#{name}"
+              kept.size
+            end
+            nil
+          end
+          read("a", flag)
+        RUBY
+
+        let(:clause_regions) { region_declarations(begin_node, :rescue_clauses) }
+        let(:clause_node) { children(begin_node, :rescue_clauses).find { it.fetch(:kind) == :rescue } }
+        let(:clause_strings) { nodes_of_kind(clause_node, :interpolated_string) }
+        let(:expected_regions) { clause_strings.map { literal_region(it, :String) } }
+
+        it { expect(clause_regions).to match(expected_regions) }
+        it { expect(restores_stack_position?(begin_node, :statements)).to be(true) }
+      end
+
       context "with an ensure clause that ends the run of a loop" do
         let(:source) { <<~RUBY }
           #{error_prelude}class Integer
