@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "tmpdir"
+require "yaml"
 
 RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Dumper do
   let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
@@ -121,6 +122,17 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Dumper do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with a string that has characters outside ASCII" do
+      let(:root) { ast::StringNode.new(span:, value: "é".b.freeze) }
+
+      let(:expected_text) { <<~YAML }
+        ---
+        node: {kind: string, line: 1, fields: {value: {string: é}}}
+      YAML
+
+      it { is_expected.to eq(expected_text) }
+    end
+
     context "with a class that has ancestors" do
       let(:root) { ast::ClassNode.new(span:).tap { it.ancestors = %i[Object BasicObject] } }
 
@@ -164,6 +176,16 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Dumper do
       YAML
 
       it { is_expected.to eq(expected_text) }
+    end
+  end
+
+  describe "#dump read by YAML.safe_load" do
+    subject { YAML.safe_load(described_class.new(root).dump).dig("node", "fields") }
+
+    context "with a string whose bytes are not valid UTF-8" do
+      let(:root) { ast::StringNode.new(span:, value: "\xFF\x00".b.freeze) }
+
+      it { is_expected.to eq({ "value" => { "string" => "\xFF\x00".b } }) }
     end
   end
 end

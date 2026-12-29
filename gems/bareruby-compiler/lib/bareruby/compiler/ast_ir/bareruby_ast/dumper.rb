@@ -55,9 +55,15 @@ module BareRuby
             when NodeBase then { "ref" => @ids.fetch(value) }
             when Array then value.map { field_value(it) }
             when Symbol then value.name
-            when String then { "string" => value }
+            when String then { "string" => text(value) }
             else value
             end
+          end
+
+          # The value of a string literal is binary, and Psych would write its characters outside ASCII in Base64.
+          def text(string)
+            text = string.dup.force_encoding(Encoding::UTF_8)
+            text.valid_encoding? ? text : text.b
           end
         end
       end
