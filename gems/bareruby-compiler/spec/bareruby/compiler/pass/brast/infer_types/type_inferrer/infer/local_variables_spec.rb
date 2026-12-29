@@ -1038,7 +1038,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(d_definition[:line]).to be_nil
         expect(d_definition[:fields].compact.size).to eq(2)
         expect(d_definition[:fields].fetch(:name)).to eq(:d)
-        expect(d_definition[:fields].fetch(:type)).to eq(:Int32?)
+        expect(d_definition[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(d_definition)).to be_empty
         expect(statements.size).to eq(6)
 
@@ -1224,7 +1224,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         expect(local_variable_read_node5[:line]).to eql(6)
         expect(local_variable_read_node5[:fields].compact.size).to eq(2)
         expect(local_variable_read_node5[:fields].fetch(:variable)).to eql(c_definition.fetch(:id))
-        expect(local_variable_read_node5[:fields].fetch(:type)).to eq(:Int32?)
+        expect(local_variable_read_node5[:fields].fetch(:type)).to eq(:Int32)
         expect(populated_blocks(local_variable_read_node5)).to be_empty
       end
     end

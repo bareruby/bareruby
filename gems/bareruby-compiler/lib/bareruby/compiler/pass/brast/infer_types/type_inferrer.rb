@@ -944,22 +944,28 @@ module BareRuby
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method follows the two sides in the order they are evaluated and joins what each of them can give
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method follows the two sides in the order they are evaluated and joins what each of them can give
             def infer_short_circuit(node)
-              left_type, left_truthy, left_falsy = infer_condition(node.left)
+              left_type, left_truthy, left_falsy, left_true, left_false = infer_condition(node.left)
               and_node = node.is_a?(AST::AndNode)
               passed_type = and_node ? falsy_type(left_type) : non_nil_type(left_type)
               node.right.reachable = and_node ? left_truthy : left_falsy
-              skip_table = @current_types.dup
-              right_type, right_truthy, right_falsy = infer_condition(node.right)
-              @current_types = merge_tables([skip_table, *([@current_types] unless right_type == :never)])
+              # The right side of an && runs after a truthy left side, and the right side of an || after a falsy one.
+              skip_table, enter_table = and_node ? [left_false, left_true] : [left_true, left_false]
+              @current_types = enter_table.dup
+              right_type, right_truthy, right_falsy, right_true, right_false = infer_condition(node.right)
+              ended = right_type != :never
+              @current_types = merge_tables([skip_table, *([@current_types] if ended)])
               node.type = least_upper_bound(passed_type, right_type)
               # A side that the type of the expression excludes stays excluded: a && return is never truthy.
               truthy, falsy = reachable_sides(node.type, nil)
+              # Both the way that skips the right side and the right side itself lead to the falsy side of an && and
+              # to the truthy side of an ||.
+              joined = merge_tables([skip_table, *([and_node ? right_false : right_true] if ended)])
               if and_node
                 [node.type, truthy && left_truthy && right_truthy,
-                 falsy && (left_falsy || (left_truthy && right_falsy)), @current_types, @current_types]
+                 falsy && (left_falsy || (left_truthy && right_falsy)), right_true, joined]
               else
                 [node.type, truthy && (left_truthy || (left_falsy && right_truthy)),
-                 falsy && left_falsy && right_falsy, @current_types, @current_types]
+                 falsy && left_falsy && right_falsy, joined, right_false]
               end
             end
 

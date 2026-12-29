@@ -463,8 +463,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             if (!(v_15.present)) {
               v_15 = ::BareRuby::Nilable<int32_t>{true, 3};
             }
-            a_16 = ::BareRuby::aot::take_3(self_10, ((left_22 = ::BareRuby::aot::maybe_1(self_10, t_11)).present ? left_22.value : 8));
-            u_17 = ::BareRuby::aot::take_3(self_10, (v_15.present ? v_15.value : 9));
+            a_16 = ::BareRuby::aot::take_3(self_10, ((left_22 = ::BareRuby::aot::maybe_1(self_10, t_11)).present ? \
+        left_22.value : 8));
+            u_17 = ::BareRuby::aot::take_3(self_10, v_15.value);
             e_18 = ::BareRuby::aot::take_3(self_10, 4);
             1;
             w_19 = 2.5f;

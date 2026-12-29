@@ -802,8 +802,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
               }
               box_56 = ::BareRuby::aot::box_15(shelf_52);
               if (((box_56 != nullptr ? static_cast<uint8_t>(::BareRuby::Integer::less(i_54, 3)) : 2)) == 1) {
-                (arg_70 = box_56, arg_71 = item_55, (arg_70 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::item_set_14(arg_70, arg_71));
+                (arg_70 = box_56, arg_71 = item_55, ::BareRuby::aot::item_set_14(arg_70, arg_71));
               }
               if (::BareRuby::Integer::same(i_54, 3)) {
                 (arg_72 = items_53, arg_73 = item_55, ::BareRuby::aot::aset_10(arg_72, 0, arg_73));

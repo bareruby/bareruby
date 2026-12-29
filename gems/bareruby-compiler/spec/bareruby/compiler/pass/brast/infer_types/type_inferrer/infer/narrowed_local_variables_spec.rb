@@ -213,5 +213,98 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(variable_types[:c]).to eq(:Int32?) }
     end
+
+    context "with an && whose left side reads a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        a && (b = a)
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with an || whose left side reads a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        a || (b = a)
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:nil) }
+    end
+
+    context "with an if whose condition is an && of two variables that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        b = (t ? 2 : nil)
+        if a && b
+          c = a
+          d = b
+        else
+          e = a
+          f = b
+        end
+      RUBY
+
+      it { expect(variable_types[:c]).to eq(:Int32) }
+      it { expect(variable_types[:d]).to eq(:Int32) }
+      it { expect(variable_types[:e]).to eq(:Int32?) }
+      it { expect(variable_types[:f]).to eq(:Int32?) }
+    end
+
+    context "with an if whose condition is an || of two variables that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        b = (t ? 2 : nil)
+        if a || b
+          c = a
+          d = b
+        else
+          e = a
+          f = b
+        end
+      RUBY
+
+      it { expect(variable_types[:c]).to eq(:Int32?) }
+      it { expect(variable_types[:d]).to eq(:Int32?) }
+      it { expect(variable_types[:e]).to eq(:nil) }
+      it { expect(variable_types[:f]).to eq(:nil) }
+    end
+
+    context "with an or-assignment to a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        a ||= 2
+        b = a
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with an || whose left side reads a variable that may be nil and whose right side returns" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        a || (return)
+        b = a
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with an && whose left side reads a variable that may be nil and whose right side returns" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        a && (return)
+        b = a
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:nil) }
+    end
   end
 end
