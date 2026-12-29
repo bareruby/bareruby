@@ -185,7 +185,6 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       let(:expected_text) { <<~CPP }
         #include <cstdint>
-        #include <exception>
         #include "nilable.hpp"
         #include "array.hpp"
         #include "symbol_table.hpp"
@@ -275,8 +274,6 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             uint32_t left_35{};
             uint32_t left_36{};
             uint32_t left_37{};
-            uint32_t arg_38{};
-            uint32_t arg_39{};
             ::BareRuby::ArrayRegion<uint32_t, 2> region_33{};
             ::BareRuby::Object::show(((left_34 = ::BareRuby::aot::low_8(self_30, true)) != 0 ? left_34 : 3u));
             ::BareRuby::Object::show(((left_35 = ::BareRuby::aot::low_8(self_30, false)) != 0 ? left_35 : 3u));
@@ -287,11 +284,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
             ::BareRuby::Object::show(((left_37 = ::BareRuby::aot::aref_4(list_31, 1)) != 0 ? left_37 : 2u));
             last_32 = uint32_t{};
             last_32 = 6u;
-            (arg_38 = last_32, (arg_38 != 0 ? static_cast<void>(::BareRuby::Object::show(arg_38)) : std::terminate()));
+            ::BareRuby::Object::show(last_32);
             last_32 = uint32_t{};
             last_32 = ::BareRuby::aot::low_8(self_30, true);
             if (last_32 != 0) {
-              (arg_39 = last_32, (arg_39 != 0 ? static_cast<void>(::BareRuby::Object::show(arg_39)) : std::terminate()));
+              ::BareRuby::Object::show(last_32);
             }
           }
         }

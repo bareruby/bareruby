@@ -213,7 +213,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         show_list(list)
       RUBY
 
-      it { expect(files.fetch("main.cpp")).to include("struct Environment_4 {\n  int32_t sum_17{};\n};\n") }
+      it { expect(files.fetch("main.cpp")).to include("struct Environment_3 {\n  int32_t sum_14{};\n};\n") }
       it { expect(files.fetch("moving.hpp")).not_to include("Proc") }
     end
 

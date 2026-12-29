@@ -683,9 +683,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         }
         int32_t outer_10(::BareRuby::aot::Object* self_24) {
           int32_t value_28{};
-          ::BareRuby::aot::Pin_1* arg_29{};
           {
-            const std::size_t top_30 = ::BareRuby::exception_top;
+            const std::size_t top_29 = ::BareRuby::exception_top;
             try {
               return ::BareRuby::aot::middle_9(self_24, true);
             } catch (::BareRuby::aot::Boom_2* e_25) {
@@ -693,12 +692,11 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
               ::BareRuby::aot::Pin_1* pin_27{};
               pin_27 = ::BareRuby::aot::pin_7(e_25);
               if (pin_27 != nullptr) {
-                value_28 = (arg_29 = pin_27, (arg_29 != nullptr ? static_cast<void>(0) : std::terminate()), \
-        ::BareRuby::aot::number_5(arg_29));
+                value_28 = ::BareRuby::aot::number_5(pin_27);
               } else {
                 value_28 = 0;
               }
-              ::BareRuby::exception_top = top_30;
+              ::BareRuby::exception_top = top_29;
               return value_28;
             }
           }
@@ -709,9 +707,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           ::BareRuby::aot::Object main_object{};
           try {
             {
-              ::BareRuby::aot::Object* self_31{&main_object};
-              ::BareRuby::Object::show(::BareRuby::aot::outer_10(self_31));
-              ::BareRuby::Object::show(::BareRuby::aot::outer_10(self_31));
+              ::BareRuby::aot::Object* self_30{&main_object};
+              ::BareRuby::Object::show(::BareRuby::aot::outer_10(self_30));
+              ::BareRuby::Object::show(::BareRuby::aot::outer_10(self_30));
             }
           } catch (...) {
             std::terminate();
@@ -1538,7 +1536,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
                   ::BareRuby::exception_top = top_27;
                 }
               }
-              ::BareRuby::Object::show((y_15.present ? y_15.value : 0));
+              ::BareRuby::Object::show(y_15.value);
               {
                 const std::size_t top_31 = ::BareRuby::exception_top;
                 try {
