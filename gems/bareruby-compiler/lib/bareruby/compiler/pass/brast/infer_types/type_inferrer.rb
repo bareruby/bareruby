@@ -23,7 +23,9 @@ module BareRuby
             # The top level is an Object that ran no initialize.
             UNCONSTRUCTED_CLASSES = [:Object, *VALUE_CLASSES].freeze
             Completion = Data.define(:kind, :source, :target, :type, :table,
-                                     :exception_class, :exception_origin, :handled)
+                                     :exception_class, :exception_origin, :handled, :reached) do
+              def initialize(reached: true, **) = super
+            end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method starts every table the inference keeps across the rounds and the loops
             def initialize(root, definitions)
@@ -75,6 +77,8 @@ module BareRuby
                              blocks: {}.compare_by_identity }
               @transfers_changed = false
               @accumulates_transfers = false
+              @stopped_operands = false
+              @settled = false
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -93,6 +97,7 @@ module BareRuby
                 @failing_nodes.clear
                 @root.programs.each { infer_program(it) }
                 infer_failures
+                settle_stopped_calls
                 finalize_types unless @changed || @transfers_changed
                 break unless @changed || @transfers_changed
 
@@ -105,6 +110,23 @@ module BareRuby
             end
 
             private
+
+            # An operand that never completes gives a parameter no value, which may leave the type of a call undecided.
+            # A call in a cycle has no type either until a later round finds it, so the calls that never complete are
+            # told from the others after every other type is known.
+            def settle_stopped_calls
+              return if @changed || @transfers_changed || @settled || !@stopped_operands
+
+              @settled = true
+              @changed = true
+              nil
+            end
+
+            def settled_type(type, operand_types, fails: false)
+              stopped = operand_types.include?(:never)
+              @stopped_operands ||= stopped
+              type || (:never if @settled && (stopped || fails))
+            end
 
             # Where blocks and methods call one another in a cycle, a transfer recorded with an earlier type goes around
             # it forever. Summaries that come back while no type changes tell that this happens, and from then on they
@@ -403,11 +425,12 @@ module BareRuby
               (names.compact - keywords.map { it.variable.name }).empty? && (required_names - names).empty?
             end
 
-            def invoked_type(members, arguments)
-              accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
+            def invoked_type(members, argument_types)
+              accepted = members.select { accepts_arguments?(it, argument_types.keys.map(&:name)) }
               return :never if accepted.empty?
 
               type = accepted.map { it.return_variable.type }.reduce { |left, right| least_upper_bound(left, right) }
+              type = settled_type(type, argument_types.values)
               if type.nil?
                 waiting = Completion.new(kind: :pending, source: nil, target: nil, type: nil,
                                          table: nil, exception_class: nil, exception_origin: nil, handled: nil)
@@ -1088,7 +1111,8 @@ module BareRuby
                      end
               completion = Completion.new(kind:, source: node, target:, type: type == :never ? :nil : type,
                                           table: @current_types.dup,
-                                          exception_class: nil, exception_origin: nil, handled: @handled.dup)
+                                          exception_class: nil, exception_origin: nil, handled: @handled.dup,
+                                          reached: type != :never)
               route_completion(completion)
               :never
             end
@@ -1375,6 +1399,8 @@ module BareRuby
                 type = least_upper_bound(type, break_type)
               end
               type = (argument_types.values.last unless value_type == :never) if call.attribute_write && !mismatched
+              fails = failures.any? && failures.all? && !undetermined
+              type = settled_type(type, [receiver_type, *argument_types.values], fails:)
               safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
             end
 
@@ -1438,6 +1464,7 @@ module BareRuby
               raise_failures([:TypeError], source: super_node) unless nil_path_rows.all?
               return_types = accepted.map { callee_type(it, block_type, literal_type) }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
+              type = settled_type(type, argument_types.values)
               return type unless break_type && !(callee in { kind: :builtin_def, name: :proc | :lambda })
 
               tables = breaks.map(&:table)
@@ -1477,7 +1504,7 @@ module BareRuby
               return :never if mismatched
               return instance_type unless callee
 
-              type = callee.return_variable.type
+              type = settled_type(callee.return_variable.type, argument_types.values)
               [nil, :never].include?(type) ? type : instance_type
             end
 
@@ -1504,7 +1531,7 @@ module BareRuby
               return unless proc_type?(proc_type)
 
               record_invocation(members, arguments, block_type)
-              invoked_type(members, arguments)
+              invoked_type(members, argument_types)
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one method infers the protected body, the else clause and the rescue clauses and merges the types and the tables of the ways that end
@@ -1669,18 +1696,29 @@ module BareRuby
               outgoing
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- preserve type contributions from unreachable jumps without running cleanup
+            # An unreachable jump keeps its type contribution without running cleanup.
             def route_completion(completion)
               destination = @completions.last
               if destination.nil? && %i[return break next].include?(completion.kind)
-                target = completion.target
-                ancestor = completion.source.each_ancestor.find do |node|
-                  node.equal?(target) || (node.is_a?(AST::BeginNode) && !node.ensure_clause.after.terminal?)
-                end
-                destination = @completions.rfind(&:itself) if ancestor.equal?(target)
+                ensured = inside_ensured_begin?(completion.source, completion.target)
+                destination = @completions.rfind(&:itself) unless ensured
+                completion = unreached(completion)
               end
               destination.push(completion) if destination.is_a?(Array)
               nil
+            end
+
+            def inside_ensured_begin?(node, target)
+              ancestor = node.each_ancestor.find do |candidate|
+                candidate.equal?(target) ||
+                  (candidate.is_a?(AST::BeginNode) && !candidate.ensure_clause.after.terminal?)
+              end
+              !ancestor.equal?(target)
+            end
+
+            def unreached(completion)
+              origins = @transfers.fetch(:origins)
+              completion.with(reached: false).tap { origins[it] = origins.fetch(completion, []) }
             end
 
             def rescue_copy(rescue_node, class_name)
@@ -1942,7 +1980,7 @@ module BareRuby
 
               # A yield has no way to pass a block.
               record_invocation(members, arguments, :nil)
-              invoked_type(members, arguments)
+              invoked_type(members, argument_types)
             end
 
             def yielded_members(method_definition)
@@ -1986,7 +2024,7 @@ module BareRuby
                 filtered
               end
               record_transfers(block, transfers)
-              following.each { widen(block.return_variable, it.type) }
+              jump_types(body_type, following).each { widen(block.return_variable, it) }
               widen(block.return_variable, body_type)
               end_tables = following.map { without_block_variables(it.table, block) }
               end_tables << without_block_variables(@current_types, block) unless body_type == :never
@@ -2336,7 +2374,7 @@ module BareRuby
               end_table = nil
               @methods << method_definition
               @writers << method_definition
-              _, raised = collect_completions do
+              body_type, raised = collect_completions do
                 # Not in the order of the parameters, since a super in a default value passes the keywords whose
                 # default values are literals with their values, as in Ruby.
                 omitted = (literal_keywords | parameters).reject do |candidate|
@@ -2344,20 +2382,15 @@ module BareRuby
                 end
                 with_current_types([scope.variables.after, *(parameters - omitted).map(&:variable)]) do
                   @current_types.merge!(@initialize_entries.fetch(method_definition, {}))
-                  omitted.each do |parameter|
-                    type = infer_statements(parameter.value)
-                    value_type = type == :never ? :nil : type
-                    @current_types[parameter.variable] = value_type
-                    widen(parameter.variable, value_type)
-                  end
-                  body_type = infer_statements(scope.body)
-                  end_table = @current_types unless body_type == :never
-                  widen(method_definition.return_variable, body_type)
+                  type = infer_default_values_and_body(omitted, scope.body)
+                  end_table = @current_types unless type == :never
+                  type
                 end
               end
               @handled = handled
               returns, exceptions = raised.partition { it.kind == :return && it.target.equal?(method_definition) }
-              returns.each { widen(method_definition.return_variable, it.type) }
+              widen(method_definition.return_variable, body_type)
+              jump_types(body_type, returns).each { widen(method_definition.return_variable, it) }
               ends = [end_table, *returns.map(&:table)].compact
               finish_initialize(method_definition, ends) if ends.any? && method_definition.name == :initialize
               @methods.pop
@@ -2365,6 +2398,25 @@ module BareRuby
               raises = exceptions.select { it.kind == :exception }.map { [it.exception_class, it.exception_origin] }
               widen_raised(method_definition, raises)
               record_transfers(method_definition, exceptions.reject { %i[exception pending].include?(it.kind) })
+              nil
+            end
+
+            # Ruby evaluates the default values before the body, so what follows a default value that never completes is
+            # dead code, like the statements that follow a statement that never completes.
+            def infer_default_values_and_body(omitted, body)
+              depth = @completions.size
+              omitted.each { infer_default_value(it) }
+              body_type = infer_statements(body)
+              dead_code_markers = @completions.pop(@completions.size - depth)
+              dead_code_markers.empty? ? body_type : :never
+            end
+
+            def infer_default_value(parameter)
+              type = infer_statements(parameter.value)
+              value_type = type == :never ? :nil : type
+              @current_types[parameter.variable] = value_type
+              widen(parameter.variable, value_type)
+              @completions << nil if type == :never
               nil
             end
 
@@ -2510,6 +2562,12 @@ module BareRuby
               return upper unless [type_name, other].any? { it == :nil || AST::TypeName.nilable?(it) }
 
               AST::TypeName.nilable(upper)
+            end
+
+            # The jumps that are never reached give their types to a method or a block that ends in some other way. One
+            # that nothing reached ends never completes, whatever types those jumps have.
+            def jump_types(body_type, jumps)
+              body_type == :never && jumps.none?(&:reached) ? [] : jumps.map(&:type)
             end
 
             def widen(variable_definition, type_name)
