@@ -915,7 +915,8 @@ module BareRuby
               in AST::CallNode then infer_condition_call(node)
               else
                 type = infer_node(node)
-                variable = node.variable if node.is_a?(AST::LocalVariableReadNode)
+                target = node.is_a?(AST::WriteNode) ? node.target.first : node
+                variable = target.variable if target in AST::LocalVariableReadNode | AST::LocalVariableTargetNode
                 [type, *reachable_sides(type, node), *narrowed_tables(variable, type)]
               end
             end

@@ -350,5 +350,58 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(variable_types[:c]).to eq(:Int32?) }
     end
+
+    context "with an if whose condition assigns a value that may be nil to a variable" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        if (a = (t ? 1 : nil))
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+      it { expect(variable_types[:c]).to eq(:nil) }
+    end
+
+    context "with a while whose condition assigns a value that may be nil to a variable" do
+      let(:program_text) { <<~RUBY }
+        def take(c) = c ? 1 : nil
+        t = true
+        while (a = take(t))
+          b = a
+          t = false
+        end
+        c = a
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+      it { expect(variable_types[:c]).to eq(:nil) }
+    end
+
+    context "with an if whose condition is an && of two assignments of values that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        if (a = (t ? 1 : nil)) && (b = (t ? 2 : nil))
+          c = a
+          d = b
+        end
+      RUBY
+
+      it { expect(variable_types[:c]).to eq(:Int32) }
+      it { expect(variable_types[:d]).to eq(:Int32) }
+    end
+
+    context "with an if whose condition assigns a value that may be nil to a global variable" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        if ($a = (t ? 1 : nil))
+          b = $a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
   end
 end
