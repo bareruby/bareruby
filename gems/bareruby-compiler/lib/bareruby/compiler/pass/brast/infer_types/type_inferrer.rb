@@ -691,8 +691,8 @@ module BareRuby
 
             def nil_in?(type) = %i[nil never].include?(type) || AST::TypeName.nilable?(type)
 
-            # The method or the program around an assignment may assign the variable, and so may every caller of the
-            # method. :all stands for code that may assign any variable.
+            # The method, the block or the program around an assignment may assign the variable, and so may the code
+            # that runs the method or the block.
             def note_write(key)
               writer = @writers.last
               return unless writer
@@ -706,11 +706,10 @@ module BareRuby
             # The callees may have assigned the variables that their bodies and their own callees assign, so the types
             # those variables held are gone, and the code around the call may assign them too.
             def apply_writes(callees)
-              written = callees.compact.flat_map { writes_of(it) }.uniq
-              written.each { note_write(it) }
-              return forget_storage if written.include?(:all)
-
-              written.each { forget(it) }
+              callees.compact.flat_map { writes_of(it) }.uniq.each do |key|
+                note_write(key)
+                forget(key)
+              end
               nil
             end
 
@@ -1476,8 +1475,7 @@ module BareRuby
               members = proc_type?(proc_type) ? proc_members(non_nil_type(proc_type)) : []
               proc_call.callees = callees(members)
               accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
-              note_write(:all)
-              forget_storage
+              apply_writes(members)
               raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: proc_call)
               accepted.each { propagate_transfers(proc_call, it) }
               raise_failures([:ArgumentError], source: proc_call) if accepted.any? && accepted.size < members.size
@@ -1900,8 +1898,7 @@ module BareRuby
               members = yielded_members(method_definition)
               yield_node.callees = callees(members)
               accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
-              note_write(:all)
-              forget_storage
+              apply_writes(members)
               raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: yield_node)
               accepted.each { propagate_transfers(yield_node, it) }
               block_type = @block_types[method_definition]
@@ -1938,7 +1935,7 @@ module BareRuby
               parameters = [*block.positional_parameters, *block.keyword_parameters, *block.block_parameter]
               entry = @current_types
               @current_types = merge_tables([entry, @loop_tables[block]].compact)
-              kept = enter_block(entry, deferred)
+              kept = enter_block(block, entry, deferred)
               parameters.each { @current_types[it.variable] = it.variable.type }
               bind_block_parameters(block, @invocations.fetch(block, []))
               @deferred_blocks << block if deferred
@@ -1965,17 +1962,19 @@ module BareRuby
               break_tables = breaks.map { without_block_variables(it.table, block) }
               @current_types = merge_tables([entry, @loop_tables[block], *break_tables].compact)
               @current_types.merge!(kept)
+              @writers.pop
               nil
             end
 
             # A block that runs later may run before the assignments that follow it and after any of them, so its body
             # starts without the types and the marks of the storage. Making the block runs none of it, so the caller
-            # puts them back after it. A block that runs during the call starts after code that the table does not
-            # follow.
-            def enter_block(entry, deferred)
+            # puts them back after it. A block that runs during the call starts from the table after the writes of the
+            # callee, which include the writes of the block. The block owns the writes of its body, which the methods
+            # that run it take.
+            def enter_block(block, entry, deferred)
+              @writers << block
               kept = deferred ? entry.select { |variable, _| variable.is_a?(Symbol) } : {}
               kept.each_key { @current_types.delete(it) }
-              forget_storage unless deferred
               kept
             end
 

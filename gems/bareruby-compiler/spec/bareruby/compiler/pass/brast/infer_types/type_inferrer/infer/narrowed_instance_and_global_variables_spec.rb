@@ -562,5 +562,91 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(variable_types.slice(:b, :c)).to eq({ b: :Int32, c: :Int32? }) }
     end
+
+    context "with a read of an instance variable after a method yields to a block that assigns nothing" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        @v = 3
+        twice { 1 }
+        b = @v
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with a block that reads an instance variable that the code around it assigned" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        @v = 3
+        b = 5
+        twice { b = @v }
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with a block that reads an instance variable and then assigns nil to it" do
+      let(:program_text) { <<~RUBY }
+        @v = 3
+        b = 5
+        twice do
+          b = @v
+          @v = nil
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+
+    context "with a method that reads an instance variable after it yields to a block that assigns nothing" do
+      let(:program_text) { <<~RUBY }
+        def value
+          return 0 unless @v
+          yield
+          @v
+        end
+        @v = pick(true, 1)
+        b = value { 1 }
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with a method that reads an instance variable after it yields to a block that assigns nil to it" do
+      let(:program_text) { <<~RUBY }
+        def value
+          return 0 unless @v
+          yield
+          @v
+        end
+        @v = pick(true, 1)
+        b = value { @v = nil }
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+
+    context "with a read of an instance variable after a call of a lambda that assigns nothing" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        action = -> { 1 }
+        @v = 3
+        action.call
+        b = @v
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with a read of an instance variable after a call of a lambda that assigns nil to it" do
+      let(:program_text) { <<~RUBY }
+        action = -> { @v = nil }
+        @v = 3
+        action.call
+        b = @v
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
   end
 end
