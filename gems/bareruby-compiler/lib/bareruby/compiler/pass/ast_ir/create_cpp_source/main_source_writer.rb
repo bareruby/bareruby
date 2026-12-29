@@ -6,6 +6,7 @@ require_relative "cpp_types"
 require_relative "element_binding"
 require_relative "ensure_paths"
 require_relative "name_counter"
+require_relative "program_layout"
 
 module BareRuby
   module Compiler
@@ -88,7 +89,6 @@ module BareRuby
               @region_pointers = {}.compare_by_identity
               @name_counter = NameCounter.new
               @storages = {}
-              @strings = {}
               @destinations = {}.compare_by_identity
               @labels = {}.compare_by_identity
               @choices = {}.compare_by_identity
@@ -104,6 +104,8 @@ module BareRuby
               @areas = []
               @ensures = []
               @retries = {}.compare_by_identity
+              collect_descendants
+              @layout = ProgramLayout.new(@nodes, @nodes_by_class, @name_counter, native_headers)
               collect_nodes
             end
 
@@ -112,18 +114,15 @@ module BareRuby
               namespace = namespace_lines
               lines = ["::BareRuby::aot::Object main_object{};", *region_lines(@root.programs), *program_block_lines]
               main = ["int main() {", *CppLines.nested(lines), "}"]
-              "#{[*include_lines, "", *symbol_table_lines, *string_lines, *namespace, "", *main].join("\n")}\n"
+              head = [*include_lines, "", *@layout.symbol_table_lines, *@layout.string_lines]
+              "#{[*head, *namespace, "", *main].join("\n")}\n"
             end
 
             def arrays? = capacities.any?
 
-            # The functions written by hand read the names, and the generated code uses the IDs alone.
-            def symbols? = symbol_names.any? || @native_headers.symbols?
+            def symbols? = @layout.symbols?
 
-            def strings?
-              nodes = [AST::StringNode, AST::InterpolatedStringNode]
-              @nodes.any? { any_kind?(it, nodes) } || @native_headers.strings?
-            end
+            def strings? = @layout.strings?
 
             def procs? = @literals.any?
 
@@ -141,39 +140,6 @@ module BareRuby
             end
 
             private
-
-            def symbol_names
-              @symbol_names ||= begin
-                symbols = @nodes_by_class[AST::SymbolNode]
-                symbols.to_h { [it.id, it.value.name] }.sort.map(&:last)
-              end
-            end
-
-            # The ID of a symbol is the index of its name. ID 0 stands for nil and has no name.
-            def symbol_table_lines
-              return [] unless symbols?
-
-              entries = ["", *symbol_names].map { "{#{string_literal(it)}, #{it.bytesize}}," }
-              ["const ::BareRuby::SymbolName BareRuby::symbol_names[] = {", *CppLines.nested(entries), "};", ""]
-            end
-
-            # These objects have no writer, so a chip can keep them in its read-only memory.
-            def string_lines
-              return [] if @strings.empty?
-
-              definitions = @strings.map do |(_path, _offset, bytes), name|
-                "const ::BareRuby::String #{name}{#{string_literal(bytes)}, #{bytes.bytesize}};"
-              end
-              ["namespace BareRuby::aot {", *definitions, "}", ""]
-            end
-
-            # Each evaluation of one literal gives the same object, also where a method is written once for each type of
-            # its arguments, and another literal with the same content gives another object.
-            def string_address(node)
-              span = node.span
-              name = @strings[[span.path, span.start_offset, node.value]] ||= @name_counter.numbered("string")
-              "&::BareRuby::aot::#{name}"
-            end
 
             # The region of an array has room for the elements of its literal, which a method may write into a region
             # that its callers pass.
@@ -199,7 +165,6 @@ module BareRuby
             end
 
             def collect_nodes
-              collect_descendants
               collect_blocks
               @structs = struct_names
               @failures = chain(@root.failures).reject { it.body_scope.body.before.failure_class }
@@ -2604,7 +2569,7 @@ module BareRuby
               in AST::IntegerNode then node.value.to_s
               in AST::FloatNode then "#{node.value}f"
               in AST::SymbolNode then "#{node.id}u"
-              in AST::StringNode then "const_cast<::BareRuby::String*>(#{string_address(node)})"
+              in AST::StringNode then "const_cast<::BareRuby::String*>(#{@layout.string_address(node)})"
               in AST::TrueNode then "true"
               in AST::FalseNode then "false"
               in AST::NilNode | AST::MethodDefinitionNode then nil
@@ -3410,7 +3375,7 @@ module BareRuby
             end
 
             def text_operand(part)
-              return [[], string_address(part)] if part.is_a?(AST::StringNode)
+              return [[], @layout.string_address(part)] if part.is_a?(AST::StringNode)
               return [body_lines(part.body, nil), nil] unless completes?(part.body)
 
               value = temporary(part, part.type, "value") unless valueless?(part.type)
