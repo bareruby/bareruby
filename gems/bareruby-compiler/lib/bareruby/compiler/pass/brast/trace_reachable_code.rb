@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "trace_reachable_code/member_type_check"
 require_relative "trace_reachable_code/reachable_code"
 
 module BareRuby
@@ -15,6 +16,7 @@ module BareRuby
 
           def run
             ReachableCode.new(@result.root).trace
+            MemberTypeCheck.new(@result.root).check
 
             self
           end
