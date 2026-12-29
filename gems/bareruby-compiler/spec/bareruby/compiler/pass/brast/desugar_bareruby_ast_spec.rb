@@ -66,6 +66,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
       it { is_expected.to eq(expected_dump) }
     end
 
+    context "with assignments of two parenthesized statements and none to an attribute and to an index" do
+      let(:fixture) { "assignments_of_parenthesized_statements_to_attribute_and_index" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
+
     context "with operator assignments to a local, an instance, a global, a class variable and constants" do
       let(:fixture) { "operator_assignments_to_variables_and_constants" }
 
@@ -74,6 +80,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
     context "with operator assignments to an attribute, to an attribute with safe navigation and to an index" do
       let(:fixture) { "operator_assignments_to_attributes_and_index" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
+
+    context "with operator assignments of parenthesized statements to an instance variable and to an attribute" do
+      let(:fixture) { "operator_assignments_of_parenthesized_statements" }
 
       it { is_expected.to eq(expected_dump) }
     end
@@ -92,6 +104,12 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
     context "with logical assignments to an attribute, to an attribute with safe navigation and to an index" do
       let(:fixture) { "logical_assignments_to_attributes_and_index" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
+
+    context "with logical assignments of parenthesized statements to an instance variable and to an attribute" do
+      let(:fixture) { "logical_assignments_of_parenthesized_statements" }
 
       it { is_expected.to eq(expected_dump) }
     end
