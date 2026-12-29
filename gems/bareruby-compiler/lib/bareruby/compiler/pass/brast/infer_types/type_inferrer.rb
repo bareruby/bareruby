@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 require_relative "../../../pass"
+require_relative "failure_placer"
+require_relative "rescue_variable_separator"
+require_relative "unused_copy_remover"
 
 module BareRuby
   module Compiler
@@ -63,7 +66,7 @@ module BareRuby
             def infer
               resolve_native_types
               collect_native_raises
-              separate_rescue_variables
+              RescueVariableSeparator.new(@root).separate
               loop do
                 @changed = false
                 @inferred = {}.compare_by_identity
@@ -76,9 +79,9 @@ module BareRuby
                 finalize_types unless @changed
                 break unless @changed
               end
-              place_failures
-              remove_unused_instances
-              redirect_mismatched_callees
+              FailurePlacer.new(@root, @failures.slice(*@failed_classes), @failing_nodes).place
+              copies = [@instances, @rescue_copies, @ensure_copies]
+              UnusedCopyRemover.new(@root, @inferred, copies, @mismatched_callees).remove
             end
 
             private
@@ -135,223 +138,6 @@ module BareRuby
                   exception_class = AST::TypeName.class_of_singleton(infer_node(constant))
                   @raised[row] << [exception_class, :unknown]
                 end
-              end
-              nil
-            end
-
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method moves the definition of every exception variable into the rescue clauses that receive it
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method moves the definition of every exception variable into the rescue clauses that receive it
-            def separate_rescue_variables
-              nodes = []
-              pending = [@root]
-              until pending.empty?
-                node = pending.pop
-                nodes << node
-                if node.is_a?(AST::RescueNode)
-                  cleanup = node.parent.ensure_clause.after
-                  node.ensure_clauses.insert_before(cleanup.duplicate) unless cleanup.terminal?
-                end
-                node.sub_code_blocks.each_value do |terminal_node|
-                  child = terminal_node.after
-                  until child.terminal?
-                    pending << child
-                    child = child.after
-                  end
-                end
-              end
-              variables = nodes.grep(AST::RescueNode).filter_map(&:variable).uniq
-              variables.each do |variable|
-                references = nodes.select { |node| node.references.any? { it.equal?(variable) } }
-                clauses = {}.compare_by_identity
-                outside = []
-                references.each do |reference|
-                  clause = [reference, *reference.each_ancestor].find do |node|
-                    node.is_a?(AST::RescueNode) && node.variable.equal?(variable)
-                  end
-                  clause ? (clauses[clause] ||= []) << reference : outside << reference
-                end
-                direct = clauses.keys.map(&:parent).uniq
-                next unless outside.all? { |reference| direct.any? { reference.inside?(it.ensure_clause.after) } }
-
-                clauses.each do |clause, clause_references|
-                  definition = AST::VariableDefinitionNode.new(span: variable.span, name: variable.name)
-                  clause.variables.insert_before(definition)
-                  copies = {}.compare_by_identity
-                  copies[variable] = definition
-                  clause_references.each { it.redirect_references(copies) }
-                end
-                variable.delete if outside.empty?
-              end
-              separate_clause_variables(nodes)
-            end
-
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method moves every local variable that each of its rescue clauses uses up into those clauses
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method moves every local variable that each of its rescue clauses uses up into those clauses
-            def separate_clause_variables(nodes)
-              references = {}.compare_by_identity
-              nodes.each do |node|
-                variables = node.deconstruct_keys(nil).values.grep(AST::VariableDefinitionNode)
-                variables.each { (references[it] ||= []) << node }
-              end
-              retry_targets = nodes.grep(AST::RetryNode).map(&:target)
-              cleanup_bodies = nodes.grep(AST::BeginNode).reject do |body|
-                retry_targets.include?(body) ||
-                  body.rescue_clauses.after.terminal? || body.ensure_clause.after.terminal?
-              end
-              nodes.grep(AST::ScopeNode).each do |scope|
-                scope.variables.each do |variable|
-                  refs = references.fetch(variable, [])
-                  fallback, specialized = refs.partition do |reference|
-                    cleanup_bodies.any? { |body| reference.inside?(body.ensure_clause.after) }
-                  end
-                  targets = clause_targets(variable, specialized)
-                  fallback_covered = fallback.all? do |reference|
-                    targets&.keys&.any? { reference.inside?(it.parent.ensure_clause.after) }
-                  end
-                  next unless fallback_covered && targets&.keys&.all? { assigned_before_reads?(variable, it) }
-
-                  targets.each do |clause, clause_references|
-                    definition = AST::VariableDefinitionNode.new(span: variable.span, name: variable.name)
-                    clause.variables.insert_before(definition)
-                    copies = {}.compare_by_identity
-                    copies[variable] = definition
-                    clause_references.each { it.redirect_references(copies) }
-                  end
-                  variable.delete if fallback.empty?
-                end
-              end
-              nil
-            end
-
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method follows every reference up to its scope to find the outermost rescue clause that holds a reference directly
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method follows every reference up to its scope to find the outermost rescue clause that holds a reference directly
-            def clause_targets(variable, references)
-              return if references.empty?
-
-              chains = references.map do |reference|
-                chain = []
-                in_block = false
-                node = reference
-                until node.nil? || node.equal?(variable.parent)
-                  parent = node.parent
-                  in_block ||= parent&.block_literal?
-                  if parent.is_a?(AST::RescueNode) && %i[statements ensure_clauses].include?(node.sub_code_block_name)
-                    chain << [parent, in_block]
-                  end
-                  node = parent
-                end
-                chain unless node.nil?
-              end
-              return if chains.any? { it.nil? || it.empty? }
-
-              direct = chains.to_h { [it.first.first, true] }.compare_by_identity
-              selected = chains.map { |chain| chain.rfind { direct.key?(it.first) } }
-              return if selected.any?(&:last)
-
-              targets = {}.compare_by_identity
-              references.zip(selected).each { |reference, selection| (targets[selection.first] ||= []) << reference }
-              targets
-            end
-
-            def assigned_before_reads?(variable, clause)
-              catch(:read_before_write) do
-                assignment_state(clause.statements, variable, false)
-                true
-              end
-            end
-
-            def assignment_state(terminal, variable, state)
-              terminal.reduce(state) { |current, node| assignment_node_state(node, variable, current) }
-            end
-
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of node that decides whether a variable is assigned before it is read
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of node that decides whether a variable is assigned before it is read
-            def assignment_node_state(node, variable, state)
-              case node
-              in AST::LocalVariableReadNode if node.variable.equal?(variable)
-                throw :read_before_write, false if state == false
-                state
-              in AST::WriteNode[target:] if target.after in { variable: ^variable }
-                assignment_state(node.value, variable, state) == :never ? :never : true
-              in AST::IfNode
-                predicate_state = assignment_state(node.predicate, variable, state)
-                join_assignment_states([assignment_state(node.statements, variable, predicate_state),
-                                        assignment_state(node.subsequent, variable, predicate_state)])
-              in AST::AndNode | AST::OrNode
-                left_state = assignment_state(node.left, variable, state)
-                assignment_state(node.right, variable, left_state)
-                left_state
-              in AST::CaseNode
-                predicate_state = assignment_state(node.predicate, variable, state)
-                states = []
-                node.conditions.each do |when_node|
-                  assignment_state(when_node.conditions, variable, predicate_state)
-                  states << assignment_state(when_node.statements, variable, predicate_state)
-                end
-                join_assignment_states([*states, assignment_state(node.else_clause, variable, predicate_state)])
-              in AST::WhileNode | AST::UntilNode
-                if node.begin_modifier
-                  assignment_state(node.predicate, variable, assignment_state(node.statements, variable, state))
-                  state
-                else
-                  predicate_state = assignment_state(node.predicate, variable, state)
-                  assignment_state(node.statements, variable, predicate_state)
-                  predicate_state
-                end
-              in AST::BeginNode
-                body_state = assignment_state(node.statements, variable, state)
-                states = [node.else_clause ? assignment_state(node.else_clause, variable, body_state) : body_state]
-                node.rescue_clauses.each do |clause|
-                  assignment_state(clause.exceptions, variable, state)
-                  states << assignment_state(clause.statements, variable, state)
-                end
-                joined = join_assignment_states(states)
-                ensure_state = assignment_state(node.ensure_clause, variable, state)
-                [joined, ensure_state].include?(:never) ? :never : joined || ensure_state
-              in AST::BreakNode | AST::NextNode | AST::ReturnNode
-                assignment_state(node.value, variable, state)
-                :never
-              in AST::RaiseExceptionNode
-                assignment_state(node.arguments, variable, state)
-                :never
-              in AST::RetryNode then :never
-              in AST::CallNode if node.safe_navigation
-                receiver_state = assignment_state(node.receiver, variable, state)
-                %i[arguments block nil_argument_paths].each do |name|
-                  assignment_state(node.sub_code_blocks[name], variable, receiver_state)
-                end
-                receiver_state
-              else
-                node.sub_code_blocks.each_value.reduce(state) do |current, terminal|
-                  assignment_state(terminal, variable, current)
-                end
-              end
-            end
-
-            def join_assignment_states(states)
-              ending = states.reject { it == :never }
-              ending.empty? ? :never : ending.all?
-            end
-
-            def remove_unused_instances
-              @instances.each_value do |instances|
-                instances.each_value { it.delete unless @inferred.key?(it) }
-              end
-              @rescue_copies.each_value do |copies|
-                copies.each_value { it.delete unless @inferred.key?(it) }
-              end
-              @ensure_copies.each_value do |copies|
-                copies.each_value { it.delete unless @inferred.key?(it) }
-              end
-              nil
-            end
-
-            def redirect_mismatched_callees
-              @mismatched_callees.each do |node, field|
-                method_definition = node.public_send(field)
-                next if @inferred.key?(method_definition) || !@instances.key?(method_definition)
-
-                node.public_send(:"#{field}=", @instances[method_definition].values.find { @inferred.key?(it) })
               end
               nil
             end
@@ -1675,36 +1461,6 @@ module BareRuby
                 @mismatched_callees << [failure, :callee] if mismatched
               end
               nil
-            end
-
-            def place_failures
-              definitions = @failures.slice(*@failed_classes).transform_values { failure_definition(it) }
-              definitions.each_value { @root.failures.insert_before(it) }
-              @failing_nodes.each do |node, class_names|
-                definitions.values_at(*class_names).compact.each do |callee|
-                  node.failures.insert_before(AST::FailureNode.new(span: node.span, callee:))
-                end
-              end
-              nil
-            end
-
-            # An expression that raises an exception such as NameError without a raise calls this definition. Its only
-            # statement raises the exception.
-            # rubocop:disable-next Metrics/MethodLength -- one method builds the whole definition
-            def failure_definition(raise_node)
-              scope = AST::ScopeNode.new(span: nil)
-              self_variable = AST::VariableDefinitionNode.new(span: nil, name: :self)
-              self_variable.type = :Object
-              scope.variables.insert_before(self_variable)
-              return_variable = AST::VariableDefinitionNode.new(span: nil, name: nil)
-              return_variable.type = :never
-              scope.variables.insert_before(return_variable)
-              scope.body.insert_before(raise_node)
-              name = raise_node.exception_class
-              attributes = { span: nil, name:, kind: :failure, function: nil, namespace: nil, forwarding: false }
-              definition = AST::MethodDefinitionNode.new(**attributes, return_variable:)
-              definition.body.insert_before(scope)
-              definition
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- an exception cannot be routed until panic and re-raise are distinguished
