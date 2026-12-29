@@ -63,7 +63,7 @@ int32_t skipped_7(::BareRuby::aot::Object* self_29) {
   ::BareRuby::aot::Node_1 region_33{};
   int32_t arg_34{};
   ::BareRuby::aot::Node_1* arg_35{};
-  ::BareRuby::moving::Frame frame_37{{&region_32, &region_33}, {&region_36}};
+  ::BareRuby::moving::Frame frame_37{&region_32, &region_33, &region_36};
   head_30 = nullptr;
   i_31 = 0;
   while (::BareRuby::Integer::less(i_31, 5)) {
@@ -97,7 +97,7 @@ int32_t broken_8(::BareRuby::aot::Object* self_38) {
   ::BareRuby::aot::Node_1* arg_45{};
   int32_t arg_47{};
   int32_t arg_48{};
-  ::BareRuby::moving::Frame frame_49{{&region_42, &region_43}, {&region_46}};
+  ::BareRuby::moving::Frame frame_49{&region_42, &region_43, &region_46};
   head_39 = nullptr;
   i_40 = 0;
   while (true) {
@@ -133,7 +133,7 @@ int32_t broken_8(::BareRuby::aot::Object* self_38) {
   int32_t arg_59{};
   int32_t arg_60{};
   ::BareRuby::aot::Node_1* value_61{};
-  ::BareRuby::moving::Frame frame_63{{&region_56}, {&region_62}};
+  ::BareRuby::moving::Frame frame_63{&region_56, &region_62};
   head_53 = nullptr;
   i_54 = 0;
   while (::BareRuby::Integer::less(i_54, 5)) {
@@ -161,7 +161,7 @@ int32_t tested_10(::BareRuby::aot::Object* self_64) {
   ::BareRuby::aot::Node_1* arg_68{};
   ::BareRuby::aot::Node_1 region_69{};
   ::BareRuby::aot::Node_1 region_70{};
-  ::BareRuby::moving::Frame frame_72{{&region_69, &region_70}, {&region_71}};
+  ::BareRuby::moving::Frame frame_72{&region_69, &region_70, &region_71};
   head_65 = nullptr;
   i_66 = 0;
   while (true) {
@@ -200,7 +200,7 @@ int32_t nested_11(::BareRuby::aot::Object* self_73) {
   ::BareRuby::aot::Node_1* arg_86{};
   int32_t arg_88{};
   ::BareRuby::aot::Node_1* arg_89{};
-  ::BareRuby::moving::Frame frame_91{{&region_78, &region_79, &region_80}, {&region_87, &region_90}};
+  ::BareRuby::moving::Frame frame_91{&region_78, &region_79, &region_80, &region_87, &region_90};
   rows_74 = nullptr;
   i_75 = 0;
   while (::BareRuby::Integer::less(i_75, 3)) {

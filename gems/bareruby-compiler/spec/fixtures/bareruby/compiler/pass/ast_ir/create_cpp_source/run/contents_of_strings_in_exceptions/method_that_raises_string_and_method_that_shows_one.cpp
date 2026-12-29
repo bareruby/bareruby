@@ -42,7 +42,6 @@ void show_name_5(::BareRuby::aot::Object*, int32_t);
   int32_t value_16{};
   ::BareRuby::String* text_17{};
   std::array<const ::BareRuby::String*, 2> parts_18{};
-  ::BareRuby::moving::Frame frame_20{{}, {}};
   value_16 = n_13;
   text_17 = ::BareRuby::Integer::digit(value_16);
   parts_18 = {&::BareRuby::aot::string_15, text_17};
@@ -52,31 +51,31 @@ void show_name_5(::BareRuby::aot::Object*, int32_t);
   ::BareRuby::moving::leave({contents_19}, value_14, region_12);
   return value_14;
 }
-void show_name_5(::BareRuby::aot::Object* self_21, int32_t n_22) {
-  ::BareRuby::moving::Room contents_26{};
-  ::BareRuby::String* arg_24{};
-  ::BareRuby::String* received_25{};
-  ::BareRuby::String region_23{};
-  received_25 = ::BareRuby::aot::name_4(self_21, &region_23, n_22);
-  if (contents_26.small()) contents_26.start = __builtin_alloca(contents_26.grow());
-  ::BareRuby::moving::receive(contents_26, received_25);
-  arg_24 = received_25;
-  ::BareRuby::Object::show(arg_24);
+void show_name_5(::BareRuby::aot::Object* self_20, int32_t n_21) {
+  ::BareRuby::moving::Room contents_25{};
+  ::BareRuby::String* arg_23{};
+  ::BareRuby::String* received_24{};
+  ::BareRuby::String region_22{};
+  received_24 = ::BareRuby::aot::name_4(self_20, &region_22, n_21);
+  if (contents_25.small()) contents_25.start = __builtin_alloca(contents_25.grow());
+  ::BareRuby::moving::receive(contents_25, received_24);
+  arg_23 = received_24;
+  ::BareRuby::Object::show(arg_23);
 }
-[[noreturn]] void raise_name_6(::BareRuby::aot::Object* self_27, int32_t n_28) {
-  ::BareRuby::moving::Room contents_33{};
-  ::BareRuby::String* arg_31{};
-  ::BareRuby::String* received_32{};
-  const std::size_t top_34 = ::BareRuby::exception_top;
-  ::BareRuby::aot::ReadError_1* region_29 = ::BareRuby::allocate_exception<::BareRuby::aot::ReadError_1>();
-  ::BareRuby::String* region_30 = ::BareRuby::allocate_exception<::BareRuby::String>();
-  received_32 = ::BareRuby::aot::name_4(self_27, region_30, n_28);
-  if (contents_33.small(::BareRuby::moving::received_size(top_34, false))) contents_33.start = __builtin_alloca(contents_33.grow());
-  ::BareRuby::moving::receive_all(contents_33, top_34, false, received_32);
-  arg_31 = received_32;
+[[noreturn]] void raise_name_6(::BareRuby::aot::Object* self_26, int32_t n_27) {
+  ::BareRuby::moving::Room contents_32{};
+  ::BareRuby::String* arg_30{};
+  ::BareRuby::String* received_31{};
+  const std::size_t top_33 = ::BareRuby::exception_top;
+  ::BareRuby::aot::ReadError_1* region_28 = ::BareRuby::allocate_exception<::BareRuby::aot::ReadError_1>();
+  ::BareRuby::String* region_29 = ::BareRuby::allocate_exception<::BareRuby::String>();
+  received_31 = ::BareRuby::aot::name_4(self_26, region_29, n_27);
+  if (contents_32.small(::BareRuby::moving::received_size(top_33, false))) contents_32.start = __builtin_alloca(contents_32.grow());
+  ::BareRuby::moving::receive_all(contents_32, top_33, false, received_31);
+  arg_30 = received_31;
   if (::BareRuby::handled != nullptr) std::terminate();
-  ::BareRuby::aot::initialize_3(region_29, arg_31);
-  throw region_29;
+  ::BareRuby::aot::initialize_3(region_28, arg_30);
+  throw region_28;
 }
 }
 namespace BareRuby::moving {
@@ -88,16 +87,16 @@ int main() {
   ::BareRuby::aot::Object main_object{};
   try {
     {
-      ::BareRuby::aot::Object* self_35{&main_object};
+      ::BareRuby::aot::Object* self_34{&main_object};
       {
-        const std::size_t top_38 = ::BareRuby::exception_top;
+        const std::size_t top_37 = ::BareRuby::exception_top;
         try {
-          ::BareRuby::aot::show_name_5(self_35, 4);
-          ::BareRuby::aot::raise_name_6(self_35, 5);
-        } catch (::BareRuby::aot::ReadError_1* e_36) {
-          ::BareRuby::Handling handling_37{e_36};
-          ::BareRuby::Object::show(::BareRuby::aot::text_2(e_36));
-          ::BareRuby::exception_top = top_38;
+          ::BareRuby::aot::show_name_5(self_34, 4);
+          ::BareRuby::aot::raise_name_6(self_34, 5);
+        } catch (::BareRuby::aot::ReadError_1* e_35) {
+          ::BareRuby::Handling handling_36{e_35};
+          ::BareRuby::Object::show(::BareRuby::aot::text_2(e_35));
+          ::BareRuby::exception_top = top_37;
         }
       }
     }

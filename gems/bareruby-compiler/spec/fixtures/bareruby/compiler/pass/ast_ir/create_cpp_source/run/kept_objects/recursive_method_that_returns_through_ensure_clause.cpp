@@ -45,7 +45,7 @@ int32_t value_3(::BareRuby::aot::Node_1* self_12) {
   int32_t arg_23{};
   ::BareRuby::aot::Node_1* arg_24{};
   ::BareRuby::aot::Node_1* received_25{};
-  ::BareRuby::moving::Frame frame_28{{&region_19}, {&region_26}};
+  ::BareRuby::moving::Frame frame_28{&region_19, &region_26};
   {
     {
       if (::BareRuby::Integer::less(count_18, 1)) {

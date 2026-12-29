@@ -102,7 +102,7 @@ void initialize_4(::BareRuby::aot::Holder_2* self_15) {
   std::array<const ::BareRuby::String*, 2> parts_45{};
   ::BareRuby::aot::Node_3* arg_46{};
   ::BareRuby::aot::Node_3* received_47{};
-  ::BareRuby::moving::Frame frame_48{{&region_36}, {&region_39}};
+  ::BareRuby::moving::Frame frame_48{&region_36, &region_39};
   ::BareRuby::String region_37{};
   if (::BareRuby::Integer::same(n_34, 0)) {
     value_38 = nullptr;
@@ -130,7 +130,7 @@ void initialize_4(::BareRuby::aot::Holder_2* self_15) {
   int32_t value_56{};
   ::BareRuby::String* text_57{};
   std::array<const ::BareRuby::String*, 2> parts_58{};
-  ::BareRuby::moving::Frame frame_61{{}, {}};
+  ::BareRuby::moving::Frame frame_61{};
   try {
     arg_53 = holder_51;
     value_56 = n_52;

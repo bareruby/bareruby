@@ -264,22 +264,47 @@ module BareRuby
             holders: <<~CPP,
               void drop_holders();
               void detach_holders();
-              struct Frame;
-              inline const Frame* frame = nullptr;
-              struct Frame {
-                std::initializer_list<Region> regions{};
-                std::initializer_list<const Room*> rooms{};
-                std::size_t top = exception_top;
-                const Frame* outer = std::exchange(frame, this);
-                bool owns(const void* object) const {
-                  for (const Room* room : rooms)
-                    if (Region{*room}.contains(object)) return true;
-                  return used(regions, {object}) || raised_after(top).contains(object);
-                }
-                ~Frame() {
-                  frame = outer;
+              // The function that runs now owns the objects in its regions, in its rooms, and in the area of the exceptions
+              // above the top where it started. They end with the function, so the list leaves them out.
+              struct Owner {
+                bool (*owns)(const Owner& owner, const void* object) noexcept;
+              };
+              inline const Owner* owner = nullptr;
+              inline constexpr Owner owner_of_nothing{[](const Owner&, const void*) noexcept { return false; }};
+              struct FrameLink {
+                const Owner* outer;
+                explicit FrameLink(const Owner* running) : outer{std::exchange(owner, running)} {}
+                ~FrameLink() {
+                  owner = outer;
                   drop_holders();
                 }
+              };
+              template <typename T>
+              bool holds(const T* region, const void* object) {
+                return Region{region}.contains(object);
+              }
+              inline bool holds(const Room* room, const void* object) { return Region{*room}.contains(object); }
+              inline bool holds(std::size_t top, const void* object) { return raised_after(top).contains(object); }
+              template <typename... Parts>
+              struct FrameParts {
+                bool contains(const void*) const { return false; }
+              };
+              template <typename Part, typename... Parts>
+              struct FrameParts<Part, Parts...> : FrameParts<Parts...> {
+                Part part;
+                explicit FrameParts(Part first, Parts... rest) : FrameParts<Parts...>{rest...}, part{first} {}
+                bool contains(const void* object) const { return holds(part, object) || FrameParts<Parts...>::contains(object); }
+              };
+              template <typename... Parts>
+              struct Frame : Owner, FrameLink, FrameParts<Parts...> {
+                explicit Frame(Parts... parts) : Owner{owns_part}, FrameLink{this}, FrameParts<Parts...>{parts...} {}
+                static bool owns_part(const Owner& owner, const void* object) noexcept {
+                  return static_cast<const Frame&>(owner).contains(object);
+                }
+              };
+              template <>
+              struct Frame<> : FrameLink {
+                Frame() : FrameLink{&owner_of_nothing} {}
               };
               inline Record last_holder{};
               template <typename T>
@@ -287,7 +312,7 @@ module BareRuby
               template <typename T>
               T* hold(T* object) {
                 Record*& record = static_cast<Movable&>(*object).record;
-                if (frame == nullptr || record != nullptr || frame->owns(object)) return object;
+                if (owner == nullptr || record != nullptr || owner->owns(*owner, object)) return object;
                 record = first_holder<T> != nullptr ? reinterpret_cast<Record*>(first_holder<T>) : &last_holder;
                 return first_holder<T> = object;
               }

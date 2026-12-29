@@ -68,7 +68,7 @@ void add_9(::BareRuby::aot::Tag_1* self_27, int32_t count_28) {
   ::BareRuby::aot::Link_2 region_29{};
   int32_t arg_31{};
   ::BareRuby::aot::Link_2* arg_32{};
-  ::BareRuby::moving::Frame frame_33{{&region_29}, {&region_30}};
+  ::BareRuby::moving::Frame frame_33{&region_29, &region_30};
   if (::BareRuby::Integer::same(count_28, 0)) {
     ::BareRuby::moving::leave({&region_29, region_30}, &::BareRuby::aot::storages_12);
     return;
@@ -83,7 +83,7 @@ void add_9(::BareRuby::aot::Tag_1* self_27, int32_t count_28) {
 ::BareRuby::String* to_s_10(::BareRuby::aot::Tag_1* self_34) {
   ::BareRuby::moving::Room region_36{};
   ::BareRuby::String* value_35{};
-  ::BareRuby::moving::Frame frame_38{{}, {&region_36}};
+  ::BareRuby::moving::Frame frame_38{&region_36};
   ::BareRuby::aot::add_9(self_34, self_34->count);
   if (region_36.small()) region_36.start = __builtin_alloca(region_36.grow());
   ::BareRuby::moving::receive(region_36);
