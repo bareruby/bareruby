@@ -1,0 +1,191 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: f, type: Foo}}
+    - node: {kind: variable_definition, id: 2, fields: {name: r, type: Int32}}
+    - node: {kind: variable_definition, id: 3, fields: {name: s, type: Int32}}
+    - node: {kind: variable_definition, id: 4, fields: {name: u, type: 'Float?'}}
+    body:
+    - node: {kind: class, line: 1, fields: {ancestors: [BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: BasicObject, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:BasicObject>"}}
+        body:
+        - node: {kind: method_definition, line: 2, fields: {name: initialize, kind: def, forwarding: false, return_variable: {ref: 5}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 5}
+    - node: {kind: class, line: 4, fields: {type: nil, ancestors: [Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 4, fields: {name: Object, qualified: false}}
+      body:
+      - node: {kind: scope, line: 4}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Object>"}}
+    - node: {kind: class, line: 6, fields: {ancestors: [Class, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 6, fields: {name: Class, qualified: false}}
+      body:
+      - node: {kind: scope, line: 6}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Class>"}}
+        body:
+        - node: {kind: method_definition, id: 6, line: 7, fields: {name: new, kind: def, forwarding: true, return_variable: {ref: 7}}}
+          block_parameter:
+          - node: {kind: parameter, fields: {variable: {ref: 8}}}
+          body:
+          - node: {kind: scope, line: 7}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Foo>"}}
+            - node: {kind: variable_definition, id: 7, fields: {type: Foo}}
+            - node: {kind: variable_definition, id: 8, fields: {type: nil}}
+            body:
+            - node: {kind: new_instance, line: 8, fields: {forwarding: true, callee: {ref: 13}}}
+              block:
+              - node: {kind: block_argument, line: 8}
+                expression:
+                - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 8}, type: nil}}
+    - node: {kind: module, line: 11}
+      constant_path:
+      - node: {kind: constant_read, line: 11, fields: {name: M, qualified: false}}
+      body:
+      - node: {kind: scope, line: 11}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:M>"}}
+        body:
+        - node: {kind: method_definition, id: 9, line: 12, fields: {name: setv, kind: def, forwarding: false, return_variable: {ref: 10}}}
+          body:
+          - node: {kind: scope, line: 12}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Foo}}
+            - node: {kind: variable_definition, id: 10, fields: {type: Float}}
+            body:
+            - node: {kind: write, line: 12}
+              target:
+              - node: {kind: instance_variable_target, line: 12, fields: {name: "@v", type: 'Float?'}}
+              value:
+              - node: {kind: float, line: 12, fields: {value: {string: '1.5'}}}
+        - node: {kind: method_definition, id: 11, line: 13, fields: {name: getv, kind: def, forwarding: false, return_variable: {ref: 12}}}
+          body:
+          - node: {kind: scope, line: 13}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Foo}}
+            - node: {kind: variable_definition, id: 12, fields: {type: 'Float?'}}
+            body:
+            - node: {kind: instance_variable_read, line: 13, fields: {name: "@v", type: 'Float?'}}
+    - node: {kind: class, line: 15, fields: {ancestors: [Foo, M, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 15, fields: {name: Foo, qualified: false}}
+      body:
+      - node: {kind: scope, line: 15}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Foo>"}}
+        body:
+        - node: {kind: nil, line: 16}
+        - node: {kind: method_definition, id: 13, line: 17, fields: {name: initialize, kind: def, forwarding: false, return_variable: {ref: 14}}}
+          body:
+          - node: {kind: scope, line: 17}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Foo}}
+            - node: {kind: variable_definition, id: 14, fields: {type: Int32}}
+            body:
+            - node: {kind: write, line: 18}
+              target:
+              - node: {kind: instance_variable_target, line: 18, fields: {name: "@c", type: 'Int32?'}}
+              value:
+              - node: {kind: integer, line: 18, fields: {value: 0}}
+        - node: {kind: method_definition, id: 15, line: 20, fields: {name: inc, kind: def, forwarding: false, return_variable: {ref: 16}}}
+          body:
+          - node: {kind: scope, line: 20}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Foo}}
+            - node: {kind: variable_definition, id: 16, fields: {type: Int32}}
+            body:
+            - node: {kind: write, line: 20}
+              target:
+              - node: {kind: instance_variable_target, line: 20, fields: {name: "@c", type: 'Int32?'}}
+              value:
+              - node: {kind: call, line: 20, fields: {name: "+", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 19}, nil_failure_class: NoMethodError, type: Int32}}
+                receiver:
+                - node: {kind: instance_variable_read, line: 20, fields: {name: "@c", type: 'Int32?'}}
+                arguments:
+                - node: {kind: argument, line: 20, fields: {parameter: {ref: 20}}}
+                  value:
+                  - node: {kind: integer, line: 20, fields: {value: 1}}
+        - node: {kind: method_definition, id: 17, line: 21, fields: {name: fill, kind: def, forwarding: false, return_variable: {ref: 18}}}
+          body:
+          - node: {kind: scope, line: 21}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Foo}}
+            - node: {kind: variable_definition, id: 18, fields: {type: Int32}}
+            body:
+            - node: {kind: or, line: 21, fields: {type: Int32}}
+              left:
+              - node: {kind: instance_variable_read, line: 21, fields: {name: "@d", type: 'Int32?'}}
+              right:
+              - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+              - node: {kind: write, line: 21}
+                target:
+                - node: {kind: instance_variable_target, line: 21, fields: {name: "@d", type: 'Int32?'}}
+                value:
+                - node: {kind: integer, line: 21, fields: {value: 2}}
+    - node: {kind: class, line: 23, fields: {ancestors: [Integer, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 23, fields: {name: Integer, qualified: false}}
+      body:
+      - node: {kind: scope, line: 23}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Integer>"}}
+        body:
+        - node: {kind: method_definition, id: 19, line: 24, fields: {name: "+", kind: def, forwarding: false, return_variable: {ref: 21}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 24, fields: {variable: {ref: 20}}}
+          body:
+          - node: {kind: scope, line: 24}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Int32}}
+            - node: {kind: variable_definition, id: 20, fields: {name: o, type: Int32}}
+            - node: {kind: variable_definition, id: 21, fields: {type: Int32}}
+            body:
+            - node: {kind: local_variable_read, line: 24, fields: {variable: {ref: 20}, type: Int32}}
+    - node: {kind: write, line: 26}
+      target:
+      - node: {kind: local_variable_target, line: 26, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: call, line: 26, fields: {name: new, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 6}, type: Foo}}
+        receiver:
+        - node: {kind: constant_read, line: 26, fields: {name: Foo, qualified: false, type: "#<Class:Foo>", owners: [Object]}}
+    - node: {kind: write, line: 27}
+      target:
+      - node: {kind: local_variable_target, line: 27, fields: {variable: {ref: 2}}}
+      value:
+      - node: {kind: call, line: 27, fields: {name: inc, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 15}, type: Int32}}
+        receiver:
+        - node: {kind: local_variable_read, line: 27, fields: {variable: {ref: 1}, type: Foo}}
+    - node: {kind: write, line: 28}
+      target:
+      - node: {kind: local_variable_target, line: 28, fields: {variable: {ref: 3}}}
+      value:
+      - node: {kind: call, line: 28, fields: {name: fill, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 17}, type: Int32}}
+        receiver:
+        - node: {kind: local_variable_read, line: 28, fields: {variable: {ref: 1}, type: Foo}}
+    - node: {kind: call, line: 29, fields: {name: setv, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 9}, type: Float}}
+      receiver:
+      - node: {kind: local_variable_read, line: 29, fields: {variable: {ref: 1}, type: Foo}}
+    - node: {kind: write, line: 30}
+      target:
+      - node: {kind: local_variable_target, line: 30, fields: {variable: {ref: 4}}}
+      value:
+      - node: {kind: call, line: 30, fields: {name: getv, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 11}, type: 'Float?'}}
+        receiver:
+        - node: {kind: local_variable_read, line: 30, fields: {variable: {ref: 1}, type: Foo}}
