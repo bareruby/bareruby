@@ -95,6 +95,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
     end
   end
 
+  describe "Hash#fetch with a node" do
+    subject(:fetched) { {}.compare_by_identity.fetch(node) }
+
+    context "without the node in the Hash" do
+      let(:node) { ast::IfNode.new(span:) }
+
+      before { terminal_node.insert_before(node) }
+
+      it { expect { fetched }.to raise_error(KeyError, /#<BareRubyAST::IfNode line 1>/) }
+    end
+  end
+
   describe "#each_descendant" do
     subject(:returned) { parent.each_descendant(&block) }
 
