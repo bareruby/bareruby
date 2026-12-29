@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "../../instance_variable_owners"
 require_relative "cpp_lines"
 require_relative "cpp_types"
 require_relative "node_queries"
@@ -241,6 +242,7 @@ module BareRuby
             private
 
             def collect_tables(root)
+              @instance_variable_owners = InstanceVariableOwners.new(root, @native_headers)
               @environments = program_environments(root)
               @block_parameters = method_block_parameters
               @assigned_blocks = assigned_blocks
@@ -410,39 +412,9 @@ module BareRuby
               types.map { |name, type| declaration(name, type) }
             end
 
-            def instance_variables
-              nodes = stored_variables
-              places = nodes.select { in_method?(it) }.to_h { [[lexical_class(it), it.name], true] }
-              nodes.group_by { member_owner(enclosing_self(it).type, it.name, places) }.each_value { check_types(it) }
-            end
-
-            # A variable whose type holds no C++ value has no data member.
-            def stored_variables = member_nodes.reject { valueless?(it.type) }
+            def instance_variables = @instance_variables ||= @instance_variable_owners.groups
 
             def member_nodes = @nodes.select { any_kind?(it, INSTANCE_VARIABLES) && it.type }
-
-            # The statements of the top level run on one object only, so the subclasses do not have their variables.
-            def in_method?(node)
-              enclosing_self(node).parent.parent.is_a?(AST::MethodDefinitionNode)
-            end
-
-            # A function that takes an instance of an ancestor reads the variables that the methods of the ancestor use.
-            def member_owner(type, name, places)
-              @native_headers.exposed_ancestors(type).find do |ancestor|
-                @native_headers.ancestors(ancestor).any? { places.key?([it, name]) }
-              end || type
-            end
-
-            # One struct has one type for each data member, whatever subclass the instance is of.
-            def check_types(nodes)
-              nodes.grep(AST::InstanceVariableTargetNode).group_by(&:name).each do |name, same|
-                types = same.map(&:type).uniq
-                next if types.one?
-
-                span = same.find { it.type != types.first }.span
-                raise Compiler::Error, "#{span.path}:#{span.start_line}: #{name} has the types #{types.join(", ")}"
-              end
-            end
 
             # A constant that names a class always has a value, since its class exists from the start of the program.
             # It has no storage until name_storage finds an assignment that may give it nil.
