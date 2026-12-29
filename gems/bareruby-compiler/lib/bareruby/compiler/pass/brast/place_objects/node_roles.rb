@@ -43,6 +43,9 @@ module BareRuby
               call.is_a?(AST::NewInstanceNode) || call.is_a?(AST::RaiseExceptionNode)
             end
 
+            # The case whose value the node stands for.
+            def subject_case(subject) = subject.each_ancestor.find { it.is_a?(AST::CaseNode) }
+
             def block_variables(method)
               parameter = method.block_parameter.after
               parameter.terminal? ? [] : [parameter.variable]

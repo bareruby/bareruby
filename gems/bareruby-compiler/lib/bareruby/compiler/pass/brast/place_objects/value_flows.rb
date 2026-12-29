@@ -572,6 +572,7 @@ module BareRuby
                 [[], [], [], []]
               in [AST::NextNode | AST::ReturnNode | AST::BreakNode, _] if owner.target&.block_literal?
                 literal_destinations(owner)
+              in [AST::CaseNode, :predicate] then [[owner], @sites.subjects_of(owner), [], []]
               in [_, :predicate | :conditions | :parts] then [[owner], [], [], []]
               in [AST::EmbeddedStatementsNode, _] then [[owner.parent], *pass(owner, nil)]
               in [AST::WhenNode, :statements] | [AST::RescueNode, _]

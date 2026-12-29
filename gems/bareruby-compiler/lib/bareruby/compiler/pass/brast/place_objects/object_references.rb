@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../pass"
+require_relative "node_roles"
 
 module BareRuby
   module Compiler
@@ -110,6 +111,7 @@ module BareRuby
               case node
               when AST::LocalVariableReadNode then objects_of(node.variable)
               when AST::CallNode, AST::SuperNode then call_value(node)
+              when AST::CaseSubjectNode then last_value(NodeRoles.subject_case(node).predicate)
               when AST::NewInstanceNode then @created.fetch(enclosing_method(node), [])
               when AST::ArrayNode, AST::RangeNode, AST::InterpolatedStringNode
                 [node]

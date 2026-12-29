@@ -20,6 +20,7 @@ module BareRuby
               @running_raises = running_raises
               @order = {}.compare_by_identity
               @reads = {}.compare_by_identity
+              @subjects = {}.compare_by_identity
               @sources = []
               @calls = []
               @clauses = {}.compare_by_identity
@@ -43,6 +44,9 @@ module BareRuby
             end
 
             def reads_of(variable) = @reads.fetch(variable, [])
+
+            # The arguments of === that take the value of the case.
+            def subjects_of(case_node) = @subjects.fetch(case_node, [])
 
             def clauses_of(variable) = @clauses.fetch(variable, [])
 
@@ -72,6 +76,7 @@ module BareRuby
               when AST::VariableDefinitionNode
                 (@variables[NodeRoles.enclosing_method(node)] ||= []) << node
               when AST::LocalVariableReadNode then (@reads[node.variable] ||= []) << node
+              when AST::CaseSubjectNode then (@subjects[NodeRoles.subject_case(node)] ||= []) << node
               when AST::InstanceVariableReadNode
                 (@reads[node.enclosing_self_variable] ||= []) << node if ObjectReferences.reference?(node.type)
               when AST::PrimitiveCallNode
