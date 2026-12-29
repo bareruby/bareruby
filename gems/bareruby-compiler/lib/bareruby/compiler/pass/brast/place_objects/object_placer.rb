@@ -406,8 +406,6 @@ module BareRuby
             # What kept the created object before a method gave it.
             def keeping_container(keeper, created) = container(keeper, @references.referred_objects(created))
 
-            def escapes_size = @escapes.each_value.sum(&:size) + @escaped_stores.each_value.sum { objects_size(it) }
-
             # Not a sum of each_value, which makes an Enumerator for every value that the searches write.
             def objects_size(stores)
               size = stores.size
@@ -1294,26 +1292,21 @@ module BareRuby
             def take_created_region(region, stored)
               method = @takers.fetch(region)
               take_region(method, region)
-              add_objects(@kept[region], stored)
-              @kept[region][method] = []
+              add_kept_objects(@kept[region], stored)
+              add_kept_objects(@kept[region], { method => [] })
             end
 
             # A region that a method takes adds a region to every call of the method, and the caller can take that one
             # from its own caller. The search repeats until no method takes or moves more.
             def find_passed_regions
               loop do
-                size = regions_size
+                additions = @additions
                 @calls.each do |call|
                   each_region(call) { |parameter| keep_region(call, parameter) }
                   keep_received_region(call)
                 end
-                break if regions_size == size
+                break if @additions == additions
               end
-            end
-
-            def regions_size
-              @taken.each_value.sum { |parameters| parameters.sum { objects_size(@kept.fetch(it)) + 1 } } +
-                @moved.each_value.sum { objects_size(it) + 1 } + escapes_size
             end
 
             def each_region(call, &)
@@ -1402,11 +1395,16 @@ module BareRuby
               reached.key?(result(method)) && (!method.block_literal? || @used.key?(result(method)))
             end
 
-            def moved_keepers(method) = @moved[method] ||= {}.compare_by_identity
+            def moved_keepers(method)
+              @moved.fetch(method) do
+                @additions += 1
+                @moved[method] = {}.compare_by_identity
+              end
+            end
 
             def keep(keepers, method, reached, stored, raised)
-              [kept_outside(method, reached, stored), raised].each { add_objects(keepers, it) }
-              keepers[method] = [] if returned?(method, reached)
+              [kept_outside(method, reached, stored), raised].each { add_kept_objects(keepers, it) }
+              add_kept_objects(keepers, { method => [] }) if returned?(method, reached)
             end
 
             def receives?(call) = methods_called(call).any? { @moved.key?(it) }
@@ -1497,6 +1495,7 @@ module BareRuby
 
               taken << region
               @kept[region] = {}.compare_by_identity
+              @additions += 1
             end
 
             # Every call of new puts its own object in the region it takes for it, so what initialize creates needs
