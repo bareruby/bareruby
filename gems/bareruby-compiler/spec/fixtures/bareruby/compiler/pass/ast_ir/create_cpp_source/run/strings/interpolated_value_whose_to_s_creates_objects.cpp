@@ -4,11 +4,10 @@
 #include "main.native.hpp"
 
 namespace BareRuby::aot {
-const ::BareRuby::String string_21{"", 0};
-const ::BareRuby::String string_25{"(", 1};
-const ::BareRuby::String string_27{"a", 1};
-const ::BareRuby::String string_32{"b", 1};
-const ::BareRuby::String string_36{")", 1};
+const ::BareRuby::String string_23{"(", 1};
+const ::BareRuby::String string_25{"a", 1};
+const ::BareRuby::String string_30{"b", 1};
+const ::BareRuby::String string_34{")", 1};
 }
 
 namespace BareRuby::aot {
@@ -47,39 +46,34 @@ struct Unit_2 {
   return (self_16->name = name_17);
 }
 ::BareRuby::String* to_s_8(::BareRuby::aot::Pin_1* self_18, ::BareRuby::aot::Unit_2* region_19) {
-  ::BareRuby::String* left_20{};
-  if ((left_20 = ::BareRuby::aot::text_6(::BareRuby::aot::new_4(region_19, self_18->name))) != nullptr) {
-    return left_20;
-  } else {
-    return const_cast<::BareRuby::String*>(&::BareRuby::aot::string_21);
-  }
+  return ::BareRuby::aot::text_6(::BareRuby::aot::new_4(region_19, self_18->name));
 }
 }
 
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::aot::Object* self_22{&main_object};
-    ::BareRuby::String* arg_24{};
-    ::BareRuby::aot::Pin_1* value_26{};
-    ::BareRuby::aot::Pin_1 region_28{};
-    ::BareRuby::String* text_29{};
-    ::BareRuby::aot::Unit_2 region_30{};
-    ::BareRuby::aot::Pin_1* value_31{};
-    ::BareRuby::aot::Pin_1 region_33{};
-    ::BareRuby::String* text_34{};
-    ::BareRuby::aot::Unit_2 region_35{};
-    std::array<const ::BareRuby::String*, 4> parts_37{};
-    void* bytes_38{};
-    ::BareRuby::String region_23{};
-    value_26 = ::BareRuby::aot::new_3(&region_28, const_cast<::BareRuby::String*>(&::BareRuby::aot::string_27));
-    text_29 = ::BareRuby::aot::to_s_8(value_26, &region_30);
-    value_31 = ::BareRuby::aot::new_3(&region_33, const_cast<::BareRuby::String*>(&::BareRuby::aot::string_32));
-    text_34 = ::BareRuby::aot::to_s_8(value_31, &region_35);
-    parts_37 = {&::BareRuby::aot::string_25, text_29, text_34, &::BareRuby::aot::string_36};
-    bytes_38 = __builtin_alloca(::BareRuby::joined_length(parts_37));
-    region_23 = ::BareRuby::join(parts_37, bytes_38);
-    arg_24 = &region_23;
-    ::BareRuby::Object::show(arg_24);
+    ::BareRuby::aot::Object* self_20{&main_object};
+    ::BareRuby::String* arg_22{};
+    ::BareRuby::aot::Pin_1* value_24{};
+    ::BareRuby::aot::Pin_1 region_26{};
+    ::BareRuby::String* text_27{};
+    ::BareRuby::aot::Unit_2 region_28{};
+    ::BareRuby::aot::Pin_1* value_29{};
+    ::BareRuby::aot::Pin_1 region_31{};
+    ::BareRuby::String* text_32{};
+    ::BareRuby::aot::Unit_2 region_33{};
+    std::array<const ::BareRuby::String*, 4> parts_35{};
+    void* bytes_36{};
+    ::BareRuby::String region_21{};
+    value_24 = ::BareRuby::aot::new_3(&region_26, const_cast<::BareRuby::String*>(&::BareRuby::aot::string_25));
+    text_27 = ::BareRuby::aot::to_s_8(value_24, &region_28);
+    value_29 = ::BareRuby::aot::new_3(&region_31, const_cast<::BareRuby::String*>(&::BareRuby::aot::string_30));
+    text_32 = ::BareRuby::aot::to_s_8(value_29, &region_33);
+    parts_35 = {&::BareRuby::aot::string_23, text_27, text_32, &::BareRuby::aot::string_34};
+    bytes_36 = __builtin_alloca(::BareRuby::joined_length(parts_35));
+    region_21 = ::BareRuby::join(parts_35, bytes_36);
+    arg_22 = &region_21;
+    ::BareRuby::Object::show(arg_22);
   }
 }

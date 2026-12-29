@@ -125,7 +125,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         let(:block) { nodes_of_kind(tree, :block).fetch(0) }
         let(:reads) { nodes_of_kind(block, :local_variable_read) }
 
-        it { expect(variable_definitions.map { it[:fields].fetch(:type) }).to eq(%i[Object Foo Int32?]) }
+        it { expect(variable_definitions.map { it[:fields].fetch(:type) }).to eq(%i[Object Foo Int32]) }
         it { expect(yields.map { it[:fields].fetch(:type) }).to eq(%i[Int32]) }
         it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[Int32]) }
       end

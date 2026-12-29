@@ -18,6 +18,8 @@ module BareRuby
               AST::IntegerNode, AST::FloatNode, AST::SymbolNode, AST::TrueNode,
               AST::FalseNode, AST::NilNode
             ].freeze
+            # The top level is an Object that ran no initialize, and a literal makes these without one.
+            UNCONSTRUCTED_CLASSES = %i[Object String Symbol Float Bool].freeze
             Completion = Data.define(:kind, :source, :target, :type, :table,
                                      :exception_class, :exception_origin, :handled)
 
@@ -34,6 +36,9 @@ module BareRuby
               @subject_types = {}.compare_by_identity
               @constant_types = {}
               @storage_types = {}
+              @member_names = Hash.new { |names, type| names[type] = [] }
+              @constructed = {}
+              @methods = []
               @class_variable_types = {}
               @block_keys = {}.compare_by_identity
               @proc_literals = []
@@ -385,7 +390,7 @@ module BareRuby
 
             def record_transfers(owner, completions)
               transfers = completions.map do |completion|
-                visible = completion.table.reject { |variable, _| variable.inside?(owner) }
+                visible = completion.table.reject { |variable, _| variable.is_a?(Symbol) || variable.inside?(owner) }
                 [completion.with(table: visible), @transfers.fetch(:origins).fetch(completion, [])]
               end.uniq
               summaries = @transfers.fetch(:summaries)
@@ -523,6 +528,7 @@ module BareRuby
 
             def infer_read(read)
               type = @current_types.fetch(read.variable, :nil)
+              keep_nil_of_unassigned if read.variable.name == :self
               if @rewritten.key?(read.variable) || outside_deferred_block?(read.variable)
                 type = least_upper_bound(type, read.variable.type)
               end
@@ -598,8 +604,86 @@ module BareRuby
               key = storage_key(read)
               return read.type = range_member_type(*key) if key in [/\ARange\[/, :@begin | :@end | :@exclude_end]
 
-              widen_storage(key, :nil)
+              note_member(key) if read.is_a?(AST::InstanceVariableReadNode)
+              widen_storage(key, :nil) unless constructed?(key) && assigned_before?(read)
               read.type = @storage_types[key]
+            end
+
+            # Every instance of the class of such a variable ran initialize before other code read it, so the nil that
+            # no assignment wrote is gone where initialize has assigned the variable. The top level is an Object that
+            # ran no initialize, a literal makes its object without one and a class itself runs none.
+            def constructed?(key)
+              return false unless key.is_a?(Array)
+
+              @constructed.fetch(key) do
+                type, name = key
+                @constructed[key] = @definitions.key?(type) && !AST::TypeName.singleton?(type) &&
+                                    !UNCONSTRUCTED_CLASSES.include?(type) && !native_member?(type, name)
+              end
+            end
+
+            # The compiler does not read C++. A C++ function may make an instance of a class it returns or raises
+            # without initialize. A C++ function that takes an instance reads and writes the data members of the struct
+            # of the class it names, which are the instance variables that the methods of that class and of its
+            # ancestors use.
+            def native_member?(type, name)
+              made, taken = native_classes
+              return true if ancestors(type).intersect?(made)
+
+              places = member_places.fetch(name, [])
+              (ancestors(type) & taken).any? { ancestors(it).intersect?(places) }
+            end
+
+            def native_classes
+              @native_classes ||= begin
+                rows = native_rows(@root)
+                made = rows.flat_map { [it.return_variable.type, *@raised.fetch(it, []).map(&:first)] }
+                taken = class_names(rows.flat_map { it.body_scope.variables.map(&:type) })
+                # The header for C++ defines the struct of a class that is around such a class too.
+                [class_names(made), taken | taken.flat_map { AST::TypeName.enclosing(it) }]
+              end
+            end
+
+            def class_names(types) = types.compact.map { AST::TypeName.non_nil(it) }.uniq
+
+            # The classes whose bodies read or assign each instance variable. The top level counts as Object.
+            def member_places
+              @member_places ||= begin
+                places = Hash.new { |classes, name| classes[name] = [] }
+                @root.each_descendant do |node|
+                  next unless node in AST::InstanceVariableReadNode | AST::InstanceVariableTargetNode
+
+                  place = lexical_classes(node).first || :Object
+                  places[node.name] << place unless places[node.name].include?(place)
+                end
+                places
+              end
+            end
+
+            # A read outside initialize follows it. A read in initialize follows an assignment when every path to it has
+            # assigned the variable.
+            def assigned_before?(read)
+              @methods.last&.name != :initialize || @current_types.key?(read.name)
+            end
+
+            def note_member(key)
+              names = @member_names[key.first]
+              return if names.include?(key.last)
+
+              names << key.last
+              @changed = true
+              nil
+            end
+
+            # Other code may read the object from here on, so the variables that initialize has not assigned on every
+            # path to this point keep nil in their types.
+            def keep_nil_of_unassigned(table = @current_types)
+              method = @methods.last
+              return unless method&.name == :initialize
+
+              self_type = method.body_scope.self_variable.type
+              @member_names[self_type].each { widen_storage([self_type, it], :nil) unless table.key?(it) }
+              nil
             end
 
             # A literal writes its ends without an assignment, so their types come from the type of the range.
@@ -620,9 +704,18 @@ module BareRuby
               [scope.variables.after.type, node.name]
             end
 
+            # The mark tells that every path to this point has assigned a value that is not nil to the variable. A value
+            # whose type a later round finds keeps the mark until then.
+            def mark_assigned(key, type)
+              note_member(key)
+              assigned = type.nil? || !(%i[nil never].include?(type) || AST::TypeName.nilable?(type))
+              assigned ? @current_types[key.last] = :assigned : @current_types.delete(key.last)
+              nil
+            end
+
             def widen_storage(key, type_name)
-              type = least_upper_bound(@storage_types.fetch(key, :nil), type_name)
-              return if @storage_types.key?(key) && type == @storage_types[key]
+              type = least_upper_bound(@storage_types.fetch(key, (:nil unless constructed?(key))), type_name)
+              return if type.nil? || (@storage_types.key?(key) && type == @storage_types[key])
 
               @storage_types[key] = type
               @changed = true
@@ -856,6 +949,11 @@ module BareRuby
             def merge_tables(tables)
               merged = {}.compare_by_identity
               tables.flat_map(&:keys).uniq.each do |variable|
+                # The name of an instance variable is the mark that every path has assigned it.
+                if variable.is_a?(Symbol)
+                  merged[variable] = :assigned if tables.all? { it.key?(variable) }
+                  next
+                end
                 types = tables.map { it.fetch(variable, :nil) }
                 merged[variable] = types.reduce { |type_name, other| least_upper_bound(type_name, other) }
               end
@@ -900,6 +998,7 @@ module BareRuby
                 key = storage_key(target)
                 widen_storage(key, type == :never ? :nil : type)
                 target.type = @storage_types[key]
+                mark_assigned(key, type) if target.is_a?(AST::InstanceVariableTargetNode)
                 type
               in AST::ClassVariableTargetNode => target
                 type = infer_statements(write.value)
@@ -1025,6 +1124,7 @@ module BareRuby
               receiver = call.receiver.after
               return infer_call_on(call, infer_node(receiver)) unless receiver.terminal?
 
+              keep_nil_of_unassigned
               scope = call.parent
               until scope.is_a?(AST::ScopeNode) && (scope.variables.after in { name: :self })
                 scope = scope.parent
@@ -1108,6 +1208,7 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method finds the method around a super, its owner and the next method after the owner and binds the arguments to it
             def infer_super(super_node)
               method_definition = super_node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
+              keep_nil_of_unassigned
               argument_types = infer_arguments(super_node)
               arguments = argument_types.map { |argument, type| [argument.name, type == :never ? :nil : type] }
               block = super_node.block.after
@@ -1249,7 +1350,7 @@ module BareRuby
               pending.each { route_completion(it) }
               retries, exits = leaving.partition { it.kind == :retry && it.target.equal?(node) }
               retry_tables = retries.map do |retry_exit|
-                retry_exit.table.reject { |variable, _| variable.inside?(node) }
+                retry_exit.table.reject { |variable, _| !variable.is_a?(Symbol) && variable.inside?(node) }
               end
               join_loop_table(node, retry_tables)
               endings = ensured_exits(node, exits).flat_map { |key, completions| infer_ensure(node, key, completions) }
@@ -1675,6 +1776,7 @@ module BareRuby
               parameters = [*block.positional_parameters, *block.keyword_parameters, *block.block_parameter]
               entry = @current_types
               @current_types = merge_tables([entry, @loop_tables[block]].compact)
+              marks = drop_marks(entry, deferred)
               parameters.each { @current_types[it.variable] = it.variable.type }
               bind_block_parameters(block, @invocations.fetch(block, []))
               @deferred_blocks << block if deferred
@@ -1700,7 +1802,16 @@ module BareRuby
               join_loop_table(block, end_tables)
               break_tables = breaks.map { without_block_variables(it.table, block) }
               @current_types = merge_tables([entry, @loop_tables[block], *break_tables].compact)
+              @current_types.merge!(marks)
               nil
+            end
+
+            # A block that runs later may run before the assignments that follow it and after any of them, so its body
+            # starts without the marks. Making the block runs none of it, so the caller puts the marks back after it.
+            def drop_marks(entry, deferred)
+              marks = deferred ? entry.select { |variable, _| variable.is_a?(Symbol) } : {}
+              marks.each_key { @current_types.delete(it) }
+              marks
             end
 
             def retarget_returns(block, node)
@@ -1722,7 +1833,7 @@ module BareRuby
             end
 
             def without_block_variables(table, block)
-              table.reject { |variable, _| variable.parent.equal?(block.body.after) }
+              table.reject { |variable, _| !variable.is_a?(Symbol) && variable.parent.equal?(block.body.after) }
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method binds every yield to the parameters by the rule of the literal and then infers the default values the yields leave out
@@ -2022,6 +2133,8 @@ module BareRuby
               end
               handled = @handled
               @handled = []
+              end_table = nil
+              @methods << method_definition
               _, raised = collect_completions do
                 # Not in the order of the parameters, since a super in a default value passes the keywords whose
                 # default values are literals with their values, as in Ruby.
@@ -2035,12 +2148,18 @@ module BareRuby
                     @current_types[parameter.variable] = value_type
                     widen(parameter.variable, value_type)
                   end
-                  widen(method_definition.return_variable, infer_statements(scope.body))
+                  body_type = infer_statements(scope.body)
+                  end_table = @current_types unless body_type == :never
+                  widen(method_definition.return_variable, body_type)
                 end
               end
               @handled = handled
               returns, exceptions = raised.partition { it.kind == :return && it.target.equal?(method_definition) }
               returns.each { widen(method_definition.return_variable, it.type) }
+              # new returns the object where initialize ends, so the variables that some end leaves unassigned keep nil.
+              ends = [end_table, *returns.map(&:table)].compact
+              keep_nil_of_unassigned(merge_tables(ends)) if ends.any? && method_definition.name == :initialize
+              @methods.pop
               raises = exceptions.select { it.kind == :exception }.map { [it.exception_class, it.exception_origin] }
               widen_raised(method_definition, raises)
               record_transfers(method_definition, exceptions.reject { %i[exception pending].include?(it.kind) })

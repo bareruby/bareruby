@@ -1,5 +1,4 @@
 #include <cstdint>
-#include <exception>
 #include "nilable.hpp"
 #include "array.hpp"
 #include "proc.hpp"
@@ -12,7 +11,7 @@ struct Environment_2;
 struct Environment_3;
 struct Object {};
 struct P_1 {
-  ::BareRuby::Nilable<int32_t> n{};
+  int32_t n{};
 };
 struct Environment_2 {
   ::BareRuby::aot::Object* self_15{};
@@ -27,7 +26,7 @@ struct Environment_3 {
 ::BareRuby::aot::P_1* new_4(::BareRuby::aot::P_1*, int32_t);
 int32_t length_5(::BareRuby::Array<int32_t>*);
 int32_t initialize_6(::BareRuby::aot::P_1*, int32_t);
-::BareRuby::Nilable<int32_t> n_7(::BareRuby::aot::P_1*);
+int32_t n_7(::BareRuby::aot::P_1*);
 ::BareRuby::aot::P_1* make_8(::BareRuby::aot::Object*, ::BareRuby::aot::P_1*, ::BareRuby::aot::P_1*, int32_t, ::BareRuby::Proc);
 ::BareRuby::Array<int32_t>* list_9(::BareRuby::aot::Object*, ::BareRuby::ArrayRegion<int32_t, 1>*, ::BareRuby::ArrayRegion<int32_t, 3>*, int32_t, ::BareRuby::Proc);
 void again_10(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
@@ -44,9 +43,9 @@ int32_t length_5(::BareRuby::Array<int32_t>* self_22) {
   return self_22->length;
 }
 int32_t initialize_6(::BareRuby::aot::P_1* self_23, int32_t n_24) {
-  return (self_23->n = ::BareRuby::Nilable<int32_t>{true, n_24}).value;
+  return (self_23->n = n_24);
 }
-::BareRuby::Nilable<int32_t> n_7(::BareRuby::aot::P_1* self_25) {
+int32_t n_7(::BareRuby::aot::P_1* self_25) {
   return self_25->n;
 }
 ::BareRuby::aot::P_1* make_8(::BareRuby::aot::Object* self_26, ::BareRuby::aot::P_1* region_27, ::BareRuby::aot::P_1* region_28, int32_t n_29, ::BareRuby::Proc block_30) {
@@ -92,8 +91,6 @@ int main() {
     ::BareRuby::Array<int32_t>* a_56{};
     ::BareRuby::aot::P_1 region_62{};
     ::BareRuby::aot::P_1 region_63{};
-    ::BareRuby::Nilable<int32_t> arg_64{};
-    ::BareRuby::Nilable<int32_t> arg_65{};
     ::BareRuby::aot::Environment_2 region_57{};
     ::BareRuby::aot::P_1 region_58{};
     ::BareRuby::aot::P_1 region_59{};
@@ -103,10 +100,10 @@ int main() {
     region_57.self_15 = self_55;
     region_57.region_17 = &region_58;
     region_57.region_18 = &region_59;
-    (arg_64 = ::BareRuby::aot::n_7(::BareRuby::aot::make_8(self_55, &region_62, &region_63, 5, ::BareRuby::Proc{1, nullptr})), (arg_64.present ? static_cast<void>(::BareRuby::Kernel::show(arg_64.value)) : std::terminate()));
+    ::BareRuby::Kernel::show(::BareRuby::aot::n_7(::BareRuby::aot::make_8(self_55, &region_62, &region_63, 5, ::BareRuby::Proc{1, nullptr})));
     region_57.q_16 = nullptr;
     ::BareRuby::aot::again_10(self_55, 3, ::BareRuby::Proc{2, &region_57});
-    (arg_65 = (region_57.q_16 != nullptr ? ::BareRuby::aot::n_7(region_57.q_16) : ::BareRuby::Nilable<int32_t>{true, 0}), (arg_65.present ? static_cast<void>(::BareRuby::Kernel::show(arg_65.value)) : std::terminate()));
+    ::BareRuby::Kernel::show((region_57.q_16 != nullptr ? ::BareRuby::aot::n_7(region_57.q_16) : 0));
     a_56 = ::BareRuby::aot::list_9(self_55, &region_60, &region_61, 8, ::BareRuby::Proc{4, nullptr});
     ::BareRuby::Kernel::show(::BareRuby::aot::length_5(a_56));
   }

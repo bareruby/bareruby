@@ -7,12 +7,12 @@ namespace BareRuby::aot {
 struct Boom_1;
 struct Object {};
 struct Boom_1 {
-  ::BareRuby::Nilable<int32_t> code{};
+  int32_t code{};
 };
 int32_t initialize_2(::BareRuby::aot::Boom_1*);
 int32_t called_3(::BareRuby::aot::Object*);
 int32_t initialize_2(::BareRuby::aot::Boom_1* self_4) {
-  return (self_4->code = ::BareRuby::Nilable<int32_t>{true, 4}).value;
+  return (self_4->code = 4);
 }
 int32_t called_3(::BareRuby::aot::Object* self_5) {
   int32_t value_9{};

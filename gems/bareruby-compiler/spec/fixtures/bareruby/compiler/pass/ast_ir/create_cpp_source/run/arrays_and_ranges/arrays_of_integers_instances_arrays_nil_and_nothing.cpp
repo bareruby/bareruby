@@ -6,7 +6,7 @@ namespace BareRuby::aot {
 struct Pin_1;
 struct Object {};
 struct Pin_1 {
-  ::BareRuby::Nilable<int32_t> number{};
+  int32_t number{};
 };
 ::BareRuby::aot::Pin_1* new_2(::BareRuby::aot::Pin_1*, int32_t);
 int32_t length_3(::BareRuby::Array<int32_t>*);
@@ -24,7 +24,7 @@ int32_t length_4(::BareRuby::Array<bool>* self_9) {
   return self_9->length;
 }
 int32_t initialize_5(::BareRuby::aot::Pin_1* self_10, int32_t number_11) {
-  return (self_10->number = ::BareRuby::Nilable<int32_t>{true, number_11}).value;
+  return (self_10->number = number_11);
 }
 }
 

@@ -8,7 +8,7 @@ namespace BareRuby::aot {
 struct NoMethodError_1;
 struct Object {};
 struct NoMethodError_1 : ::BareRuby::moving::Movable {
-  ::BareRuby::Nilable<int32_t> code{};
+  int32_t code{};
   ::BareRuby::aot::NoMethodError_1* older{};
 };
 ::BareRuby::aot::NoMethodError_1* kept_8{};
@@ -27,7 +27,7 @@ void visit_raised_10() {
   } catch (...) {}
 }
 [[noreturn]] void fail_NoMethodError_2(::BareRuby::aot::NoMethodError_1*);
-::BareRuby::Nilable<int32_t> code_3(::BareRuby::aot::NoMethodError_1*);
+int32_t code_3(::BareRuby::aot::NoMethodError_1*);
 ::BareRuby::aot::NoMethodError_1* older_4(::BareRuby::aot::NoMethodError_1*);
 ::BareRuby::aot::NoMethodError_1* initialize_5(::BareRuby::aot::NoMethodError_1*);
 ::BareRuby::Nilable<int32_t> maybe_6(::BareRuby::aot::Object*, bool);
@@ -38,7 +38,7 @@ void visit_raised_10() {
   ::BareRuby::aot::initialize_5(region_11);
   throw region_11;
 }
-::BareRuby::Nilable<int32_t> code_3(::BareRuby::aot::NoMethodError_1* self_12) {
+int32_t code_3(::BareRuby::aot::NoMethodError_1* self_12) {
   return self_12->code;
 }
 ::BareRuby::aot::NoMethodError_1* older_4(::BareRuby::aot::NoMethodError_1* self_13) {
@@ -46,9 +46,9 @@ void visit_raised_10() {
 }
 ::BareRuby::aot::NoMethodError_1* initialize_5(::BareRuby::aot::NoMethodError_1* self_14) {
   if (kept_8 != nullptr) {
-    self_14->code = ::BareRuby::Nilable<int32_t>{true, 5};
+    self_14->code = 5;
   } else {
-    self_14->code = ::BareRuby::Nilable<int32_t>{true, 3};
+    self_14->code = 3;
   }
   self_14->older = kept_8;
   return (kept_8 = self_14);
@@ -85,13 +85,12 @@ int main() {
   ::BareRuby::aot::NoMethodError_1 region_27{};
   try {
     {
-      ::BareRuby::moving::Room region_40{};
+      ::BareRuby::moving::Room region_39{};
       ::BareRuby::aot::Object* self_28{&main_object};
       ::BareRuby::aot::NoMethodError_1* kept_29{};
       ::BareRuby::Nilable<int32_t> arg_30{};
       ::BareRuby::Nilable<int32_t> arg_31{};
-      ::BareRuby::Nilable<int32_t> left_37{};
-      ::BareRuby::Nilable<int32_t> arg_38{};
+      ::BareRuby::Nilable<int32_t> arg_37{};
       ::BareRuby::Object::show((arg_30 = ::BareRuby::aot::maybe_6(self_28, true), (arg_30.present ? static_cast<void>(0) : ::BareRuby::aot::fail_NoMethodError_2(&region_25)), ::BareRuby::Integer::plus(arg_30.value, 1)));
       ::BareRuby::aot::kept_8 = nullptr;
       ::BareRuby::aot::try_7(self_28, &region_26);
@@ -107,21 +106,21 @@ int main() {
         }
       }
       kept_29 = ::BareRuby::aot::kept_8;
-      const std::size_t top_39 = ::BareRuby::exception_top;
+      const std::size_t top_38 = ::BareRuby::exception_top;
       while (kept_29 != nullptr) {
         try {
           ::BareRuby::aot::NoMethodError_1* region_36 = ::BareRuby::allocate_exception<::BareRuby::aot::NoMethodError_1>();
-          ::BareRuby::Object::show(((left_37 = ::BareRuby::aot::code_3(kept_29)).present ? left_37.value : 0));
+          ::BareRuby::Object::show(::BareRuby::aot::code_3(kept_29));
           kept_29 = ::BareRuby::aot::older_4(kept_29);
-          (arg_38 = ::BareRuby::aot::maybe_6(self_28, true), (arg_38.present ? static_cast<void>(0) : ::BareRuby::aot::fail_NoMethodError_2(region_36)), ::BareRuby::Integer::plus(arg_38.value, 1));
-          ::BareRuby::moving::leave({region_40, ::BareRuby::moving::raised_after(top_39)}, &::BareRuby::aot::storages_9, kept_29);
-          ::BareRuby::exception_top = top_39;
-          if (region_40.small()) region_40.start = __builtin_alloca(region_40.grow());
-          ::BareRuby::moving::receive(region_40, &::BareRuby::aot::storages_9, kept_29);
+          (arg_37 = ::BareRuby::aot::maybe_6(self_28, true), (arg_37.present ? static_cast<void>(0) : ::BareRuby::aot::fail_NoMethodError_2(region_36)), ::BareRuby::Integer::plus(arg_37.value, 1));
+          ::BareRuby::moving::leave({region_39, ::BareRuby::moving::raised_after(top_38)}, &::BareRuby::aot::storages_9, kept_29);
+          ::BareRuby::exception_top = top_38;
+          if (region_39.small()) region_39.start = __builtin_alloca(region_39.grow());
+          ::BareRuby::moving::receive(region_39, &::BareRuby::aot::storages_9, kept_29);
         } catch (...) {
-          ::BareRuby::moving::leave({region_40, ::BareRuby::moving::raised_after(top_39)}, &::BareRuby::aot::storages_9, kept_29, ::BareRuby::moving::Raised{::BareRuby::aot::visit_raised_10});
-          if (region_40.small()) region_40.start = __builtin_alloca(region_40.grow());
-          ::BareRuby::moving::receive(region_40, &::BareRuby::aot::storages_9, kept_29, ::BareRuby::moving::Raised{::BareRuby::aot::visit_raised_10});
+          ::BareRuby::moving::leave({region_39, ::BareRuby::moving::raised_after(top_38)}, &::BareRuby::aot::storages_9, kept_29, ::BareRuby::moving::Raised{::BareRuby::aot::visit_raised_10});
+          if (region_39.small()) region_39.start = __builtin_alloca(region_39.grow());
+          ::BareRuby::moving::receive(region_39, &::BareRuby::aot::storages_9, kept_29, ::BareRuby::moving::Raised{::BareRuby::aot::visit_raised_10});
           throw;
         }
       }

@@ -7,7 +7,7 @@ struct Pin_1;
 struct Object {};
 struct Pin_1 {
   ::BareRuby::Nilable<int32_t> mark{};
-  ::BareRuby::Nilable<int32_t> number{};
+  int32_t number{};
 };
 ::BareRuby::aot::Pin_1* make_2(::BareRuby::aot::Pin_1*);
 ::BareRuby::aot::Pin_1* make_3(::BareRuby::aot::Pin_1*, ::BareRuby::aot::Pin_1*);
@@ -37,14 +37,10 @@ int32_t mark_set_5(::BareRuby::aot::Pin_1* self_15, int32_t forwarded_16) {
   return (self_15->mark = ::BareRuby::Nilable<int32_t>{true, forwarded_16}).value;
 }
 int32_t initialize_6(::BareRuby::aot::Pin_1* self_17, int32_t number_18) {
-  return (self_17->number = ::BareRuby::Nilable<int32_t>{true, number_18}).value;
+  return (self_17->number = number_18);
 }
 int32_t number_7(::BareRuby::aot::Pin_1* self_19) {
-  if (self_19->number.present) {
-    return self_19->number.value;
-  } else {
-    return 4;
-  }
+  return self_19->number;
 }
 int32_t number_8() {
   return 6;

@@ -1,5 +1,4 @@
 #include <cstdint>
-#include <exception>
 #include "nilable.hpp"
 #include "moving.hpp"
 #include "main.native.hpp"
@@ -8,14 +7,14 @@ namespace BareRuby::aot {
 struct Node_1;
 struct Object {};
 struct Node_1 : ::BareRuby::moving::Movable {
-  ::BareRuby::Nilable<int32_t> number{};
+  int32_t number{};
   ::BareRuby::aot::Node_1* following{};
 };
 void visit_references(Node_1& object) {
   ::BareRuby::moving::visit(object.following);
 }
 ::BareRuby::aot::Node_1* new_2(::BareRuby::aot::Node_1*, int32_t);
-::BareRuby::Nilable<int32_t> number_3(::BareRuby::aot::Node_1*);
+int32_t number_3(::BareRuby::aot::Node_1*);
 ::BareRuby::aot::Node_1* following_4(::BareRuby::aot::Node_1*);
 ::BareRuby::aot::Node_1* following_set_5(::BareRuby::aot::Node_1*, ::BareRuby::aot::Node_1*);
 void initialize_6(::BareRuby::aot::Node_1*, int32_t);
@@ -26,7 +25,7 @@ int32_t total_8(::BareRuby::aot::Object*, ::BareRuby::aot::Node_1*);
   ::BareRuby::aot::initialize_6(region_9, forwarded_10);
   return region_9;
 }
-::BareRuby::Nilable<int32_t> number_3(::BareRuby::aot::Node_1* self_11) {
+int32_t number_3(::BareRuby::aot::Node_1* self_11) {
   return self_11->number;
 }
 ::BareRuby::aot::Node_1* following_4(::BareRuby::aot::Node_1* self_12) {
@@ -36,7 +35,7 @@ int32_t total_8(::BareRuby::aot::Object*, ::BareRuby::aot::Node_1*);
   return ((::BareRuby::moving::hold(self_13), self_13->following = forwarded_14));
 }
 void initialize_6(::BareRuby::aot::Node_1* self_15, int32_t number_16) {
-  self_15->number = ::BareRuby::Nilable<int32_t>{true, number_16};
+  self_15->number = number_16;
   self_15->following = nullptr;
 }
 ::BareRuby::aot::Node_1* build_7(::BareRuby::aot::Object* self_17, int32_t count_18) {
@@ -68,10 +67,10 @@ void initialize_6(::BareRuby::aot::Node_1* self_15, int32_t number_16) {
 int32_t total_8(::BareRuby::aot::Object* self_28, ::BareRuby::aot::Node_1* node_29) {
   int32_t sum_30{};
   int32_t arg_31{};
-  ::BareRuby::Nilable<int32_t> arg_32{};
+  int32_t arg_32{};
   sum_30 = 0;
   while (node_29 != nullptr) {
-    sum_30 = (arg_31 = sum_30, arg_32 = ::BareRuby::aot::number_3(node_29), (arg_32.present ? ::BareRuby::Integer::plus(arg_31, arg_32.value) : (std::terminate(), int32_t{})));
+    sum_30 = (arg_31 = sum_30, arg_32 = ::BareRuby::aot::number_3(node_29), ::BareRuby::Integer::plus(arg_31, arg_32));
     node_29 = ::BareRuby::aot::following_4(node_29);
   }
   return sum_30;

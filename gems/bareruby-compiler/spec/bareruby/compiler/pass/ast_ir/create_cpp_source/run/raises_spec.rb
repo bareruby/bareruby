@@ -382,7 +382,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq(expected_source) }
       it { expect(gxx_errors(files)).to be_empty }
-      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4 8\n5 8\n6 8\n7 0\n5 0\n") }
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("4 4\n5 4\n6 4\n7 0\n5 0\n") }
     end
 
     context "with a raise without arguments while no exception is handled" do
@@ -473,13 +473,13 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       CPP
 
       let(:expected_output) { <<~TEXT }
-        1 8
-        2 8
-        3 8
-        1 8
-        2 8
-        1 8
-        2 8
+        1 4
+        2 4
+        3 4
+        1 4
+        2 4
+        1 4
+        2 4
         terminate called after throwing an instance of 'BareRuby::aot::Boom_1*'
       TEXT
 

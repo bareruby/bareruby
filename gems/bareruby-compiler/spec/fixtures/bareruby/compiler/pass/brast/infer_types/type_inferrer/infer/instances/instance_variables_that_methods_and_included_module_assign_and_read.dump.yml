@@ -101,7 +101,7 @@ programs:
             body:
             - node: {kind: write, line: 18}
               target:
-              - node: {kind: instance_variable_target, line: 18, fields: {name: "@c", type: 'Int32?'}}
+              - node: {kind: instance_variable_target, line: 18, fields: {name: "@c", type: Int32}}
               value:
               - node: {kind: integer, line: 18, fields: {value: 0}}
         - node: {kind: method_definition, id: 15, line: 20, fields: {name: inc, kind: def, forwarding: false, return_variable: {ref: 16}}}
@@ -113,11 +113,11 @@ programs:
             body:
             - node: {kind: write, line: 20}
               target:
-              - node: {kind: instance_variable_target, line: 20, fields: {name: "@c", type: 'Int32?'}}
+              - node: {kind: instance_variable_target, line: 20, fields: {name: "@c", type: Int32}}
               value:
-              - node: {kind: call, line: 20, fields: {name: "+", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 19}, nil_failure_class: NoMethodError, type: Int32}}
+              - node: {kind: call, line: 20, fields: {name: "+", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 19}, type: Int32}}
                 receiver:
-                - node: {kind: instance_variable_read, line: 20, fields: {name: "@c", type: 'Int32?'}}
+                - node: {kind: instance_variable_read, line: 20, fields: {name: "@c", type: Int32}}
                 arguments:
                 - node: {kind: argument, line: 20, fields: {parameter: {ref: 20}}}
                   value:

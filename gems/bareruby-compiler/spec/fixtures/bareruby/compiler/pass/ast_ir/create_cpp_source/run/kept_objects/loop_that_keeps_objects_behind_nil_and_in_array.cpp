@@ -14,7 +14,7 @@ struct Shelf_1 {
   ::BareRuby::aot::Box_3* box{};
 };
 struct Item_2 {
-  ::BareRuby::Nilable<int32_t> number{};
+  int32_t number{};
 };
 struct Box_3 {
   ::BareRuby::aot::Item_2* item{};
@@ -27,7 +27,7 @@ void initialize_5(::BareRuby::aot::Box_3*);
 ::BareRuby::aot::Box_3* new_8(::BareRuby::aot::Box_3*);
 ::BareRuby::aot::Item_2* aref_9(::BareRuby::Array<::BareRuby::aot::Item_2*>*, int32_t);
 ::BareRuby::aot::Item_2* aset_10(::BareRuby::Array<::BareRuby::aot::Item_2*>*, int32_t, ::BareRuby::aot::Item_2*);
-::BareRuby::Nilable<int32_t> number_11(::BareRuby::aot::Item_2*);
+int32_t number_11(::BareRuby::aot::Item_2*);
 int32_t initialize_12(::BareRuby::aot::Item_2*, int32_t);
 ::BareRuby::aot::Item_2* item_13(::BareRuby::aot::Box_3*);
 ::BareRuby::aot::Item_2* item_set_14(::BareRuby::aot::Box_3*, ::BareRuby::aot::Item_2*);
@@ -64,11 +64,11 @@ void initialize_5(::BareRuby::aot::Box_3* self_21) {
   ::BareRuby::aot::Item_2** element_34{};
   return (arg_32 = index_30, arg_33 = value_31, element_34 = self_29->at(arg_32), (element_34 != nullptr ? static_cast<void>(0) : std::terminate()), *element_34 = arg_33, arg_33);
 }
-::BareRuby::Nilable<int32_t> number_11(::BareRuby::aot::Item_2* self_35) {
+int32_t number_11(::BareRuby::aot::Item_2* self_35) {
   return self_35->number;
 }
 int32_t initialize_12(::BareRuby::aot::Item_2* self_36, int32_t number_37) {
-  return (self_36->number = ::BareRuby::Nilable<int32_t>{true, number_37}).value;
+  return (self_36->number = number_37);
 }
 ::BareRuby::aot::Item_2* item_13(::BareRuby::aot::Box_3* self_38) {
   return self_38->item;
@@ -117,9 +117,6 @@ int main() {
     ::BareRuby::aot::Item_2* arg_71{};
     ::BareRuby::Array<::BareRuby::aot::Item_2*>* arg_72{};
     ::BareRuby::aot::Item_2* arg_73{};
-    ::BareRuby::Nilable<int32_t> arg_74{};
-    ::BareRuby::Nilable<int32_t> arg_75{};
-    ::BareRuby::Nilable<int32_t> arg_76{};
     ::BareRuby::aot::Shelf_1 region_60{};
     ::BareRuby::ArrayRegion<::BareRuby::aot::Item_2*, 2> region_61{};
     ::BareRuby::aot::Item_2 region_62{};
@@ -158,15 +155,15 @@ int main() {
       kept_57 = ::BareRuby::aot::item_13(box_56);
     }
     if (kept_57 != nullptr) {
-      (arg_74 = ::BareRuby::aot::number_11(kept_57), (arg_74.present ? static_cast<void>(::BareRuby::Object::show(arg_74.value)) : std::terminate()));
+      ::BareRuby::Object::show(::BareRuby::aot::number_11(kept_57));
     }
     first_58 = ::BareRuby::aot::aref_9(items_53, 0);
     if (first_58 != nullptr) {
-      (arg_75 = ::BareRuby::aot::number_11(first_58), (arg_75.present ? static_cast<void>(::BareRuby::Object::show(arg_75.value)) : std::terminate()));
+      ::BareRuby::Object::show(::BareRuby::aot::number_11(first_58));
     }
     best_59 = ::BareRuby::aot::best_17();
     if (best_59 != nullptr) {
-      (arg_76 = ::BareRuby::aot::number_11(best_59), (arg_76.present ? static_cast<void>(::BareRuby::Object::show(arg_76.value)) : std::terminate()));
+      ::BareRuby::Object::show(::BareRuby::aot::number_11(best_59));
     }
   }
 }
