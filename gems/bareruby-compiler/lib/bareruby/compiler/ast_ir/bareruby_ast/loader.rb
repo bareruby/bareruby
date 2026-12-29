@@ -3,6 +3,7 @@
 require "yaml"
 require_relative "begin_node"
 require_relative "node_base"
+require_relative "sub_code_block_terminal_node"
 
 module BareRuby
   module Compiler
@@ -38,7 +39,14 @@ module BareRuby
           end
 
           def fill(terminal_node, entries)
-            entries.each { terminal_node.insert_before(make_node(it)) }
+            entries.each do |entry|
+              header = entry.fetch(:node)
+              if header.fetch(:kind) == SubCodeBlockTerminalNode.kind_name
+                write_fields(terminal_node, field_values(header))
+              else
+                terminal_node.insert_before(make_node(entry))
+              end
+            end
           end
 
           def instantiate(entry)

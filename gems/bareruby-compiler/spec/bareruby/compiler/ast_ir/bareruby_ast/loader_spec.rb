@@ -160,5 +160,18 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Loader do
 
       it { expect(root.else_clause).to be_nil }
     end
+
+    context "with an if whose statements begin with the entry of their terminal node" do
+      let(:text) { <<~YAML }
+        ---
+        node: {kind: if}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+        - node: {kind: nil}
+      YAML
+
+      it { expect(root.statements.reachable).to be(false) }
+      it { expect(root.statements.map(&:class)).to match([ast::NilNode]) }
+    end
   end
 end
