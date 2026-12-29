@@ -91,6 +91,7 @@ module BareRuby
               @escaped_stores = {}.compare_by_identity
               @used = {}.compare_by_identity
               @called = false
+              @additions = 0
               RunningVariables.new(root).add
               EnvironmentBuilder.new(root).build
               @keepers = LoopKeepers.new
@@ -274,23 +275,38 @@ module BareRuby
             # source that the container can come from. The search repeats until no source reaches more.
             def repeat_flows
               loop do
-                size = flows_size
+                additions = @additions
                 @earlier_containers.clear
                 @sources.each { find_flow(it) }
-                @calls.each { @permanent[it] = true if gives_permanent?(it) }
+                @calls.each { add_key(@permanent, it) if gives_permanent?(it) }
                 find_earlier_stores
                 find_raises_again
                 find_permanent_exceptions
-                break if flows_size == size
+                break if @additions == additions
               end
             end
 
             def find_flow(source)
-              _, reached, containers, @raised[source] = flow([source], [])
+              _, reached, containers, raised = flow([source], [])
+              replace_objects(@raised, source, raised)
               @source_flows[source] = [reached, containers]
-              @stored[source] = kept_outside(definition(source), reached, containers)
+              replace_objects(@stored, source, kept_outside(definition(source), reached, containers))
               carriers = reached.keys + earlier_flow(source).keys
-              carriers.each { (@reaching[it] ||= {}.compare_by_identity)[source] = true }
+              carriers.each { add_key(@reaching[it] ||= {}.compare_by_identity, source) }
+            end
+
+            # A search ends when a round adds nothing to its tables, so the methods that write to the tables count what
+            # they add.
+            def add_key(table, key)
+              return if table.key?(key)
+
+              table[key] = true
+              @additions += 1
+            end
+
+            def replace_objects(table, source, stores)
+              @additions += 1 if objects_size(stores) > objects_size(table.fetch(source, {}))
+              table[source] = stores
             end
 
             # Where the object of the source goes from what kept it before the source gave it.
@@ -356,7 +372,8 @@ module BareRuby
             end
 
             def add_stores(table, node, stores)
-              (table[node] ||= {}).merge!(stores.to_h { [it, true] })
+              added = (table[node] ||= {})
+              stores.each { add_key(added, it) }
             end
 
             def stores_of(source, method)
@@ -389,17 +406,24 @@ module BareRuby
             # What kept the created object before a method gave it.
             def keeping_container(keeper, created) = container(keeper, @references.referred_objects(created))
 
-            def escapes_size = tables_size(@escapes) + stores_size(@escaped_stores)
+            def escapes_size = @escapes.each_value.sum(&:size) + @escaped_stores.each_value.sum { objects_size(it) }
 
-            def tables_size(*tables) = tables.sum { |table| table.each_value.sum(&:size) }
-
-            def stores_size(table) = table.each_value.sum { objects_size(it) }
-
-            def objects_size(stores) = stores.each_value.sum { it.size + 1 }
+            # Not a sum of each_value, which makes an Enumerator for every value that the searches write.
+            def objects_size(stores)
+              size = stores.size
+              stores.each_value { size += it.size }
+              size
+            end
 
             # The stores of a value are what keeps the value, each with the objects that take the value there.
             def add_objects(stores, added)
               added.each { |keeper, objects| stores[keeper] = stores.fetch(keeper, []) | objects }
+            end
+
+            def add_kept_objects(stores, added)
+              size = objects_size(stores)
+              add_objects(stores, added)
+              @additions += 1 if objects_size(stores) > size
             end
 
             # What keeps a value of the definition after a run of it. Whatever can call a block or a lambda refers to
@@ -415,8 +439,9 @@ module BareRuby
             end
 
             def add_escapes(definition, escapes, stores)
-              (@escapes[definition] ||= {}.compare_by_identity).merge!(escapes.to_h { [it, true] })
-              add_objects(@escaped_stores[definition] ||= {}.compare_by_identity, stores)
+              escaped = (@escapes[definition] ||= {}.compare_by_identity)
+              escapes.each { add_key(escaped, it) }
+              add_kept_objects(@escaped_stores[definition] ||= {}.compare_by_identity, stores)
             end
 
             def outside?(keeper, definition)
@@ -439,11 +464,6 @@ module BareRuby
               positions.any? || stored.any? || reached.each_key.any? { @used.key?(it) }
             end
 
-            def flows_size
-              tables = [@reaching, @raised, @earlier_stores, @thrown_stores]
-              [@permanent, @raising_again].sum(&:size) + tables_size(*tables) + stores_size(@stored) + escapes_size
-            end
-
             def gives_permanent?(call)
               methods_called(call).any? { permanent_reaches?(result(it)) }
             end
@@ -457,7 +477,7 @@ module BareRuby
                 next unless raises_again?(node)
 
                 definition = definition(node)
-                @raising_again[definition] = true if definition
+                add_key(@raising_again, definition) if definition
                 keep_stored_objects(throw_from(node, nil).first)
               end
             end
@@ -491,7 +511,7 @@ module BareRuby
             end
 
             def keep_stored_objects(clauses)
-              clauses.filter_map(&:variable).each { @permanent[it] = true }
+              clauses.filter_map(&:variable).each { add_key(@permanent, it) }
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop follows the values until they reach no new node
