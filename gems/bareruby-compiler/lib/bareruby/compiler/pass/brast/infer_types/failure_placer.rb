@@ -15,7 +15,7 @@ module BareRuby
             end
 
             def place
-              definitions = @failures.transform_values { failure_definition(it) }
+              definitions = @failures.to_h { |name, raise_node| [name, failure_definition(name, raise_node)] }
               definitions.each_value { @root.failures.insert_before(it) }
               @failing_nodes.each do |node, class_names|
                 definitions.values_at(*class_names).compact.each do |callee|
@@ -28,9 +28,10 @@ module BareRuby
             private
 
             # An expression that raises an exception such as NameError without a raise calls this definition. Its only
-            # statement raises the exception.
+            # statement raises the exception. CreateCppSource finds the definition by the class that the expression
+            # fails with, so the name is not the class of the raised exception when the two differ.
             # rubocop:disable-next Metrics/MethodLength -- one method builds the whole definition
-            def failure_definition(raise_node)
+            def failure_definition(name, raise_node)
               scope = AST::ScopeNode.new(span: nil)
               self_variable = AST::VariableDefinitionNode.new(span: nil, name: :self)
               self_variable.type = :Object
@@ -39,7 +40,6 @@ module BareRuby
               return_variable.type = :never
               scope.variables.insert_before(return_variable)
               scope.body.insert_before(raise_node)
-              name = raise_node.exception_class
               attributes = { span: nil, name:, kind: :failure, function: nil, namespace: nil, forwarding: false }
               definition = AST::MethodDefinitionNode.new(**attributes, return_variable:)
               definition.body.insert_before(scope)

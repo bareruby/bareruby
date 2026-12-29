@@ -9,266 +9,291 @@ programs:
     - node: {kind: variable_definition, id: 1, fields: {name: c, type: Bool}}
     - node: {kind: variable_definition, id: 2, fields: {name: "y", type: 'Int32?'}}
     body:
-    - node: {kind: class, line: 1, fields: {type: nil, ancestors: [BasicObject]}}
+    - node: {kind: class, line: 1, fields: {ancestors: [BasicObject]}}
       constant_path:
       - node: {kind: constant_read, line: 1, fields: {name: BasicObject, qualified: false}}
       body:
       - node: {kind: scope, line: 1}
         variables:
         - node: {kind: variable_definition, fields: {name: self, type: "#<Class:BasicObject>"}}
-    - node: {kind: class, line: 3, fields: {type: nil, ancestors: [Object, BasicObject]}}
+        body:
+        - node: {kind: method_definition, id: 3, line: 2, fields: {name: initialize, kind: def, forwarding: false, return_variable: {ref: 4}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: NoMethodError}}
+            - node: {kind: variable_definition, id: 4, fields: {type: nil}}
+            body:
+            - node: {kind: nil, line: 2}
+        - node: {kind: method_definition, id: 5, line: 2, fields: {name: initialize, kind: def, forwarding: false, return_variable: {ref: 6}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: ArgumentError}}
+            - node: {kind: variable_definition, id: 6, fields: {type: nil}}
+            body:
+            - node: {kind: nil, line: 2}
+        - node: {kind: method_definition, id: 7, line: 2, fields: {name: initialize, kind: def, forwarding: false, return_variable: {ref: 8}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: TypeError}}
+            - node: {kind: variable_definition, id: 8, fields: {type: nil}}
+            body:
+            - node: {kind: nil, line: 2}
+    - node: {kind: class, line: 4, fields: {type: nil, ancestors: [Object, BasicObject]}}
       constant_path:
-      - node: {kind: constant_read, line: 3, fields: {name: Object, qualified: false}}
+      - node: {kind: constant_read, line: 4, fields: {name: Object, qualified: false}}
       body:
-      - node: {kind: scope, line: 3}
+      - node: {kind: scope, line: 4}
         variables:
         - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Object>"}}
-    - node: {kind: class, line: 5, fields: {ancestors: [NilClass, Object, BasicObject]}}
+    - node: {kind: class, line: 6, fields: {ancestors: [NilClass, Object, BasicObject]}}
       constant_path:
-      - node: {kind: constant_read, line: 5, fields: {name: NilClass, qualified: false}}
+      - node: {kind: constant_read, line: 6, fields: {name: NilClass, qualified: false}}
       body:
-      - node: {kind: scope, line: 5}
+      - node: {kind: scope, line: 6}
         variables:
         - node: {kind: variable_definition, fields: {name: self, type: "#<Class:NilClass>"}}
         body:
-        - node: {kind: method_definition, id: 3, line: 6, fields: {name: to_s, kind: def, forwarding: false, return_variable: {ref: 4}}}
-          body:
-          - node: {kind: scope, line: 6}
-            variables:
-            - node: {kind: variable_definition, fields: {name: self}}
-            - node: {kind: variable_definition, id: 4}
-            body:
-            - node: {kind: nil, line: 6}
-        - node: {kind: method_definition, id: 5, line: 7, fields: {name: add, kind: def, forwarding: false, return_variable: {ref: 7}}}
-          positional_parameters:
-          - node: {kind: parameter, line: 7, fields: {variable: {ref: 6}}}
+        - node: {kind: method_definition, id: 9, line: 7, fields: {name: to_s, kind: def, forwarding: false, return_variable: {ref: 10}}}
           body:
           - node: {kind: scope, line: 7}
             variables:
-            - node: {kind: variable_definition, fields: {name: self, type: nil}}
-            - node: {kind: variable_definition, id: 6, fields: {name: other, type: Float}}
-            - node: {kind: variable_definition, id: 7, fields: {type: Float}}
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 10}
             body:
-            - node: {kind: local_variable_read, line: 7, fields: {variable: {ref: 6}, type: Float}}
-    - node: {kind: class, line: 9, fields: {ancestors: [Integer, Object, BasicObject]}}
+            - node: {kind: nil, line: 7}
+        - node: {kind: method_definition, id: 11, line: 8, fields: {name: add, kind: def, forwarding: false, return_variable: {ref: 13}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 8, fields: {variable: {ref: 12}}}
+          body:
+          - node: {kind: scope, line: 8}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: nil}}
+            - node: {kind: variable_definition, id: 12, fields: {name: other, type: Float}}
+            - node: {kind: variable_definition, id: 13, fields: {type: Float}}
+            body:
+            - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 12}, type: Float}}
+    - node: {kind: class, line: 10, fields: {ancestors: [Integer, Object, BasicObject]}}
       constant_path:
-      - node: {kind: constant_read, line: 9, fields: {name: Integer, qualified: false}}
+      - node: {kind: constant_read, line: 10, fields: {name: Integer, qualified: false}}
       body:
-      - node: {kind: scope, line: 9}
+      - node: {kind: scope, line: 10}
         variables:
         - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Integer>"}}
         body:
-        - node: {kind: method_definition, line: 10, fields: {name: add, kind: native_def, function: add, forwarding: false, return_variable: {ref: 9}}}
+        - node: {kind: method_definition, line: 11, fields: {name: add, kind: native_def, function: add, forwarding: false, return_variable: {ref: 15}}}
           positional_parameters:
-          - node: {kind: parameter, line: 10, fields: {variable: {ref: 8}}}
-          body:
-          - node: {kind: scope, line: 10}
-            variables:
-            - node: {kind: variable_definition, fields: {name: self, type: Int32}}
-            - node: {kind: variable_definition, id: 8, fields: {name: other, type: Int32}}
-            - node: {kind: variable_definition, id: 9, fields: {type: Int32}}
-        - node: {kind: method_definition, id: 10, line: 11, fields: {name: bar, kind: def, forwarding: false, return_variable: {ref: 11}}}
+          - node: {kind: parameter, line: 11, fields: {variable: {ref: 14}}}
           body:
           - node: {kind: scope, line: 11}
             variables:
             - node: {kind: variable_definition, fields: {name: self, type: Int32}}
-            - node: {kind: variable_definition, id: 11, fields: {type: Int32}}
-            body:
-            - node: {kind: integer, line: 11, fields: {value: 1}}
-        - node: {kind: method_definition, id: 12, line: 12, fields: {name: to_s, kind: def, forwarding: false, return_variable: {ref: 14}}}
-          positional_parameters:
-          - node: {kind: parameter, line: 12, fields: {variable: {ref: 13}}}
+            - node: {kind: variable_definition, id: 14, fields: {name: other, type: Int32}}
+            - node: {kind: variable_definition, id: 15, fields: {type: Int32}}
+        - node: {kind: method_definition, id: 16, line: 12, fields: {name: bar, kind: def, forwarding: false, return_variable: {ref: 17}}}
           body:
           - node: {kind: scope, line: 12}
             variables:
             - node: {kind: variable_definition, fields: {name: self, type: Int32}}
-            - node: {kind: variable_definition, id: 13, fields: {name: base, type: Int32}}
-            - node: {kind: variable_definition, id: 14, fields: {type: Int32}}
+            - node: {kind: variable_definition, id: 17, fields: {type: Int32}}
             body:
-            - node: {kind: local_variable_read, line: 12, fields: {variable: {ref: 13}, type: Int32}}
-        - node: {kind: method_definition, id: 15, line: 13, fields: {name: bad, kind: def, forwarding: false, return_variable: {ref: 16}}}
+            - node: {kind: integer, line: 12, fields: {value: 1}}
+        - node: {kind: method_definition, id: 18, line: 13, fields: {name: to_s, kind: def, forwarding: false, return_variable: {ref: 20}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 13, fields: {variable: {ref: 19}}}
           body:
           - node: {kind: scope, line: 13}
             variables:
-            - node: {kind: variable_definition, fields: {name: self}}
-            - node: {kind: variable_definition, id: 16}
+            - node: {kind: variable_definition, fields: {name: self, type: Int32}}
+            - node: {kind: variable_definition, id: 19, fields: {name: base, type: Int32}}
+            - node: {kind: variable_definition, id: 20, fields: {type: Int32}}
             body:
-            - node: {kind: integer, line: 13, fields: {value: 2}}
-    - node: {kind: class, line: 15, fields: {type: nil, ancestors: [Exception, Object, BasicObject]}}
+            - node: {kind: local_variable_read, line: 13, fields: {variable: {ref: 19}, type: Int32}}
+        - node: {kind: method_definition, id: 21, line: 14, fields: {name: bad, kind: def, forwarding: false, return_variable: {ref: 22}}}
+          body:
+          - node: {kind: scope, line: 14}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 22}
+            body:
+            - node: {kind: integer, line: 14, fields: {value: 2}}
+    - node: {kind: class, line: 16, fields: {type: nil, ancestors: [Exception, Object, BasicObject]}}
       constant_path:
-      - node: {kind: constant_read, line: 15, fields: {name: Exception, qualified: false}}
+      - node: {kind: constant_read, line: 16, fields: {name: Exception, qualified: false}}
       body:
-      - node: {kind: scope, line: 15}
+      - node: {kind: scope, line: 16}
         variables:
         - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Exception>"}}
-    - node: {kind: class, line: 17, fields: {type: nil, ancestors: [StandardError, Exception, Object, BasicObject]}}
+    - node: {kind: class, line: 18, fields: {type: nil, ancestors: [StandardError, Exception, Object, BasicObject]}}
       constant_path:
-      - node: {kind: constant_read, line: 17, fields: {name: StandardError, qualified: false}}
+      - node: {kind: constant_read, line: 18, fields: {name: StandardError, qualified: false}}
       body:
-      - node: {kind: scope, line: 17}
+      - node: {kind: scope, line: 18}
         variables:
         - node: {kind: variable_definition, fields: {name: self, type: "#<Class:StandardError>"}}
-    - node: {kind: class, line: 19, fields: {type: nil, ancestors: [NameError, StandardError, Exception, Object, BasicObject]}}
+    - node: {kind: class, line: 20, fields: {type: nil, ancestors: [NameError, StandardError, Exception, Object, BasicObject]}}
       constant_path:
-      - node: {kind: constant_read, line: 19, fields: {name: NameError, qualified: false}}
+      - node: {kind: constant_read, line: 20, fields: {name: NameError, qualified: false}}
       body:
-      - node: {kind: scope, line: 19}
+      - node: {kind: scope, line: 20}
         variables:
         - node: {kind: variable_definition, fields: {name: self, type: "#<Class:NameError>"}}
-    - node: {kind: class, line: 21, fields: {type: nil, ancestors: [NoMethodError, NameError, StandardError, Exception, Object, BasicObject]}}
+    - node: {kind: class, line: 22, fields: {type: nil, ancestors: [NoMethodError, NameError, StandardError, Exception, Object, BasicObject]}}
       constant_path:
-      - node: {kind: constant_read, line: 21, fields: {name: NoMethodError, qualified: false}}
+      - node: {kind: constant_read, line: 22, fields: {name: NoMethodError, qualified: false}}
       body:
-      - node: {kind: scope, line: 21}
+      - node: {kind: scope, line: 22}
         variables:
         - node: {kind: variable_definition, fields: {name: self, type: "#<Class:NoMethodError>"}}
-    - node: {kind: class, line: 23, fields: {type: nil, ancestors: [ArgumentError, StandardError, Exception, Object, BasicObject]}}
+    - node: {kind: class, line: 24, fields: {type: nil, ancestors: [ArgumentError, StandardError, Exception, Object, BasicObject]}}
       constant_path:
-      - node: {kind: constant_read, line: 23, fields: {name: ArgumentError, qualified: false}}
+      - node: {kind: constant_read, line: 24, fields: {name: ArgumentError, qualified: false}}
       body:
-      - node: {kind: scope, line: 23}
+      - node: {kind: scope, line: 24}
         variables:
         - node: {kind: variable_definition, fields: {name: self, type: "#<Class:ArgumentError>"}}
-    - node: {kind: class, line: 25, fields: {type: nil, ancestors: [TypeError, StandardError, Exception, Object, BasicObject]}}
+    - node: {kind: class, line: 26, fields: {type: nil, ancestors: [TypeError, StandardError, Exception, Object, BasicObject]}}
       constant_path:
-      - node: {kind: constant_read, line: 25, fields: {name: TypeError, qualified: false}}
+      - node: {kind: constant_read, line: 26, fields: {name: TypeError, qualified: false}}
       body:
-      - node: {kind: scope, line: 25}
+      - node: {kind: scope, line: 26}
         variables:
         - node: {kind: variable_definition, fields: {name: self, type: "#<Class:TypeError>"}}
-    - node: {kind: write, line: 27}
-      target:
-      - node: {kind: local_variable_target, line: 27, fields: {variable: {ref: 1}}}
-      value:
-      - node: {kind: 'true', line: 27}
     - node: {kind: write, line: 28}
       target:
-      - node: {kind: local_variable_target, line: 28, fields: {variable: {ref: 2}}}
+      - node: {kind: local_variable_target, line: 28, fields: {variable: {ref: 1}}}
       value:
-      - node: {kind: if, line: 28, fields: {type: 'Int32?'}}
+      - node: {kind: 'true', line: 28}
+    - node: {kind: write, line: 29}
+      target:
+      - node: {kind: local_variable_target, line: 29, fields: {variable: {ref: 2}}}
+      value:
+      - node: {kind: if, line: 29, fields: {type: 'Int32?'}}
         predicate:
-        - node: {kind: local_variable_read, line: 28, fields: {variable: {ref: 1}, type: Bool}}
+        - node: {kind: local_variable_read, line: 29, fields: {variable: {ref: 1}, type: Bool}}
         statements:
         - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
-        - node: {kind: integer, line: 28, fields: {value: 1}}
+        - node: {kind: integer, line: 29, fields: {value: 1}}
         subsequent:
         - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
-        - node: {kind: nil, line: 28}
-    - node: {kind: begin, line: 29, fields: {type: 'Float?'}}
+        - node: {kind: nil, line: 29}
+    - node: {kind: begin, line: 30, fields: {type: 'Float?'}}
       statements:
-      - node: {kind: call, line: 30, fields: {name: bar, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 10}, nil_failure_class: NoMethodError, type: Int32}}
-        receiver:
-        - node: {kind: local_variable_read, line: 30, fields: {variable: {ref: 2}, type: 'Int32?'}}
-        failures:
-        - node: {kind: failure, line: 30, fields: {callee: {ref: 22}}}
-      - node: {kind: call, line: 31, fields: {name: to_s, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 12}, nil_callee: {ref: 3}, nil_failure_class: ArgumentError, type: Int32}}
+      - node: {kind: call, line: 31, fields: {name: bar, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 16}, nil_failure_class: NoMethodError, type: Int32}}
         receiver:
         - node: {kind: local_variable_read, line: 31, fields: {variable: {ref: 2}, type: 'Int32?'}}
-        arguments:
-        - node: {kind: argument, line: 31, fields: {parameter: {ref: 13}}}
-          value:
-          - node: {kind: integer, line: 31, fields: {value: 2}}
         failures:
-        - node: {kind: failure, line: 31, fields: {callee: {ref: 24}}}
-      - node: {kind: call, line: 32, fields: {name: add, safe_navigation: false, forwarding: false, attribute_write: false, nil_callee: {ref: 5}, failure_class: TypeError, type: Float}}
+        - node: {kind: failure, line: 31, fields: {callee: {ref: 28}}}
+      - node: {kind: call, line: 32, fields: {name: to_s, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 18}, nil_callee: {ref: 9}, nil_failure_class: ArgumentError, type: Int32}}
         receiver:
         - node: {kind: local_variable_read, line: 32, fields: {variable: {ref: 2}, type: 'Int32?'}}
         arguments:
-        - node: {kind: argument, line: 32}
+        - node: {kind: argument, line: 32, fields: {parameter: {ref: 19}}}
           value:
-          - node: {kind: float, line: 32, fields: {value: {string: '1.5'}}}
+          - node: {kind: integer, line: 32, fields: {value: 2}}
         failures:
-        - node: {kind: failure, line: 32, fields: {callee: {ref: 26}}}
-      rescue_clauses:
-      - node: {kind: rescue, line: 33, fields: {variable: {ref: 17}, exception_class: NoMethodError}}
-        exceptions:
-        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
-        variables:
-        - node: {kind: variable_definition, id: 17, fields: {name: e, type: NoMethodError}}
-        statements:
-        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
-        - node: {kind: local_variable_read, line: 34, fields: {variable: {ref: 17}, type: NoMethodError}}
-        - node: {kind: nil, line: 34}
-      - node: {kind: rescue, line: 33, fields: {variable: {ref: 18}, exception_class: ArgumentError}}
-        exceptions:
-        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
-        variables:
-        - node: {kind: variable_definition, id: 18, fields: {name: e, type: ArgumentError}}
-        statements:
-        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
-        - node: {kind: local_variable_read, line: 34, fields: {variable: {ref: 18}, type: ArgumentError}}
-        - node: {kind: nil, line: 34}
-      - node: {kind: rescue, line: 33, fields: {variable: {ref: 19}, exception_class: TypeError}}
-        exceptions:
-        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
-        variables:
-        - node: {kind: variable_definition, id: 19, fields: {name: e, type: TypeError}}
-        statements:
-        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
-        - node: {kind: local_variable_read, line: 34, fields: {variable: {ref: 19}, type: TypeError}}
-        - node: {kind: nil, line: 34}
-    - node: {kind: begin, line: 36, fields: {type: nil}}
-      statements:
-      - node: {kind: call, line: 37, fields: {name: bad, safe_navigation: true, forwarding: false, attribute_write: false, callee: {ref: 15}, failure_class: ArgumentError, type: nil}}
+        - node: {kind: failure, line: 32, fields: {callee: {ref: 30}}}
+      - node: {kind: call, line: 33, fields: {name: add, safe_navigation: false, forwarding: false, attribute_write: false, nil_callee: {ref: 11}, failure_class: TypeError, type: Float}}
         receiver:
-        - node: {kind: local_variable_read, line: 37, fields: {variable: {ref: 2}, type: 'Int32?'}}
+        - node: {kind: local_variable_read, line: 33, fields: {variable: {ref: 2}, type: 'Int32?'}}
+        arguments:
+        - node: {kind: argument, line: 33}
+          value:
+          - node: {kind: float, line: 33, fields: {value: {string: '1.5'}}}
+        failures:
+        - node: {kind: failure, line: 33, fields: {callee: {ref: 32}}}
+      rescue_clauses:
+      - node: {kind: rescue, line: 34, fields: {variable: {ref: 23}, exception_class: NoMethodError}}
+        exceptions:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        variables:
+        - node: {kind: variable_definition, id: 23, fields: {name: e, type: NoMethodError}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: local_variable_read, line: 35, fields: {variable: {ref: 23}, type: NoMethodError}}
+        - node: {kind: nil, line: 35}
+      - node: {kind: rescue, line: 34, fields: {variable: {ref: 24}, exception_class: ArgumentError}}
+        exceptions:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        variables:
+        - node: {kind: variable_definition, id: 24, fields: {name: e, type: ArgumentError}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: local_variable_read, line: 35, fields: {variable: {ref: 24}, type: ArgumentError}}
+        - node: {kind: nil, line: 35}
+      - node: {kind: rescue, line: 34, fields: {variable: {ref: 25}, exception_class: TypeError}}
+        exceptions:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        variables:
+        - node: {kind: variable_definition, id: 25, fields: {name: e, type: TypeError}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: local_variable_read, line: 35, fields: {variable: {ref: 25}, type: TypeError}}
+        - node: {kind: nil, line: 35}
+    - node: {kind: begin, line: 37, fields: {type: nil}}
+      statements:
+      - node: {kind: call, line: 38, fields: {name: bad, safe_navigation: true, forwarding: false, attribute_write: false, callee: {ref: 21}, failure_class: ArgumentError, type: nil}}
+        receiver:
+        - node: {kind: local_variable_read, line: 38, fields: {variable: {ref: 2}, type: 'Int32?'}}
         arguments:
         - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
-        - node: {kind: argument, line: 37}
+        - node: {kind: argument, line: 38}
           value:
-          - node: {kind: integer, line: 37, fields: {value: 1}}
+          - node: {kind: integer, line: 38, fields: {value: 1}}
         failures:
-        - node: {kind: failure, line: 37, fields: {callee: {ref: 24}}}
+        - node: {kind: failure, line: 38, fields: {callee: {ref: 30}}}
       rescue_clauses:
-      - node: {kind: rescue, line: 38, fields: {variable: {ref: 20}, exception_class: ArgumentError}}
+      - node: {kind: rescue, line: 39, fields: {variable: {ref: 26}, exception_class: ArgumentError}}
         exceptions:
         - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
         variables:
-        - node: {kind: variable_definition, id: 20, fields: {name: e, type: ArgumentError}}
+        - node: {kind: variable_definition, id: 26, fields: {name: e, type: ArgumentError}}
         statements:
         - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
-        - node: {kind: local_variable_read, line: 39, fields: {variable: {ref: 20}, type: ArgumentError}}
-        - node: {kind: nil, line: 39}
-    - node: {kind: begin, line: 41}
+        - node: {kind: local_variable_read, line: 40, fields: {variable: {ref: 26}, type: ArgumentError}}
+        - node: {kind: nil, line: 40}
+    - node: {kind: begin, line: 42}
       statements:
-      - node: {kind: call, line: 42, fields: {name: zap, safe_navigation: false, forwarding: false, attribute_write: false, failure_class: NoMethodError}}
+      - node: {kind: call, line: 43, fields: {name: zap, safe_navigation: false, forwarding: false, attribute_write: false, failure_class: NoMethodError}}
         receiver:
-        - node: {kind: integer, line: 42, fields: {value: 1}}
-      - node: {kind: call, line: 43, fields: {name: zap, safe_navigation: false, forwarding: false, attribute_write: false, failure_class: NoMethodError, nil_failure_class: NoMethodError}}
+        - node: {kind: integer, line: 43, fields: {value: 1}}
+      - node: {kind: call, line: 44, fields: {name: zap, safe_navigation: false, forwarding: false, attribute_write: false, failure_class: NoMethodError, nil_failure_class: NoMethodError}}
         receiver:
-        - node: {kind: local_variable_read, line: 43, fields: {variable: {ref: 2}, type: 'Int32?'}}
+        - node: {kind: local_variable_read, line: 44, fields: {variable: {ref: 2}, type: 'Int32?'}}
       rescue_clauses:
-      - node: {kind: rescue, line: 44, fields: {variable: {ref: 21}}}
+      - node: {kind: rescue, line: 45, fields: {variable: {ref: 27}}}
         exceptions:
         - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
         variables:
-        - node: {kind: variable_definition, id: 21, fields: {name: e, type: nil}}
+        - node: {kind: variable_definition, id: 27, fields: {name: e, type: nil}}
         statements:
         - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
-        - node: {kind: local_variable_read, line: 45, fields: {variable: {ref: 21}, type: nil}}
-        - node: {kind: nil, line: 45}
+        - node: {kind: local_variable_read, line: 46, fields: {variable: {ref: 27}, type: nil}}
+        - node: {kind: nil, line: 46}
 failures:
-- node: {kind: method_definition, id: 22, fields: {name: NoMethodError, kind: failure, forwarding: false, return_variable: {ref: 23}}}
+- node: {kind: method_definition, id: 28, fields: {name: NoMethodError, kind: failure, forwarding: false, return_variable: {ref: 29}}}
   body:
   - node: {kind: scope}
     variables:
     - node: {kind: variable_definition, fields: {name: self, type: Object}}
-    - node: {kind: variable_definition, id: 23, fields: {type: never}}
+    - node: {kind: variable_definition, id: 29, fields: {type: never}}
     body:
-    - node: {kind: raise_exception, fields: {forwarding: false, exception_class: NoMethodError}}
-- node: {kind: method_definition, id: 24, fields: {name: ArgumentError, kind: failure, forwarding: false, return_variable: {ref: 25}}}
+    - node: {kind: raise_exception, fields: {forwarding: false, exception_class: NoMethodError, callee: {ref: 3}}}
+- node: {kind: method_definition, id: 30, fields: {name: ArgumentError, kind: failure, forwarding: false, return_variable: {ref: 31}}}
   body:
   - node: {kind: scope}
     variables:
     - node: {kind: variable_definition, fields: {name: self, type: Object}}
-    - node: {kind: variable_definition, id: 25, fields: {type: never}}
+    - node: {kind: variable_definition, id: 31, fields: {type: never}}
     body:
-    - node: {kind: raise_exception, fields: {forwarding: false, exception_class: ArgumentError}}
-- node: {kind: method_definition, id: 26, fields: {name: TypeError, kind: failure, forwarding: false, return_variable: {ref: 27}}}
+    - node: {kind: raise_exception, fields: {forwarding: false, exception_class: ArgumentError, callee: {ref: 5}}}
+- node: {kind: method_definition, id: 32, fields: {name: TypeError, kind: failure, forwarding: false, return_variable: {ref: 33}}}
   body:
   - node: {kind: scope}
     variables:
     - node: {kind: variable_definition, fields: {name: self, type: Object}}
-    - node: {kind: variable_definition, id: 27, fields: {type: never}}
+    - node: {kind: variable_definition, id: 33, fields: {type: never}}
     body:
-    - node: {kind: raise_exception, fields: {forwarding: false, exception_class: TypeError}}
+    - node: {kind: raise_exception, fields: {forwarding: false, exception_class: TypeError, callee: {ref: 7}}}

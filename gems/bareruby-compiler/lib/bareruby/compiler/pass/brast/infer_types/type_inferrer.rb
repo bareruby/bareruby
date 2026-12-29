@@ -1589,7 +1589,7 @@ module BareRuby
               clauses.each { @rescue_templates[it] ||= it.duplicate }
               caught = clauses.to_h { [it, []] }.compare_by_identity
               tried = {}.compare_by_identity
-              handled_anywhere = [:RuntimeError, *@rescue_copies.each_value.flat_map(&:keys)].uniq
+              handled_anywhere = [created_class(:RuntimeError), *@rescue_copies.each_value.flat_map(&:keys)].uniq
               outgoing = []
               exceptions, transfers = raised.partition { it.kind == :exception }
               outgoing.concat(transfers)
@@ -1695,7 +1695,16 @@ module BareRuby
             def raise_failures(class_names, source:)
               fail_with(class_names, node: source)
               callees = class_names.filter_map { @failures[it]&.callee }
-              raise_classes([*callees.flat_map { @raised.fetch(it, []) }, *class_names], source:)
+              created = class_names.map { created_class(it) }.uniq
+              raise_classes([*callees.flat_map { @raised.fetch(it, []) }, *created], source:)
+            end
+
+            # A missing initialize is not a compile error here, because the values at run time decide whether the
+            # operation fails. Ruby creates a NameError and a NoMethodError without a call of initialize.
+            def created_class(class_name)
+              return class_name if %i[NameError NoMethodError].include?(class_name) || !@definitions.key?(class_name)
+
+              lookup_method(class_name, :initialize) ? class_name : :NoMethodError
             end
 
             def fail_with(class_names, node:)
@@ -1706,15 +1715,16 @@ module BareRuby
             end
 
             # The initialize of one of these exceptions may fail with another class, which this loop then reaches.
-            # rubocop:disable-next Metrics/MethodLength -- one loop binds the initialize of every exception a failure creates
+            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop binds the initialize of every exception a failure creates
             def infer_failures
               @failed_classes.each do |class_name|
-                next unless @definitions.key?(class_name)
+                created = created_class(class_name)
+                next unless @definitions.key?(created)
 
                 failure = @failures[class_name] ||= AST::RaiseExceptionNode.new(span: nil, forwarding: false)
-                failure.exception_class = class_name
-                rows = lookup_method(class_name, :initialize)
-                failure.callee, parameters = resolve_call(class_name, rows, [], nil)
+                failure.exception_class = created
+                rows = lookup_method(created, :initialize)
+                failure.callee, parameters = resolve_call(created, rows, [], nil)
                 mismatched = failure.callee && !parameters
                 failure.failure_class = (:ArgumentError if mismatched)
                 @mismatched_callees << [failure, :callee] if mismatched

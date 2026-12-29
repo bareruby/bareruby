@@ -1,4 +1,5 @@
 class BasicObject
+  def initialize = nil
 end
 class Object < BasicObject
 end
