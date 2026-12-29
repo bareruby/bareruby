@@ -32,7 +32,7 @@ module BareRuby
             IMMEDIATE_LITERALS = [
               AST::IntegerNode, AST::FloatNode, AST::SymbolNode, AST::TrueNode, AST::FalseNode, AST::NilNode
             ].freeze
-            CONSTANT_NODES = [*IMMEDIATE_LITERALS, AST::StringNode].freeze
+            CONSTANT_NODES = [*IMMEDIATE_LITERALS, AST::StringNode, AST::CaseSubjectNode].freeze
             OPERATIONS = [*CALLS, *ARRAY_AND_RANGE_LITERALS, AST::PrimitiveCallNode].freeze
             OWNED_READS = [AST::ConstantReadNode, AST::ClassVariableReadNode].freeze
             # The chains with these names are written as statements of their own, so each one gives back the regions
@@ -57,6 +57,7 @@ module BareRuby
               @destinations = {}.compare_by_identity
               @labels = program_writer.labels
               @choices = {}.compare_by_identity
+              @subjects = {}.compare_by_identity
               @method = nil
               @function = nil
               @rooms = []
@@ -1456,6 +1457,22 @@ module BareRuby
             end
 
             def case_lines(node, destination)
+              return effect_lines(node.predicate) unless completes?(node.predicate)
+
+              [*subject_lines(node), *when_lines(node, destination)]
+            end
+
+            # Ruby evaluates the value of a case once, before the first condition.
+            def subject_lines(node)
+              type = chain_type(node.predicate)
+              return effect_lines(node.predicate) if valueless?(type) || !reads_subject?(node)
+
+              body_lines(node.predicate, [:assign, hold_subject(node, type), type])
+            end
+
+            def hold_subject(node, type) = @subjects[node] = temporary([], type, "subject")
+
+            def when_lines(node, destination)
               tried = chain(node.conditions).take_while { completes?(it.conditions) }
               stopped = chain(node.conditions)[tried.size]
               return stopped_when_lines(stopped, destination) if stopped && tried.empty?
@@ -1731,10 +1748,20 @@ module BareRuby
             end
 
             def case_expression(node)
+              subject = subject_code(node)
               arms = chain(node.conditions).map { [when_condition(it), branch_value(it.statements, node.type)] }
-              arms.reverse.reduce(branch_value(node.else_clause, node.type)) do |otherwise, (condition, value)|
+              choice = arms.reverse.reduce(branch_value(node.else_clause, node.type)) do |otherwise, (condition, value)|
                 "(#{condition} ? #{value} : #{otherwise})"
               end
+              comma_code([*subject, choice])
+            end
+
+            def subject_code(node)
+              type = chain_type(node.predicate)
+              return effects(node.predicate).map { expression(it) } if valueless?(type)
+
+              value = chain_code(node.predicate)
+              ["#{hold_subject(node, type)} = #{value}"]
             end
 
             def branch_value(terminal, type)
@@ -1791,6 +1818,7 @@ module BareRuby
               in AST::FalseNode then "false"
               in AST::NilNode | AST::MethodDefinitionNode then nil
               in AST::LocalVariableReadNode then read(node)
+              in AST::CaseSubjectNode then @subjects[case_of(node)]
               in AST::ConstantReadNode then read_constant(node)
               in AST::GlobalVariableReadNode then read_global_variable(node)
               in AST::ClassVariableReadNode then read_class_variable(node)

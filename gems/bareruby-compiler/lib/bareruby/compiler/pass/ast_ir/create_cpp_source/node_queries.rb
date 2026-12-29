@@ -39,6 +39,18 @@ module BareRuby
 
             def block_parameters(binding) = binding.values.keys.reject { valueless?(it.type) }
 
+            # The conditions of a case read the value of the innermost case around them.
+            def case_of(subject) = subject.each_ancestor.find { it.is_a?(AST::CaseNode) }
+
+            # A first condition that raises or jumps before its === ends the case, and nothing reads the value.
+            def reads_subject?(node)
+              chain(node.conditions).first.each_descendant.any? do |inner|
+                inner.is_a?(AST::CaseSubjectNode) && inner.completes && case_of(inner).equal?(node)
+              end
+            end
+
+            def subject_type(node) = chain_type(case_of(node).predicate)
+
             def failures_of(node) = (terminal = node.sub_code_blocks[:failures]) ? chain(terminal) : []
 
             # A method that creates an instance only on some of its ways may return nil, but its region never holds nil.
@@ -60,6 +72,7 @@ module BareRuby
                  AST::ProcCallNode | AST::ClassNode | AST::ModuleNode | AST::SingletonClassNode | AST::ArrayNode |
                  AST::RangeNode | AST::BeginNode
                 node.type
+              in AST::CaseSubjectNode then subject_type(node)
               in AST::PrimitiveCallNode then primitive_type(node)
               in AST::WriteNode then chain_type(node.value)
               in AST::ReturnNode then :never
