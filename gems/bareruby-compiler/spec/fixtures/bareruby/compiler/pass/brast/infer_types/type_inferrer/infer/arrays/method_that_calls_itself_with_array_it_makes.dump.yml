@@ -1,0 +1,194 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: x, type: 'Array[Int32]'}}
+    body:
+    - node: {kind: class, line: 1, fields: {type: nil, ancestors: [BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: BasicObject, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:BasicObject>"}}
+    - node: {kind: class, line: 3, fields: {type: nil, ancestors: [Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 3, fields: {name: Object, qualified: false}}
+      body:
+      - node: {kind: scope, line: 3}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Object>"}}
+    - node: {kind: class, line: 5, fields: {ancestors: [Integer, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 5, fields: {name: Integer, qualified: false}}
+      body:
+      - node: {kind: scope, line: 5}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Integer>"}}
+        body:
+        - node: {kind: method_definition, id: 2, line: 6, fields: {name: "==", kind: def, forwarding: false, return_variable: {ref: 4}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 6, fields: {variable: {ref: 3}}}
+          body:
+          - node: {kind: scope, line: 6}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Int32}}
+            - node: {kind: variable_definition, id: 3, fields: {name: other, type: Int32}}
+            - node: {kind: variable_definition, id: 4, fields: {type: Bool}}
+            body:
+            - node: {kind: 'true', line: 6}
+        - node: {kind: method_definition, id: 5, line: 7, fields: {name: "-", kind: def, forwarding: false, return_variable: {ref: 8}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 7, fields: {variable: {ref: 7}}}
+          body:
+          - node: {kind: scope, line: 7}
+            variables:
+            - node: {kind: variable_definition, id: 6, fields: {name: self, type: Int32}}
+            - node: {kind: variable_definition, id: 7, fields: {name: other, type: Int32}}
+            - node: {kind: variable_definition, id: 8, fields: {type: Int32}}
+            body:
+            - node: {kind: local_variable_read, line: 7, fields: {variable: {ref: 6}, type: Int32}}
+    - node: {kind: method_definition, id: 9, line: 9, fields: {name: r, kind: def, forwarding: false, return_variable: {ref: 12}}}
+      positional_parameters:
+      - node: {kind: parameter, line: 9, fields: {variable: {ref: 10}}}
+      - node: {kind: parameter, line: 9, fields: {variable: {ref: 11}}}
+      body:
+      - node: {kind: scope, line: 9}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: Object}}
+        - node: {kind: variable_definition, id: 10, fields: {name: "n", type: Int32}}
+        - node: {kind: variable_definition, id: 11, fields: {name: a, type: 'Array[Int32]'}}
+        - node: {kind: variable_definition, id: 12, fields: {type: 'Array[Int32]'}}
+        body:
+        - node: {kind: if, line: 9, fields: {type: 'Array[Int32]'}}
+          predicate:
+          - node: {kind: call, line: 9, fields: {name: "==", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 2}, type: Bool}}
+            receiver:
+            - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 10}, type: Int32}}
+            arguments:
+            - node: {kind: argument, line: 9, fields: {parameter: {ref: 3}}}
+              value:
+              - node: {kind: integer, line: 9, fields: {value: 0}}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 11}, type: 'Array[Int32]'}}
+          subsequent:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: call, line: 9, fields: {name: r, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 13}, type: 'Array[Int32]'}}
+            arguments:
+            - node: {kind: argument, line: 9, fields: {parameter: {ref: 14}}}
+              value:
+              - node: {kind: call, line: 9, fields: {name: "-", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 5}, type: Int32}}
+                receiver:
+                - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 10}, type: Int32}}
+                arguments:
+                - node: {kind: argument, line: 9, fields: {parameter: {ref: 7}}}
+                  value:
+                  - node: {kind: integer, line: 9, fields: {value: 1}}
+            - node: {kind: argument, line: 9, fields: {parameter: {ref: 15}}}
+              value:
+              - node: {kind: array, line: 9, fields: {type: 'Array[Int32]'}}
+                elements:
+                - node: {kind: integer, line: 9, fields: {value: 1}}
+    - node: {kind: method_definition, id: 13, line: 9, fields: {name: r, kind: def, forwarding: false, return_variable: {ref: 16}}}
+      positional_parameters:
+      - node: {kind: parameter, line: 9, fields: {variable: {ref: 14}}}
+      - node: {kind: parameter, line: 9, fields: {variable: {ref: 15}}}
+      body:
+      - node: {kind: scope, line: 9}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: Object}}
+        - node: {kind: variable_definition, id: 14, fields: {name: "n", type: Int32}}
+        - node: {kind: variable_definition, id: 15, fields: {name: a, type: 'Array[Int32]'}}
+        - node: {kind: variable_definition, id: 16, fields: {type: 'Array[Int32]'}}
+        body:
+        - node: {kind: if, line: 9, fields: {type: 'Array[Int32]'}}
+          predicate:
+          - node: {kind: call, line: 9, fields: {name: "==", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 2}, type: Bool}}
+            receiver:
+            - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 14}, type: Int32}}
+            arguments:
+            - node: {kind: argument, line: 9, fields: {parameter: {ref: 3}}}
+              value:
+              - node: {kind: integer, line: 9, fields: {value: 0}}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 15}, type: 'Array[Int32]'}}
+          subsequent:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: call, line: 9, fields: {name: r, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 17}, type: 'Array[Int32]'}}
+            arguments:
+            - node: {kind: argument, line: 9, fields: {parameter: {ref: 18}}}
+              value:
+              - node: {kind: call, line: 9, fields: {name: "-", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 5}, type: Int32}}
+                receiver:
+                - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 14}, type: Int32}}
+                arguments:
+                - node: {kind: argument, line: 9, fields: {parameter: {ref: 7}}}
+                  value:
+                  - node: {kind: integer, line: 9, fields: {value: 1}}
+            - node: {kind: argument, line: 9, fields: {parameter: {ref: 19}}}
+              value:
+              - node: {kind: array, line: 9, fields: {type: 'Array[Int32]'}}
+                elements:
+                - node: {kind: integer, line: 9, fields: {value: 1}}
+    - node: {kind: method_definition, id: 17, line: 9, fields: {name: r, kind: def, forwarding: false, return_variable: {ref: 20}}}
+      positional_parameters:
+      - node: {kind: parameter, line: 9, fields: {variable: {ref: 18}}}
+      - node: {kind: parameter, line: 9, fields: {variable: {ref: 19}}}
+      body:
+      - node: {kind: scope, line: 9}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: Object}}
+        - node: {kind: variable_definition, id: 18, fields: {name: "n", type: Int32}}
+        - node: {kind: variable_definition, id: 19, fields: {name: a, type: 'Array[Int32]'}}
+        - node: {kind: variable_definition, id: 20, fields: {type: 'Array[Int32]'}}
+        body:
+        - node: {kind: if, line: 9, fields: {type: 'Array[Int32]'}}
+          predicate:
+          - node: {kind: call, line: 9, fields: {name: "==", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 2}, type: Bool}}
+            receiver:
+            - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 18}, type: Int32}}
+            arguments:
+            - node: {kind: argument, line: 9, fields: {parameter: {ref: 3}}}
+              value:
+              - node: {kind: integer, line: 9, fields: {value: 0}}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 19}, type: 'Array[Int32]'}}
+          subsequent:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: call, line: 9, fields: {name: r, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 17}, type: 'Array[Int32]'}}
+            arguments:
+            - node: {kind: argument, line: 9, fields: {parameter: {ref: 18}}}
+              value:
+              - node: {kind: call, line: 9, fields: {name: "-", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 5}, type: Int32}}
+                receiver:
+                - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 18}, type: Int32}}
+                arguments:
+                - node: {kind: argument, line: 9, fields: {parameter: {ref: 7}}}
+                  value:
+                  - node: {kind: integer, line: 9, fields: {value: 1}}
+            - node: {kind: argument, line: 9, fields: {parameter: {ref: 19}}}
+              value:
+              - node: {kind: array, line: 9, fields: {type: 'Array[Int32]'}}
+                elements:
+                - node: {kind: integer, line: 9, fields: {value: 1}}
+    - node: {kind: write, line: 10}
+      target:
+      - node: {kind: local_variable_target, line: 10, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: call, line: 10, fields: {name: r, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 9}, type: 'Array[Int32]'}}
+        arguments:
+        - node: {kind: argument, line: 10, fields: {parameter: {ref: 10}}}
+          value:
+          - node: {kind: integer, line: 10, fields: {value: 3}}
+        - node: {kind: argument, line: 10, fields: {parameter: {ref: 11}}}
+          value:
+          - node: {kind: array, line: 10, fields: {type: 'Array[Int32]'}}
+            elements:
+            - node: {kind: integer, line: 10, fields: {value: 2}}

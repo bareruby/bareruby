@@ -1,0 +1,68 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: b, type: Bar}}
+    body:
+    - node: {kind: class, line: 1, fields: {ancestors: [BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: BasicObject, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:BasicObject>"}}
+        body:
+        - node: {kind: method_definition, id: 2, line: 2, fields: {name: initialize, kind: def, forwarding: false, return_variable: {ref: 3}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Bar}}
+            - node: {kind: variable_definition, id: 3, fields: {type: nil}}
+    - node: {kind: class, line: 4, fields: {type: nil, ancestors: [Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 4, fields: {name: Object, qualified: false}}
+      body:
+      - node: {kind: scope, line: 4}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Object>"}}
+    - node: {kind: class, line: 6, fields: {ancestors: [Class, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 6, fields: {name: Class, qualified: false}}
+      body:
+      - node: {kind: scope, line: 6}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Class>"}}
+        body:
+        - node: {kind: method_definition, id: 4, line: 7, fields: {name: new, kind: def, forwarding: true, return_variable: {ref: 5}}}
+          block_parameter:
+          - node: {kind: parameter, fields: {variable: {ref: 6}}}
+          body:
+          - node: {kind: scope, line: 7}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Bar>"}}
+            - node: {kind: variable_definition, id: 5, fields: {type: Bar}}
+            - node: {kind: variable_definition, id: 6, fields: {type: nil}}
+            body:
+            - node: {kind: new_instance, line: 8, fields: {forwarding: true, callee: {ref: 2}}}
+              block:
+              - node: {kind: block_argument, line: 8}
+                expression:
+                - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 6}, type: nil}}
+    - node: {kind: class, line: 11, fields: {type: nil, ancestors: [Bar, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 11, fields: {name: Bar, qualified: false}}
+      body:
+      - node: {kind: scope, line: 11}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Bar>"}}
+    - node: {kind: write, line: 13}
+      target:
+      - node: {kind: local_variable_target, line: 13, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: call, line: 13, fields: {name: new, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 4}, type: Bar}}
+        receiver:
+        - node: {kind: constant_read, line: 13, fields: {name: Bar, qualified: false, type: "#<Class:Bar>", owners: [Object]}}

@@ -1,0 +1,34 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: "n", type: nil}}
+    - node: {kind: variable_definition, id: 2, fields: {name: u, type: 'Int32?'}}
+    - node: {kind: variable_definition, id: 3, fields: {name: v, type: 'Int32?'}}
+    body:
+    - node: {kind: write, line: 1}
+      target:
+      - node: {kind: local_variable_target, line: 1, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: nil, line: 1}
+    - node: {kind: call, line: 2, fields: {name: m, safe_navigation: true, forwarding: false, attribute_write: false, type: nil}}
+      receiver:
+      - node: {kind: local_variable_read, line: 2, fields: {variable: {ref: 1}, type: nil}}
+      arguments:
+      - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+      - node: {kind: argument, line: 2}
+        value:
+        - node: {kind: write, line: 2}
+          target:
+          - node: {kind: local_variable_target, line: 2, fields: {variable: {ref: 2}}}
+          value:
+          - node: {kind: integer, line: 2, fields: {value: 1}}
+    - node: {kind: write, line: 3}
+      target:
+      - node: {kind: local_variable_target, line: 3, fields: {variable: {ref: 3}}}
+      value:
+      - node: {kind: local_variable_read, line: 3, fields: {variable: {ref: 2}, type: 'Int32?'}}

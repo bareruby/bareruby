@@ -1,0 +1,15 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: a, type: Int32}}
+    body:
+    - node: {kind: write, line: 1}
+      target:
+      - node: {kind: local_variable_target, line: 1, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: integer, line: 1, fields: {value: -2147483648}}

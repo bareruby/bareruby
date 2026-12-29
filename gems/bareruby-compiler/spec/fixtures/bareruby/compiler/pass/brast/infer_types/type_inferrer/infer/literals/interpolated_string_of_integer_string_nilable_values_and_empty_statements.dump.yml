@@ -1,0 +1,99 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: x, type: Int32}}
+    - node: {kind: variable_definition, id: 2, fields: {name: s, type: String}}
+    - node: {kind: variable_definition, id: 3, fields: {name: "y", type: 'Int32?'}}
+    - node: {kind: variable_definition, id: 4, fields: {name: z, type: 'String?'}}
+    - node: {kind: variable_definition, id: 5, fields: {name: e, type: String}}
+    body:
+    - node: {kind: class, line: 1, fields: {ancestors: [Integer, Object]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: Integer, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Integer>"}}
+        body:
+        - node: {kind: method_definition, id: 6, line: 2, fields: {name: to_s, kind: def, forwarding: false, return_variable: {ref: 7}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Int32}}
+            - node: {kind: variable_definition, id: 7, fields: {type: String}}
+            body:
+            - node: {kind: string, line: 2, fields: {value: {string: i}}}
+    - node: {kind: class, line: 4, fields: {ancestors: [NilClass, Object]}}
+      constant_path:
+      - node: {kind: constant_read, line: 4, fields: {name: NilClass, qualified: false}}
+      body:
+      - node: {kind: scope, line: 4}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:NilClass>"}}
+        body:
+        - node: {kind: method_definition, id: 8, line: 5, fields: {name: to_s, kind: def, forwarding: false, return_variable: {ref: 9}}}
+          body:
+          - node: {kind: scope, line: 5}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: nil}}
+            - node: {kind: variable_definition, id: 9, fields: {type: String}}
+            body:
+            - node: {kind: string, line: 5, fields: {value: {string: "n"}}}
+    - node: {kind: write, line: 7}
+      target:
+      - node: {kind: local_variable_target, line: 7, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: integer, line: 7, fields: {value: 1}}
+    - node: {kind: write, line: 8}
+      target:
+      - node: {kind: local_variable_target, line: 8, fields: {variable: {ref: 2}}}
+      value:
+      - node: {kind: string, line: 8, fields: {value: {string: t}}}
+    - node: {kind: write, line: 9}
+      target:
+      - node: {kind: local_variable_target, line: 9, fields: {variable: {ref: 3}}}
+      value:
+      - node: {kind: if, line: 9, fields: {type: 'Int32?'}}
+        predicate:
+        - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 1}, type: Int32}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: integer, line: 9, fields: {value: 2}}
+        subsequent:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+    - node: {kind: write, line: 10}
+      target:
+      - node: {kind: local_variable_target, line: 10, fields: {variable: {ref: 4}}}
+      value:
+      - node: {kind: if, line: 10, fields: {type: 'String?'}}
+        predicate:
+        - node: {kind: local_variable_read, line: 10, fields: {variable: {ref: 1}, type: Int32}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: string, line: 10, fields: {value: {string: u}}}
+        subsequent:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+    - node: {kind: write, line: 11}
+      target:
+      - node: {kind: local_variable_target, line: 11, fields: {variable: {ref: 5}}}
+      value:
+      - node: {kind: interpolated_string, line: 11}
+        parts:
+        - node: {kind: embedded_statements, line: 11, fields: {type: Int32, callee: {ref: 6}}}
+          body:
+          - node: {kind: local_variable_read, line: 11, fields: {variable: {ref: 1}, type: Int32}}
+        - node: {kind: embedded_statements, line: 11, fields: {type: String}}
+          body:
+          - node: {kind: local_variable_read, line: 11, fields: {variable: {ref: 2}, type: String}}
+        - node: {kind: embedded_statements, line: 11, fields: {type: 'Int32?', callee: {ref: 6}, nil_callee: {ref: 8}}}
+          body:
+          - node: {kind: local_variable_read, line: 11, fields: {variable: {ref: 3}, type: 'Int32?'}}
+        - node: {kind: embedded_statements, line: 11, fields: {type: 'String?', nil_callee: {ref: 8}}}
+          body:
+          - node: {kind: local_variable_read, line: 11, fields: {variable: {ref: 4}, type: 'String?'}}
+        - node: {kind: embedded_statements, line: 11, fields: {type: nil, callee: {ref: 8}}}

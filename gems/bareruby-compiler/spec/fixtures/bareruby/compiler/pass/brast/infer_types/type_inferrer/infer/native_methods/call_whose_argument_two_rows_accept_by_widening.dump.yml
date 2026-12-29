@@ -1,0 +1,55 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: a, type: Int32}}
+    body:
+    - node: {kind: class, line: 1, fields: {ancestors: [Integer, Object]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: Integer, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Integer>"}}
+        body:
+        - node: {kind: method_definition, id: 2, line: 2, fields: {name: small, kind: native_def, function: small, forwarding: false, return_variable: {ref: 3}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 3, fields: {type: Int16}}
+        - node: {kind: method_definition, id: 4, line: 3, fields: {name: wide, kind: native_def, function: wide_32, forwarding: false, return_variable: {ref: 6}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 3, fields: {variable: {ref: 5}}}
+          body:
+          - node: {kind: scope, line: 3}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 5, fields: {name: other, type: Int32}}
+            - node: {kind: variable_definition, id: 6, fields: {type: Int32}}
+        - node: {kind: method_definition, line: 4, fields: {name: wide, kind: native_def, function: wide_64, forwarding: false, return_variable: {ref: 8}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 4, fields: {variable: {ref: 7}}}
+          body:
+          - node: {kind: scope, line: 4}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 7, fields: {name: other, type: Int64}}
+            - node: {kind: variable_definition, id: 8, fields: {type: Int64}}
+    - node: {kind: write, line: 6}
+      target:
+      - node: {kind: local_variable_target, line: 6, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: call, line: 6, fields: {name: wide, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 4}, type: Int32}}
+        receiver:
+        - node: {kind: integer, line: 6, fields: {value: 1}}
+        arguments:
+        - node: {kind: argument, line: 6, fields: {parameter: {ref: 5}}}
+          value:
+          - node: {kind: call, line: 6, fields: {name: small, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 2}, type: Int16}}
+            receiver:
+            - node: {kind: integer, line: 6, fields: {value: 1}}

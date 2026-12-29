@@ -1,0 +1,50 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    body:
+    - node: {kind: class, line: 1, fields: {type: nil, ancestors: [BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: BasicObject, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:BasicObject>"}}
+    - node: {kind: class, line: 3, fields: {type: nil, ancestors: [Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 3, fields: {name: Object, qualified: false}}
+      body:
+      - node: {kind: scope, line: 3}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Object>"}}
+    - node: {kind: class, line: 6, fields: {type: Int32, ancestors: [A, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 6, fields: {name: A, qualified: false}}
+      body:
+      - node: {kind: scope, line: 6}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:A>"}}
+        body:
+        - node: {kind: call, line: 7, fields: {name: tag, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 2}, type: Int32}}
+    - node: {kind: class, line: 9, fields: {ancestors: [A, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 9, fields: {name: A, qualified: true}}
+      body:
+      - node: {kind: scope, line: 9}
+        variables:
+        - node: {kind: variable_definition, id: 1, fields: {name: self, type: "#<Class:A>"}}
+        body:
+        - node: {kind: method_definition, id: 2, line: 10, fields: {name: tag, kind: def, forwarding: false, return_variable: {ref: 3}}}
+          receiver:
+          - node: {kind: local_variable_read, line: 10, fields: {variable: {ref: 1}}}
+          body:
+          - node: {kind: scope, line: 10}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:A>"}}
+            - node: {kind: variable_definition, id: 3, fields: {type: Int32}}
+            body:
+            - node: {kind: integer, line: 10, fields: {value: 1}}

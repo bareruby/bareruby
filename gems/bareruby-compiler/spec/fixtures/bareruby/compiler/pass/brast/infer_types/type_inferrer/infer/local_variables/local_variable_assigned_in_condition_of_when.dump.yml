@@ -1,0 +1,48 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: t, type: Bool}}
+    - node: {kind: variable_definition, id: 2, fields: {name: x, type: Int32}}
+    - node: {kind: variable_definition, id: 3, fields: {name: "y", type: Int32}}
+    - node: {kind: variable_definition, id: 4, fields: {name: z, type: Int32}}
+    body:
+    - node: {kind: write, line: 1}
+      target:
+      - node: {kind: local_variable_target, line: 1, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: 'true', line: 1}
+    - node: {kind: case, line: 2, fields: {type: 'Int32?'}}
+      predicate:
+      - node: {kind: local_variable_read, line: 2, fields: {variable: {ref: 1}, type: Bool}}
+      conditions:
+      - node: {kind: when, line: 3}
+        conditions:
+        - node: {kind: call, line: 3, fields: {name: "===", safe_navigation: false, forwarding: false, attribute_write: false, failure_class: NoMethodError}}
+          receiver:
+          - node: {kind: statements, line: 3, fields: {type: Int32}}
+            body:
+            - node: {kind: write, line: 3}
+              target:
+              - node: {kind: local_variable_target, line: 3, fields: {variable: {ref: 2}}}
+              value:
+              - node: {kind: integer, line: 3, fields: {value: 1}}
+          arguments:
+          - node: {kind: argument, line: 3}
+            value:
+            - node: {kind: case_subject, line: 3}
+        statements:
+        - node: {kind: write, line: 3}
+          target:
+          - node: {kind: local_variable_target, line: 3, fields: {variable: {ref: 3}}}
+          value:
+          - node: {kind: local_variable_read, line: 3, fields: {variable: {ref: 2}, type: Int32}}
+    - node: {kind: write, line: 5}
+      target:
+      - node: {kind: local_variable_target, line: 5, fields: {variable: {ref: 4}}}
+      value:
+      - node: {kind: local_variable_read, line: 5, fields: {variable: {ref: 2}, type: Int32}}

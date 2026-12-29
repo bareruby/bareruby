@@ -1,0 +1,136 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: c, type: Bool}}
+    - node: {kind: variable_definition, id: 2, fields: {name: x, type: 'Int32?'}}
+    - node: {kind: variable_definition, id: 3, fields: {name: r, type: Int32}}
+    - node: {kind: variable_definition, id: 4, fields: {name: "y", type: Int32}}
+    - node: {kind: variable_definition, id: 5, fields: {name: s, type: Int32}}
+    body:
+    - node: {kind: class, line: 1, fields: {ancestors: [BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: BasicObject, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:BasicObject>"}}
+        body:
+        - node: {kind: method_definition, id: 6, line: 2, fields: {name: initialize, kind: def, forwarding: false, return_variable: {ref: 7}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: E1}}
+            - node: {kind: variable_definition, id: 7, fields: {type: nil}}
+            body:
+            - node: {kind: nil, line: 2}
+    - node: {kind: class, line: 4, fields: {type: nil, ancestors: [Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 4, fields: {name: Object, qualified: false}}
+      body:
+      - node: {kind: scope, line: 4}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Object>"}}
+    - node: {kind: class, line: 6, fields: {type: nil, ancestors: [Exception, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 6, fields: {name: Exception, qualified: false}}
+      body:
+      - node: {kind: scope, line: 6}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Exception>"}}
+    - node: {kind: class, line: 8, fields: {type: nil, ancestors: [StandardError, Exception, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 8, fields: {name: StandardError, qualified: false}}
+      body:
+      - node: {kind: scope, line: 8}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:StandardError>"}}
+    - node: {kind: class, line: 10, fields: {type: nil, ancestors: [E1, StandardError, Exception, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 10, fields: {name: E1, qualified: false}}
+      body:
+      - node: {kind: scope, line: 10}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:E1>"}}
+    - node: {kind: method_definition, id: 8, line: 12, fields: {name: f, kind: def, forwarding: false, return_variable: {ref: 9}}}
+      body:
+      - node: {kind: scope, line: 12}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: Object}}
+        - node: {kind: variable_definition, id: 9, fields: {type: never}}
+        body:
+        - node: {kind: raise_exception, line: 12, fields: {forwarding: false, exception_class: E1, callee: {ref: 6}}}
+          arguments:
+          - node: {kind: argument, line: 12}
+            value:
+            - node: {kind: constant_read, line: 12, fields: {name: E1, qualified: false, type: "#<Class:E1>", owners: [Object]}}
+    - node: {kind: write, line: 13}
+      target:
+      - node: {kind: local_variable_target, line: 13, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: 'true', line: 13}
+    - node: {kind: write, line: 14}
+      target:
+      - node: {kind: local_variable_target, line: 14, fields: {variable: {ref: 2}}}
+      value:
+      - node: {kind: nil, line: 14}
+    - node: {kind: write, line: 15}
+      target:
+      - node: {kind: local_variable_target, line: 15, fields: {variable: {ref: 3}}}
+      value:
+      - node: {kind: begin, line: 15, fields: {type: Int32}}
+        statements:
+        - node: {kind: write, line: 16}
+          target:
+          - node: {kind: local_variable_target, line: 16, fields: {variable: {ref: 4}}}
+          value:
+          - node: {kind: integer, line: 16, fields: {value: 1}}
+        - node: {kind: if, line: 17, fields: {type: nil}}
+          predicate:
+          - node: {kind: local_variable_read, line: 17, fields: {variable: {ref: 1}, type: Bool}}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: call, line: 18, fields: {name: f, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 8}, type: never}}
+          subsequent:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: write, line: 20}
+          target:
+          - node: {kind: local_variable_target, line: 20, fields: {variable: {ref: 2}}}
+          value:
+          - node: {kind: integer, line: 20, fields: {value: 2}}
+        - node: {kind: string, line: 21, fields: {value: {string: body}}}
+        rescue_clauses:
+        - node: {kind: rescue, line: 22, fields: {exception_class: E1}}
+          exceptions:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: constant_read, line: 22, fields: {name: E1, qualified: false, type: "#<Class:E1>", owners: [Object]}}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: local_variable_read, line: 23, fields: {variable: {ref: 2}, type: nil}}
+          - node: {kind: local_variable_read, line: 24, fields: {variable: {ref: 4}, type: Int32}}
+        else_clause:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: local_variable_read, line: 26, fields: {variable: {ref: 2}, type: Int32}}
+    - node: {kind: local_variable_read, line: 28, fields: {variable: {ref: 2}, type: 'Int32?'}}
+    - node: {kind: write, line: 29}
+      target:
+      - node: {kind: local_variable_target, line: 29, fields: {variable: {ref: 5}}}
+      value:
+      - node: {kind: begin, line: 29, fields: {type: Int32}}
+        statements:
+        - node: {kind: call, line: 30, fields: {name: f, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 8}, type: never}}
+        rescue_clauses:
+        - node: {kind: rescue, line: 31, fields: {exception_class: E1}}
+          exceptions:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: constant_read, line: 31, fields: {name: E1, qualified: false, type: "#<Class:E1>", owners: [Object]}}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: integer, line: 32, fields: {value: 1}}
+        else_clause:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+        - node: {kind: float, line: 34, fields: {value: {string: '2.5'}}}

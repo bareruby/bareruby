@@ -1,0 +1,117 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {type: Int32}}
+    - node: {kind: variable_definition, id: 2, fields: {type: Int32}}
+    - node: {kind: variable_definition, id: 3, fields: {type: Int32}}
+    body:
+    - node: {kind: class, line: 1, fields: {ancestors: [Integer, Object]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: Integer, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Integer>"}}
+        body:
+        - node: {kind: method_definition, id: 4, line: 2, fields: {name: x, kind: def, forwarding: false, return_variable: {ref: 5}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Int32}}
+            - node: {kind: variable_definition, id: 5, fields: {type: nil}}
+            body:
+            - node: {kind: nil, line: 2}
+        - node: {kind: method_definition, id: 6, line: 3, fields: {name: x=, kind: def, forwarding: false, return_variable: {ref: 8}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 3, fields: {variable: {ref: 7}}}
+          body:
+          - node: {kind: scope, line: 3}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Int32}}
+            - node: {kind: variable_definition, id: 7, fields: {name: v, type: Float}}
+            - node: {kind: variable_definition, id: 8, fields: {type: Float}}
+            body:
+            - node: {kind: local_variable_read, line: 4, fields: {variable: {ref: 7}, type: Float}}
+        - node: {kind: method_definition, id: 9, line: 6, fields: {name: "[]", kind: def, forwarding: false, return_variable: {ref: 11}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 6, fields: {variable: {ref: 10}}}
+          body:
+          - node: {kind: scope, line: 6}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Int32}}
+            - node: {kind: variable_definition, id: 10, fields: {name: i, type: Int32}}
+            - node: {kind: variable_definition, id: 11, fields: {type: Int32}}
+            body:
+            - node: {kind: local_variable_read, line: 6, fields: {variable: {ref: 10}, type: Int32}}
+        - node: {kind: method_definition, id: 12, line: 7, fields: {name: "[]=", kind: def, forwarding: false, return_variable: {ref: 15}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 7, fields: {variable: {ref: 13}}}
+          - node: {kind: parameter, line: 7, fields: {variable: {ref: 14}}}
+          body:
+          - node: {kind: scope, line: 7}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Int32}}
+            - node: {kind: variable_definition, id: 13, fields: {name: i, type: Int32}}
+            - node: {kind: variable_definition, id: 14, fields: {name: v, type: Float}}
+            - node: {kind: variable_definition, id: 15, fields: {type: Float}}
+            body:
+            - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 14}, type: Float}}
+    - node: {kind: statements, line: 11, fields: {type: Float}}
+      body:
+      - node: {kind: write, line: 11}
+        target:
+        - node: {kind: local_variable_target, line: 11, fields: {variable: {ref: 1}}}
+        value:
+        - node: {kind: integer, line: 11, fields: {value: 2}}
+      - node: {kind: or, line: 11, fields: {type: Float}}
+        left:
+        - node: {kind: call, line: 11, fields: {name: x, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 4}, type: nil}}
+          receiver:
+          - node: {kind: local_variable_read, line: 11, fields: {variable: {ref: 1}, type: Int32}}
+        right:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: call, line: 11, fields: {name: x=, safe_navigation: false, forwarding: false, attribute_write: true, callee: {ref: 6}, type: Float}}
+          receiver:
+          - node: {kind: local_variable_read, line: 11, fields: {variable: {ref: 1}, type: Int32}}
+          arguments:
+          - node: {kind: argument, line: 11, fields: {parameter: {ref: 7}}}
+            value:
+            - node: {kind: float, line: 11, fields: {value: {string: '2.5'}}}
+    - node: {kind: statements, line: 12, fields: {type: Float}}
+      body:
+      - node: {kind: write, line: 12}
+        target:
+        - node: {kind: local_variable_target, line: 12, fields: {variable: {ref: 2}}}
+        value:
+        - node: {kind: integer, line: 12, fields: {value: 2}}
+      - node: {kind: write, line: 12}
+        target:
+        - node: {kind: local_variable_target, line: 12, fields: {variable: {ref: 3}}}
+        value:
+        - node: {kind: integer, line: 12, fields: {value: 1}}
+      - node: {kind: and, line: 12, fields: {type: Float}}
+        left:
+        - node: {kind: call, line: 12, fields: {name: "[]", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 9}, type: Int32}}
+          receiver:
+          - node: {kind: local_variable_read, line: 12, fields: {variable: {ref: 2}, type: Int32}}
+          arguments:
+          - node: {kind: argument, line: 12, fields: {parameter: {ref: 10}}}
+            value:
+            - node: {kind: local_variable_read, line: 12, fields: {variable: {ref: 3}, type: Int32}}
+        right:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: call, line: 12, fields: {name: "[]=", safe_navigation: false, forwarding: false, attribute_write: true, callee: {ref: 12}, type: Float}}
+          receiver:
+          - node: {kind: local_variable_read, line: 12, fields: {variable: {ref: 2}, type: Int32}}
+          arguments:
+          - node: {kind: argument, line: 12, fields: {parameter: {ref: 13}}}
+            value:
+            - node: {kind: local_variable_read, line: 12, fields: {variable: {ref: 3}, type: Int32}}
+          - node: {kind: argument, line: 12, fields: {parameter: {ref: 14}}}
+            value:
+            - node: {kind: float, line: 12, fields: {value: {string: '3.5'}}}

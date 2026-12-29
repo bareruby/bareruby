@@ -1,0 +1,43 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: a}}
+    body:
+    - node: {kind: module, line: 1}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: M, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:M>"}}
+        body:
+        - node: {kind: method_definition, line: 2, fields: {name: m, kind: def, forwarding: false, return_variable: {ref: 2}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 2}
+            body:
+            - node: {kind: integer, line: 2, fields: {value: 1}}
+    - node: {kind: class, line: 4, fields: {ancestors: [Integer, M, Object]}}
+      constant_path:
+      - node: {kind: constant_read, line: 4, fields: {name: Integer, qualified: false}}
+      body:
+      - node: {kind: scope, line: 4}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Integer>"}}
+        body:
+        - node: {kind: nil, line: 5}
+        - node: {kind: method_definition, line: 6, fields: {name: m, kind: undef_method, forwarding: false}}
+    - node: {kind: write, line: 8}
+      target:
+      - node: {kind: local_variable_target, line: 8, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: call, line: 8, fields: {name: m, safe_navigation: false, forwarding: false, attribute_write: false, failure_class: NoMethodError}}
+        receiver:
+        - node: {kind: integer, line: 8, fields: {value: 1}}

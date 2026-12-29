@@ -1,0 +1,111 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    body:
+    - node: {kind: class, line: 1, fields: {type: nil, ancestors: [BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: BasicObject, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:BasicObject>"}}
+    - node: {kind: class, line: 3, fields: {type: nil, ancestors: [Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 3, fields: {name: Object, qualified: false}}
+      body:
+      - node: {kind: scope, line: 3}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Object>"}}
+    - node: {kind: class, line: 5, fields: {ancestors: [F, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 5, fields: {name: F, qualified: false}}
+      body:
+      - node: {kind: scope, line: 5}
+        variables:
+        - node: {kind: variable_definition, id: 1, fields: {name: self, type: "#<Class:F>"}}
+        body:
+        - node: {kind: or_write, line: 6, fields: {type: Int32}}
+          target:
+          - node: {kind: class_variable_target, line: 6, fields: {name: "@@x", type: Int32, owners: [F]}}
+          value:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: integer, line: 6, fields: {value: 1}}
+        - node: {kind: method_definition, id: 2, line: 7, fields: {name: inc, kind: def, forwarding: false, return_variable: {ref: 3}}}
+          receiver:
+          - node: {kind: local_variable_read, line: 7, fields: {variable: {ref: 1}}}
+          body:
+          - node: {kind: scope, line: 7}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:F>"}}
+            - node: {kind: variable_definition, id: 3, fields: {type: Int32}}
+            body:
+            - node: {kind: and_write, line: 7, fields: {type: Int32}}
+              target:
+              - node: {kind: class_variable_target, line: 7, fields: {name: "@@x", type: Int32, owners: [F]}}
+              value:
+              - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+              - node: {kind: integer, line: 7, fields: {value: 2}}
+        - node: {kind: method_definition, id: 4, line: 8, fields: {name: "y", kind: def, forwarding: false, return_variable: {ref: 5}}}
+          receiver:
+          - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 1}}}
+          body:
+          - node: {kind: scope, line: 8}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:F>"}}
+            - node: {kind: variable_definition, id: 5, fields: {type: Int32}}
+            body:
+            - node: {kind: and_write, line: 8, fields: {type: Int32}}
+              target:
+              - node: {kind: class_variable_target, line: 8, fields: {name: "@@y", owners: []}}
+              value:
+              - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+              - node: {kind: integer, line: 8, fields: {value: 3}}
+    - node: {kind: class, line: 10, fields: {ancestors: [G, F, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 10, fields: {name: G, qualified: false}}
+      body:
+      - node: {kind: scope, line: 10}
+        variables:
+        - node: {kind: variable_definition, id: 6, fields: {name: self, type: "#<Class:G>"}}
+        body:
+        - node: {kind: or_write, line: 11, fields: {type: Int32}}
+          target:
+          - node: {kind: class_variable_target, line: 11, fields: {name: "@@x", type: Int32, owners: [G, F]}}
+          value:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: integer, line: 11, fields: {value: 4}}
+        - node: {kind: or_write, line: 12, fields: {type: Int32}}
+          target:
+          - node: {kind: class_variable_target, line: 12, fields: {name: "@@g", type: Int32, owners: [G]}}
+          value:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: integer, line: 12, fields: {value: 5}}
+        - node: {kind: method_definition, id: 7, line: 13, fields: {name: fill, kind: def, forwarding: false, return_variable: {ref: 8}}}
+          receiver:
+          - node: {kind: local_variable_read, line: 13, fields: {variable: {ref: 6}}}
+          body:
+          - node: {kind: scope, line: 13}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:G>"}}
+            - node: {kind: variable_definition, id: 8, fields: {type: Int32}}
+            body:
+            - node: {kind: or_write, line: 13, fields: {type: Int32}}
+              target:
+              - node: {kind: class_variable_target, line: 13, fields: {name: "@@x", type: Int32, owners: [G, F]}}
+              value:
+              - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+              - node: {kind: integer, line: 13, fields: {value: 6}}
+    - node: {kind: call, line: 15, fields: {name: inc, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 2}, type: Int32}}
+      receiver:
+      - node: {kind: constant_read, line: 15, fields: {name: F, qualified: false, type: "#<Class:F>", owners: [Object]}}
+    - node: {kind: call, line: 16, fields: {name: "y", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 4}, type: Int32}}
+      receiver:
+      - node: {kind: constant_read, line: 16, fields: {name: F, qualified: false, type: "#<Class:F>", owners: [Object]}}
+    - node: {kind: call, line: 17, fields: {name: fill, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 7}, type: Int32}}
+      receiver:
+      - node: {kind: constant_read, line: 17, fields: {name: G, qualified: false, type: "#<Class:G>", owners: [Object]}}

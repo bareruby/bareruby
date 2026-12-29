@@ -1,0 +1,306 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: c, type: Bool}}
+    - node: {kind: variable_definition, id: 2, fields: {name: f, type: 'Proc[(Int32, k: Int32) -> never]'}}
+    - node: {kind: variable_definition, id: 3, fields: {name: g, type: 'Proc[(Int32) -> Int32]?'}}
+    body:
+    - node: {kind: class, line: 1, fields: {ancestors: [BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: BasicObject, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:BasicObject>"}}
+        body:
+        - node: {kind: method_definition, id: 4, line: 2, fields: {name: initialize, kind: def, forwarding: false, return_variable: {ref: 5}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Bar}}
+            - node: {kind: variable_definition, id: 5, fields: {type: nil}}
+        - node: {kind: method_definition, id: 6, line: 2, fields: {name: initialize, kind: def, forwarding: false, return_variable: {ref: 7}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Baz}}
+            - node: {kind: variable_definition, id: 7, fields: {type: nil}}
+        - node: {kind: method_definition, id: 8, line: 2, fields: {name: initialize, kind: def, forwarding: false, return_variable: {ref: 9}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: ArgumentError}}
+            - node: {kind: variable_definition, id: 9, fields: {type: nil}}
+        - node: {kind: method_definition, id: 10, line: 2, fields: {name: initialize, kind: def, forwarding: false, return_variable: {ref: 11}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: LocalJumpError}}
+            - node: {kind: variable_definition, id: 11, fields: {type: nil}}
+    - node: {kind: class, line: 4, fields: {ancestors: [Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 4, fields: {name: Object, qualified: false}}
+      body:
+      - node: {kind: scope, line: 4}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Object>"}}
+        body:
+        - node: {kind: method_definition, id: 12, line: 5, fields: {name: proc, kind: builtin_def, forwarding: false, return_variable: {ref: 13}}}
+          body:
+          - node: {kind: scope, line: 5}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 13, fields: {type: Proc}}
+    - node: {kind: class, line: 7, fields: {ancestors: [Proc, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 7, fields: {name: Proc, qualified: false}}
+      body:
+      - node: {kind: scope, line: 7}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Proc>"}}
+        body:
+        - node: {kind: method_definition, id: 14, line: 8, fields: {name: call, kind: def, forwarding: true, return_variable: {ref: 15}}}
+          positional_parameters:
+          - node: {kind: parameter, fields: {variable: {ref: 17}}}
+          block_parameter:
+          - node: {kind: parameter, fields: {variable: {ref: 16}}}
+          body:
+          - node: {kind: scope, line: 8}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: 'Proc[(Int32, k: Int32) -> never]'}}
+            - node: {kind: variable_definition, id: 15, fields: {type: never}}
+            - node: {kind: variable_definition, id: 16, fields: {type: nil}}
+            - node: {kind: variable_definition, id: 17, fields: {type: Int32}}
+            body:
+            - node: {kind: proc_call, line: 8, fields: {forwarding: true, callees: [{ref: 18}, {ref: 22}], type: never}}
+              arguments:
+              - node: {kind: argument, line: 8}
+                value:
+                - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 17}, type: Int32}}
+              block:
+              - node: {kind: block_argument, line: 8}
+                expression:
+                - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 16}, type: nil}}
+              failures:
+              - node: {kind: failure, line: 8, fields: {callee: {ref: 36}}}
+    - node: {kind: class, line: 10, fields: {type: nil, ancestors: [Exception, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 10, fields: {name: Exception, qualified: false}}
+      body:
+      - node: {kind: scope, line: 10}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Exception>"}}
+    - node: {kind: class, line: 12, fields: {type: nil, ancestors: [StandardError, Exception, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 12, fields: {name: StandardError, qualified: false}}
+      body:
+      - node: {kind: scope, line: 12}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:StandardError>"}}
+    - node: {kind: class, line: 14, fields: {type: nil, ancestors: [Bar, StandardError, Exception, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 14, fields: {name: Bar, qualified: false}}
+      body:
+      - node: {kind: scope, line: 14}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Bar>"}}
+    - node: {kind: class, line: 16, fields: {type: nil, ancestors: [Baz, StandardError, Exception, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 16, fields: {name: Baz, qualified: false}}
+      body:
+      - node: {kind: scope, line: 16}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Baz>"}}
+    - node: {kind: class, line: 18, fields: {type: nil, ancestors: [ArgumentError, StandardError, Exception, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 18, fields: {name: ArgumentError, qualified: false}}
+      body:
+      - node: {kind: scope, line: 18}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:ArgumentError>"}}
+    - node: {kind: class, line: 20, fields: {type: nil, ancestors: [LocalJumpError, StandardError, Exception, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 20, fields: {name: LocalJumpError, qualified: false}}
+      body:
+      - node: {kind: scope, line: 20}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:LocalJumpError>"}}
+    - node: {kind: write, line: 22}
+      target:
+      - node: {kind: local_variable_target, line: 22, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: 'true', line: 22}
+    - node: {kind: write, line: 23}
+      target:
+      - node: {kind: local_variable_target, line: 23, fields: {variable: {ref: 2}}}
+      value:
+      - node: {kind: if, line: 23, fields: {type: 'Proc[(Int32, k: Int32) -> never]'}}
+        predicate:
+        - node: {kind: local_variable_read, line: 23, fields: {variable: {ref: 1}, type: Bool}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: lambda, id: 18, line: 23, fields: {return_variable: {ref: 21}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 23, fields: {variable: {ref: 19}}}
+          keyword_parameters:
+          - node: {kind: parameter, line: 23, fields: {variable: {ref: 20}}}
+            value:
+            - node: {kind: integer, line: 23, fields: {value: 1}}
+          body:
+          - node: {kind: scope, line: 23}
+            variables:
+            - node: {kind: variable_definition, id: 19, fields: {name: a, type: Int32}}
+            - node: {kind: variable_definition, id: 20, fields: {name: k, type: Int32}}
+            - node: {kind: variable_definition, id: 21, fields: {type: never}}
+            body:
+            - node: {kind: raise_exception, line: 23, fields: {forwarding: false, exception_class: Bar, callee: {ref: 4}}}
+              arguments:
+              - node: {kind: argument, line: 23}
+                value:
+                - node: {kind: constant_read, line: 23, fields: {name: Bar, qualified: false, type: "#<Class:Bar>", owners: [Object]}}
+        subsequent:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: lambda, id: 22, line: 23, fields: {return_variable: {ref: 25}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 23, fields: {variable: {ref: 23}}}
+          keyword_parameters:
+          - node: {kind: parameter, line: 23, fields: {variable: {ref: 24}}}
+          body:
+          - node: {kind: scope, line: 23}
+            variables:
+            - node: {kind: variable_definition, id: 23, fields: {name: a}}
+            - node: {kind: variable_definition, id: 24, fields: {name: k}}
+            - node: {kind: variable_definition, id: 25, fields: {type: never}}
+            body:
+            - node: {kind: raise_exception, line: 23, fields: {forwarding: false, exception_class: Baz, callee: {ref: 6}}}
+              arguments:
+              - node: {kind: argument, line: 23}
+                value:
+                - node: {kind: constant_read, line: 23, fields: {name: Baz, qualified: false, type: "#<Class:Baz>", owners: [Object]}}
+    - node: {kind: begin, line: 24, fields: {type: nil}}
+      statements:
+      - node: {kind: call, line: 25, fields: {name: call, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 14}, type: never}}
+        receiver:
+        - node: {kind: local_variable_read, line: 25, fields: {variable: {ref: 2}, type: 'Proc[(Int32, k: Int32) -> never]'}}
+        arguments:
+        - node: {kind: argument, line: 25, fields: {parameter: {ref: 17}}}
+          value:
+          - node: {kind: integer, line: 25, fields: {value: 1}}
+      rescue_clauses:
+      - node: {kind: rescue, line: 26, fields: {variable: {ref: 26}, exception_class: Bar}}
+        exceptions:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        variables:
+        - node: {kind: variable_definition, id: 26, fields: {name: e, type: Bar}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: local_variable_read, line: 27, fields: {variable: {ref: 26}, type: Bar}}
+        - node: {kind: nil, line: 27}
+      - node: {kind: rescue, line: 26, fields: {variable: {ref: 27}, exception_class: ArgumentError}}
+        exceptions:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        variables:
+        - node: {kind: variable_definition, id: 27, fields: {name: e, type: ArgumentError}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: local_variable_read, line: 27, fields: {variable: {ref: 27}, type: ArgumentError}}
+        - node: {kind: nil, line: 27}
+    - node: {kind: method_definition, id: 28, line: 29, fields: {name: "y", kind: def, forwarding: false, return_variable: {ref: 29}}}
+      block_parameter:
+      - node: {kind: parameter, fields: {variable: {ref: 30}}}
+      body:
+      - node: {kind: scope, line: 29}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: Object}}
+        - node: {kind: variable_definition, id: 29, fields: {type: Int32}}
+        - node: {kind: variable_definition, id: 30, fields: {type: 'Proc[(Int32) -> Int32]?'}}
+        body:
+        - node: {kind: yield, line: 29, fields: {block_parameter: {ref: 30}, callees: [{ref: 31}], type: Int32}}
+          arguments:
+          - node: {kind: argument, line: 29}
+            value:
+            - node: {kind: integer, line: 29, fields: {value: 1}}
+          failures:
+          - node: {kind: failure, line: 29, fields: {callee: {ref: 38}}}
+    - node: {kind: write, line: 30}
+      target:
+      - node: {kind: local_variable_target, line: 30, fields: {variable: {ref: 3}}}
+      value:
+      - node: {kind: if, line: 30, fields: {type: 'Proc[(Int32) -> Int32]?'}}
+        predicate:
+        - node: {kind: local_variable_read, line: 30, fields: {variable: {ref: 1}, type: Bool}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: call, line: 30, fields: {name: proc, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 12}, type: 'Proc[(Int32) -> Int32]'}}
+          block:
+          - node: {kind: block, id: 31, line: 30, fields: {trailing_comma: false, return_variable: {ref: 33}}}
+            positional_parameters:
+            - node: {kind: parameter, line: 30, fields: {variable: {ref: 32}}}
+            body:
+            - node: {kind: scope, line: 30}
+              variables:
+              - node: {kind: variable_definition, id: 32, fields: {name: a, type: Int32}}
+              - node: {kind: variable_definition, id: 33, fields: {type: Int32}}
+              body:
+              - node: {kind: local_variable_read, line: 30, fields: {variable: {ref: 32}, type: Int32}}
+        subsequent:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: nil, line: 30}
+    - node: {kind: begin, line: 31, fields: {type: 'Int32?'}}
+      statements:
+      - node: {kind: call, line: 32, fields: {name: "y", safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 28}, type: Int32}}
+        block:
+        - node: {kind: block_argument, line: 32}
+          expression:
+          - node: {kind: local_variable_read, line: 32, fields: {variable: {ref: 3}, type: 'Proc[(Int32) -> Int32]?'}}
+      rescue_clauses:
+      - node: {kind: rescue, line: 33, fields: {variable: {ref: 34}, exception_class: LocalJumpError}}
+        exceptions:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        variables:
+        - node: {kind: variable_definition, id: 34, fields: {name: e, type: LocalJumpError}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: local_variable_read, line: 34, fields: {variable: {ref: 34}, type: LocalJumpError}}
+        - node: {kind: nil, line: 34}
+    - node: {kind: begin, line: 36, fields: {type: 'Proc[(Int32) -> Int32]?'}}
+      statements:
+      - node: {kind: call, line: 37, fields: {name: proc, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 12}, type: 'Proc[(Int32) -> Int32]'}}
+        block:
+        - node: {kind: block_argument, line: 37}
+          expression:
+          - node: {kind: local_variable_read, line: 37, fields: {variable: {ref: 3}, type: 'Proc[(Int32) -> Int32]?'}}
+        failures:
+        - node: {kind: failure, line: 37, fields: {callee: {ref: 36}}}
+      rescue_clauses:
+      - node: {kind: rescue, line: 38, fields: {variable: {ref: 35}, exception_class: ArgumentError}}
+        exceptions:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        variables:
+        - node: {kind: variable_definition, id: 35, fields: {name: e, type: ArgumentError}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: local_variable_read, line: 39, fields: {variable: {ref: 35}, type: ArgumentError}}
+        - node: {kind: nil, line: 39}
+failures:
+- node: {kind: method_definition, id: 36, fields: {name: ArgumentError, kind: failure, forwarding: false, return_variable: {ref: 37}}}
+  body:
+  - node: {kind: scope}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 37, fields: {type: never}}
+    body:
+    - node: {kind: raise_exception, fields: {forwarding: false, exception_class: ArgumentError, callee: {ref: 8}}}
+- node: {kind: method_definition, id: 38, fields: {name: LocalJumpError, kind: failure, forwarding: false, return_variable: {ref: 39}}}
+  body:
+  - node: {kind: scope}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 39, fields: {type: never}}
+    body:
+    - node: {kind: raise_exception, fields: {forwarding: false, exception_class: LocalJumpError, callee: {ref: 10}}}

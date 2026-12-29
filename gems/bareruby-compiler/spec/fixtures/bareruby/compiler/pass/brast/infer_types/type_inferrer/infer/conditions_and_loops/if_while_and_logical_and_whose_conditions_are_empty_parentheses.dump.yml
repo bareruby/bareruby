@@ -1,0 +1,44 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: b, type: Int32}}
+    - node: {kind: variable_definition, id: 2, fields: {name: c, type: Int32}}
+    - node: {kind: variable_definition, id: 3, fields: {name: d, type: Int32}}
+    - node: {kind: variable_definition, id: 4, fields: {name: x, type: 'Float?'}}
+    body:
+    - node: {kind: if, line: 1, fields: {type: Int32}}
+      statements:
+      - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+      - node: {kind: write, line: 1}
+        target:
+        - node: {kind: local_variable_target, line: 1, fields: {variable: {ref: 1}}}
+        value:
+        - node: {kind: integer, line: 1, fields: {value: 1}}
+      subsequent:
+      - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+      - node: {kind: write, line: 1}
+        target:
+        - node: {kind: local_variable_target, line: 1, fields: {variable: {ref: 2}}}
+        value:
+        - node: {kind: integer, line: 1, fields: {value: 2}}
+    - node: {kind: while, line: 2, fields: {begin_modifier: false, type: nil}}
+      statements:
+      - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+      - node: {kind: write, line: 3}
+        target:
+        - node: {kind: local_variable_target, line: 3, fields: {variable: {ref: 3}}}
+        value:
+        - node: {kind: integer, line: 3, fields: {value: 1}}
+    - node: {kind: write, line: 5}
+      target:
+      - node: {kind: local_variable_target, line: 5, fields: {variable: {ref: 4}}}
+      value:
+      - node: {kind: and, line: 5, fields: {type: 'Float?'}}
+        right:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+        - node: {kind: float, line: 5, fields: {value: {string: '2.5'}}}

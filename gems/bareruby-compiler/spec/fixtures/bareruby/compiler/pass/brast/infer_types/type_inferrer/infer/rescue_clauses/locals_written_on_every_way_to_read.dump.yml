@@ -1,0 +1,146 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: c, type: Bool}}
+    body:
+    - node: {kind: write, line: 1}
+      target:
+      - node: {kind: local_variable_target, line: 1, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: 'true', line: 1}
+    - node: {kind: begin, id: 2, line: 2, fields: {type: Int32}}
+      statements:
+      - node: {kind: integer, line: 3, fields: {value: 1}}
+      rescue_clauses:
+      - node: {kind: rescue, line: 4}
+        exceptions:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+        variables:
+        - node: {kind: variable_definition, id: 3, fields: {name: a, type: Int32}}
+        - node: {kind: variable_definition, id: 4, fields: {name: b, type: Int32}}
+        - node: {kind: variable_definition, id: 5, fields: {name: d, type: Int32}}
+        - node: {kind: variable_definition, id: 6, fields: {name: g, type: Int32}}
+        - node: {kind: variable_definition, id: 7, fields: {name: f, type: Int32}}
+        - node: {kind: variable_definition, id: 8, fields: {name: h, type: Int32}}
+        - node: {kind: variable_definition, id: 9, fields: {name: q, type: Int32}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+        - node: {kind: if, line: 5, fields: {type: Int32}}
+          predicate:
+          - node: {kind: local_variable_read, line: 5, fields: {variable: {ref: 1}, type: Bool}}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: write, line: 6}
+            target:
+            - node: {kind: local_variable_target, line: 6, fields: {variable: {ref: 3}}}
+            value:
+            - node: {kind: integer, line: 6, fields: {value: 1}}
+          subsequent:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: write, line: 8}
+            target:
+            - node: {kind: local_variable_target, line: 8, fields: {variable: {ref: 3}}}
+            value:
+            - node: {kind: integer, line: 8, fields: {value: 2}}
+        - node: {kind: local_variable_read, line: 10, fields: {variable: {ref: 3}, type: Int32}}
+        - node: {kind: if, line: 11, fields: {type: Int32}}
+          predicate:
+          - node: {kind: local_variable_read, line: 11, fields: {variable: {ref: 1}, type: Bool}}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: write, line: 14}
+            target:
+            - node: {kind: local_variable_target, line: 14, fields: {variable: {ref: 4}}}
+            value:
+            - node: {kind: integer, line: 14, fields: {value: 2}}
+          subsequent:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: write, line: 12}
+            target:
+            - node: {kind: local_variable_target, line: 12, fields: {variable: {ref: 4}}}
+            value:
+            - node: {kind: integer, line: 12, fields: {value: 1}}
+        - node: {kind: local_variable_read, line: 16, fields: {variable: {ref: 4}, type: Int32}}
+        - node: {kind: case, line: 17, fields: {type: Int32}}
+          conditions:
+          - node: {kind: when, line: 18}
+            conditions:
+            - node: {kind: local_variable_read, line: 18, fields: {variable: {ref: 1}, type: Bool}}
+            statements:
+            - node: {kind: write, line: 18}
+              target:
+              - node: {kind: local_variable_target, line: 18, fields: {variable: {ref: 5}}}
+              value:
+              - node: {kind: integer, line: 18, fields: {value: 1}}
+          else_clause:
+          - node: {kind: write, line: 19}
+            target:
+            - node: {kind: local_variable_target, line: 19, fields: {variable: {ref: 5}}}
+            value:
+            - node: {kind: integer, line: 19, fields: {value: 2}}
+        - node: {kind: local_variable_read, line: 21, fields: {variable: {ref: 5}, type: Int32}}
+        - node: {kind: while, id: 10, line: 22, fields: {begin_modifier: false, type: nil}}
+          predicate:
+          - node: {kind: local_variable_read, line: 22, fields: {variable: {ref: 1}, type: Bool}}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: if, line: 23, fields: {type: Int32}}
+            predicate:
+            - node: {kind: local_variable_read, line: 23, fields: {variable: {ref: 1}, type: Bool}}
+            statements:
+            - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+            - node: {kind: write, line: 24}
+              target:
+              - node: {kind: local_variable_target, line: 24, fields: {variable: {ref: 6}}}
+              value:
+              - node: {kind: integer, line: 24, fields: {value: 1}}
+            subsequent:
+            - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+            - node: {kind: break, line: 26, fields: {target: {ref: 10}}}
+          - node: {kind: local_variable_read, line: 28, fields: {variable: {ref: 6}, type: Int32}}
+        - node: {kind: if, line: 30, fields: {type: Int32}}
+          predicate:
+          - node: {kind: local_variable_read, line: 30, fields: {variable: {ref: 1}, type: Bool}}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: write, line: 31}
+            target:
+            - node: {kind: local_variable_target, line: 31, fields: {variable: {ref: 7}}}
+            value:
+            - node: {kind: integer, line: 31, fields: {value: 1}}
+          subsequent:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: retry, line: 33, fields: {target: {ref: 2}}}
+        - node: {kind: local_variable_read, line: 35, fields: {variable: {ref: 7}, type: Int32}}
+        - node: {kind: begin, id: 11, line: 36, fields: {type: Int32}}
+          statements:
+          - node: {kind: integer, line: 37, fields: {value: 1}}
+          ensure_clause:
+          - node: {kind: ensure, line: 38, fields: {kind: normal, source: {ref: 11}}}
+            statements:
+            - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+            - node: {kind: write, line: 39}
+              target:
+              - node: {kind: local_variable_target, line: 39, fields: {variable: {ref: 8}}}
+              value:
+              - node: {kind: integer, line: 39, fields: {value: 1}}
+        - node: {kind: local_variable_read, line: 41, fields: {variable: {ref: 8}, type: Int32}}
+        - node: {kind: if, line: 42, fields: {type: Int32}}
+          predicate:
+          - node: {kind: local_variable_read, line: 42, fields: {variable: {ref: 1}, type: Bool}}
+          statements:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: write, line: 43}
+            target:
+            - node: {kind: local_variable_target, line: 43, fields: {variable: {ref: 9}}}
+            value:
+            - node: {kind: integer, line: 43, fields: {value: 1}}
+          subsequent:
+          - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+          - node: {kind: raise_exception, line: 45, fields: {forwarding: false}}
+        - node: {kind: local_variable_read, line: 47, fields: {variable: {ref: 9}, type: Int32}}

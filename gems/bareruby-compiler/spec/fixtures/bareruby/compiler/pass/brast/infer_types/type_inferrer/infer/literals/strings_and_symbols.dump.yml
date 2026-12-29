@@ -1,0 +1,33 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: a, type: String}}
+    - node: {kind: variable_definition, id: 2, fields: {name: b, type: String}}
+    - node: {kind: variable_definition, id: 3, fields: {name: c, type: Symbol}}
+    - node: {kind: variable_definition, id: 4, fields: {name: d, type: Symbol}}
+    body:
+    - node: {kind: write, line: 1}
+      target:
+      - node: {kind: local_variable_target, line: 1, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: string, line: 1, fields: {value: {string: x}}}
+    - node: {kind: write, line: 2}
+      target:
+      - node: {kind: local_variable_target, line: 2, fields: {variable: {ref: 2}}}
+      value:
+      - node: {kind: string, line: 2, fields: {value: {string: c}}}
+    - node: {kind: write, line: 3}
+      target:
+      - node: {kind: local_variable_target, line: 3, fields: {variable: {ref: 3}}}
+      value:
+      - node: {kind: symbol, line: 3, fields: {value: s}}
+    - node: {kind: write, line: 4}
+      target:
+      - node: {kind: local_variable_target, line: 4, fields: {variable: {ref: 4}}}
+      value:
+      - node: {kind: symbol, line: 4, fields: {value: q r}}
