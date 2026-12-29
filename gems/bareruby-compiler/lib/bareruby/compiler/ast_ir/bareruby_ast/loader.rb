@@ -56,6 +56,7 @@ module BareRuby
           def field_value(value)
             case value
             in String then value.to_sym
+            in Array then value.map { field_value(it) }
             in { string: } then string
             in { ref: } then @stand_ins[ref]
             else value
