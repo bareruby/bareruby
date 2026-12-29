@@ -173,5 +173,38 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Loader do
       it { expect(root.statements.reachable).to be(false) }
       it { expect(root.statements.map(&:class)).to match([ast::NilNode]) }
     end
+
+    context "with a write that has a target and a value" do
+      let(:text) { <<~YAML }
+        ---
+        node: {kind: write}
+        target:
+        - node: {kind: instance_variable_target, fields: {name: "@a"}}
+        value:
+        - node: {kind: nil}
+      YAML
+
+      let(:target) { root.target.after }
+      let(:value) { root.value.after }
+
+      it { expect(target.parent).to equal(root) }
+      it { expect(target.sub_code_block_name).to eq(:target) }
+      it { expect(value.parent).to equal(root) }
+      it { expect(value.sub_code_block_name).to eq(:value) }
+      it { expect(root.parent).to be_nil }
+    end
+
+    context "with a scope whose body has two statements" do
+      let(:text) { <<~YAML }
+        ---
+        node: {kind: scope}
+        body:
+        - node: {kind: nil}
+        - node: {kind: "true"}
+      YAML
+
+      it { expect(root.body.map(&:class)).to match([ast::NilNode, ast::TrueNode]) }
+      it { expect(root.body.last.before).to equal(root.body.after) }
+    end
   end
 end
