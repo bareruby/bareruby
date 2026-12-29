@@ -141,5 +141,24 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Loader do
 
       it { expect(root.span).to be_nil }
     end
+
+    context "with a begin that has an empty else clause" do
+      let(:text) { <<~YAML }
+        ---
+        node: {kind: begin}
+        else_clause: []
+      YAML
+
+      it { expect(root.else_clause).to be_empty }
+    end
+
+    context "with a begin that has no else clause" do
+      let(:text) { <<~YAML }
+        ---
+        node: {kind: begin}
+      YAML
+
+      it { expect(root.else_clause).to be_nil }
+    end
   end
 end

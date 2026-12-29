@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "yaml"
+require_relative "begin_node"
 require_relative "node_base"
 
 module BareRuby
@@ -29,7 +30,7 @@ module BareRuby
 
           def make_node(entry)
             header = entry.fetch(:node)
-            node = instantiate(header)
+            node = instantiate(entry)
             @nodes << node
             @referenced_nodes[@stand_ins[header[:id]]] = node if header.key?(:id)
             entry.except(:node).each { |name, entries| fill(node.sub_code_blocks.fetch(name), entries) }
@@ -40,10 +41,12 @@ module BareRuby
             entries.each { terminal_node.insert_before(make_node(it)) }
           end
 
-          def instantiate(header)
+          def instantiate(entry)
+            header = entry.fetch(:node)
             node_class = @node_classes.fetch(header.fetch(:kind))
-            fields = header.fetch(:fields, {}).transform_values { field_value(it) }
+            fields = field_values(header)
             keywords = node_class.keyword_names.to_h { [it, fields[it]] }
+            keywords[:else_present] = entry.key?(:else_clause) if node_class == BeginNode
             node = node_class.new(span: span(header[:line]), **keywords)
             write_fields(node, fields.except(*node_class.keyword_names))
             node
@@ -52,6 +55,8 @@ module BareRuby
           def span(line) = (Span.new(**Span.members.to_h { [it, nil] }, start_line: line) if line)
 
           def write_fields(node, fields) = fields.each { |name, value| node.public_send(:"#{name}=", value) }
+
+          def field_values(header) = header.fetch(:fields, {}).transform_values { field_value(it) }
 
           def field_value(value)
             case value
