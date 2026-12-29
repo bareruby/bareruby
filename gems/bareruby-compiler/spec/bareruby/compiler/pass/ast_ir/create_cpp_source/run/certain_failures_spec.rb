@@ -7,18 +7,23 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
   include CppCompiler
 
   describe "#run" do
-    subject(:files) { described_class.new(bareruby_ast).run.result }
+    subject(:main_source) { files.fetch("main.cpp") }
 
     around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
 
     before { File.write("main.rb", source) }
 
+    let(:fixtures_path) { "../../../../../../fixtures/bareruby/compiler/pass/ast_ir/create_cpp_source/run" }
+    let(:fixtures) { File.expand_path("#{fixtures_path}/certain_failures", __dir__) }
+    let(:source) { File.read(File.join(fixtures, "#{fixture}.rb")) }
+    let(:expected_source) { File.read(File.join(fixtures, "#{fixture}.cpp")) }
     let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
     let(:desugared_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
     let(:typed_ast) { BareRuby::Compiler::Pass::BRAST::InferTypes.new(desugared_ast).run.result }
     let(:inlined_ast) { BareRuby::Compiler::Pass::BRAST::InlineBlocks.new(typed_ast).run.result }
     let(:converted_ast) { BareRuby::Compiler::Pass::BRAST::ConvertSymbolsToIDs.new(inlined_ast).run.result }
     let(:bareruby_ast) { BareRuby::Compiler::Pass::BRAST::PlaceObjects.new(converted_ast).run.result }
+    let(:files) { described_class.new(bareruby_ast).run.result }
 
     context "with a call of a method that is not defined" do
       let(:source) { <<~RUBY }
@@ -829,49 +834,9 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
     end
 
     context "with calls of native methods that do not take their receiver" do
-      let(:source) { <<~RUBY }
-        class Integer
-          Primitive.native_def :next, function: :next, returns: Int, parameters: { self: Int }
-          Primitive.native_def :zero, function: :zero, returns: Int, parameters: {}
-          Primitive.native_def :pick, function: :pick, returns: Int, parameters: { other: Int }
-        end
-        a = 1
-        b = a.zero
-        c = a.next.zero
-        d = a.next.pick(a.next)
-        a.next.pick(b.next)
-      RUBY
+      let(:fixture) { "calls_of_native_methods_that_do_not_take_their_receiver" }
 
-      let(:expected_text) { <<~CPP }
-        #include <cstdint>
-        #include "nilable.hpp"
-        #include "main.native.hpp"
-
-        namespace BareRuby::aot {
-        struct Object {};
-        }
-
-        int main() {
-          ::BareRuby::aot::Object main_object{};
-          {
-            ::BareRuby::aot::Object* self_1{&main_object};
-            int32_t a_2{};
-            int32_t b_3{};
-            int32_t c_4{};
-            int32_t d_5{};
-            int32_t arg_6{};
-            int32_t arg_7{};
-            a_2 = 1;
-            b_3 = ::BareRuby::Integer::zero();
-            c_4 = (::BareRuby::Integer::next(a_2), ::BareRuby::Integer::zero());
-            d_5 = (::BareRuby::Integer::next(a_2), arg_6 = ::BareRuby::Integer::next(a_2), \
-        ::BareRuby::Integer::pick(arg_6));
-            (::BareRuby::Integer::next(a_2), arg_7 = ::BareRuby::Integer::next(b_3), ::BareRuby::Integer::pick(arg_7));
-          }
-        }
-      CPP
-
-      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      it { is_expected.to eq(expected_source) }
       it { expect(gxx_errors(files)).to be_empty }
     end
 
