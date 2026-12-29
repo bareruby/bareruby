@@ -51,10 +51,10 @@ module BareRuby
               @running_names = {}.compare_by_identity
               @clause_runs = {}.compare_by_identity
               @program = nil
-              @names = program_writer.region_names
+              @names = program_writer.region_names.dup
               @region_pointers = {}.compare_by_identity
               @destinations = {}.compare_by_identity
-              @labels = {}.compare_by_identity
+              @labels = program_writer.labels
               @choices = {}.compare_by_identity
               @method = nil
               @function = nil
@@ -64,10 +64,11 @@ module BareRuby
               @guarded = {}.compare_by_identity
               @tops = {}.compare_by_identity
               @frame_regions = nil
+              @temporaries = []
               @loops = []
               @areas = []
               @ensures = []
-              @retries = {}.compare_by_identity
+              @retries = program_writer.retries
               @terminates = false
             end
 
@@ -84,19 +85,15 @@ module BareRuby
             end
 
             def block_function_lines(literal, binding)
-              with_own_names do
-                @areas = []
-                @method = literal
-                names = block_parameter_names(literal, binding)
-                parameters = @program_writer.block_parameter_types(literal, binding).zip(names).map { it.join(" ") }
-                lines = CppLines.nested(block_body_lines(literal, binding, names.last))
-                name = @program_writer.block_name(literal, binding)
-                ["#{@program_writer.function_header(literal, parameters, name)} {", *lines, "}"]
-              end
+              @method = literal
+              names = block_parameter_names(literal, binding)
+              parameters = @program_writer.block_parameter_types(literal, binding).zip(names).map { it.join(" ") }
+              lines = CppLines.nested(block_body_lines(literal, binding, names.last))
+              name = @program_writer.block_name(literal, binding)
+              ["#{@program_writer.function_header(literal, parameters, name)} {", *lines, "}"]
             end
 
             def function_lines(method)
-              @areas = []
               @method = method
               variables = name_variables(@program_writer.parameter_variables(method))
               parameters = variables.map { "#{@layout.parameter_type(it)} #{@names[it]}" }
@@ -181,15 +178,6 @@ module BareRuby
 
             def accepts?(literal, node) = @reachable_code.accepts?(literal, chain(node.arguments).map(&:name))
 
-            # Each function of one block writes the same nodes, so the names that it gives them are forgotten after it.
-            def with_own_names
-              outer = [@names, @region_pointers, @contents, @declared, @tops]
-              @names, @region_pointers, @contents, @declared, @tops = outer.map(&:dup)
-              yield
-            ensure
-              @names, @region_pointers, @contents, @declared, @tops = outer
-            end
-
             def block_parameter_names(literal, binding)
               environment = name_environments(literal) if literal.environment
               variables = name_variables([*variables(literal.region_parameters), *block_parameters(binding)])
@@ -245,17 +233,12 @@ module BareRuby
             # Memory from alloca lasts until the function returns, so the rooms that keep it are declared where no loop
             # declares them again.
             def roomed_lines(function)
-              outer = [@function, @rooms]
               @function = function
-              @rooms = []
               lines = yield
               [*@rooms.map { "::BareRuby::moving::Room #{it}{};" }, *lines]
-            ensure
-              @function, @rooms = outer
             end
 
             def framed_lines(definition, variables)
-              outer = @frame_regions
               @frame_regions = []
               roomed_lines(definition) do
                 scope_lines(variables) do
@@ -263,8 +246,6 @@ module BareRuby
                   [*owner_top_lines(definition), *frame_lines(definition), *lines]
                 end
               end
-            ensure
-              @frame_regions = outer
             end
 
             # The objects of the function end with it, so the list of the objects that keep a moved one leaves them out.
@@ -329,7 +310,7 @@ module BareRuby
             def element_lines(literal, type, array)
               parameters = chain(literal.positional_parameters)
               binding = ElementBinding.new(parameters, array, nilable?(type)) { @name_counter.numbered(it) }
-              @temporaries.concat(binding.counts.keys.map { "int32_t #{it}{};" })
+              @temporaries.last.concat(binding.counts.keys.map { "int32_t #{it}{};" })
               [*binding.counts.map { |name, code| "#{name} = #{code};" },
                *parameters.flat_map { element_line(it, binding, element_type(type)) }]
             end
@@ -354,13 +335,12 @@ module BareRuby
             # The body of a class is written inside the scope around it, which goes on using its own
             # temporaries after the body. The block gives the lines of the body.
             def scope_lines(variables)
-              outer = @temporaries
-              @temporaries = []
+              @temporaries.push([])
               declarations = declaration_lines(variables)
               statements = yield
-              [*declarations, *@temporaries, *statements]
+              [*declarations, *@temporaries.last, *statements]
             ensure
-              @temporaries = outer
+              @temporaries.pop
             end
 
             def class_lines(node, destination)
@@ -682,7 +662,7 @@ module BareRuby
 
               choice = choice_line(environment)
               name = @name_counter.numbered("environment")
-              @temporaries << "#{struct_type(environment_type(environment))}* #{name}{};"
+              @temporaries.last << "#{struct_type(environment_type(environment))}* #{name}{};"
               regions = environment.regions.map { region_code(it) }.join(", ")
               chosen = "::BareRuby::moving::chosen({#{regions}}, #{@choices.fetch(environment)})"
               [[choice, "#{name} = #{chosen};"], name]
@@ -714,7 +694,7 @@ module BareRuby
             def hoisted?(region)
               return false unless @frame_regions && @object_moves.holder?(region.type)
 
-              @temporaries << region_declaration(region) unless @names.key?(region)
+              @temporaries.last << region_declaration(region) unless @names.key?(region)
               true
             end
 
@@ -1262,7 +1242,7 @@ module BareRuby
 
             def pointer_temporary
               name = @name_counter.numbered("running")
-              @temporaries << "const bool* #{name}{};"
+              @temporaries.last << "const bool* #{name}{};"
               name
             end
 
@@ -2182,7 +2162,7 @@ module BareRuby
               return room_name(region) unless region.type
               return @names.fetch(region) if exception_kind?(region)
 
-              @temporaries << region_declaration(region) unless @names.key?(region)
+              @temporaries.last << region_declaration(region) unless @names.key?(region)
               pointer = @region_pointers.key?(region) || region.sub_code_block_name == :region_parameters
               "#{"&" unless pointer}#{@names.fetch(region)}"
             end
@@ -2544,7 +2524,7 @@ module BareRuby
               region = region_code(node.region)
               object = region.start_with?("&") ? region.delete_prefix("&") : "*#{region}"
               parts = @name_counter.numbered("parts")
-              @temporaries << "std::array<const ::BareRuby::String*, #{texts.size}> #{parts}{};"
+              @temporaries.last << "std::array<const ::BareRuby::String*, #{texts.size}> #{parts}{};"
               allocation, bytes = joined_bytes(node, "::BareRuby::joined_length(#{parts})")
               [[*lines, "#{parts} = {#{texts.join(", ")}};", "#{allocation};",
                 "#{object} = ::BareRuby::join(#{parts}, #{bytes});"], region]
@@ -2559,7 +2539,7 @@ module BareRuby
               end
 
               bytes = @name_counter.numbered("bytes")
-              @temporaries << "void* #{bytes}{};"
+              @temporaries.last << "void* #{bytes}{};"
               ["#{bytes} = #{raising ? "::BareRuby::allocate_exception_bytes" : "__builtin_alloca"}(#{length})", bytes]
             end
 
@@ -2614,12 +2594,12 @@ module BareRuby
 
               name = object_class(type)
               holder = @name_counter.numbered("named")
-              @temporaries << "::BareRuby::NamedText<#{name.bytesize}> #{holder}{};"
+              @temporaries.last << "::BareRuby::NamedText<#{name.bytesize}> #{holder}{};"
               written = "#{holder}.write(#{string_literal(name)}, #{value || "nullptr"})"
               return "(#{call}, #{written})" unless returned == :String?
 
               given = @name_counter.numbered("given")
-              @temporaries << "::BareRuby::String* #{given}{};"
+              @temporaries.last << "::BareRuby::String* #{given}{};"
               "((#{given} = #{call}) != nullptr ? #{given} : #{written})"
             end
 
@@ -2668,7 +2648,7 @@ module BareRuby
 
               element = element_type(node.enclosing_self_variable.type)
               name = @name_counter.numbered("element")
-              @temporaries << "#{cpp_type(element)}* #{name}{};"
+              @temporaries.last << "#{cpp_type(element)}* #{name}{};"
               read = convert("*#{name}", element, type)
               "(#{name} = #{found}, #{name} != nullptr ? #{read} : #{convert(nil, :nil, type)})"
             end
@@ -2679,7 +2659,7 @@ module BareRuby
               element = element_type(array_type)
               value = valueless?(element) ? "false" : convert(code, type, element)
               name = @name_counter.numbered("element")
-              @temporaries << "#{@layout.element_cpp_type(array_type)}* #{name}{};"
+              @temporaries.last << "#{@layout.element_cpp_type(array_type)}* #{name}{};"
               ["#{name} = #{array}->at(#{index_code(*index)})", element_check(node, name, index),
                *(listing_code(array, array_type) if node.records_holder), "*#{name} = #{value}",
                code || "static_cast<void>(0)"]
@@ -3091,7 +3071,7 @@ module BareRuby
 
             def choice_line(node)
               name = @choices[node] = @name_counter.numbered("choice")
-              @temporaries << "std::size_t #{name}{};"
+              @temporaries.last << "std::size_t #{name}{};"
               "#{name} = #{unused_code(node)};"
             end
 
@@ -3254,7 +3234,7 @@ module BareRuby
 
             def temporary(value, type, prefix = "arg")
               @names[value] = @name_counter.numbered(prefix)
-              @temporaries << "#{cpp_type(type)} #{@names[value]}{};"
+              @temporaries.last << "#{cpp_type(type)} #{@names[value]}{};"
               @names[value]
             end
 

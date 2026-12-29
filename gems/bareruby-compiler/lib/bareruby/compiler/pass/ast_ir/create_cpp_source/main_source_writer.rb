@@ -34,6 +34,10 @@ module BareRuby
             # the raised exception. A program without such objects has neither.
             attr_reader :stored_root, :raised_visit
 
+            # The labels of the nodes that a goto leaves or runs again. The functions of one block write the same nodes,
+            # so they give them the same labels.
+            attr_reader :labels, :retries
+
             def initialize(root, reachable_code, native_headers, object_moves, raising_code)
               @root = root
               @leaving_code = LeavingCode.new(root, reachable_code)
@@ -49,7 +53,9 @@ module BareRuby
 
             def source
               @region_names = {}.compare_by_identity
-              @function_writer = FunctionWriter.new(self, @layout, @name_counter, @helpers)
+              @labels = {}.compare_by_identity
+              @retries = {}.compare_by_identity
+              @terminates = false
               namespace = namespace_lines
               lines = ["::BareRuby::aot::Object main_object{};", *main_region_lines, *program_block_lines]
               main = ["int main() {", *CppLines.nested(lines), "}"]
@@ -154,8 +160,7 @@ module BareRuby
               exceptions = raises?
               provided = ["nilable.hpp", *("exception.hpp" if exceptions), *optional_headers]
               names = [*provided, *@native_headers.names]
-              terminates = @function_writer.terminates? && !exceptions
-              standard = ["#include <cstdint>", *("#include <exception>" if terminates)]
+              standard = ["#include <cstdint>", *("#include <exception>" if @terminates && !exceptions)]
               [*standard, *names.map { "#include \"#{it}\"" }]
             end
 
@@ -177,7 +182,7 @@ module BareRuby
             # C++ may stop the program without leaving the functions an exception goes through, so main takes every
             # exception that the program does not.
             def program_block_lines
-              lines = evaluated_programs.flat_map { @function_writer.program_lines(it) }
+              lines = evaluated_programs.flat_map { |program| written_lines { it.program_lines(program) } }
               return lines unless raises?
 
               ["try {", *CppLines.nested(lines), "} catch (...) {", *CppLines.nested(["std::terminate();"]), "}"]
@@ -352,9 +357,17 @@ module BareRuby
             def callable_lines(failures, functions, blocks)
               declarations = [*failures.map { failure_declaration(it) }, *functions.map { function_declaration(it) },
                               *blocks.map { block_function_declaration(*it) }]
-              [*declarations, *failures.flat_map { @function_writer.failure_lines(it) },
-               *functions.flat_map { @function_writer.function_lines(it) },
-               *blocks.flat_map { @function_writer.block_function_lines(*it) }]
+              [*declarations, *failures.flat_map { |failure| written_lines { it.failure_lines(failure) } },
+               *functions.flat_map { |method| written_lines { it.function_lines(method) } },
+               *blocks.flat_map { |block| written_lines { it.block_function_lines(*block) } }]
+            end
+
+            # Each function has a writer of its own, so what one function names is not known to the ones after it.
+            def written_lines
+              writer = FunctionWriter.new(self, @layout, @name_counter, @helpers)
+              lines = yield writer
+              @terminates ||= writer.terminates?
+              lines
             end
 
             def named_failures
