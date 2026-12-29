@@ -13,14 +13,14 @@ module BareRuby
 
             # A block takes any number of positional arguments, unless it is the block of a lambda.
             def self.loose?(definition)
-              definition.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) &&
+              definition.is_a?(AST::BlockNode) &&
                 !(definition.parent in { callee: { kind: :builtin_def, name: :lambda } })
             end
 
             def initialize(call, literal)
-              @parameters = nodes(literal.positional_parameters)
-              @keywords = nodes(literal.keyword_parameters)
-              passed = nodes(call.arguments)
+              @parameters = literal.positional_parameters.to_a
+              @keywords = literal.keyword_parameters.to_a
+              passed = call.arguments.to_a
               @array_type = destructured_type(passed) if destructures?(literal)
               @array = passed.first.value.before if @array_type
               @values = [*(bind(passed) unless @array), *bind_block(call, literal)].to_h.compare_by_identity
@@ -48,15 +48,14 @@ module BareRuby
               return unless arguments.size == 1 && arguments.first.name.nil?
 
               type = value_type(arguments.first.value.before)
-              type if type&.start_with?("Array[")
+              type if type && AST::TypeName.array?(type)
             end
 
             def value_type(node)
               case node
-              in Compiler::ASTIR::BareRubyAST::WriteNode then value_type(node.value.before)
-              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_store]
-                value_type(node.arguments.before.value.before)
-              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode[name: :array_element] then element_type(node)
+              in AST::WriteNode then value_type(node.value.before)
+              in AST::PrimitiveCallNode[name: :array_store] then value_type(node.arguments.before.value.before)
+              in AST::PrimitiveCallNode[name: :array_element] then element_type(node)
               in { type: } then type
               else nil
               end
@@ -64,9 +63,9 @@ module BareRuby
 
             # An index outside the array reads nil.
             def element_type(node)
-              node = node.parent until node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-              type = nodes(node.body.after.variables).find { it.name == :self }.type[/\AArray\[(.*)\]\??\z/, 1]
-              type.end_with?("?") ? type : "#{type}?"
+              method = node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
+              element = AST::TypeName.element(method.body_scope.self_variable.type)
+              AST::TypeName.nilable(element).to_s
             end
 
             def bind(arguments)
@@ -80,9 +79,9 @@ module BareRuby
             # A yield has no way to pass a block.
             def bind_block(call, literal)
               passed = call.sub_code_blocks[:block]&.after
-              return [] unless passed.is_a?(Compiler::ASTIR::BareRubyAST::BlockArgumentNode)
+              return [] unless passed.is_a?(AST::BlockArgumentNode)
 
-              nodes(literal.block_parameter).map { [it.variable, passed.expression.before] }
+              literal.block_parameter.map { [it.variable, passed.expression.before] }
             end
 
             # Ruby gives values to the parameters without a default value first.
@@ -93,16 +92,6 @@ module BareRuby
             end
 
             def default?(parameter) = !parameter.value.after.terminal?
-
-            def nodes(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
-            end
           end
         end
       end

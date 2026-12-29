@@ -10,19 +10,11 @@ module BareRuby
           # ReachableCode follows the program in the order it runs, so that the statements it never reaches are
           # neither written nor checked. A node it reaches that always fails stops the compilation.
           class ReachableCode # rubocop:disable Metrics/ClassLength -- one class follows every kind of node
-            DECLARATIONS = [
-              Compiler::ASTIR::BareRubyAST::VariableDefinitionNode, Compiler::ASTIR::BareRubyAST::ExceptionRegionNode,
-              Compiler::ASTIR::BareRubyAST::EnvironmentNode, Compiler::ASTIR::BareRubyAST::FailureNode
+            NON_STATEMENTS = [
+              AST::VariableDefinitionNode, AST::ExceptionRegionNode, AST::EnvironmentNode, AST::FailureNode
             ].freeze
             LITERALS = [
-              Compiler::ASTIR::BareRubyAST::IntegerNode, Compiler::ASTIR::BareRubyAST::FloatNode,
-              Compiler::ASTIR::BareRubyAST::SymbolNode, Compiler::ASTIR::BareRubyAST::TrueNode,
-              Compiler::ASTIR::BareRubyAST::FalseNode, Compiler::ASTIR::BareRubyAST::NilNode
-            ].freeze
-
-            CLASS_DEFINITIONS = [
-              Compiler::ASTIR::BareRubyAST::ClassNode, Compiler::ASTIR::BareRubyAST::ModuleNode,
-              Compiler::ASTIR::BareRubyAST::SingletonClassNode
+              AST::IntegerNode, AST::FloatNode, AST::SymbolNode, AST::TrueNode, AST::FalseNode, AST::NilNode
             ].freeze
 
             def initialize(root)
@@ -62,23 +54,15 @@ module BareRuby
             # rubocop:disable Naming/PredicateMethod
 
             # A declaration in a chain is not one of the statements or elements of the chain.
-            def chain(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node unless declaration?(node)
-                node = node.after
-              end
-              nodes
-            end
+            def chain(terminal) = terminal.reject { declaration?(it) }
 
             def reach_failures
-              raises = chain(@root.failures).map { it.body.after.body.before }
+              raises = chain(@root.failures).map { it.body_scope.body.before }
               raises.select { it.callee && it.failure_class.nil? }.each { reach_method(it.callee, []) }
             end
 
             def declaration?(node)
-              DECLARATIONS.any? { node.is_a?(it) }
+              NON_STATEMENTS.any? { node.is_a?(it) }
             end
 
             def reach(node)
@@ -95,37 +79,29 @@ module BareRuby
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case follows every kind of node
             def evaluate(node)
               case node
-              in Compiler::ASTIR::BareRubyAST::ProgramNode[scope:] then reach_chain(scope) || @targets.key?(node)
-              in Compiler::ASTIR::BareRubyAST::StatementsNode[body:] then reach_chain(body) || @targets.key?(node)
-              in Compiler::ASTIR::BareRubyAST::ClassNode | Compiler::ASTIR::BareRubyAST::ModuleNode |
-                 Compiler::ASTIR::BareRubyAST::SingletonClassNode
-                reach_chain(node.body)
-              in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode then true
-              in Compiler::ASTIR::BareRubyAST::IfNode then reach_if(node)
-              in Compiler::ASTIR::BareRubyAST::CaseNode then reach_case(node)
-              in Compiler::ASTIR::BareRubyAST::AndNode | Compiler::ASTIR::BareRubyAST::OrNode then reach_logical(node)
-              in Compiler::ASTIR::BareRubyAST::AndWriteNode | Compiler::ASTIR::BareRubyAST::OrWriteNode
-                reach_logical_write(node)
-              in Compiler::ASTIR::BareRubyAST::WriteNode then reach_write(node)
-              in Compiler::ASTIR::BareRubyAST::ConstantReadNode then reach_constant(node)
-              in Compiler::ASTIR::BareRubyAST::ClassVariableReadNode[owners: []] then fail_class_variable(node)
-              in Compiler::ASTIR::BareRubyAST::WhileNode | Compiler::ASTIR::BareRubyAST::UntilNode
-                reach_loop(node)
-              in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::NextNode |
-                 Compiler::ASTIR::BareRubyAST::ReturnNode
-                reach_jump(node)
-              in Compiler::ASTIR::BareRubyAST::RetryNode then false
-              in Compiler::ASTIR::BareRubyAST::BeginNode then reach_begin(node)
-              in Compiler::ASTIR::BareRubyAST::CallNode then reach_call(node)
-              in Compiler::ASTIR::BareRubyAST::SuperNode then reach_super(node)
-              in Compiler::ASTIR::BareRubyAST::NewInstanceNode then reach_new_instance(node)
-              in Compiler::ASTIR::BareRubyAST::RaiseExceptionNode then reach_raise(node)
-              in Compiler::ASTIR::BareRubyAST::PrimitiveCallNode then reach_primitive_call(node)
-              in Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode then reach_embedded_statements(node)
-              in Compiler::ASTIR::BareRubyAST::YieldNode | Compiler::ASTIR::BareRubyAST::ProcCallNode
-                reach_invocation(node)
-              in Compiler::ASTIR::BareRubyAST::BlockNode | Compiler::ASTIR::BareRubyAST::LambdaNode
-                reach_literal(node)
+              in AST::ProgramNode[scope:] then reach_chain(scope) || @targets.key?(node)
+              in AST::StatementsNode[body:] then reach_chain(body) || @targets.key?(node)
+              in AST::ClassNode | AST::ModuleNode | AST::SingletonClassNode then reach_chain(node.body)
+              in AST::MethodDefinitionNode then true
+              in AST::IfNode then reach_if(node)
+              in AST::CaseNode then reach_case(node)
+              in AST::AndNode | AST::OrNode then reach_logical(node)
+              in AST::AndWriteNode | AST::OrWriteNode then reach_logical_write(node)
+              in AST::WriteNode then reach_write(node)
+              in AST::ConstantReadNode then reach_constant(node)
+              in AST::ClassVariableReadNode[owners: []] then fail_class_variable(node)
+              in AST::WhileNode | AST::UntilNode then reach_loop(node)
+              in AST::BreakNode | AST::NextNode | AST::ReturnNode then reach_jump(node)
+              in AST::RetryNode then false
+              in AST::BeginNode then reach_begin(node)
+              in AST::CallNode then reach_call(node)
+              in AST::SuperNode then reach_super(node)
+              in AST::NewInstanceNode then reach_new_instance(node)
+              in AST::RaiseExceptionNode then reach_raise(node)
+              in AST::PrimitiveCallNode then reach_primitive_call(node)
+              in AST::EmbeddedStatementsNode then reach_embedded_statements(node)
+              in AST::YieldNode | AST::ProcCallNode then reach_invocation(node)
+              in AST::BlockNode | AST::LambdaNode then reach_literal(node)
               else node.sub_code_blocks.each_value.all? { reach_chain(it) }
               end
             end
@@ -156,7 +132,7 @@ module BareRuby
             def reach_logical(node)
               return false unless reach_chain(node.left)
 
-              skip_side(node.left, node.right, node.is_a?(Compiler::ASTIR::BareRubyAST::AndNode))
+              skip_side(node.left, node.right, node.is_a?(AST::AndNode))
               reach_optional(node.right, node)
             end
 
@@ -171,12 +147,12 @@ module BareRuby
               type = block_type(node)
               return false if [nil, :nil].include?(type)
 
-              true unless type.end_with?("?")
+              true unless AST::TypeName.nilable?(type)
             end
 
             def block_type(node)
-              node = node.parent until node.nil? || node.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-              chain(node.block_parameter).first&.variable&.type if node
+              method = node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
+              chain(method.block_parameter).first&.variable&.type if method
             end
 
             def reach_optional(terminal, node)
@@ -195,7 +171,7 @@ module BareRuby
               return false unless reach_chain(node.target)
 
               target = node.target.after
-              and_write = node.is_a?(Compiler::ASTIR::BareRubyAST::AndWriteNode)
+              and_write = node.is_a?(AST::AndWriteNode)
               fail_class_variable(target) if and_write && no_owner?(target)
               check_target(node)
               reach_optional(node.value, node)
@@ -204,12 +180,12 @@ module BareRuby
             def check_target(node)
               target = node.target.after
               stop(node, "class variable access from toplevel") if no_owner?(target)
-              return unless target.is_a?(Compiler::ASTIR::BareRubyAST::ConstantTargetNode) && target.type.nil?
+              return unless target.is_a?(AST::ConstantTargetNode) && target.type.nil?
 
               fail_constant(target) unless [target.receiver, node.value].any? { undetermined?(it.before) }
             end
 
-            def no_owner?(target) = (target in Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode[owners: []])
+            def no_owner?(target) = (target in AST::ClassVariableTargetNode[owners: []])
 
             def reach_constant(node)
               return false unless reach_chain(node.receiver)
@@ -224,7 +200,7 @@ module BareRuby
 
             def reach_loop(node)
               entered = reach_chain(node.predicate)
-              skip_side(node.predicate, node.statements, node.is_a?(Compiler::ASTIR::BareRubyAST::WhileNode))
+              skip_side(node.predicate, node.statements, node.is_a?(AST::WhileNode))
               reach_chain(node.statements) if entered && !skipped?(node.statements)
               entered || @targets.key?(node)
             end
@@ -236,34 +212,26 @@ module BareRuby
               stop(node, "break from proc-closure") if proc_break?(node)
               stop(node, "unexpected return") if class_return?(node)
               target = node.target || program(node)
-              @targets[target] = true unless node.is_a?(Compiler::ASTIR::BareRubyAST::NextNode) && loop?(target)
+              @targets[target] = true unless node.is_a?(AST::NextNode) && target.loop?
               false
             end
 
             # A class body is not a method, so a return in a block there has nothing to end.
             def class_return?(node)
-              return false unless node.is_a?(Compiler::ASTIR::BareRubyAST::ReturnNode) && node.target.nil?
+              return false unless node.is_a?(AST::ReturnNode) && node.target.nil?
 
-              node = node.parent until node.nil? || CLASS_DEFINITIONS.any? { node.is_a?(it) }
-              !node.nil?
+              node.each_ancestor.any?(&:class_definition?)
             end
 
             # The call that made the Proc has returned by the time its block runs, so the break has nothing to end.
             def proc_break?(node)
               target = node.target
-              node.is_a?(Compiler::ASTIR::BareRubyAST::BreakNode) &&
-                target.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) &&
+              node.is_a?(AST::BreakNode) &&
+                target.is_a?(AST::BlockNode) &&
                 (target.parent in { callee: { kind: :builtin_def, name: :proc } })
             end
 
-            def program(node)
-              node = node.parent until node.is_a?(Compiler::ASTIR::BareRubyAST::ProgramNode)
-              node
-            end
-
-            def loop?(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::WhileNode) || node.is_a?(Compiler::ASTIR::BareRubyAST::UntilNode)
-            end
+            def program(node) = node.each_ancestor.find { it.is_a?(AST::ProgramNode) }
 
             def reach_begin(node)
               completed = reach_chain(node.statements)
@@ -282,7 +250,7 @@ module BareRuby
               stop(clause, "class or module required for rescue clause")
             end
 
-            def class_value?(node) = (node in { type: Symbol => type }) && type.start_with?("#<Class:")
+            def class_value?(node) = (node in { type: Symbol => type }) && AST::TypeName.singleton?(type)
 
             def reach_rescue(clause)
               check_exceptions(clause)
@@ -332,14 +300,14 @@ module BareRuby
 
               block = node.block.after
               stop(node, "tried to create Proc object without a block") if block.terminal? || nil_block?(block)
-              literal = block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode)
+              literal = block.is_a?(AST::BlockNode)
               stop(node, "the lambda method requires a literal block") if name == :lambda && !literal
             end
 
             def nil_block?(block)
-              return false unless block.is_a?(Compiler::ASTIR::BareRubyAST::BlockArgumentNode)
+              return false unless block.is_a?(AST::BlockArgumentNode)
 
-              block.expression.before in Compiler::ASTIR::BareRubyAST::NilNode | { type: :nil }
+              block.expression.before in AST::NilNode | { type: :nil }
             end
 
             def reach_callee(node, missing)
@@ -363,10 +331,9 @@ module BareRuby
 
             def undetermined?(value)
               case value
-              in Compiler::ASTIR::BareRubyAST::WriteNode then undetermined?(value.value.before)
-              in Compiler::ASTIR::BareRubyAST::YieldNode | Compiler::ASTIR::BareRubyAST::ProcCallNode
-                value.callees.to_a.any? { it.return_variable.type.nil? }
-              in Compiler::ASTIR::BareRubyAST::SuperNode then value.callee&.return_variable&.type.nil?
+              in AST::WriteNode then undetermined?(value.value.before)
+              in AST::YieldNode | AST::ProcCallNode then value.callees.to_a.any? { it.return_variable.type.nil? }
+              in AST::SuperNode then value.callee&.return_variable&.type.nil?
               else value in { type: nil }
               end
             end
@@ -380,7 +347,9 @@ module BareRuby
             end
 
             # The type of a safe navigation call includes nil where its receiver may be nil and skips the call.
-            def skippable?(node) = node.safe_navigation && (node.type == :nil || node.type&.end_with?("?"))
+            def skippable?(node)
+              node.safe_navigation && node.type && (node.type == :nil || AST::TypeName.nilable?(node.type))
+            end
 
             def reach_super(node)
               return false unless reach_chain(node.arguments) && reach_chain(node.block)
@@ -400,7 +369,7 @@ module BareRuby
               return false unless reach_chain(node.arguments)
 
               index = node.arguments.after.value.before if %i[array_element array_store].include?(node.name)
-              nil_index = (index in Compiler::ASTIR::BareRubyAST::NilNode | { type: :nil })
+              nil_index = (index in AST::NilNode | { type: :nil })
               stop(node, "no implicit conversion from nil to integer") if nil_index
               true
             end
@@ -438,7 +407,7 @@ module BareRuby
             # fail. A string is its own text, so it has nil in the place of a method.
             def text_methods(node)
               ways = [[node.callee, node.failure_class]]
-              ways << [node.nil_callee, node.nil_failure_class] if node.type&.end_with?("?")
+              ways << [node.nil_callee, node.nil_failure_class] if node.type && AST::TypeName.nilable?(node.type)
               ways.reject(&:last).map(&:first)
             end
 
@@ -452,7 +421,7 @@ module BareRuby
 
               names = names(node)
               callees = node.callees.to_a
-              yielding = node.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode)
+              yielding = node.is_a?(AST::YieldNode)
               stop(node, "no block given (yield)") if yielding && callees.empty?
               check_arguments(node, callees)
               accepting = callees.select { accepts?(it, names) }
@@ -484,7 +453,7 @@ module BareRuby
               callees.select { accepts?(it, names) }.each { reach_method(it, names) }
               return unless callees.any? { it.kind == :native_def }
 
-              chain(node.block).grep(Compiler::ASTIR::BareRubyAST::BlockNode).each { reach_chain(it.body) }
+              chain(node.block).grep(AST::BlockNode).each { reach_chain(it.body) }
             end
 
             def reach_method(method_definition, names)

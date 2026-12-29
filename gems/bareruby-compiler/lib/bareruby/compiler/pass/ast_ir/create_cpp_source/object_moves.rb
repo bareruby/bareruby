@@ -11,32 +11,22 @@ module BareRuby
           # objects a method or a loop moves out of its regions.
           class ObjectMoves # rubocop:disable Metrics/ClassLength -- one class tells everything about the moves
             RECEIVERS = [
-              Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::SuperNode,
-              Compiler::ASTIR::BareRubyAST::NewInstanceNode, Compiler::ASTIR::BareRubyAST::EmbeddedStatementsNode,
-              Compiler::ASTIR::BareRubyAST::RaiseExceptionNode, Compiler::ASTIR::BareRubyAST::FailureNode,
-              Compiler::ASTIR::BareRubyAST::YieldNode, Compiler::ASTIR::BareRubyAST::ProcCallNode
+              AST::CallNode, AST::SuperNode, AST::NewInstanceNode, AST::EmbeddedStatementsNode, AST::RaiseExceptionNode,
+              AST::FailureNode, AST::YieldNode, AST::ProcCallNode
             ].freeze
-
-            LOOPS = [Compiler::ASTIR::BareRubyAST::WhileNode, Compiler::ASTIR::BareRubyAST::UntilNode].freeze
 
             # A retry runs the code of its begin again.
-            OWNERS = [*LOOPS, Compiler::ASTIR::BareRubyAST::BeginNode].freeze
-
-            FRAMES = [
-              Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
-              Compiler::ASTIR::BareRubyAST::LambdaNode
-            ].freeze
+            OWNERS = [AST::WhileNode, AST::UntilNode, AST::BeginNode].freeze
 
             HOLDERS = [
-              Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode, Compiler::ASTIR::BareRubyAST::PrimitiveCallNode,
-              Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode,
-              Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode, Compiler::ASTIR::BareRubyAST::EnvironmentNode
+              AST::InstanceVariableTargetNode, AST::PrimitiveCallNode, AST::ArrayNode, AST::RangeNode,
+              AST::LocalVariableTargetNode, AST::EnvironmentNode
             ].freeze
 
             def initialize(root)
               @nodes = descendants(root)
               @captors = captors
-              @moves = @nodes.grep(Compiler::ASTIR::BareRubyAST::MovedRegionNode)
+              @moves = @nodes.grep(AST::MovedRegionNode)
               @retried = retried_begins
               @rooms = rooms.to_h { [it, true] }.compare_by_identity
               @types = MovedTypes.new(@nodes, @moves, stores)
@@ -45,7 +35,7 @@ module BareRuby
             def any?
               return true if @types.any? || @nodes.any? { candidates(it).any? }
 
-              @nodes.grep(Compiler::ASTIR::BareRubyAST::InterpolatedStringNode).any? { made_again?(it) }
+              @nodes.grep(AST::InterpolatedStringNode).any? { made_again?(it) }
             end
 
             def member_types = @types.member_types
@@ -62,7 +52,7 @@ module BareRuby
 
             def movable_environments = @types.movable_environments
 
-            def moves(owner) = chain(owner.moved_regions)
+            def moves(owner) = owner.moved_regions.to_a
 
             # The loops and the begins move objects at the end of a run, before their code runs again.
             def repeats?(owner) = OWNERS.any? { owner.is_a?(it) } && moves(owner).any?
@@ -72,7 +62,7 @@ module BareRuby
 
             # A constant, a class variable, a global variable or an instance variable of a class keeps an object that
             # moves.
-            def stored? = destinations.any?(Compiler::ASTIR::BareRubyAST::RootNode)
+            def stored? = destinations.any?(AST::RootNode)
 
             # A function lists what keeps a moved object outside its own frame, so an environment that the same function
             # makes in a region of its own needs no place in the list.
@@ -87,8 +77,8 @@ module BareRuby
             # that write its variables.
             def stored_environment(store)
               case store
-              when Compiler::ASTIR::BareRubyAST::EnvironmentNode then store
-              when Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode then @captors[store.variable]
+              when AST::EnvironmentNode then store
+              when AST::LocalVariableTargetNode then @captors[store.variable]
               end
             end
 
@@ -102,13 +92,13 @@ module BareRuby
             # A callee that moves nothing leaves no records. The record of an object in the list of the holders is then
             # still its link, so the caller must not read the records.
             def maybe_empty?(node)
-              holders.any? && callees(node).any? { |callee| FRAMES.none? { callee.is_a?(it) } || moves(callee).empty? }
+              holders.any? && callees(node).any? { !it.frame? || moves(it).empty? }
             end
 
             # The code around the string runs again while the function still has the bytes that it made before.
             def made_again?(node)
-              node = node.parent until node.nil? || run_again?(node) || FRAMES.any? { node.is_a?(it) }
-              !node.nil? && run_again?(node)
+              around = node.each_ancestor.find { run_again?(it) || it.frame? }
+              !around.nil? && run_again?(around)
             end
 
             # The nodes in a method, a loop or a begin that put the bytes of the strings that it moves into a room.
@@ -121,18 +111,18 @@ module BareRuby
 
             # The function puts a string, or the objects that a callee moved, in the area of the exceptions.
             def raised_string?(function)
-              regions = nodes_in_frame(function).grep(Compiler::ASTIR::BareRubyAST::ExceptionRegionNode)
+              regions = nodes_in_frame(function).grep(AST::ExceptionRegionNode)
               regions.any? { it.type.nil? || string_region?(it) }
             end
 
             # The regions of one candidate are passed together, one for each parameter that has a choice.
             def candidates(call)
-              return environment_candidates(call) if call.is_a?(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
+              return environment_candidates(call) if call.is_a?(AST::EnvironmentNode)
 
               arguments = call.sub_code_blocks[:region_arguments]
               return [] if arguments.nil?
 
-              regions = chain(arguments).group_by(&:parameter).values.select { it.size > 1 }
+              regions = arguments.group_by(&:parameter).values.select { it.size > 1 }
               regions.map { |choices| choices.map(&:region) }.transpose
             end
 
@@ -143,7 +133,7 @@ module BareRuby
             end
 
             def retried_begins
-              retries = @nodes.grep(Compiler::ASTIR::BareRubyAST::RetryNode)
+              retries = @nodes.grep(AST::RetryNode)
               retries.to_h { [it.target, true] }.compare_by_identity
             end
 
@@ -151,29 +141,27 @@ module BareRuby
               many = node.respond_to?(:callees) ? node.callees.to_a : []
               one = %i[callee nil_callee].filter_map { node.public_send(it) if node.respond_to?(it) }
               paths = node.sub_code_blocks[:nil_argument_paths]
-              [*many, *one, *(chain(paths).filter_map(&:callee) if paths)]
+              [*many, *one, *paths&.filter_map(&:callee)]
             end
 
-            def run_again?(node) = LOOPS.any? { node.is_a?(it) } || @retried.key?(node)
+            def run_again?(node) = node.loop? || @retried.key?(node)
 
             def string_region?(region) = !region.nil? && region.type == :String
 
             def passed_strings(node)
               arguments = node.sub_code_blocks[:region_arguments]
-              arguments ? chain(arguments).map(&:region).select { string_region?(it) } : []
+              arguments ? arguments.map(&:region).select { string_region?(it) } : []
             end
 
             def made_strings(node)
-              return [node.region] if node.is_a?(Compiler::ASTIR::BareRubyAST::InterpolatedStringNode)
+              return [node.region] if node.is_a?(AST::InterpolatedStringNode)
               return moves(node).map(&:region) if OWNERS.any? { node.is_a?(it) }
 
               RECEIVERS.any? { node.is_a?(it) } ? passed_strings(node) : []
             end
 
             def nodes_in_frame(node)
-              node.sub_code_blocks.each_value.flat_map { chain(it) }.flat_map do |child|
-                FRAMES.any? { child.is_a?(it) } ? [] : [child, *nodes_in_frame(child)]
-              end
+              node.sub_code_blocks.each_value.flat_map(&:to_a).flat_map { it.frame? ? [] : [it, *nodes_in_frame(it)] }
             end
 
             def destinations = @destinations ||= @moves.flat_map(&:destinations)
@@ -184,7 +172,7 @@ module BareRuby
             end
 
             def captors
-              environments = @nodes.grep(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
+              environments = @nodes.grep(AST::EnvironmentNode)
               environments.flat_map { |found| found.variables.map { [it, found] } }.to_h.compare_by_identity
             end
 
@@ -198,25 +186,11 @@ module BareRuby
               region.sub_code_block_name != :region_parameters && frame(region).equal?(frame)
             end
 
-            def frame(node)
-              node = node.parent
-              node = node.parent until node.nil? || FRAMES.any? { node.is_a?(it) }
-              node
-            end
+            def frame(node) = node.each_ancestor.find(&:frame?)
 
             def descendants(node)
-              children = node.sub_code_blocks.each_value.flat_map { chain(it) }
+              children = node.sub_code_blocks.each_value.flat_map(&:to_a)
               [*children, *children.flat_map { descendants(it) }]
-            end
-
-            def chain(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
             end
           end
         end

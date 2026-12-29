@@ -50,24 +50,14 @@ module BareRuby
             end
 
             def rows(node)
-              return [node] if node in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode[kind: :native_def]
+              return [node] if node in AST::MethodDefinitionNode[kind: :native_def]
 
-              node.sub_code_blocks.each_value.flat_map { |terminal| nodes(terminal).flat_map { rows(it) } }
+              node.sub_code_blocks.each_value.flat_map { |terminal| terminal.flat_map { rows(it) } }
             end
 
             def class_nodes(node)
-              inner = node.sub_code_blocks.each_value.flat_map { nodes(it) }.flat_map { class_nodes(it) }
-              node.is_a?(Compiler::ASTIR::BareRubyAST::ClassNode) ? [node, *inner] : inner
-            end
-
-            def nodes(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
+              inner = node.sub_code_blocks.each_value.flat_map(&:to_a).flat_map { class_nodes(it) }
+              node.is_a?(AST::ClassNode) ? [node, *inner] : inner
             end
 
             def file_name(row) = "#{File.basename(row.span.path, ".rb")}.native.hpp"
@@ -84,10 +74,7 @@ module BareRuby
             def namespace(row) = row.namespace || "BareRuby::#{class_name(row)}"
 
             # The self of a program is an instance of Object, and the self of the body of a class is the class.
-            def class_name(row)
-              scope = row.parent
-              nodes(scope.variables).first.type.to_s.delete_prefix("#<Class:").delete_suffix(">")
-            end
+            def class_name(row) = AST::TypeName.class_of_singleton(row.parent.self_variable.type)
 
             def declaration(row)
               passed = (variables(row) - [row.return_variable]).reject { valueless?(it.type) }
@@ -95,7 +82,7 @@ module BareRuby
               "#{return_type(row)} #{row.function}(#{types.join(", ")});"
             end
 
-            def variables(row) = nodes(row.body.after.variables)
+            def variables(row) = row.body_scope.variables.to_a
 
             def instance?(type) = exposed?(non_nil_type(type))
 

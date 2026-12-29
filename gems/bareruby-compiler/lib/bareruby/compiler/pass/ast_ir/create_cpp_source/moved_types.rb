@@ -9,25 +9,14 @@ module BareRuby
         class CreateCppSource
           # MovedTypes tells the types of the objects that move and of the objects that lead to them. The environment of
           # a closure is one of these objects.
-          class MovedTypes # rubocop:disable Metrics/ClassLength -- one class follows every type to its members
+          class MovedTypes
             include CppTypes
 
-            INSTANCE_VARIABLES = [
-              Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
-              Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode
-            ].freeze
+            INSTANCE_VARIABLES = [AST::InstanceVariableReadNode, AST::InstanceVariableTargetNode].freeze
 
-            FRAMES = [
-              Compiler::ASTIR::BareRubyAST::MethodDefinitionNode, Compiler::ASTIR::BareRubyAST::BlockNode,
-              Compiler::ASTIR::BareRubyAST::LambdaNode
-            ].freeze
+            STORAGES = [AST::GlobalVariableTargetNode, AST::ClassVariableTargetNode, AST::ConstantTargetNode].freeze
 
-            STORAGES = [
-              Compiler::ASTIR::BareRubyAST::GlobalVariableTargetNode,
-              Compiler::ASTIR::BareRubyAST::ClassVariableTargetNode, Compiler::ASTIR::BareRubyAST::ConstantTargetNode
-            ].freeze
-
-            LITERALS = [Compiler::ASTIR::BareRubyAST::ArrayNode, Compiler::ASTIR::BareRubyAST::RangeNode].freeze
+            ARRAY_AND_RANGE_LITERALS = [AST::ArrayNode, AST::RangeNode].freeze
 
             # The type of each instance variable, found by the type of its object and its name, and the type of each
             # captured variable, found by the type of its environment and the variable.
@@ -40,7 +29,7 @@ module BareRuby
               @nodes = nodes
               @moves = moves
               @moved_types = moves.filter_map { it.region.type }.map { non_nil_type(it) }.uniq
-              @environments = nodes.grep(Compiler::ASTIR::BareRubyAST::EnvironmentNode)
+              @environments = nodes.grep(AST::EnvironmentNode)
               find_types(stores)
               return if environments_followed?
 
@@ -83,16 +72,16 @@ module BareRuby
             # The types of the values that the moves start from.
             def start_types
               destinations = @moves.flat_map(&:destinations)
-              variables = destinations.grep(Compiler::ASTIR::BareRubyAST::VariableDefinitionNode)
+              variables = destinations.grep(AST::VariableDefinitionNode)
               values = @moves.map(&:parent).uniq(&:object_id).flat_map { value_types(it) }
-              raised = @nodes.grep(Compiler::ASTIR::BareRubyAST::RaiseExceptionNode).map(&:exception_class)
-              stored = destinations.any?(Compiler::ASTIR::BareRubyAST::RootNode) ? stored_types : []
+              raised = @nodes.grep(AST::RaiseExceptionNode).map(&:exception_class)
+              stored = destinations.any?(AST::RootNode) ? stored_types : []
               [*@moved_types, *@holders, *variables.map(&:type), *values, *raised, *stored].compact
             end
 
             # A return inside a loop takes the value of the method out of the loop.
             def value_types(owner)
-              return [owner.return_variable.type] if FRAMES.any? { owner.is_a?(it) }
+              return [owner.return_variable.type] if owner.frame?
               return [] if owner.parent.nil?
 
               [*(owner.type if owner.respond_to?(:type)), *value_types(owner.parent)]
@@ -118,8 +107,8 @@ module BareRuby
 
             def holder_type(store)
               case store
-              when *LITERALS then store.type
-              when Compiler::ASTIR::BareRubyAST::EnvironmentNode then environment_type(store)
+              when *ARRAY_AND_RANGE_LITERALS then store.type
+              when AST::EnvironmentNode then environment_type(store)
               else self_type(store)
               end
             end
@@ -140,13 +129,9 @@ module BareRuby
 
             def self_type(node)
               parent = node.parent
-              scope = parent.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode) ? parent.body.after : parent
-              return self_type(parent) unless scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
-
-              case scope.variables.after
-              in { name: :self, type: } then type
-              else self_type(parent)
-              end
+              scope = parent.is_a?(AST::MethodDefinitionNode) ? parent.body_scope : parent
+              self_variable = scope.self_variable if scope.is_a?(AST::ScopeNode)
+              self_variable ? self_variable.type : self_type(parent)
             end
 
             def holding_types(types)
