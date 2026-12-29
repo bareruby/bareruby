@@ -47,11 +47,7 @@ int main() {
     } else {
       e_14 = 2;
     }
-    if (self_10->kind) {
-      f_15 = true;
-    } else {
-      f_15 = false;
-    }
+    f_15 = true;
     g_16 = (arg_17 = self_10->count, arg_18 = ::BareRuby::aot::bump_1(self_10, 5), ::BareRuby::aot::add_3(self_10, arg_17, arg_18));
   }
 }

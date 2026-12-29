@@ -18,8 +18,10 @@ module BareRuby
               AST::IntegerNode, AST::FloatNode, AST::SymbolNode, AST::TrueNode,
               AST::FalseNode, AST::NilNode
             ].freeze
-            # The top level is an Object that ran no initialize, and a literal makes these without one.
-            UNCONSTRUCTED_CLASSES = %i[Object String Symbol Float Bool].freeze
+            # A literal makes these without initialize, and they have no instance variables.
+            VALUE_CLASSES = %i[String Symbol Float Bool].freeze
+            # The top level is an Object that ran no initialize.
+            UNCONSTRUCTED_CLASSES = [:Object, *VALUE_CLASSES].freeze
             Completion = Data.define(:kind, :source, :target, :type, :table,
                                      :exception_class, :exception_origin, :handled)
 
@@ -43,6 +45,8 @@ module BareRuby
               @initialize_exits = {}.compare_by_identity
               @methods = []
               @self_variable = nil
+              @writes = {}.compare_by_identity
+              @writers = []
               @class_variable_types = {}
               @block_keys = {}.compare_by_identity
               @proc_literals = []
@@ -153,7 +157,9 @@ module BareRuby
 
             def infer_program(program)
               scope = program.scope.after
+              @writers << program
               collect_completions { with_current_types([scope.variables.after]) { infer_statements(scope.body) } }
+              @writers.pop
               @handled = []
               nil
             end
@@ -685,6 +691,58 @@ module BareRuby
 
             def nil_in?(type) = %i[nil never].include?(type) || AST::TypeName.nilable?(type)
 
+            # The method or the program around an assignment may assign the variable, and so may every caller of the
+            # method. :all stands for code that may assign any variable.
+            def note_write(key)
+              writer = @writers.last
+              return unless writer
+
+              written = @writes[writer] ||= {}
+              @changed = true unless written.key?(key)
+              written[key] = true
+              nil
+            end
+
+            # The callees may have assigned the variables that their bodies and their own callees assign, so the types
+            # those variables held are gone, and the code around the call may assign them too.
+            def apply_writes(callees)
+              written = callees.compact.flat_map { writes_of(it) }.uniq
+              written.each { note_write(it) }
+              return forget_storage if written.include?(:all)
+
+              written.each { forget(it) }
+              nil
+            end
+
+            # A C++ function that takes or returns an instance may write the data members that C++ can reach, from
+            # that instance or through its data members, and the compiler does not read C++. :native stands for those
+            # members.
+            def writes_of(callee)
+              native = callee.is_a?(AST::MethodDefinitionNode) && callee.kind == :native_def
+              return @writes.fetch(callee, {}).keys unless native
+
+              types = callee.body_scope.variables.filter_map { AST::TypeName.non_nil(it.type) if it.type }
+              types.any? { @definitions.key?(it) && !VALUE_CLASSES.include?(it) } ? [:native] : []
+            end
+
+            def forget_native_members
+              type = @self_variable&.type
+              @member_names.fetch(type, []).each { forget([type, it]) if native_member?(type, it) }
+              nil
+            end
+
+            # An instance variable of another class has another key. Another object of the class of self has the key of
+            # self, and the callee may have assigned to self through it.
+            def forget(key)
+              return forget_native_members if key == :native
+              return @current_types.delete(key) unless key.is_a?(Array)
+
+              type, name = key
+              return unless type == @self_variable&.type && @current_types.key?(name)
+
+              assigned?(name) ? @current_types[name] = :assigned : @current_types.delete(name)
+            end
+
             # Code that the table does not follow may have assigned any variable, so the types they held are gone. An
             # instance variable that held a value keeps the mark that an assignment wrote it.
             def forget_storage
@@ -1092,6 +1150,7 @@ module BareRuby
                 key = storage_key(target)
                 widen_storage(key, type == :never ? :nil : type)
                 target.type = @storage_types[key]
+                note_write(key)
                 set_point(target, key, type)
                 type
               in AST::ClassVariableTargetNode => target
@@ -1417,6 +1476,7 @@ module BareRuby
               members = proc_type?(proc_type) ? proc_members(non_nil_type(proc_type)) : []
               proc_call.callees = callees(members)
               accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
+              note_write(:all)
               forget_storage
               raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: proc_call)
               accepted.each { propagate_transfers(proc_call, it) }
@@ -1840,6 +1900,7 @@ module BareRuby
               members = yielded_members(method_definition)
               yield_node.callees = callees(members)
               accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
+              note_write(:all)
               forget_storage
               raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: yield_node)
               accepted.each { propagate_transfers(yield_node, it) }
@@ -2032,7 +2093,7 @@ module BareRuby
               if %i[def attr_reader attr_writer].include?(callee.kind)
                 infer_method(callee, self_type, bound_types, marks:)
               end
-              forget_storage
+              apply_writes([callee])
               [callee, parameters]
             end
 
@@ -2243,6 +2304,7 @@ module BareRuby
               @handled = []
               end_table = nil
               @methods << method_definition
+              @writers << method_definition
               _, raised = collect_completions do
                 # Not in the order of the parameters, since a super in a default value passes the keywords whose
                 # default values are literals with their values, as in Ruby.
@@ -2268,6 +2330,7 @@ module BareRuby
               ends = [end_table, *returns.map(&:table)].compact
               finish_initialize(method_definition, ends) if ends.any? && method_definition.name == :initialize
               @methods.pop
+              @writers.pop
               raises = exceptions.select { it.kind == :exception }.map { [it.exception_class, it.exception_origin] }
               widen_raised(method_definition, raises)
               record_transfers(method_definition, exceptions.reject { %i[exception pending].include?(it.kind) })

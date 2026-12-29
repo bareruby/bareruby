@@ -399,5 +399,168 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(variable_types[:b]).to eq(:Int32) }
     end
+
+    context "with a read of an instance variable after a call of a C++ function that takes a number" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        @v = 3
+        show(1)
+        b = @v
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with a method that reads its instance variable after it calls a C++ function that takes its object" do
+      let(:program_text) { <<~RUBY }
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Pin
+          Primitive.native_def :poke, function: :poke, returns: nil, parameters: { self: Pin }
+          def put(value)
+            @v = value
+          end
+          def value_after_poke
+            return 0 unless @v
+            poke
+            @v
+          end
+        end
+        pin = Pin.new
+        pin.put(3)
+        b = pin.value_after_poke
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+
+    context "with a read of an instance variable after a C++ function takes an object of another class" do
+      let(:program_text) { <<~RUBY }
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Pin
+          Primitive.native_def :poke, function: :poke, returns: nil, parameters: { self: Pin }
+        end
+        pin = Pin.new
+        @v = pick(true, 1)
+        @v = 3
+        pin.poke
+        b = @v
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with reads of an instance variable and a global variable after a call of a method that assigns neither" do
+      let(:program_text) { <<~RUBY }
+        def note(n) = show(n)
+        @v = pick(true, 1)
+        $g = pick(true, 1)
+        @v = 3
+        $g = 4
+        note(1)
+        b = @v
+        c = $g
+      RUBY
+
+      it { expect(variable_types.slice(:b, :c)).to eq({ b: :Int32, c: :Int32 }) }
+    end
+
+    context "with a read of an instance variable after a call of a method that assigns another instance variable" do
+      let(:program_text) { <<~RUBY }
+        def reset
+          @w = nil
+        end
+        @v = pick(true, 1)
+        @v = 3
+        reset
+        b = @v
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with a read of an instance variable after a call of a method whose callee assigns nil to it" do
+      let(:program_text) { <<~RUBY }
+        def outer = inner
+        def inner
+          @v = nil
+        end
+        @v = 3
+        outer
+        b = @v
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+
+    context "with a read of an instance variable after a call on an object of another class that assigns its own" do
+      let(:program_text) { <<~RUBY }
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Lamp
+          def on
+            @v = nil
+          end
+        end
+        lamp = Lamp.new
+        @v = pick(true, 1)
+        @v = 3
+        lamp.on
+        b = @v
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with a read of an instance variable after a call on another object of the same class that assigns it" do
+      let(:program_text) { <<~RUBY }
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Holder
+          def put(value)
+            @v = value
+          end
+          def clear
+            @v = nil
+          end
+          def value_after(other)
+            return 0 unless @v
+            other.clear
+            @v
+          end
+        end
+        holder = Holder.new
+        holder.put(3)
+        b = holder.value_after(holder)
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
+
+    context "with reads of variables after a call that creates an object whose initialize assigns the global one" do
+      let(:program_text) { <<~RUBY }
+        class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Logger
+          def initialize
+            $g = nil
+          end
+        end
+        @v = pick(true, 1)
+        @v = 3
+        $g = 4
+        Logger.new
+        b = @v
+        c = $g
+      RUBY
+
+      it { expect(variable_types.slice(:b, :c)).to eq({ b: :Int32, c: :Int32? }) }
+    end
   end
 end
