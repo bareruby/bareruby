@@ -72,7 +72,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
 
         before { second_variable.send(:parent=, program) }
 
-        it { expect { verify }.to raise_error(described_class::Error) }
+        let(:message) { <<~TEXT.chomp }
+          V1: VariableDefinitionNode at line 1 in variables of ScopeNode at line 1 points to another parent
+        TEXT
+
+        it { expect { verify }.to raise_error(described_class::Error, message) }
       end
 
       context "when a variable has the name of another sub code block" do
@@ -80,7 +84,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
 
         before { second_variable.send(:sub_code_block_name=, :body) }
 
-        it { expect { verify }.to raise_error(described_class::Error) }
+        let(:message) { <<~TEXT.chomp }
+          V1: VariableDefinitionNode at line 1 in variables of ScopeNode at line 1 has the name of another sub code block
+        TEXT
+
+        it { expect { verify }.to raise_error(described_class::Error, message) }
       end
 
       context "when the terminal node of the variables has another parent" do
@@ -88,7 +96,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
 
         before { scope.variables.send(:parent=, program) }
 
-        it { expect { verify }.to raise_error(described_class::Error) }
+        let(:message) { <<~TEXT.chomp }
+          V1: SubCodeBlockTerminalNode in variables of ScopeNode at line 1 points to another parent
+        TEXT
+
+        it { expect { verify }.to raise_error(described_class::Error, message) }
       end
 
       context "when a variable does not point back to the node before it" do
@@ -96,7 +108,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
 
         before { second_variable.send(:before=, scope.variables) }
 
-        it { expect { verify }.to raise_error(described_class::Error) }
+        let(:message) { <<~TEXT.chomp }
+          V1: VariableDefinitionNode at line 1 in variables of ScopeNode at line 1 is followed by a node that does not point back
+        TEXT
+
+        it { expect { verify }.to raise_error(described_class::Error, message) }
       end
 
       context "when the last variable is followed by the first one" do
@@ -107,7 +123,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
           first_variable.send(:before=, second_variable)
         end
 
-        it { expect { verify }.to raise_error(described_class::Error) }
+        let(:message) { <<~TEXT.chomp }
+          V1: the chain in variables of ScopeNode at line 1 does not return to its terminal node
+        TEXT
+
+        it { expect { verify }.to raise_error(described_class::Error, message) }
       end
 
       context "when no node follows the last variable" do
@@ -115,7 +135,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
 
         before { second_variable.send(:after=, nil) }
 
-        it { expect { verify }.to raise_error(described_class::Error) }
+        let(:message) { <<~TEXT.chomp }
+          V1: the chain in variables of ScopeNode at line 1 does not return to its terminal node
+        TEXT
+
+        it { expect { verify }.to raise_error(described_class::Error, message) }
       end
 
       context "when the read refers to a variable deleted from the scope" do
@@ -123,7 +147,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
 
         before { second_variable.delete }
 
-        it { expect { verify }.to raise_error(described_class::Error) }
+        let(:message) { <<~TEXT.chomp }
+          V2: variable of LocalVariableReadNode at line 3 points to VariableDefinitionNode at line 1 outside the tree
+        TEXT
+
+        it { expect { verify }.to raise_error(described_class::Error, message) }
       end
 
       context "when one of the callees of a yield is deleted from the scope" do
@@ -136,7 +164,11 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
           second_variable.delete
         end
 
-        it { expect { verify }.to raise_error(described_class::Error) }
+        let(:message) { <<~TEXT.chomp }
+          V2: callees of YieldNode at line 3 points to VariableDefinitionNode at line 1 outside the tree
+        TEXT
+
+        it { expect { verify }.to raise_error(described_class::Error, message) }
       end
     end
   end
