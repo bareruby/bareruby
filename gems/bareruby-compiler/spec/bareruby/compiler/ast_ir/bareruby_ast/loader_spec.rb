@@ -120,5 +120,26 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Loader do
 
       it { expect(root.body.after.variables).to match([equal(root.variables.last), equal(root.variables.after)]) }
     end
+
+    context "with a node that has a line" do
+      let(:text) { <<~YAML }
+        ---
+        node: {kind: nil, line: 7}
+      YAML
+
+      let(:other_members) { %i[path start_offset end_offset start_column end_line end_column] }
+
+      it { expect(root.span.start_line).to eq(7) }
+      it { expect(root.span.to_h.slice(*other_members).values).to all(be_nil) }
+    end
+
+    context "with a node that has no line" do
+      let(:text) { <<~YAML }
+        ---
+        node: {kind: nil}
+      YAML
+
+      it { expect(root.span).to be_nil }
+    end
   end
 end
