@@ -1,0 +1,31 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    body:
+    - node: {kind: begin, line: 1, fields: {type: Int32}}
+      statements:
+      - node: {kind: integer, line: 2, fields: {value: 1}}
+      rescue_clauses:
+      - node: {kind: rescue, line: 3, fields: {variable: {ref: 1}}}
+        exceptions:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+        - node: {kind: constant_read, line: 3, fields: {name: A, qualified: false, owners: []}}
+        variables:
+        - node: {kind: variable_definition, id: 1, fields: {name: e, type: nil}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+        - node: {kind: local_variable_read, line: 4, fields: {variable: {ref: 1}, type: nil}}
+      - node: {kind: rescue, line: 5, fields: {variable: {ref: 2}}}
+        exceptions:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+        - node: {kind: constant_read, line: 5, fields: {name: B, qualified: false, owners: []}}
+        variables:
+        - node: {kind: variable_definition, id: 2, fields: {name: e, type: nil}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+        - node: {kind: local_variable_read, line: 6, fields: {variable: {ref: 2}, type: nil}}
