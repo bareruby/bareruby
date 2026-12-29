@@ -866,8 +866,20 @@ module BareRuby
               else
                 type = infer_node(node)
                 target = node.is_a?(AST::WriteNode) ? node.target.first : node
-                variable = target.variable if target in AST::LocalVariableReadNode | AST::LocalVariableTargetNode
+                variable = condition_variable(target)
                 [type, *reachable_sides(type, node), *narrowed_tables(variable, type)]
+              end
+            end
+
+            # The key of the variable in the table of types: the definition of a local variable and the name of an
+            # instance variable and a global variable.
+            def condition_variable(node)
+              case node
+              in AST::LocalVariableReadNode | AST::LocalVariableTargetNode then node.variable
+              in AST::InstanceVariableReadNode | AST::InstanceVariableTargetNode | AST::GlobalVariableReadNode |
+                 AST::GlobalVariableTargetNode
+                node.name
+              else nil
               end
             end
 

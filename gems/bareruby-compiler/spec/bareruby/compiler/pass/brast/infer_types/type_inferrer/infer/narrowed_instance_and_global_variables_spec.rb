@@ -208,5 +208,108 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(variable_types[:b]).to eq(:Int32?) }
     end
+
+    context "with an if whose condition reads an instance variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        if @v
+          b = @v
+        else
+          c = @v
+        end
+        d = @v
+      RUBY
+
+      it { expect(variable_types.slice(:b, :c, :d)).to eq({ b: :Int32, c: :nil, d: :Int32? }) }
+    end
+
+    context "with an if whose condition reads a global variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        $g = pick(true, 1)
+        if $g
+          b = $g
+        else
+          c = $g
+        end
+        d = $g
+      RUBY
+
+      it { expect(variable_types.slice(:b, :c, :d)).to eq({ b: :Int32, c: :nil, d: :Int32? }) }
+    end
+
+    context "with an if whose condition reads an instance variable that may be nil, true or false" do
+      let(:program_text) { <<~RUBY }
+        @f = pick(true, true)
+        if @f
+          b = @f
+        else
+          c = @f
+        end
+      RUBY
+
+      it { expect(variable_types.slice(:b, :c)).to eq({ b: :Bool, c: :Bool? }) }
+    end
+
+    context "with an if whose condition assigns a value that may be nil to an instance variable" do
+      let(:program_text) { <<~RUBY }
+        b = 5
+        if (@v = pick(true, 1))
+          b = @v
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with an if whose condition assigns a value that may be nil to a global variable" do
+      let(:program_text) { <<~RUBY }
+        b = 5
+        if ($g = pick(true, 1))
+          b = $g
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with a while whose condition reads an instance variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        b = 5
+        while @v
+          b = @v
+          @v = nil
+        end
+        c = @v
+      RUBY
+
+      it { expect(variable_types.slice(:b, :c)).to eq({ b: :Int32, c: :nil }) }
+    end
+
+    context "with an && whose left side reads an instance variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        @v = pick(true, 1)
+        b = 5
+        @v && (b = @v)
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with an if whose truthy side calls a method that assigns nil to the instance variable it tested" do
+      let(:program_text) { <<~RUBY }
+        def clear
+          @v = nil
+        end
+        @v = pick(true, 1)
+        b = 5
+        if @v
+          clear
+          b = @v
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+    end
   end
 end
