@@ -120,5 +120,60 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("3\n8\n42\n3\n8\n42\n") }
     end
+
+    context "with a break through an ensure clause that yields to a block that returns through another ensure clause" do
+      let(:program_text) { <<~RUBY }
+        class Item
+          def finish
+            begin
+              begin
+                yield @value
+              ensure
+                show(10)
+                yield 1
+              end
+            ensure
+              show(20)
+            end
+            0
+          end
+        end
+        def find(item)
+          twice { item.finish { |x| show(x); break if x == 3; return 8 } }
+          6
+        end
+        show(find(Item.new))
+      RUBY
+
+      it { is_expected.to eq("3\n10\n1\n20\n8\n") }
+    end
+
+    context "with a break through an ensure clause that raises through another ensure clause" do
+      let(:program_text) { <<~RUBY }
+        class Item
+          def finish
+            begin
+              begin
+                yield @value
+              ensure
+                show(10)
+                raise StandardError
+              end
+            ensure
+              show(20)
+            end
+            0
+          end
+        end
+        item = Item.new
+        twice do
+          item.finish { |x| show(x); break }
+        rescue StandardError
+          show(30)
+        end
+      RUBY
+
+      it { is_expected.to eq("3\n10\n20\n30\n3\n10\n20\n30\n") }
+    end
   end
 end

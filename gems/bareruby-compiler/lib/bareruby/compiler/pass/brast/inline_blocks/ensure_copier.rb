@@ -20,7 +20,7 @@ module BareRuby
             end
 
             def copy
-              waiting = placed_pairs
+              waiting = placed_pairs.map { |pair| [:target, node_table([pair])] }
               waiting.concat(copy_ensures(*waiting.shift)) until waiting.empty?
               delete_unused
             end
@@ -32,32 +32,41 @@ module BareRuby
             end
 
             # The inner clauses come first so that the copies of the clauses around them have their copies too.
-            def copy_ensures(literal, copy)
-              passed = ensures.select { passed?(it, literal) }
+            def copy_ensures(field, copies)
+              passed = ensures.select { passed?(it, field, copies) }
               @ensures = nil if passed.any?
-              passed.reverse.flat_map { copy_ensure(it, copy) }
+              passed.reverse.flat_map { copy_ensure(it, field, copies) }
             end
 
-            # A jump written in a literal goes to that literal and never to a copy of it.
-            def passed?(ensure_node, literal)
-              ensure_node.target.equal?(literal) && JUMPS.none? { ensure_node.source.is_a?(it) }
+            def passed?(ensure_node, field, copies)
+              return copies.key?(ensure_node.source) && !copies.key?(ensure_node) if field == :source
+
+              # A jump written in a literal goes to that literal and never to a copy of it.
+              copies.key?(ensure_node.target) && JUMPS.none? { ensure_node.source.is_a?(it) }
             end
 
-            def copy_ensure(ensure_node, target)
+            def copy_ensure(ensure_node, field, copies)
               copy = ensure_node.duplicate
-              copy.target = target
+              copy.public_send(:"#{field}=", copies.fetch(ensure_node.public_send(field)))
               ensure_node.insert_before(copy)
-              literals = nodes(ensure_node).zip(nodes(copy)).select { |node, _| node.block_literal? }
+              pairs = nodes(ensure_node).zip(nodes(copy))
+              literals = pairs.select { |node, _| node.block_literal? }
               @literal_pairs.concat(literals)
-              literals
+              [[:target, node_table(literals)], [:source, node_table(pairs)]]
             end
 
             def delete_unused
-              until (unused = ensures.select { @removed.include?(it.target) }).empty?
+              until (unused = ensures.select { unused?(it) }).empty?
                 @removed.concat(unused.flat_map { nodes(it) }.select(&:block_literal?))
                 unused.each(&:delete)
                 @ensures = nil
               end
+            end
+
+            # A clause that InferTypes never entered has no source.
+            def unused?(ensure_node)
+              source = ensure_node.source
+              @removed.include?(ensure_node.target) || !(source.nil? || in_tree?(source))
             end
 
             def ensures
@@ -65,6 +74,8 @@ module BareRuby
             end
 
             def in_tree?(node) = @trees.any? { node.inside?(it) }
+
+            def node_table(pairs) = pairs.to_h.compare_by_identity
 
             def nodes(node) = [node, *node.each_descendant]
           end
