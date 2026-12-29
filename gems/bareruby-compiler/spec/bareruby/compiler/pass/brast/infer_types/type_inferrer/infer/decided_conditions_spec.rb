@@ -294,5 +294,173 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(true_side[:reachable]).to be(true) }
       it { expect(false_side[:reachable]).to be(true) }
     end
+
+    context "with an if whose condition is an && of two calls that are always true" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        y = nil
+        if x.nil? && y.nil? then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(true) }
+      it { expect(false_side[:reachable]).to be(false) }
+    end
+
+    context "with an if whose condition is an && of a call that is always true and one that is always false" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        y = 1
+        if x.nil? && y.nil? then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(false) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition is an && of a call that is always false and one that is always true" do
+      let(:program_text) { <<~RUBY }
+        x = 1
+        y = nil
+        if x.nil? && y.nil? then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(false) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition is an && of a call that is true or false and one that is always true" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        x = (t ? 1 : nil)
+        y = nil
+        if x.nil? && y.nil? then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(true) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition is an && of a variable that is always nil and an integer" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        y = 1
+        if x && y then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(false) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition is an && of an integer and a variable that is always nil" do
+      let(:program_text) { <<~RUBY }
+        x = 1
+        y = nil
+        if x && y then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(false) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition is an && of a variable that may be nil and a return" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        x = (t ? 1 : nil)
+        if x && (return) then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(false) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition is an || of two calls that are always true" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        y = nil
+        if x.nil? || y.nil? then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(true) }
+      it { expect(false_side[:reachable]).to be(false) }
+    end
+
+    context "with an if whose condition is an || of two calls that are always false" do
+      let(:program_text) { <<~RUBY }
+        x = 1
+        y = 1
+        if x.nil? || y.nil? then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(false) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition is an || of a call that is always false and one that is always true" do
+      let(:program_text) { <<~RUBY }
+        x = 1
+        y = nil
+        if x.nil? || y.nil? then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(true) }
+      it { expect(false_side[:reachable]).to be(false) }
+    end
+
+    context "with an if whose condition is an || of a call that is true or false and one that is always false" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        x = (t ? 1 : nil)
+        y = 1
+        if x.nil? || y.nil? then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(true) }
+      it { expect(false_side[:reachable]).to be(true) }
+    end
+
+    context "with an if whose condition is an || of a variable that is always nil and an integer" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        y = 1
+        if x || y then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(true) }
+      it { expect(false_side[:reachable]).to be(false) }
+    end
+
+    context "with an if whose condition is an || of an integer and a variable that is always nil" do
+      let(:program_text) { <<~RUBY }
+        x = 1
+        y = nil
+        if x || y then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(true) }
+      it { expect(false_side[:reachable]).to be(false) }
+    end
+
+    context "with an if whose condition is an && of a call that is always true and an || that is always true" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        y = 1
+        z = nil
+        if x.nil? && (y.nil? || z.nil?) then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(true) }
+      it { expect(false_side[:reachable]).to be(false) }
+    end
+
+    context "with an if whose condition is a negation of an && of a variable that is always nil and an integer" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        y = 1
+        if !(x && y) then 1 else 2 end
+      RUBY
+
+      it { expect(true_side[:reachable]).to be(true) }
+      it { expect(false_side[:reachable]).to be(false) }
+    end
   end
 end

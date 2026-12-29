@@ -85,5 +85,15 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("0\n2\n") }
     end
+
+    context "with a method that adds its parameters only where an && of them is truthy" do
+      let(:program_text) { <<~RUBY }
+        def add(a, b) = a && b ? a + b : 0
+        show(add(nil, 2))
+        show(add(1, 2))
+      RUBY
+
+      it { is_expected.to eq("0\n3\n") }
+    end
   end
 end

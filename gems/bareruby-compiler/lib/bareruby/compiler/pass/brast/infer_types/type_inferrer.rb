@@ -717,8 +717,7 @@ module BareRuby
               in AST::YieldNode then node.type = infer_yield(node)
               in AST::LambdaNode then infer_lambda(node)
               in AST::IfNode then node.type = infer_if(node)
-              in AST::AndNode | AST::OrNode
-                node.type = infer_short_circuit(node)
+              in AST::AndNode | AST::OrNode then infer_short_circuit(node).first
               in AST::CaseNode then node.type = infer_case(node)
               in AST::CaseSubjectNode
                 @subject_types[node.each_ancestor.find { it.is_a?(AST::CaseNode) }]
@@ -911,6 +910,7 @@ module BareRuby
             def infer_condition_node(node)
               case node
               in AST::StatementsNode then infer_condition(node.body).tap { node.type = it.first }
+              in AST::AndNode | AST::OrNode then infer_short_circuit(node)
               in AST::CallNode then infer_condition_call(node)
               else
                 type = infer_node(node)
@@ -926,13 +926,27 @@ module BareRuby
               infer_branches(branches)
             end
 
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method follows the two sides in the order they are evaluated and joins what each of them can give
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method follows the two sides in the order they are evaluated and joins what each of them can give
             def infer_short_circuit(node)
-              left_type = infer_statements(node.left)
+              left_type, left_truthy, left_falsy = infer_condition(node.left)
               true_side, false_side = reachable_sides(left_type, node.left.last)
               and_node = node.is_a?(AST::AndNode)
               passed_type = and_node ? falsy_type(left_type) : non_nil_type(left_type)
-              right_side = and_node ? true_side : false_side
-              least_upper_bound(passed_type, skippable { infer_reachable(node.right, right_side) })
+              node.right.reachable = and_node ? true_side : false_side
+              skip_table = @current_types.dup
+              right_type, right_truthy, right_falsy = infer_condition(node.right)
+              @current_types = merge_tables([skip_table, *([@current_types] unless right_type == :never)])
+              node.type = least_upper_bound(passed_type, right_type)
+              # A side that the type of the expression excludes stays excluded: a && return is never truthy.
+              truthy, falsy = reachable_sides(node.type, nil)
+              if and_node
+                [node.type, truthy && left_truthy && right_truthy,
+                 falsy && (left_falsy || (left_truthy && right_falsy))]
+              else
+                [node.type, truthy && (left_truthy || (left_falsy && right_truthy)),
+                 falsy && left_falsy && right_falsy]
+              end
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method follows the conditions of every when in the order they are evaluated
