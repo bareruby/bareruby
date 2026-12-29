@@ -1,0 +1,90 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: x, type: Int32}}
+    - node: {kind: variable_definition, id: 2, fields: {name: "y", type: 'Int32?'}}
+    - node: {kind: variable_definition, id: 3, fields: {name: u, type: 'Int32?'}}
+    - node: {kind: variable_definition, id: 4, fields: {name: v, type: 'Int32?'}}
+    - node: {kind: variable_definition, id: 5, fields: {name: z, type: nil}}
+    - node: {kind: variable_definition, id: 6, fields: {name: w, type: 'Int32?'}}
+    - node: {kind: variable_definition, id: 7, fields: {name: p, type: 'Int32?'}}
+    - node: {kind: variable_definition, id: 8, fields: {name: q, type: 'Int32?'}}
+    body:
+    - node: {kind: write, line: 1}
+      target:
+      - node: {kind: local_variable_target, line: 1, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: integer, line: 1, fields: {value: 1}}
+    - node: {kind: write, line: 2}
+      target:
+      - node: {kind: local_variable_target, line: 2, fields: {variable: {ref: 2}}}
+      value:
+      - node: {kind: if, line: 2, fields: {type: 'Int32?'}}
+        predicate:
+        - node: {kind: local_variable_read, line: 2, fields: {variable: {ref: 1}, type: Int32}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: integer, line: 2, fields: {value: 1}}
+        subsequent:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+    - node: {kind: if, line: 3, fields: {type: 'Int32?'}}
+      predicate:
+      - node: {kind: local_variable_read, line: 3, fields: {variable: {ref: 1}, type: Int32}}
+      statements:
+      - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+      - node: {kind: write, line: 3}
+        target:
+        - node: {kind: local_variable_target, line: 3, fields: {variable: {ref: 3}}}
+        value:
+        - node: {kind: integer, line: 3, fields: {value: 1}}
+      subsequent:
+      - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+    - node: {kind: write, line: 4}
+      target:
+      - node: {kind: local_variable_target, line: 4, fields: {variable: {ref: 4}}}
+      value:
+      - node: {kind: local_variable_read, line: 4, fields: {variable: {ref: 3}, type: 'Int32?'}}
+    - node: {kind: write, line: 5}
+      target:
+      - node: {kind: local_variable_target, line: 5, fields: {variable: {ref: 5}}}
+      value:
+      - node: {kind: nil, line: 5}
+    - node: {kind: write, line: 6}
+      target:
+      - node: {kind: local_variable_target, line: 6, fields: {variable: {ref: 6}}}
+      value:
+      - node: {kind: if, line: 6, fields: {type: 'Int32?'}}
+        predicate:
+        - node: {kind: local_variable_read, line: 6, fields: {variable: {ref: 5}, type: nil}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+        - node: {kind: nil, line: 6}
+        subsequent:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: integer, line: 6, fields: {value: 3}}
+    - node: {kind: write, line: 7}
+      target:
+      - node: {kind: local_variable_target, line: 7, fields: {variable: {ref: 7}}}
+      value:
+      - node: {kind: nil, line: 7}
+    - node: {kind: while, id: 9, line: 8, fields: {begin_modifier: false, type: nil}}
+      predicate:
+      - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 1}, type: Int32}}
+      statements:
+      - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+      - node: {kind: write, line: 9}
+        target:
+        - node: {kind: local_variable_target, line: 9, fields: {variable: {ref: 7}}}
+        value:
+        - node: {kind: integer, line: 9, fields: {value: 1}}
+      - node: {kind: break, line: 10, fields: {target: {ref: 9}}}
+    - node: {kind: write, line: 12}
+      target:
+      - node: {kind: local_variable_target, line: 12, fields: {variable: {ref: 8}}}
+      value:
+      - node: {kind: local_variable_read, line: 12, fields: {variable: {ref: 7}, type: 'Int32?'}}

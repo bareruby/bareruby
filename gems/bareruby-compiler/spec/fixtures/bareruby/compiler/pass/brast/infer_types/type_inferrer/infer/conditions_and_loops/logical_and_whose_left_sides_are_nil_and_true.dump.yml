@@ -1,0 +1,37 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: x, type: nil}}
+    - node: {kind: variable_definition, id: 2, fields: {name: "y", type: 'Float?'}}
+    - node: {kind: variable_definition, id: 3, fields: {name: h, type: Bool}}
+    body:
+    - node: {kind: write, line: 1}
+      target:
+      - node: {kind: local_variable_target, line: 1, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: nil, line: 1}
+    - node: {kind: write, line: 2}
+      target:
+      - node: {kind: local_variable_target, line: 2, fields: {variable: {ref: 2}}}
+      value:
+      - node: {kind: and, line: 2, fields: {type: 'Float?'}}
+        left:
+        - node: {kind: local_variable_read, line: 2, fields: {variable: {ref: 1}, type: nil}}
+        right:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: false}}
+        - node: {kind: float, line: 2, fields: {value: {string: '2.5'}}}
+    - node: {kind: write, line: 3}
+      target:
+      - node: {kind: local_variable_target, line: 3, fields: {variable: {ref: 3}}}
+      value:
+      - node: {kind: and, line: 3, fields: {type: Bool}}
+        left:
+        - node: {kind: 'true', line: 3}
+        right:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: 'false', line: 3}
