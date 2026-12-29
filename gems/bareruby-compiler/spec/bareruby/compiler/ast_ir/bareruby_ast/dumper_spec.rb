@@ -108,5 +108,62 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Dumper do
         it { is_expected.to eq(expected_text) }
       end
     end
+
+    context "with a string longer than 80 characters" do
+      let(:root) { ast::StringNode.new(span:, value: "The string stays on one line. " * 4) }
+
+      let(:expected_text) { <<~YAML }
+        ---
+        node: {kind: string, line: 1, fields: {value: {string: 'The string stays on one line. The string stays on one \
+        line. The string stays on one line. The string stays on one line. '}}}
+      YAML
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a class that has ancestors" do
+      let(:root) { ast::ClassNode.new(span:).tap { it.ancestors = %i[Object BasicObject] } }
+
+      let(:expected_text) { <<~YAML }
+        ---
+        node: {kind: class, line: 1, fields: {ancestors: [Object, BasicObject]}}
+      YAML
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a call that has false fields and a true field" do
+      let(:call_fields) { { name: :m, safe_navigation: false, forwarding: true, attribute_write: false } }
+      let(:root) { ast::CallNode.new(span:, **call_fields) }
+
+      let(:expected_text) { <<~YAML }
+        ---
+        node: {kind: call, line: 1, fields: {name: m, safe_navigation: false, forwarding: true, attribute_write: false}}
+      YAML
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a nil literal" do
+      let(:root) { ast::NilNode.new(span:) }
+
+      let(:expected_text) { <<~YAML }
+        ---
+        node: {kind: nil, line: 1}
+      YAML
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a variable whose type is nil" do
+      let(:root) { ast::VariableDefinitionNode.new(span:, name: :a).tap { it.type = :nil } }
+
+      let(:expected_text) { <<~YAML }
+        ---
+        node: {kind: variable_definition, line: 1, fields: {name: a, type: nil}}
+      YAML
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 end
