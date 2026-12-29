@@ -3400,6 +3400,42 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_declarations(nodes_of_kind(run, :if).fetch(0), :statements)).to match([expected_region]) }
       end
 
+      context "with an ensure clause that raises an exception into the variable of the rescue clause before it" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}class Holder
+            attr_accessor :rect
+            def initialize(rect)
+              @rect = rect
+            end
+          end
+          def run(holder, flag)
+            begin
+              Primitive.raise_exception(RectError.new(holder.rect)) if flag
+            rescue RectError => e
+              rect = e.rect
+              take(rect)
+            ensure
+              begin
+                made = Rect.new(1, 2)
+                Primitive.raise_exception(RectError.new(made)) if flag
+              rescue RectError => e
+                rect = e.rect
+                holder.rect = made
+              end
+            end
+            nil
+          end
+          run(Holder.new(nil), flag)
+        RUBY
+
+        let(:begin_node) { nodes_of_kind(run, :begin).fetch(0) }
+        let(:clause) { children(begin_node, :rescue_clauses).find { it.fetch(:kind) == :rescue } }
+        let(:clause_sites) { nodes_of_kind(clause, :call).select { it.fetch(:fields).fetch(:name) == :new } }
+        let(:expected_region) { region_of(clause_sites.fetch(1), :RectError) }
+
+        it { expect(region_declarations(begin_node, :rescue_clauses)).to match([expected_region]) }
+      end
+
       context "with a raise whose initialize creates an object" do
         let(:source) { <<~RUBY }
           #{error_prelude}class WideError < StandardError
