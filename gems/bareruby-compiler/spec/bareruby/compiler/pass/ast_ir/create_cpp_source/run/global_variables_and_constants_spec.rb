@@ -74,6 +74,31 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(gxx_errors(files)).to be_empty }
     end
 
+    context "with an or-assignment in a method of Array to a constant of the class in the array" do
+      let(:source) { <<~RUBY }
+        class BasicObject
+        end
+        class Object < BasicObject
+          Primitive.native_def :show, function: :show, returns: nil, parameters: { value: Int }
+        end
+        class Array
+          def assign = Primitive.array_element(0)::X ||= 1
+        end
+        class Foo
+        end
+        [Foo].assign
+        show(Foo::X)
+      RUBY
+
+      let(:native_text) { <<~CPP }
+        #include "main.native.hpp"
+        #include <cstdio>
+        void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
+      CPP
+
+      it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("1\n") }
+    end
+
     context "with ifs that return in the values of assignments and or-assignments to global and class variables" do
       let(:fixture) { "ifs_that_return_in_values_of_assignments" }
 
