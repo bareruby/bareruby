@@ -151,5 +151,23 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("0\nnil\n1\n12\nnil\n2\n33\n") }
     end
+
+    context "with a method that passes a block with a call to itself and that another method calls" do
+      let(:program_text) { <<~RUBY }
+        def visit(n)
+          yield(n)
+          visit(n + 1) { |x| keep(x) { |y| show(y + 10) } } if n < 2
+          nil
+        end
+        def start(n)
+          visit(n) { |x| show(x + 100) }
+          yield(n)
+          nil
+        end
+        start(0) { |x| show(x) }
+      RUBY
+
+      it { is_expected.to eq("100\nnil\n1\n12\nnil\n2\n13\n0\n") }
+    end
   end
 end

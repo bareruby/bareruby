@@ -158,17 +158,19 @@ module BareRuby
               block = copied_block
               body = new_statements(block.return_variable.type)
               retarget_jumps(block, body, statements)
-              writes = [new_environment(block_variables(block), block), *block_writes(yield_node, block)]
-              [*writes, *body_statements(block)].each { body.body.insert_before(it) }
+              entry = block_entry_statements(yield_node, block)
+              [*entry, *body_statements(block)].each { body.body.insert_before(it) }
               move_block_variables(block)
               body
             end
 
-            def block_writes(yield_node, block)
+            def block_entry_statements(yield_node, block)
+              environment = new_environment(block_variables(block), block)
               pairs = argument_parameters(yield_node, block)
               bound = pairs.filter_map(&:last)
               arguments = pairs.flat_map { argument_statements(*it) }
-              [*arguments, *nil_writes(block_locals(block, bound)), *parameter_writes(block, bound)]
+              locals = block_locals(environment, block, bound)
+              [environment, *arguments, *nil_writes(locals), *parameter_writes(block, bound)]
             end
 
             def retarget_jumps(block, body, statements)
@@ -212,11 +214,10 @@ module BareRuby
               missing.map { write(it.variable, parameter_values(it)) }
             end
 
-            def block_locals(block, bound)
+            def block_locals(environment, block, bound)
               terminals = [block.positional_parameters, block.keyword_parameters, block.block_parameter]
               required = terminals.flat_map(&:to_a).select { it.value.after.terminal? }
-              assigned = [*bound, *required].map(&:variable)
-              block.body_scope.variables.to_a - [block.return_variable, *assigned]
+              environment.variables - [*bound, *required].map(&:variable)
             end
 
             def parameter_values(parameter)
