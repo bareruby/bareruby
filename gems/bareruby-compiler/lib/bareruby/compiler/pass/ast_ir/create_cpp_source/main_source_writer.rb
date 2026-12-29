@@ -196,6 +196,7 @@ module BareRuby
             end
 
             def collect_nodes
+              collect_descendants
               collect_blocks
               @structs = struct_names
               @failures = chain(@root.failures).reject { it.body_scope.body.before.failure_class }
@@ -204,8 +205,15 @@ module BareRuby
               @passed_variables = identities(passed_variables(@root))
             end
 
+            def collect_descendants
+              @nodes = descendants(@root.programs)
+              @failure_nodes = descendants(@root.failures)
+              @nodes_by_class = @nodes.group_by(&:class)
+              @nodes_by_class.default = [].freeze
+            end
+
             def moved_strings
-              owners = descendants(@root.programs).select { it.sub_code_blocks[:moved_regions] }
+              owners = @nodes.select { it.sub_code_blocks[:moved_regions] }
               owners.flat_map { moved_regions(it) }.select { it.type == :String }
             end
 
@@ -219,25 +227,25 @@ module BareRuby
             end
 
             def program_environments
-              terminals = descendants(@root.programs).flat_map { it.sub_code_blocks.values }
+              terminals = @nodes.flat_map { it.sub_code_blocks.values }
               [@root.programs, *terminals].flat_map { environments(it) }.to_h { [environment_type(it), it] }
             end
 
             def method_block_parameters
-              methods = descendants(@root.programs).grep(AST::MethodDefinitionNode)
+              methods = @nodes_by_class[AST::MethodDefinitionNode]
               methods.flat_map { chain(it.block_parameter) }.to_h { [it.variable, it] }.compare_by_identity
             end
 
             # The parameters of the block variables that a method assigns.
             def assigned_blocks
-              targets = descendants(@root.programs).grep(AST::LocalVariableTargetNode)
+              targets = @nodes_by_class[AST::LocalVariableTargetNode]
               variables = targets.map(&:variable).select { @block_parameters.key?(it) }
               variables.to_h { [it, @block_parameters[it]] }.compare_by_identity
             end
 
             # The number 0 is the one of nil.
             def numbered_literals
-              literals = descendants(@root.programs).select(&:block_literal?)
+              literals = @nodes.select(&:block_literal?)
               literals.select { @reachable_code.visited?(it) }.each.with_index(1).to_h.compare_by_identity
             end
 
@@ -482,7 +490,7 @@ module BareRuby
             # another class at another time.
             def struct_names
               names = [:Object, *@native_headers.exposed_types].to_h { [it, it.to_s] }
-              [*descendants(@root.programs), *descendants(@root.failures)].each do |node|
+              [*@nodes, *@failure_nodes].each do |node|
                 type = created_type(node)
                 names[type] ||= numbered(struct_name(type)) if type
               end
@@ -1359,7 +1367,7 @@ module BareRuby
             end
 
             def used_regions
-              reached = descendants(@root.programs).select { @reachable_code.visited?(it) }
+              reached = @nodes.select { @reachable_code.visited?(it) }
               reached.flat_map do |node|
                 created = node.region if any_kind?(node, CREATIONS)
                 failures = failures_of(node).select { @failures.include?(it.callee) }
