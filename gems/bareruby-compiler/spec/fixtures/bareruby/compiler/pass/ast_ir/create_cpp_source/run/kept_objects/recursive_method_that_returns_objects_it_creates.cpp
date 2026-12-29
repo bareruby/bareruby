@@ -47,7 +47,7 @@ void initialize_6(::BareRuby::aot::Node_1* self_15, int32_t number_16) {
   ::BareRuby::aot::Node_1* arg_24{};
   ::BareRuby::aot::Node_1* arg_25{};
   ::BareRuby::aot::Node_1* received_26{};
-  ::BareRuby::moving::Frame frame_27{{&region_21}, {&region_23}};
+  ::BareRuby::moving::Frame frame_27{&region_21, &region_23};
   if (::BareRuby::Integer::same(count_18, 0)) {
     value_22 = nullptr;
     ::BareRuby::moving::leave({&region_21, region_23}, value_22);

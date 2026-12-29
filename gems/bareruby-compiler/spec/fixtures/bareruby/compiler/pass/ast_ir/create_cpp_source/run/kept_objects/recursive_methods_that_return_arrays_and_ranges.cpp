@@ -97,7 +97,7 @@ int32_t end_8(::BareRuby::aot::Range_2* self_32) {
   ::BareRuby::aot::Range_2* arg_59{};
   ::BareRuby::aot::Pair_1* arg_60{};
   ::BareRuby::aot::Pair_1* arg_61{};
-  ::BareRuby::moving::Frame frame_62{{&region_49, &region_50}, {&region_56}};
+  ::BareRuby::moving::Frame frame_62{&region_49, &region_50, &region_56};
   ::BareRuby::ArrayRegion<int32_t, 2> region_51{};
   ::BareRuby::aot::Range_2 region_52{};
   if (::BareRuby::Integer::same(count_46, 0)) {

@@ -89,7 +89,7 @@ void print_13(::BareRuby::aot::Holder_2* self_35, int32_t n_36) {
   int32_t arg_44{};
   ::BareRuby::aot::Node_3* arg_45{};
   ::BareRuby::aot::Node_3* received_46{};
-  ::BareRuby::moving::Frame frame_47{{&region_41}, {&region_43}};
+  ::BareRuby::moving::Frame frame_47{&region_41, &region_43};
   if (::BareRuby::Integer::less(0, count_39)) {
   } else {
     value_42 = nullptr;

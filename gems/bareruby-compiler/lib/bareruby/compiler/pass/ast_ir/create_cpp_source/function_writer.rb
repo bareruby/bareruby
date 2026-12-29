@@ -256,13 +256,13 @@ module BareRuby
             def frame_lines(definition)
               return [] unless framed?(definition)
 
-              parts = [@frame_regions.map { @names.fetch(it) }, object_rooms]
-              codes = parts.map { |names| "{#{names.map { "&#{it}" }.join(", ")}}" }
-              ["::BareRuby::moving::Frame #{@name_counter.numbered("frame")}{#{codes.join(", ")}};"]
+              parts = [*@frame_regions.map { @names.fetch(it) }, *object_rooms].map { "&#{it}" }
+              parts << "::BareRuby::exception_top" if @object_moves.raises_holder?(definition)
+              ["::BareRuby::moving::Frame #{@name_counter.numbered("frame")}{#{parts.join(", ")}};"]
             end
 
             def framed?(definition)
-              return false if @object_moves.holders.empty?
+              return false unless @object_moves.lists_holder?(definition)
               return true if @frame_regions.any? || object_rooms.any?
 
               @object_moves.moves(definition).any?

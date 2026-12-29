@@ -79,7 +79,7 @@ void fill_12(::BareRuby::aot::List_1* self_34, int32_t count_35) {
   ::BareRuby::aot::Node_2 region_36{};
   int32_t arg_38{};
   ::BareRuby::aot::Node_2* arg_39{};
-  ::BareRuby::moving::Frame frame_40{{&region_36}, {&region_37}};
+  ::BareRuby::moving::Frame frame_40{&region_36, &region_37};
   if (::BareRuby::Integer::same(count_35, 0)) {
     ::BareRuby::moving::leave({&region_36, region_37});
     return;
@@ -99,7 +99,7 @@ int32_t remember_13(::BareRuby::aot::Object* self_41, int32_t count_42) {
   int32_t arg_45{};
   ::BareRuby::aot::Node_2* arg_46{};
   int32_t received_47{};
-  ::BareRuby::moving::Frame frame_49{{&region_44}, {&region_48}};
+  ::BareRuby::moving::Frame frame_49{&region_44, &region_48};
   latest_16 = (arg_45 = count_42, arg_46 = latest_16, ::BareRuby::aot::new_4(&region_44, arg_45, arg_46));
   if (::BareRuby::Integer::same(count_42, 0)) {
     value_43 = 0;
@@ -122,7 +122,7 @@ void drain_14(::BareRuby::aot::Object* self_50, ::BareRuby::aot::List_1* list_51
   ::BareRuby::aot::Node_2* arg_58{};
   ::BareRuby::aot::List_1* arg_59{};
   int32_t arg_60{};
-  ::BareRuby::moving::Frame frame_62{{&region_53, &region_54}, {&region_61}};
+  ::BareRuby::moving::Frame frame_62{&region_53, &region_54, &region_61};
   (arg_55 = list_51, arg_58 = (arg_56 = count_52, arg_57 = ::BareRuby::aot::head_8(list_51), ::BareRuby::aot::new_4(&region_53, arg_56, arg_57)), ::BareRuby::aot::head_set_9(arg_55, arg_58));
   if (::BareRuby::Integer::same(count_52, 0)) {
   } else {

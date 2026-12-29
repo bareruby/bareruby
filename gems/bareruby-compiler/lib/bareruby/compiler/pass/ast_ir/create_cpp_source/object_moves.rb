@@ -121,6 +121,19 @@ module BareRuby
               regions.any? { it.type.nil? || string_region?(it) }
             end
 
+            # Tells whether an object may enter the list of the holders while the function runs. The end of a function
+            # that it calls, and the end of a move, put the objects of the list there again.
+            def lists_holder?(function)
+              @listing ||= with_callers(@nodes.select { lists?(it) })
+              @listing.key?(function)
+            end
+
+            # Tells whether an object that the list may hold enters the area of the exceptions while the function runs.
+            def raises_holder?(function)
+              @raising ||= with_callers(@nodes.select { raised_holder?(it) })
+              @raising.key?(function)
+            end
+
             # The regions of one candidate are passed together, one for each parameter that has a choice.
             def candidates(call)
               return environment_candidates(call) if call.is_a?(AST::EnvironmentNode)
@@ -133,6 +146,43 @@ module BareRuby
             end
 
             private
+
+            def lists?(node)
+              return false if holders.empty?
+
+              receives?(node) || repeats?(node) || (HOLDERS.any? { node.is_a?(it) } && records?(node))
+            end
+
+            # A region without a type takes the objects that a callee moved.
+            def raised_holder?(node)
+              case node
+              when AST::ExceptionRegionNode then node.type.nil? || holder?(node.type)
+              when AST::MethodDefinitionNode then node.kind == :native_def && node.raises.any?
+              else false
+              end
+            end
+
+            # The functions with one of the nodes, and the functions that call them.
+            def with_callers(nodes)
+              waiting = nodes.map { it.frame? ? it : frame(it) }
+              found = {}.compare_by_identity
+              until waiting.empty?
+                function = waiting.pop
+                next if function.nil? || found.key?(function)
+
+                found[function] = true
+                waiting.concat(callers.fetch(function, []))
+              end
+              found
+            end
+
+            def callers
+              return @callers if @callers
+
+              @callers = {}.compare_by_identity
+              @nodes.each { |node| callees(node).each { (@callers[it] ||= []) << frame(node) } }
+              @callers
+            end
 
             def environment_candidates(environment)
               environment.regions.size > 1 ? environment.regions.map { [it] } : []

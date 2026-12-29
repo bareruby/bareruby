@@ -52,7 +52,7 @@ int32_t value_4(::BareRuby::aot::Node_1* self_16) {
   int32_t arg_27{};
   ::BareRuby::aot::Node_1* arg_28{};
   ::BareRuby::aot::Node_1* received_29{};
-  ::BareRuby::moving::Frame frame_30{{&region_24}, {&region_26}};
+  ::BareRuby::moving::Frame frame_30{&region_24, &region_26};
   if (::BareRuby::Integer::less(0, count_22)) {
   } else {
     value_25 = nullptr;
@@ -78,7 +78,7 @@ void block_9(::BareRuby::aot::Environment_2* environment_34, int32_t count_35) {
   ::BareRuby::moving::Room region_38{};
   ::BareRuby::aot::Node_1* list_36{};
   ::BareRuby::aot::Node_1* received_37{};
-  ::BareRuby::moving::Frame frame_39{{}, {&region_38}};
+  ::BareRuby::moving::Frame frame_39{&region_38};
   received_37 = ::BareRuby::aot::build_7(environment_34->self_10, count_35);
   if (region_38.small()) region_38.start = __builtin_alloca(region_38.grow());
   ::BareRuby::moving::receive(region_38, received_37);
