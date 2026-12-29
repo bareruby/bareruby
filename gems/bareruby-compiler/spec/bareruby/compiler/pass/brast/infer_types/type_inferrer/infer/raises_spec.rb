@@ -380,5 +380,67 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(rescues.map { |node| node[:blocks][:statements][:reachable] }).to eq([false, true]) }
     end
+
+    context "with a rescue clause around a block whose default value raises and one around the call of the Proc" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object < BasicObject
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Exception
+          def initialize = nil
+        end
+        class Foo < Exception
+        end
+        pr = nil
+        begin
+          pr = proc { |a = Primitive.raise_exception(Foo)| a }
+        rescue Foo
+          nil
+        end
+        begin
+          pr.call
+        rescue Foo
+          nil
+        end
+      RUBY
+
+      let(:rescues) { nodes_of_kind(tree, :rescue) }
+
+      it { expect(rescues.map { |node| node[:blocks][:statements][:reachable] }).to eq([false, true]) }
+    end
+
+    context "with a rescue clause around a call that passes the parameter and one around a call that leaves it out" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object < BasicObject
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Exception
+          def initialize = nil
+        end
+        class Foo < Exception
+        end
+        pr = proc { |a = Primitive.raise_exception(Foo)| a }
+        begin
+          pr.call(1)
+        rescue Foo
+          nil
+        end
+        begin
+          pr.call
+        rescue Foo
+          nil
+        end
+      RUBY
+
+      let(:rescues) { nodes_of_kind(tree, :rescue) }
+
+      it { expect(rescues.map { |node| node[:blocks][:statements][:reachable] }).to eq([false, true]) }
+    end
   end
 end

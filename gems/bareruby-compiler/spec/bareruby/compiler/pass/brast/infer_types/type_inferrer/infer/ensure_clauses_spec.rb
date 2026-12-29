@@ -451,5 +451,36 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(clauses.map { it[:fields].fetch(:kind) }).not_to include(:return) }
     end
+
+    context "with a return in a default value and an ensure clause around each of two calls of the Proc" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object < BasicObject
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        def run(k)
+          pr = proc { |a = (return 5 if k)| 6 }
+          begin
+            pr.call(1)
+          ensure
+            0
+          end
+          begin
+            pr.call
+          ensure
+            0
+          end
+        end
+        run(true)
+      RUBY
+
+      let(:begins) { nodes_of_kind(tree, :begin) }
+      let(:clauses) { begins.map { children(it, :ensure_clause) } }
+      let(:kinds) { clauses.map { |copies| copies.map { it[:fields].fetch(:kind) } } }
+
+      it { expect(kinds.map { it.include?(:return) }).to eq([false, true]) }
+    end
   end
 end

@@ -189,7 +189,7 @@ module BareRuby
                 @raised[row] = []
                 row.raises.each do |constant|
                   exception_class = AST::TypeName.class_of_singleton(infer_node(constant))
-                  @raised[row] << [exception_class, :unknown]
+                  @raised[row] << [exception_class, :unknown, []]
                 end
               end
               nil
@@ -439,14 +439,14 @@ module BareRuby
               type
             end
 
-            def record_transfers(owner, completions)
+            def record_transfers(owner, completions, part: owner)
               summaries = @transfers.fetch(:summaries)
-              recorded = summaries.fetch(owner, [])
+              recorded = summaries.fetch(part, [])
               transfers = completions.map { visible_transfer(it, owner) }.uniq
               transfers = recorded | transfers if @accumulates_transfers
               return if recorded == transfers
 
-              summaries[owner] = transfers
+              summaries[part] = transfers
               @transfers_changed = true
               nil
             end
@@ -456,26 +456,47 @@ module BareRuby
               [completion.with(table:), @transfers.fetch(:origins).fetch(completion, [])]
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- a shared yield summary must be filtered at the call that supplied the block
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- retain the origin across forwarding and cleanup
-            def propagate_transfers(call, owner)
-              @transfers.fetch(:summaries).fetch(owner, []).each do |completion, origins|
-                # Keep the yielding method shared while selecting the paths of the supplied literal.
-                bindings, remaining = origins.partition { |method, _| method.equal?(owner) }
-                blocks = @transfers.fetch(:blocks).fetch(call, [])
-                next unless bindings.all? { |_, block| blocks.include?(block) }
+            def propagate_transfers(call, owner, part: owner)
+              @transfers.fetch(:summaries).fetch(part, []).each do |completion, origins|
+                remaining = outer_origins(call, owner, origins)
+                next unless remaining
 
-                if call.is_a?(AST::YieldNode) || (call.is_a?(AST::SuperNode) && call.block.after.terminal?)
-                  method = call.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
-                  remaining << [method, owner] if call.is_a?(AST::YieldNode)
-                  remaining.concat(bindings.map { |_, block| [method, block] }) if call.is_a?(AST::SuperNode)
-                end
                 table = @current_types.merge(completion.table)
                 propagated = completion.with(source: call, table:, handled: @handled.dup)
-                @transfers.fetch(:origins)[propagated] = remaining.uniq
+                @transfers.fetch(:origins)[propagated] = remaining
                 route_completion(propagated)
               end
               nil
+            end
+
+            # Returns the blocks that an exit comes from in the methods around the call, or nil when the call does not
+            # pass the block that the exit comes from.
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- a shared yield summary must be filtered at the call that supplied the block
+            # rubocop:disable-next Metrics/PerceivedComplexity -- retain the origin across forwarding and cleanup
+            def outer_origins(call, owner, origins)
+              # Keep the yielding method shared while selecting the paths of the supplied literal.
+              bindings, remaining = origins.partition { |method, _| method.equal?(owner) }
+              blocks = @transfers.fetch(:blocks).fetch(call, [])
+              return unless bindings.all? { |_, block| blocks.include?(block) }
+
+              if call.is_a?(AST::YieldNode) || (call.is_a?(AST::SuperNode) && call.block.after.terminal?)
+                method = call.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }
+                remaining << [method, owner] if call.is_a?(AST::YieldNode)
+                remaining.concat(bindings.map { |_, block| [method, block] }) if call.is_a?(AST::SuperNode)
+              end
+              remaining.uniq
+            end
+
+            def propagate_raises(call, owner, part: owner)
+              rows = @raised.fetch(part, []).filter_map do |exception_class, origin, origins|
+                remaining = outer_origins(call, owner, origins)
+                [exception_class, origin, remaining] if remaining
+              end
+              raise_classes(rows, source: call)
+            end
+
+            def raise_rows(exceptions)
+              exceptions.map { [it.exception_class, it.exception_origin, @transfers.fetch(:origins).fetch(it, [])] }
             end
 
             def record_invocation(members, arguments, block_type)
@@ -1368,8 +1389,8 @@ module BareRuby
               nil_path_rows = parameters ? place_nil_argument_paths(call, rows, value_type, positional_types) : []
               literal_type = (block_type if block.is_a?(AST::BlockNode))
               accepted = [(callee if parameters), (call.nil_callee if nil_parameters), *nil_path_rows].compact
-              raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: call)
               @transfers.fetch(:blocks)[call] = proc_type?(block_type) ? proc_members(non_nil_type(block_type)) : []
+              accepted.each { propagate_raises(call, it) }
               _, transfers = collect_completions { accepted.each { propagate_transfers(call, it) } }
               breaks, outgoing = transfers.partition { it.kind == :break && it.target.equal?(block) }
               outgoing.each { route_completion(it) }
@@ -1454,9 +1475,9 @@ module BareRuby
 
               literal_type = (block_type if block.is_a?(AST::BlockNode))
               accepted = [(callee if parameters), *nil_path_rows].compact
-              raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: super_node)
               @transfers.fetch(:blocks)[super_node] =
                 proc_type?(block_type) ? proc_members(non_nil_type(block_type)) : []
+              accepted.each { propagate_raises(super_node, it) }
               _, transfers = collect_completions { accepted.each { propagate_transfers(super_node, it) } }
               breaks, outgoing = transfers.partition { it.kind == :break && it.target.equal?(block) }
               outgoing.each { route_completion(it) }
@@ -1497,7 +1518,7 @@ module BareRuby
                 proc_type?(block_type) ? proc_members(non_nil_type(block_type)) : []
               if parameters
                 nil_path_rows = place_nil_argument_paths(new_instance, rows, instance_type, positional_types)
-                raise_classes([callee, *nil_path_rows].compact.flat_map { @raised.fetch(it, []) }, source: new_instance)
+                [callee, *nil_path_rows].compact.each { propagate_raises(new_instance, it) }
                 raise_failures([:TypeError], source: new_instance) unless nil_path_rows.all?
                 propagate_transfers(new_instance, callee)
               end
@@ -1525,8 +1546,7 @@ module BareRuby
               proc_call.callees = callees(members)
               accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
               apply_writes(members)
-              raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: proc_call)
-              accepted.each { propagate_transfers(proc_call, it) }
+              propagate_block_exits(proc_call, accepted, arguments)
               raise_failures([:ArgumentError], source: proc_call) if accepted.any? && accepted.size < members.size
               return unless proc_type?(proc_type)
 
@@ -1609,7 +1629,8 @@ module BareRuby
               @handled = handled
               origins = @transfers.fetch(:origins)
               settled = type != :never && outgoing.none? { it.kind == :pending }
-              inherited = completions.flat_map { origins.fetch(it, []) }
+              # The exceptions of one class share a copy, so they may come from different blocks.
+              inherited = key[1] == :exception ? [] : completions.flat_map { origins.fetch(it, []) }
               outgoing.each { origins[it] = (origins.fetch(it, []) + inherited).uniq }
               return outgoing unless settled
 
@@ -1797,7 +1818,7 @@ module BareRuby
             def raise_classes(classes, source:)
               return unless @completions.last
 
-              classes.each do |exception_class, origin|
+              classes.each do |exception_class, origin, origins|
                 origin ||= :new
                 if origin == :current && exception_class == :current
                   current = @handled.rassoc(true)&.first
@@ -1814,6 +1835,7 @@ module BareRuby
                 completion = Completion.new(kind: :exception, source:, target: nil, type: nil,
                                             table: @current_types.dup, exception_class:,
                                             exception_origin: origin, handled: @handled.dup)
+                @transfers.fetch(:origins)[completion] = origins if origins
                 route_completion(completion)
               end
               nil
@@ -1969,8 +1991,7 @@ module BareRuby
               yield_node.callees = callees(members)
               accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
               apply_writes(members)
-              raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: yield_node)
-              accepted.each { propagate_transfers(yield_node, it) }
+              propagate_block_exits(yield_node, accepted, arguments)
               block_type = @block_types[method_definition]
               failures = [(:ArgumentError if accepted.size < members.size)]
               failures << :LocalJumpError if block_type && AST::TypeName.nilable?(block_type)
@@ -2007,14 +2028,15 @@ module BareRuby
               @current_types = merge_tables([entry, @loop_tables[block]].compact)
               kept = enter_block(block, entry, deferred)
               parameters.each { @current_types[it.variable] = it.variable.type }
-              bind_block_parameters(block, @invocations.fetch(block, []))
               @deferred_blocks << block if deferred
               handled = @handled
               @handled = []
-              body_type, exits = collect_completions { infer_statements(block.body_scope.body) }
+              body_type, exits = collect_completions do
+                bind_block_parameters(block, @invocations.fetch(block, []))
+                infer_statements(block.body_scope.body)
+              end
               @handled = handled
               exceptions, transfers = exits.partition { it.kind == :exception }
-              widen_raised(block, exceptions.map { [it.exception_class, it.exception_origin] })
               local, outgoing = transfers.partition { it.target.equal?(block) || it.target.equal?(block.body.after) }
               @deferred_blocks.pop if deferred
               breaks, following = local.partition { it.kind == :break && !lambda_literal?(block) }
@@ -2023,7 +2045,7 @@ module BareRuby
                 @transfers.fetch(:origins)[filtered] = @transfers.fetch(:origins).fetch(completion, [])
                 filtered
               end
-              record_transfers(block, transfers)
+              record_block_exits(block, exceptions, transfers)
               jump_types(body_type, following).each { widen(block.return_variable, it) }
               widen(block.return_variable, body_type)
               end_tables = following.map { without_block_variables(it.table, block) }
@@ -2046,6 +2068,30 @@ module BareRuby
               kept = deferred ? entry.select { |variable, _| variable.is_a?(Symbol) } : {}
               kept.each_key { @current_types.delete(it) }
               kept
+            end
+
+            # All calls of a block share one function, but only the calls that leave out a parameter run its default
+            # value, so the exits of the default value are recorded in the parameter.
+            def record_block_exits(block, exceptions, transfers)
+              [*block.positional_parameters, *block.keyword_parameters, block].each do |part|
+                raised, exceptions = exceptions.partition { it.source.inside?(part) }
+                left, transfers = transfers.partition { it.source.inside?(part) }
+                widen_raised(part, raise_rows(raised))
+                record_transfers(block, left, part:)
+              end
+              nil
+            end
+
+            # A method records the exceptions of the bodies of all blocks it takes together, so only those of a default
+            # value tell the block they come from.
+            def propagate_block_exits(call, blocks, arguments)
+              blocks.each do |block|
+                parameters = omitted_parameters(block, arguments)
+                parameters.each { propagate_raises(call, block, part: it) }
+                raise_classes(@raised.fetch(block, []), source: call)
+                [*parameters, block].each { propagate_transfers(call, block, part: it) }
+              end
+              nil
             end
 
             def retarget_returns(block, node)
@@ -2086,12 +2132,10 @@ module BareRuby
                   array_type = arguments.first.last
                   passed.concat(positional_parameters.map { [it.variable, array_element_type(array_type)] })
                   passed << [positional_parameters.first.variable, :nil] if array_type.end_with?("?")
-                  variables = []
                 else
-                  variables = bind_arguments(block, names)
+                  passed.concat(bind_arguments(block, names).zip(arguments.map(&:last)).select(&:first))
                 end
-                passed.concat(variables.zip(arguments.map(&:last)).select(&:first))
-                missing = parameters.reject { |candidate| variables.any? { it.equal?(candidate.variable) } }
+                missing = omitted_parameters(block, arguments)
                 missing.each { widen(it.variable, :nil) if it.value.after.terminal? }
                 missing.reject { it.value.after.terminal? }
               end
@@ -2116,6 +2160,15 @@ module BareRuby
                 @current_types = merge_tables([@current_types, passed_table]) if passed_types.key?(variable)
               end
               nil
+            end
+
+            # An array has its length only at run time, so a call that splats one may leave out every parameter.
+            def omitted_parameters(block, arguments)
+              parameters = [*block.positional_parameters, *block.keyword_parameters]
+              return parameters if splats?(block, arguments)
+
+              variables = bind_arguments(block, arguments.map(&:first))
+              parameters.reject { |candidate| variables.any? { it.equal?(candidate.variable) } }
             end
 
             def splats?(block, arguments)
@@ -2395,8 +2448,7 @@ module BareRuby
               finish_initialize(method_definition, ends) if ends.any? && method_definition.name == :initialize
               @methods.pop
               @writers.pop
-              raises = exceptions.select { it.kind == :exception }.map { [it.exception_class, it.exception_origin] }
-              widen_raised(method_definition, raises)
+              widen_raised(method_definition, raise_rows(exceptions.select { it.kind == :exception }))
               record_transfers(method_definition, exceptions.reject { %i[exception pending].include?(it.kind) })
               nil
             end
