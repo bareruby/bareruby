@@ -1,0 +1,86 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: t, type: Bool}}
+    - node: {kind: variable_definition, id: 2, fields: {name: a, type: 'Int32?'}}
+    - node: {kind: variable_definition, id: 3, fields: {name: c, type: Int32}}
+    body:
+    - node: {kind: class, line: 1, fields: {ancestors: [Integer, Object]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: Integer, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Integer>"}}
+        body:
+        - node: {kind: method_definition, id: 4, line: 2, fields: {name: x=, kind: native_def, function: set_x, forwarding: false, return_variable: {ref: 6}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 2, fields: {variable: {ref: 5}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 5, fields: {name: v, type: Int32}}
+            - node: {kind: variable_definition, id: 6, fields: {type: Int32}}
+        - node: {kind: method_definition, id: 7, line: 3, fields: {name: "[]=", kind: native_def, function: store, forwarding: false, return_variable: {ref: 10}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 3, fields: {variable: {ref: 8}}}
+          - node: {kind: parameter, line: 3, fields: {variable: {ref: 9}}}
+          body:
+          - node: {kind: scope, line: 3}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 8, fields: {name: i, type: Int32}}
+            - node: {kind: variable_definition, id: 9, fields: {name: v, type: Int32}}
+            - node: {kind: variable_definition, id: 10, fields: {type: Int32}}
+    - node: {kind: write, line: 5}
+      target:
+      - node: {kind: local_variable_target, line: 5, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: 'true', line: 5}
+    - node: {kind: write, line: 6}
+      target:
+      - node: {kind: local_variable_target, line: 6, fields: {variable: {ref: 2}}}
+      value:
+      - node: {kind: if, line: 6, fields: {type: 'Int32?'}}
+        predicate:
+        - node: {kind: local_variable_read, line: 6, fields: {variable: {ref: 1}, type: Bool}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: integer, line: 6, fields: {value: 1}}
+        subsequent:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: nil, line: 6}
+    - node: {kind: write, line: 7}
+      target:
+      - node: {kind: local_variable_target, line: 7, fields: {variable: {ref: 3}}}
+      value:
+      - node: {kind: integer, line: 7, fields: {value: 1}}
+    - node: {kind: call, line: 8, fields: {name: x=, safe_navigation: false, forwarding: false, attribute_write: true, callee: {ref: 4}, type: 'Int32?'}}
+      receiver:
+      - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 3}, type: Int32}}
+      arguments:
+      - node: {kind: argument, line: 8, fields: {parameter: {ref: 5}}}
+        value:
+        - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 2}, type: 'Int32?'}}
+      nil_argument_paths:
+      - node: {kind: nil_argument_path, line: 8, fields: {nil_arguments: [0]}}
+    - node: {kind: call, line: 9, fields: {name: "[]=", safe_navigation: false, forwarding: false, attribute_write: true, callee: {ref: 7}, type: 'Int32?'}}
+      receiver:
+      - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 3}, type: Int32}}
+      arguments:
+      - node: {kind: argument, line: 9, fields: {parameter: {ref: 8}}}
+        value:
+        - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 2}, type: 'Int32?'}}
+      - node: {kind: argument, line: 9, fields: {parameter: {ref: 9}}}
+        value:
+        - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 2}, type: 'Int32?'}}
+      nil_argument_paths:
+      - node: {kind: nil_argument_path, line: 9, fields: {nil_arguments: [0]}}
+      - node: {kind: nil_argument_path, line: 9, fields: {nil_arguments: [1]}}
+      - node: {kind: nil_argument_path, line: 9, fields: {nil_arguments: [0, 1]}}
