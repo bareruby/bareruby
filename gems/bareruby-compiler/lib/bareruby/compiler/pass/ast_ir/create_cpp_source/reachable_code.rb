@@ -14,7 +14,7 @@ module BareRuby
             NON_STATEMENTS = [
               AST::VariableDefinitionNode, AST::ExceptionRegionNode, AST::EnvironmentNode, AST::FailureNode
             ].freeze
-            LITERALS = [
+            IMMEDIATE_LITERALS = [
               AST::IntegerNode, AST::FloatNode, AST::SymbolNode, AST::TrueNode, AST::FalseNode, AST::NilNode
             ].freeze
 
@@ -488,7 +488,7 @@ module BareRuby
               omitted = [positional.size - names.count(nil), 0].max
               keywords = omitted_keywords(definition, names)
               # Ruby sets the keywords whose default values are literals before it evaluates any default value.
-              literals = keywords.select { chain(it.value) in [node] and LITERALS.include?(node.class) }
+              literals = keywords.select { chain(it.value) in [node] and IMMEDIATE_LITERALS.include?(node.class) }
               [*literals, *positional.select { default?(it) }.last(omitted), *(keywords - literals)]
             end
 

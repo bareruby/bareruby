@@ -29,10 +29,10 @@ module BareRuby
               AST::NewInstanceNode, AST::BeginNode, AST::InterpolatedStringNode
             ].freeze
             CALLS = ProgramLayout::CALLS
-            CONSTANT_NODES = [
-              AST::IntegerNode, AST::FloatNode, AST::TrueNode, AST::FalseNode, AST::NilNode, AST::SymbolNode,
-              AST::StringNode
+            IMMEDIATE_LITERALS = [
+              AST::IntegerNode, AST::FloatNode, AST::SymbolNode, AST::TrueNode, AST::FalseNode, AST::NilNode
             ].freeze
+            CONSTANT_NODES = [*IMMEDIATE_LITERALS, AST::StringNode].freeze
             OPERATIONS = [*CALLS, *ARRAY_AND_RANGE_LITERALS, AST::PrimitiveCallNode].freeze
             OWNED_READS = [AST::ConstantReadNode, AST::ClassVariableReadNode].freeze
             # The chains with these names are written as statements of their own, so each one gives back the regions
@@ -276,7 +276,7 @@ module BareRuby
             def method_lines(method, destination)
               # Ruby sets the keywords whose default values are literals before it evaluates any default value.
               literals = chain(method.keyword_parameters).select do |parameter|
-                chain(parameter.value) in [node] and ReachableCode::LITERALS.include?(node.class)
+                chain(parameter.value) in [node] and IMMEDIATE_LITERALS.include?(node.class)
               end
               omitted = (literals | parameters(method)).reject { @program_writer.passed_variable?(it.variable) }
               callable_body_lines(method.body_scope.body, omitted, destination)
