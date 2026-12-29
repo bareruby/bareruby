@@ -102,7 +102,8 @@ module BareRuby
 
             def block_name(literal, binding) = @block_names.fetch(literal).fetch(binding.variant)
 
-            # InferTypes may leave the blocks of copies that are no longer in the tree among the callees.
+            # InferTypes finds the callees in the code that the program never reaches too, but the program never makes
+            # a Proc of a literal that TraceReachableCode did not visit.
             def reached_literals(node) = node.callees.select { @literals.key?(it) }
 
             # The place where the value of a jump to the target waits.
