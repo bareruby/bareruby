@@ -1,0 +1,74 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: method_definition, line: 1, fields: {name: m, kind: def, forwarding: false, return_variable: {ref: 1}}}
+      block_parameter:
+      - node: {kind: parameter, fields: {variable: {ref: 2}}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        - node: {kind: variable_definition, id: 1}
+        - node: {kind: variable_definition, id: 2}
+        body:
+        - node: {kind: super, line: 1, fields: {forwarding: false}}
+    - node: {kind: method_definition, line: 2, fields: {name: "n", kind: def, forwarding: false, return_variable: {ref: 4}}}
+      block_parameter:
+      - node: {kind: parameter, line: 2, fields: {variable: {ref: 3}}}
+      body:
+      - node: {kind: scope, line: 2}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        - node: {kind: variable_definition, id: 3, fields: {name: b}}
+        - node: {kind: variable_definition, id: 4}
+        body:
+        - node: {kind: super, line: 2, fields: {forwarding: false}}
+    - node: {kind: method_definition, line: 3, fields: {name: o, kind: def, forwarding: false, return_variable: {ref: 5}}}
+      block_parameter:
+      - node: {kind: parameter, fields: {variable: {ref: 6}}}
+      body:
+      - node: {kind: scope, line: 3}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        - node: {kind: variable_definition, id: 5}
+        - node: {kind: variable_definition, id: 6}
+        body:
+        - node: {kind: super, line: 3, fields: {forwarding: false}}
+          arguments:
+          - node: {kind: argument, line: 3}
+            value:
+            - node: {kind: integer, line: 3, fields: {value: 1}}
+    - node: {kind: method_definition, line: 4, fields: {name: p, kind: def, forwarding: false, return_variable: {ref: 7}}}
+      body:
+      - node: {kind: scope, line: 4}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        - node: {kind: variable_definition, id: 7}
+        body:
+        - node: {kind: super, line: 4, fields: {forwarding: false}}
+          block:
+          - node: {kind: block_argument, line: 4}
+            expression:
+            - node: {kind: nil, line: 4}
+    - node: {kind: method_definition, line: 5, fields: {name: q, kind: def, forwarding: false, return_variable: {ref: 8}}}
+      body:
+      - node: {kind: scope, line: 5}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        - node: {kind: variable_definition, id: 8}
+        body:
+        - node: {kind: super, line: 5, fields: {forwarding: false}}
+          block:
+          - node: {kind: block, line: 5, fields: {trailing_comma: false, return_variable: {ref: 9}}}
+            body:
+            - node: {kind: scope, line: 5}
+              variables:
+              - node: {kind: variable_definition, id: 9}
+              body:
+              - node: {kind: integer, line: 5, fields: {value: 1}}

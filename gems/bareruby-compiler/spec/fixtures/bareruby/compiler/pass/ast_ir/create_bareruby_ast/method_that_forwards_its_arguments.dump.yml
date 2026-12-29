@@ -1,0 +1,15 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: method_definition, line: 1, fields: {name: m, kind: def, forwarding: true, return_variable: {ref: 1}}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        - node: {kind: variable_definition, id: 1}

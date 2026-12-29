@@ -1,0 +1,24 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: method_definition, line: 1, fields: {name: call, kind: def, forwarding: true, return_variable: {ref: 1}}}
+      block_parameter:
+      - node: {kind: parameter, fields: {variable: {ref: 2}}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        - node: {kind: variable_definition, id: 1}
+        - node: {kind: variable_definition, id: 2}
+        body:
+        - node: {kind: proc_call, line: 2, fields: {forwarding: true}}
+          block:
+          - node: {kind: block_argument, line: 2}
+            expression:
+            - node: {kind: local_variable_read, line: 2, fields: {variable: {ref: 2}}}

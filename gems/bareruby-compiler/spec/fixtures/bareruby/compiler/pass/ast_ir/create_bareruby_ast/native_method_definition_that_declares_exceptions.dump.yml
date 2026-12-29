@@ -1,0 +1,20 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: method_definition, line: 1, fields: {name: read, kind: native_def, function: read, forwarding: false, return_variable: {ref: 1}}}
+      raises:
+      - node: {kind: constant_read, line: 1, fields: {name: ReadError, qualified: false}}
+      - node: {kind: constant_read, line: 1, fields: {name: TimeoutError, qualified: true}}
+        receiver:
+        - node: {kind: constant_read, line: 1, fields: {name: Io, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        - node: {kind: variable_definition, id: 1, fields: {type: Int}}

@@ -1,0 +1,17 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    - node: {kind: variable_definition, id: 1, fields: {name: x}}
+    body:
+    - node: {kind: for, line: 1, fields: {variable: {ref: 1}}}
+      collection:
+      - node: {kind: array, line: 1}
+        elements:
+        - node: {kind: integer, line: 1, fields: {value: 1}}
+      statements:
+      - node: {kind: local_variable_read, line: 2, fields: {variable: {ref: 1}}}

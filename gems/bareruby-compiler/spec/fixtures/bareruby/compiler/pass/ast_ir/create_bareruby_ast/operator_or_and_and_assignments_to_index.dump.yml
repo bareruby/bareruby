@@ -1,0 +1,42 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, id: 1, fields: {name: self}}
+    body:
+    - node: {kind: operator_write, line: 1, fields: {binary_operator: "+"}}
+      target:
+      - node: {kind: index_target, line: 1}
+        receiver:
+        - node: {kind: local_variable_read, line: 1, fields: {variable: {ref: 1}}}
+        arguments:
+        - node: {kind: argument, line: 1}
+          value:
+          - node: {kind: integer, line: 1, fields: {value: 1}}
+      value:
+      - node: {kind: integer, line: 1, fields: {value: 2}}
+    - node: {kind: or_write, line: 2}
+      target:
+      - node: {kind: index_target, line: 2}
+        receiver:
+        - node: {kind: local_variable_read, line: 2, fields: {variable: {ref: 1}}}
+        arguments:
+        - node: {kind: argument, line: 2}
+          value:
+          - node: {kind: integer, line: 2, fields: {value: 1}}
+      value:
+      - node: {kind: integer, line: 2, fields: {value: 2}}
+    - node: {kind: and_write, line: 3}
+      target:
+      - node: {kind: index_target, line: 3}
+        receiver:
+        - node: {kind: local_variable_read, line: 3, fields: {variable: {ref: 1}}}
+        arguments:
+        - node: {kind: argument, line: 3}
+          value:
+          - node: {kind: integer, line: 3, fields: {value: 1}}
+      value:
+      - node: {kind: integer, line: 3, fields: {value: 2}}

@@ -1,0 +1,25 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    - node: {kind: variable_definition, id: 1, fields: {name: e}}
+    body:
+    - node: {kind: begin, id: 2, line: 1}
+      statements:
+      - node: {kind: integer, line: 2, fields: {value: 1}}
+      rescue_clauses:
+      - node: {kind: rescue, line: 3, fields: {variable: {ref: 1}}}
+        exceptions:
+        - node: {kind: constant_read, line: 3, fields: {name: StandardError, qualified: false}}
+        statements:
+        - node: {kind: retry, line: 4, fields: {target: {ref: 2}}}
+      else_clause:
+      - node: {kind: integer, line: 6, fields: {value: 2}}
+      ensure_clause:
+      - node: {kind: ensure, line: 7}
+        statements:
+        - node: {kind: integer, line: 8, fields: {value: 3}}

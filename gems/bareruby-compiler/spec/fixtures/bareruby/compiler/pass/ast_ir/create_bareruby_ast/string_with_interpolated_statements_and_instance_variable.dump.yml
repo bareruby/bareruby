@@ -1,0 +1,17 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: interpolated_string, line: 1}
+      parts:
+      - node: {kind: string, line: 1, fields: {value: {string: a}}}
+      - node: {kind: embedded_statements, line: 1}
+        body:
+        - node: {kind: integer, line: 1, fields: {value: 1}}
+      - node: {kind: string, line: 1, fields: {value: {string: b}}}
+      - node: {kind: instance_variable_read, line: 1, fields: {name: "@x"}}

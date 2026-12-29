@@ -1,0 +1,20 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: class, line: 1}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: A, qualified: false}}
+      superclass:
+      - node: {kind: constant_read, line: 1, fields: {name: B, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self}}
+        body:
+        - node: {kind: constant_read, line: 2, fields: {name: C, qualified: false}}

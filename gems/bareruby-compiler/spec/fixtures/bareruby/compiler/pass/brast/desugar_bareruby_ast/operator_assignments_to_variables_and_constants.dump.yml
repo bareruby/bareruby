@@ -1,0 +1,85 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    - node: {kind: variable_definition, id: 1, fields: {name: a}}
+    body:
+    - node: {kind: write, line: 1}
+      target:
+      - node: {kind: local_variable_target, line: 1, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: integer, line: 1, fields: {value: 1}}
+    - node: {kind: write, line: 2}
+      target:
+      - node: {kind: local_variable_target, line: 2, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: call, line: 2, fields: {name: "+", safe_navigation: false, forwarding: false, attribute_write: false}}
+        receiver:
+        - node: {kind: local_variable_read, line: 2, fields: {variable: {ref: 1}}}
+        arguments:
+        - node: {kind: argument, line: 2}
+          value:
+          - node: {kind: integer, line: 2, fields: {value: 2}}
+    - node: {kind: write, line: 3}
+      target:
+      - node: {kind: instance_variable_target, line: 3, fields: {name: "@b"}}
+      value:
+      - node: {kind: call, line: 3, fields: {name: "-", safe_navigation: false, forwarding: false, attribute_write: false}}
+        receiver:
+        - node: {kind: instance_variable_read, line: 3, fields: {name: "@b"}}
+        arguments:
+        - node: {kind: argument, line: 3}
+          value:
+          - node: {kind: integer, line: 3, fields: {value: 3}}
+    - node: {kind: write, line: 4}
+      target:
+      - node: {kind: global_variable_target, line: 4, fields: {name: "$c"}}
+      value:
+      - node: {kind: call, line: 4, fields: {name: "*", safe_navigation: false, forwarding: false, attribute_write: false}}
+        receiver:
+        - node: {kind: global_variable_read, line: 4, fields: {name: "$c"}}
+        arguments:
+        - node: {kind: argument, line: 4}
+          value:
+          - node: {kind: integer, line: 4, fields: {value: 4}}
+    - node: {kind: write, line: 5}
+      target:
+      - node: {kind: class_variable_target, line: 5, fields: {name: "@@d"}}
+      value:
+      - node: {kind: call, line: 5, fields: {name: "/", safe_navigation: false, forwarding: false, attribute_write: false}}
+        receiver:
+        - node: {kind: class_variable_read, line: 5, fields: {name: "@@d"}}
+        arguments:
+        - node: {kind: argument, line: 5}
+          value:
+          - node: {kind: integer, line: 5, fields: {value: 5}}
+    - node: {kind: write, line: 6}
+      target:
+      - node: {kind: constant_target, line: 6, fields: {name: E, qualified: false}}
+      value:
+      - node: {kind: call, line: 6, fields: {name: "%", safe_navigation: false, forwarding: false, attribute_write: false}}
+        receiver:
+        - node: {kind: constant_read, line: 6, fields: {name: E, qualified: false}}
+        arguments:
+        - node: {kind: argument, line: 6}
+          value:
+          - node: {kind: integer, line: 6, fields: {value: 6}}
+    - node: {kind: write, line: 7}
+      target:
+      - node: {kind: constant_target, line: 7, fields: {name: G, qualified: true}}
+        receiver:
+        - node: {kind: constant_read, line: 7, fields: {name: F, qualified: false}}
+      value:
+      - node: {kind: call, line: 7, fields: {name: "+", safe_navigation: false, forwarding: false, attribute_write: false}}
+        receiver:
+        - node: {kind: constant_read, line: 7, fields: {name: G, qualified: true}}
+          receiver:
+          - node: {kind: constant_read, line: 7, fields: {name: F, qualified: false}}
+        arguments:
+        - node: {kind: argument, line: 7}
+          value:
+          - node: {kind: integer, line: 7, fields: {value: 7}}

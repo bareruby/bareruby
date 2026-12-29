@@ -1,0 +1,10 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: call, line: 1, fields: {name: 'block_given?', safe_navigation: false, forwarding: false, attribute_write: false}}
