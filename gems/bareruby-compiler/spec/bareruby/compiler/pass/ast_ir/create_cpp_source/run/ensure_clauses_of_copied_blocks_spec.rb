@@ -175,5 +175,25 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("3\n10\n20\n30\n3\n10\n20\n30\n") }
     end
+
+    context "with a break through an ensure clause with a variable that a block uses" do
+      let(:program_text) { <<~RUBY }
+        class Item
+          def finish
+            begin
+              yield @value
+            ensure
+              once(4) { |x| give { |y| show(x + y) } }
+            end
+            0
+          end
+          def once(number) = yield(number)
+        end
+        item = Item.new
+        twice { item.finish { |x| show(x); break } }
+      RUBY
+
+      it { is_expected.to eq("3\n7\n3\n7\n") }
+    end
   end
 end

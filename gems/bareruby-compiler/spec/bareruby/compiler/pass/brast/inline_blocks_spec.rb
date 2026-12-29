@@ -1531,6 +1531,38 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with expanded blocks that pass a block that breaks through an ensure whose clause has a closure" do
+      let(:source) { <<~RUBY }
+        #{prelude}def held
+          @h = 1
+          yield
+        end
+        def once = yield(4)
+        def closing
+          @h = 1
+          begin
+            yield
+          ensure
+            once { |x| held { x } }
+          end
+        end
+        def two
+          yield
+          yield
+        end
+        two { closing { break 4 } }
+      RUBY
+
+      let(:closing_scope) { children(statements.fetch(4), :body).fetch(0) }
+      let(:definitions) { children(closing_scope, :variables).select { it[:fields].fetch(:name) == :x } }
+      let(:environments) { nodes_of_kind(closing_scope, :environment) }
+
+      it do
+        expect(definitions.size).to eq(2)
+        expect(environments.map { it[:fields].fetch(:variables) }).to match_array(definitions.map { [it.fetch(:id)] })
+      end
+    end
+
     context "with expanded calls to a method whose copy other blocks that break and return share" do
       let(:source) { <<~RUBY }
         #{prelude}def m
