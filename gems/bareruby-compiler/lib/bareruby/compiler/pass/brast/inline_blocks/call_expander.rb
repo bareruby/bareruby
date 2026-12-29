@@ -22,12 +22,11 @@ module BareRuby
               restore_callees
               write_receivers
               yield_nodes = evaluated_nodes.grep(AST::YieldNode)
-              # The writes take the default values out of the definition, so the environment comes first.
-              writes = [new_environment(callee_variables, @definition), *entry_writes]
+              entry = entry_statements
               move_variables
               statements = new_statements(@call.type)
               replacements = replace_yields(yield_nodes, statements)
-              [*writes, *body_statements(@definition)].each { statements.body.insert_before(it) }
+              [*entry, *body_statements(@definition)].each { statements.body.insert_before(it) }
               update_references(statements, replacements)
               statements
             end
@@ -67,13 +66,15 @@ module BareRuby
               write
             end
 
-            def entry_writes
+            def entry_statements
+              # The writes take the default values out of the definition, so the environment comes first.
+              environment = new_environment(callee_variables, @definition)
               receiver_write = write(callee_scope.variables.after, receiver_values)
               # A parameter counts as left out once its argument leaves the call, so the defaults come first.
-              defaults = [*nil_writes(locals), *default_writes]
+              defaults = [*nil_writes(locals(environment)), *default_writes]
               writes = [receiver_write, *argument_writes]
               move_failures(writes.last)
-              [*writes, *defaults]
+              [environment, *writes, *defaults]
             end
 
             def argument_writes
@@ -98,10 +99,11 @@ module BareRuby
               nilable.map { write(it, [nil_node]) }
             end
 
-            def locals
+            # The environment leaves out the variables of the calls expanded before. Those calls write nil to them again
+            # each time they run, and the variables that a block captures have no place before their own environment.
+            def locals(environment)
               passed = parameters - omitted_parameters
-              bound = [callee_scope.variables.after, *passed.map(&:variable), *unused_variables]
-              callee_scope.variables.reject { bound.include?(it) }
+              environment.variables - [callee_scope.variables.after, *passed.map(&:variable)]
             end
 
             def receiver_values
@@ -156,17 +158,19 @@ module BareRuby
               block = copied_block
               body = new_statements(block.return_variable.type)
               retarget_jumps(block, body, statements)
-              writes = [new_environment(block_variables(block), block), *block_writes(yield_node, block)]
-              [*writes, *body_statements(block)].each { body.body.insert_before(it) }
+              entry = block_entry_statements(yield_node, block)
+              [*entry, *body_statements(block)].each { body.body.insert_before(it) }
               move_block_variables(block)
               body
             end
 
-            def block_writes(yield_node, block)
+            def block_entry_statements(yield_node, block)
+              environment = new_environment(block_variables(block), block)
               pairs = argument_parameters(yield_node, block)
               bound = pairs.filter_map(&:last)
               arguments = pairs.flat_map { argument_statements(*it) }
-              [*arguments, *nil_writes(block_locals(block, bound)), *parameter_writes(block, bound)]
+              locals = block_locals(environment, block, bound)
+              [environment, *arguments, *nil_writes(locals), *parameter_writes(block, bound)]
             end
 
             def retarget_jumps(block, body, statements)
@@ -210,11 +214,10 @@ module BareRuby
               missing.map { write(it.variable, parameter_values(it)) }
             end
 
-            def block_locals(block, bound)
+            def block_locals(environment, block, bound)
               terminals = [block.positional_parameters, block.keyword_parameters, block.block_parameter]
               required = terminals.flat_map(&:to_a).select { it.value.after.terminal? }
-              assigned = [*bound, *required].map(&:variable)
-              block.body_scope.variables.to_a - [block.return_variable, *assigned]
+              environment.variables - [*bound, *required].map(&:variable)
             end
 
             def parameter_values(parameter)
