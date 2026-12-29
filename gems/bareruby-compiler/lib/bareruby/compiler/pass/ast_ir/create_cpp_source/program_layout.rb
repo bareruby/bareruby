@@ -8,7 +8,8 @@ module BareRuby
     module Pass
       module ASTIR
         class CreateCppSource
-          # Decides the structs, the strings and the symbols of the whole program in C++, and writes their declarations.
+          # Decides the structs, the storages, the strings and the symbols of the whole program in C++, and writes their
+          # declarations.
           class ProgramLayout # rubocop:disable Metrics/ClassLength -- one class keeps the tables that the functions share
             include CppTypes
 
@@ -18,6 +19,11 @@ module BareRuby
             CLASS_DEFINITIONS = [*NAMED_DEFINITIONS, AST::SingletonClassNode].freeze
             CALLS = [AST::CallNode, AST::SuperNode, AST::NewInstanceNode, AST::YieldNode, AST::ProcCallNode].freeze
             INSTANCE_VARIABLES = [AST::InstanceVariableReadNode, AST::InstanceVariableTargetNode].freeze
+            STORAGE_TARGETS = [
+              AST::GlobalVariableTargetNode, AST::ConstantTargetNode, AST::ClassVariableTargetNode,
+              AST::InstanceVariableTargetNode
+            ].freeze
+            STATEFUL_TARGETS = [AST::ConstantTargetNode, AST::ClassVariableTargetNode].freeze
             # g++ compiles C++ with the GNU extensions by default, which also reserve typeof.
             KEYWORDS = %w[
               alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t
@@ -28,6 +34,7 @@ module BareRuby
               static_cast struct switch template this thread_local throw true try typedef typeid typename typeof union
               unsigned using virtual void volatile wchar_t while xor xor_eq
             ].freeze
+            Storage = Data.define(:name, :type, :initialized)
 
             def initialize(root, (nodes, failure_nodes, nodes_by_class), name_counter, native_headers, object_moves)
               @nodes = nodes
@@ -37,6 +44,7 @@ module BareRuby
               @native_headers = native_headers
               @object_moves = object_moves
               @members = {}.compare_by_identity
+              @storages = {}
               @strings = {}
               collect_tables(root)
             end
@@ -70,6 +78,16 @@ module BareRuby
               [*names.map { "struct #{it};" }, *types.flat_map { struct_definition(it, members) }]
             end
 
+            def storage_lines
+              @storages.each_value.select(&:name).flat_map do |storage|
+                next "bool #{storage.name}{true};" if storage.initialized == "true"
+
+                type = storage.type
+                value = declaration(storage.name, type) unless valueless?(type)
+                [value, ("bool #{storage.initialized}{};" if storage.initialized)].compact
+              end
+            end
+
             # The ID of a symbol is the index of its name. ID 0 stands for nil and has no name.
             def symbol_table_lines
               return [] unless symbols?
@@ -95,6 +113,31 @@ module BareRuby
               name = @strings[[span.path, span.start_offset, node.value]] ||= @name_counter.numbered("string")
               "&::BareRuby::aot::#{name}"
             end
+
+            # The targets whose assignments may give the program a storage.
+            def storage_targets = @nodes.select { any_kind?(it, STORAGE_TARGETS) && defines_storage?(it) }
+
+            # The keys tell which variable or constant each target writes to.
+            def add_storages(keys)
+              @nodes.select { any_kind?(it, NAMED_DEFINITIONS) }.each { add_class(it) }
+              keys.each { |target, key| name_storage(target, key) }
+            end
+
+            # The functions are inside the namespace of the storages, but main, which comes after them, is not.
+            def qualify_storages
+              @storages.transform_values! do |storage|
+                next storage unless storage.name
+
+                name, initialized = [storage.name, storage.initialized].map { it && it != "true" ? "::BareRuby::aot::#{it}" : it }
+                storage.with(name:, initialized:)
+              end
+            end
+
+            # The block gives the storage for a key that has none.
+            def storage(key, &) = @storages.fetch(key, &)
+
+            # The names of the storages whose objects a move follows.
+            def visited_storages = @storages.each_value.select { it.name && visited?(it.type) }.map(&:name)
 
             def struct?(type) = @structs.key?(type)
 
@@ -387,6 +430,44 @@ module BareRuby
                 span = same.find { it.type != types.first }.span
                 raise Compiler::Error, "#{span.path}:#{span.start_line}: #{name} has the types #{types.join(", ")}"
               end
+            end
+
+            # A constant that names a class always has a value, since its class exists from the start of the program.
+            # It has no storage until name_storage finds an assignment that may give it nil.
+            #
+            # The path of a definition has no types, so the full name of the class tells which class has the constant.
+            # A class in a branch has no name, because InferTypes does not define it.
+            def add_class(node)
+              type = node.body_scope.self_variable.type
+              return unless type
+
+              owner = AST::TypeName.enclosing(class_name(type)).last || :Object
+              @storages[[owner, node.constant_path.after.name]] = Storage.new(nil, type, "true")
+            end
+
+            # The type of an assignment to a class variable covers every class it may write to, so the storage of
+            # a class takes its type from the assignments whose search starts at that class. An instance variable
+            # belongs to its self, so it is a storage of the program only where self is a class or module.
+            def defines_storage?(target)
+              return false if target.type.nil?
+
+              case target
+              in AST::ClassVariableTargetNode then target.owners.first == lexical_class(target, NAMED_DEFINITIONS)
+              in AST::InstanceVariableTargetNode then class_value?(enclosing_self(target).type)
+              else true
+              end
+            end
+
+            # A global or instance variable that was never assigned is nil, so it has no variable that tells whether
+            # it was.
+            def name_storage(target, key)
+              type = target.type
+              known = @storages[key]
+              stateful = known.nil? && any_kind?(target, STATEFUL_TARGETS)
+              return if known&.name || (!stateful && valueless?(type))
+
+              name = @name_counter.numbered(target.name.to_s.delete("$@"))
+              @storages[key] = Storage.new(name, type, stateful ? "#{name}_initialized" : known&.initialized)
             end
 
             # An array points to its elements, whose struct needs a declaration too.

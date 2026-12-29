@@ -36,12 +36,7 @@ module BareRuby
             ].freeze
             OPERATIONS = [*CALLS, *ARRAY_AND_RANGE_LITERALS, AST::PrimitiveCallNode].freeze
             FUNCTION_KINDS = %i[def attr_reader attr_writer].freeze
-            STORAGE_TARGETS = [
-              AST::GlobalVariableTargetNode, AST::ConstantTargetNode, AST::ClassVariableTargetNode,
-              AST::InstanceVariableTargetNode
-            ].freeze
             OWNED_READS = [AST::ConstantReadNode, AST::ClassVariableReadNode].freeze
-            STATEFUL_TARGETS = [AST::ConstantTargetNode, AST::ClassVariableTargetNode].freeze
             # The names that the C functions of these methods have in CRuby.
             OPERATORS = {
               :[] => "aref", :[]= => "aset", :== => "eq", :=== => "eqq", :!= => "not_equal", :! => "not",
@@ -55,7 +50,7 @@ module BareRuby
             # The run that the jump on its way goes to.
             WAITING_RUN = "::BareRuby::jump.running"
             Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
-            Storage = Data.define(:name, :type, :initialized)
+            Storage = ProgramLayout::Storage
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one line makes each state that the writer reads
             def initialize(root, reachable_code, native_headers, object_moves, raising_code)
@@ -73,7 +68,6 @@ module BareRuby
               @names = {}.compare_by_identity
               @region_pointers = {}.compare_by_identity
               @name_counter = NameCounter.new
-              @storages = {}
               @destinations = {}.compare_by_identity
               @labels = {}.compare_by_identity
               @choices = {}.compare_by_identity
@@ -250,10 +244,10 @@ module BareRuby
               failures = named_failures
               functions = named_functions
               blocks = named_block_functions
-              add_storages
-              lines = [*@layout.struct_lines, *storage_lines, *jump_value_lines_of_program, *visit_lines]
+              @layout.add_storages(storage_keys)
+              lines = [*@layout.struct_lines, *@layout.storage_lines, *jump_value_lines_of_program, *visit_lines]
               lines.concat(callable_lines(failures, functions, blocks))
-              qualify_storages
+              @layout.qualify_storages
               ["namespace BareRuby::aot {", *lines, "}", *holder_lines, *block_visit_lines]
             end
 
@@ -346,10 +340,9 @@ module BareRuby
             # One object stands for every variable that lasts until the program ends.
             def stored_visit_lines
               @stored_root = @name_counter.numbered("storages")
-              names = @storages.each_value.select { it.name && @layout.visited?(it.type) }.map(&:name)
               struct = "Storages_#{@stored_root[/\d+\z/]}"
               definition = "struct #{struct} : ::BareRuby::moving::Movable {} #{@stored_root}{};"
-              [definition, *visit_function(struct, names, "")]
+              [definition, *visit_function(struct, @layout.visited_storages, "")]
             end
 
             def visit_function(struct, members, prefix)
@@ -444,54 +437,12 @@ module BareRuby
 
             def accepts?(literal, node) = @reachable_code.accepts?(literal, chain(node.arguments).map(&:name))
 
-            def add_storages
-              @nodes.select { any_kind?(it, ProgramLayout::NAMED_DEFINITIONS) }.each { add_class(it) }
-              @nodes.select { any_kind?(it, STORAGE_TARGETS) && defines_storage?(it) }.each { name_storage(it) }
-            end
-
             def descendants(terminal)
               chain(terminal).flat_map { [it, *it.sub_code_blocks.values.flat_map { |block| descendants(block) }] }
             end
 
-            # A constant that names a class always has a value, since its class exists from the start of the program.
-            # It has no storage until name_storage finds an assignment that may give it nil.
-            #
-            # The path of a definition has no types, so the full name of the class tells which class has the constant.
-            # A class in a branch has no name, because InferTypes does not define it.
-            def add_class(node)
-              type = node.body_scope.self_variable.type
-              return unless type
-
-              owner = AST::TypeName.enclosing(class_name(type)).last || :Object
-              @storages[[owner, node.constant_path.after.name]] = Storage.new(nil, type, "true")
-            end
-
-            # The type of an assignment to a class variable covers every class it may write to, so the storage of
-            # a class takes its type from the assignments whose search starts at that class. An instance variable
-            # belongs to its self, so it is a storage of the program only where self is a class or module.
-            def defines_storage?(target)
-              return false if target.type.nil?
-
-              case target
-              in AST::ClassVariableTargetNode then target.owners.first == @layout.lexical_class(target, ProgramLayout::NAMED_DEFINITIONS)
-              in AST::InstanceVariableTargetNode then class_value?(@layout.enclosing_self(target).type)
-              else true
-              end
-            end
-
-            # A global or instance variable that was never assigned is nil, so it has no variable that tells whether
-            # it was.
-            # rubocop:disable-next Metrics/AbcSize -- one method decides which variables have a storage and a state
-            def name_storage(target)
-              key = storage_key(target)
-              type = target.type
-              known = @storages[key]
-              stateful = known.nil? && any_kind?(target, STATEFUL_TARGETS)
-              return if known&.name || (!stateful && valueless?(type))
-
-              name = @names[target] = @name_counter.numbered(target.name.to_s.delete("$@"))
-              @storages[key] = Storage.new(name, type, stateful ? "#{name}_initialized" : known&.initialized)
-            end
+            # The receiver of a constant may be any expression, and the layout does not know the types of expressions.
+            def storage_keys = @layout.storage_targets.to_h { [it, storage_key(it)] }.compare_by_identity
 
             def storage_key(target)
               case target
@@ -509,25 +460,6 @@ module BareRuby
             end
 
             def class_name(type) = AST::TypeName.class_of_singleton(type)
-
-            def storage_lines
-              @storages.each_value.select(&:name).flat_map do |storage|
-                next "bool #{storage.name}{true};" if storage.initialized == "true"
-
-                type = storage.type
-                value = @layout.declaration(storage.name, type) unless valueless?(type)
-                [value, ("bool #{storage.initialized}{};" if storage.initialized)].compact
-              end
-            end
-
-            def qualify_storages
-              @storages.transform_values! do |storage|
-                next storage unless storage.name
-
-                name, initialized = [storage.name, storage.initialized].map { it && it != "true" ? "::BareRuby::aot::#{it}" : it }
-                storage.with(name:, initialized:)
-              end
-            end
 
             def function_declaration(method)
               "#{function_header(method, parameter_variables(method).map { parameter_type(it) })};"
@@ -2310,7 +2242,7 @@ module BareRuby
               "#{name}.value"
             end
 
-            def read_global_variable(node) = @storages[node.name]&.name
+            def read_global_variable(node) = @layout.storage(node.name) { nil }&.name
 
             def read_instance_variable(node)
               storage = instance_storage(node)
@@ -2440,7 +2372,7 @@ module BareRuby
               "#{storage.name} = #{convert(code, type, storage.type)}" unless valueless?(storage.type)
             end
 
-            def storages(node) = node.owners.map { @storages.fetch([it, node.name]) }
+            def storages(node) = node.owners.map { @layout.storage([it, node.name]) }
 
             def initialization(storage)
               "#{storage.initialized} = true" if storage.name && ![nil, "true"].include?(storage.initialized)
@@ -2537,13 +2469,13 @@ module BareRuby
               case target
               in AST::LocalVariableTargetNode[variable:] then variable_storage(variable)
               in AST::InstanceVariableTargetNode then instance_storage(target)
-              else @storages.fetch(storage_key(target)) { Storage.new(nil, target.type, nil) }
+              else @layout.storage(storage_key(target)) { Storage.new(nil, target.type, nil) }
               end
             end
 
             def instance_storage(node)
               type = @self_variable.type
-              return @storages.fetch([type, node.name]) { Storage.new(nil, node.type, nil) } if class_value?(type)
+              return @layout.storage([type, node.name]) { Storage.new(nil, node.type, nil) } if class_value?(type)
               return frozen_storage(node, type) if frozen_variable?(type, node)
 
               Storage.new("#{@names.fetch(@self_variable)}->#{@layout.field_name(node.name)}", node.type, nil)
@@ -3652,7 +3584,7 @@ module BareRuby
 
             # The object that a class is keeps its instance variables, its class variables and its constants.
             def stored_code(type, name, path)
-              storage = @storages.fetch([name.match?(/\A@[^@]/) ? type : class_name(type), name])
+              storage = @layout.storage([name.match?(/\A@[^@]/) ? type : class_name(type), name])
               held_code(storage.name, storage.type, path, [])
             end
 
