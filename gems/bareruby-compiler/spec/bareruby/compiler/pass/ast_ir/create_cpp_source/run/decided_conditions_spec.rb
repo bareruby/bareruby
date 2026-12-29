@@ -40,6 +40,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       class Integer
         Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
         Primitive.native_def :-, function: :minus, returns: Int, parameters: { self: Int, other: Int }
+        Primitive.native_def :<, function: :less, returns: Bool, parameters: { self: Int, other: Int }
       end
     RUBY
     let(:native_text) { <<~CPP }
@@ -48,6 +49,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       void BareRuby::Object::show(int32_t value) { std::printf("%d\\n", value); }
       int32_t BareRuby::Integer::plus(int32_t value, int32_t other) { return value + other; }
       int32_t BareRuby::Integer::minus(int32_t value, int32_t other) { return value - other; }
+      bool BareRuby::Integer::less(int32_t value, int32_t other) { return value < other; }
     CPP
 
     context "with a method that adds to its parameter only where a call of nil? on it gives false" do
@@ -94,6 +96,38 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       RUBY
 
       it { is_expected.to eq("0\n3\n") }
+    end
+
+    context "with a while that adds its parameter only while a call of nil? on it gives false" do
+      let(:program_text) { <<~RUBY }
+        def total(step)
+          sum = 0
+          while !step.nil? && sum < 5
+            sum = sum + step
+          end
+          sum
+        end
+        show(total(nil))
+        show(total(2))
+      RUBY
+
+      it { is_expected.to eq("0\n6\n") }
+    end
+
+    context "with an until that adds its parameter only until a call of nil? on it gives true" do
+      let(:program_text) { <<~RUBY }
+        def total(step)
+          sum = 0
+          until step.nil? || 5 < sum
+            sum = sum + step
+          end
+          sum
+        end
+        show(total(nil))
+        show(total(2))
+      RUBY
+
+      it { is_expected.to eq("0\n6\n") }
     end
   end
 end

@@ -43,6 +43,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
     let(:if_node) { children(scope, :body).last }
     let(:true_side) { if_node[:blocks][:statements] }
     let(:false_side) { if_node[:blocks][:subsequent] }
+    let(:loop_body) { children(scope, :body).last[:blocks][:statements] }
 
     context "with an if whose condition calls a method whose body is true" do
       let(:program_text) { <<~RUBY }
@@ -461,6 +462,62 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(true_side[:reachable]).to be(true) }
       it { expect(false_side[:reachable]).to be(false) }
+    end
+
+    context "with a while whose condition calls a method whose body is false" do
+      let(:program_text) { <<~RUBY }
+        x = 1
+        while x.nil? do 1 end
+      RUBY
+
+      it { expect(loop_body[:reachable]).to be(false) }
+    end
+
+    context "with a while whose condition calls a method whose body is true" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        while x.nil? do break end
+      RUBY
+
+      it { expect(loop_body[:reachable]).to be(true) }
+    end
+
+    context "with a while whose condition is an && of a variable that is always nil and an integer" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        y = 1
+        while x && y do 1 end
+      RUBY
+
+      it { expect(loop_body[:reachable]).to be(false) }
+    end
+
+    context "with an until whose condition calls a method whose body is true" do
+      let(:program_text) { <<~RUBY }
+        x = nil
+        until x.nil? do 1 end
+      RUBY
+
+      it { expect(loop_body[:reachable]).to be(false) }
+    end
+
+    context "with an until whose condition calls a method whose body is false" do
+      let(:program_text) { <<~RUBY }
+        x = 1
+        until x.nil? do break end
+      RUBY
+
+      it { expect(loop_body[:reachable]).to be(true) }
+    end
+
+    context "with an until whose condition is an || of an integer and a variable that is always nil" do
+      let(:program_text) { <<~RUBY }
+        x = 1
+        y = nil
+        until x || y do 1 end
+      RUBY
+
+      it { expect(loop_body[:reachable]).to be(false) }
     end
   end
 end
