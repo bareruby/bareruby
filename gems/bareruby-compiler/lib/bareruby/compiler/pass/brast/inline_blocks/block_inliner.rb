@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 require_relative "../captured_variables"
 require_relative "call_expander"
 
@@ -13,11 +13,11 @@ module BareRuby
           # is expanding around that call.
           class BlockInliner # rubocop:disable Metrics/ClassLength
             SELF_READERS = [
-              Compiler::ASTIR::BareRubyAST::InstanceVariableReadNode,
-              Compiler::ASTIR::BareRubyAST::InstanceVariableTargetNode,
-              Compiler::ASTIR::BareRubyAST::SuperNode,
-              Compiler::ASTIR::BareRubyAST::NewInstanceNode,
-              Compiler::ASTIR::BareRubyAST::ProcCallNode
+              AST::InstanceVariableReadNode,
+              AST::InstanceVariableTargetNode,
+              AST::SuperNode,
+              AST::NewInstanceNode,
+              AST::ProcCallNode
             ].freeze
 
             def initialize(root)
@@ -39,14 +39,14 @@ module BareRuby
               captured = captures.variables.to_h { [it, true] }.compare_by_identity
               captures.environments.each do |environment|
                 variables = environment.variables.select { captured.key?(it) }
-                kept = Compiler::ASTIR::BareRubyAST::EnvironmentNode.new(span: environment.span, variables:)
+                kept = AST::EnvironmentNode.new(span: environment.span, variables:)
                 environment.insert_before(kept) if variables.any?
                 environment.delete
               end
             end
 
             def inline_children(node)
-              terminals(node).each do |terminal|
+              node.sub_code_blocks.each_value do |terminal|
                 child = terminal.after
                 until child.terminal?
                   child = expandable?(child) ? expand(child) : inline_children(child)
@@ -57,57 +57,52 @@ module BareRuby
             end
 
             def expandable?(node)
-              return false unless node in Compiler::ASTIR::BareRubyAST::CallNode[
-                callee: Compiler::ASTIR::BareRubyAST::MethodDefinitionNode[kind: :def],
+              return false unless node in AST::CallNode[
+                callee: AST::MethodDefinitionNode[kind: :def],
                 nil_callee: nil,
                 nil_failure_class: nil | :NoMethodError,
                 safe_navigation: false
               ]
 
               block = node.block.after
-              block.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) && !recursive?(node) && accepted?(node) &&
+              block.is_a?(AST::BlockNode) && !recursive?(node) && accepted?(node) &&
                 callee_expandable?(node) && block_expandable?(block, node)
             end
 
             # A call that its callee does not accept always fails, and expanding it would hide the failure.
             def accepted?(call)
-              nodes(call.arguments).all?(&:parameter) && omitted_parameters(call).none? { it.value.after.terminal? }
+              call.arguments.all?(&:parameter) && omitted_parameters(call).none? { it.value.after.terminal? }
             end
 
             def omitted_parameters(call)
-              passed = nodes(call.arguments).map(&:parameter)
-              parameters = nodes(call.callee.positional_parameters) + nodes(call.callee.keyword_parameters)
+              passed = call.arguments.map(&:parameter)
+              parameters = call.callee.positional_parameters.to_a + call.callee.keyword_parameters.to_a
               parameters.reject { passed.include?(it.variable) }
             end
 
             # An expanded call does not evaluate the default value of a parameter that it passes an argument for.
-            def evaluated_terminals(call) = [*omitted_parameters(call).map(&:value), call.callee.body.after.body]
+            def evaluated_terminals(call) = [*omitted_parameters(call).map(&:value), call.callee.body_scope.body]
 
             def block_expandable?(block, call) = yields(call).all? { binds?(block, it) }
 
             def yields(call)
               found = evaluated_terminals(call).flat_map { body_nodes(it, false) }
-              found.map(&:first).grep(Compiler::ASTIR::BareRubyAST::YieldNode)
+              found.map(&:first).grep(AST::YieldNode)
             end
 
             def binds?(block, yield_node)
-              arguments = nodes(yield_node.arguments)
+              arguments = yield_node.arguments.to_a
               accepts?(block, arguments.filter_map(&:name)) && !spreads?(block, arguments)
             end
 
             def accepts?(block, names)
-              required = nodes(block.keyword_parameters).to_h { [it.variable.name, it.value.after.terminal?] }
+              required = block.keyword_parameters.to_h { [it.variable.name, it.value.after.terminal?] }
               (names - required.keys).empty? && required.all? { |name, needed| !needed || names.include?(name) }
             end
 
             def spreads?(block, arguments)
               arguments.size == 1 && arguments.first.name.nil? &&
-                (nodes(block.positional_parameters).size >= 2 || block.trailing_comma)
-            end
-
-            def inside?(node, ancestor)
-              node = node.parent until node.nil? || node.equal?(ancestor)
-              !node.nil?
+                (block.positional_parameters.count >= 2 || block.trailing_comma)
             end
 
             def callee_expandable?(call)
@@ -122,57 +117,42 @@ module BareRuby
 
             def body_nodes(terminal, in_block)
               found = []
-              nodes(terminal).each do |node|
+              terminal.each do |node|
                 next if self_scope?(node)
 
                 found << [node, in_block]
-                inner = in_block || node.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) ||
-                        node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
-                terminals(node).each { found.concat(body_nodes(it, inner)) }
+                inner = in_block || node.block_literal?
+                node.sub_code_blocks.each_value { found.concat(body_nodes(it, inner)) }
               end
               found
             end
 
             def stops?(node, definition, in_block)
               case node
-              when Compiler::ASTIR::BareRubyAST::ReturnNode then node.target.equal?(definition)
-              when Compiler::ASTIR::BareRubyAST::YieldNode then in_block
-              when Compiler::ASTIR::BareRubyAST::LocalVariableReadNode
-                nodes(definition.block_parameter).any? { it.variable.equal?(node.variable) }
+              when AST::ReturnNode then node.target.equal?(definition)
+              when AST::YieldNode then in_block
+              when AST::LocalVariableReadNode
+                definition.block_parameter.any? { it.variable.equal?(node.variable) }
               else reads_self?(node)
               end
             end
 
             def reads_self?(node)
               case node
-              when Compiler::ASTIR::BareRubyAST::PrimitiveCallNode
+              when AST::PrimitiveCallNode
                 %i[array_element array_store].include?(node.name)
-              when Compiler::ASTIR::BareRubyAST::CallNode
+              when AST::CallNode
                 node.name == :block_given? && node.receiver.after.terminal?
               else SELF_READERS.any? { node.is_a?(it) }
               end
             end
 
             def self_scope?(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (node.variables.after in { name: :self })
-            end
-
-            def terminals(node)
-              node.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode)
-            end
-
-            def nodes(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
+              node.is_a?(AST::ScopeNode) && (node.variables.after in { name: :self })
             end
 
             def recursive?(call)
-              inside?(call, call.callee) || @expanding.any? { it.equal?(call.callee) }
+              call.inside?(call.callee) || @expanding.any? { it.equal?(call.callee) }
             end
 
             def expand(call)

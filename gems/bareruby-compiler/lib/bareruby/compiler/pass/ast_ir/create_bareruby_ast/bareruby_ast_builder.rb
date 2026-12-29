@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "prism"
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 require_relative "bareruby_ast_builder/parse_tree"
 
 module BareRuby
@@ -19,7 +19,7 @@ module BareRuby
 
             def brast
               @brast ||= begin
-                bareruby_ast = Compiler::ASTIR::BareRubyAST.new
+                bareruby_ast = AST.new
                 add_source(bareruby_ast, @entry_point)
                 bareruby_ast
               end

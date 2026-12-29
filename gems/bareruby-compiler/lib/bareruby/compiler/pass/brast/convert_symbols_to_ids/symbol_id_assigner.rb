@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 
 module BareRuby
   module Compiler
@@ -21,18 +21,8 @@ module BareRuby
             private
 
             def assign_children(node)
-              node.id = @ids[node.value] ||= @ids.size + 1 if node.is_a?(Compiler::ASTIR::BareRubyAST::SymbolNode)
-              terminals(node).each do |terminal|
-                child = terminal.after
-                until child.terminal?
-                  assign_children(child)
-                  child = child.after
-                end
-              end
-            end
-
-            def terminals(node)
-              node.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode)
+              node.id = @ids[node.value] ||= @ids.size + 1 if node.is_a?(AST::SymbolNode)
+              node.sub_code_blocks.each_value { |terminal| terminal.each { assign_children(it) } }
             end
           end
         end

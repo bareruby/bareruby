@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../../ast_ir/bareruby_ast"
+require_relative "../../../pass"
 
 module BareRuby
   module Compiler
@@ -20,7 +20,7 @@ module BareRuby
             def expand
               restore_callees
               write_receivers
-              yield_nodes = evaluated_nodes.grep(Compiler::ASTIR::BareRubyAST::YieldNode)
+              yield_nodes = evaluated_nodes.grep(AST::YieldNode)
               # The writes take the default values out of the definition, so the environment comes first.
               writes = [new_environment(callee_variables, @definition), *entry_writes]
               move_variables
@@ -40,32 +40,28 @@ module BareRuby
             def evaluated_terminals = [*omitted_parameters.map(&:value), callee_scope.body]
 
             def omitted_parameters
-              passed = nodes(@call.arguments).map { duplicated(it.parameter) }
+              passed = @call.arguments.map { duplicated(it.parameter) }
               parameters.reject { passed.include?(it.variable) }
             end
 
             def enclosing_scope
               scope = @call.parent
-              until scope.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode)
+              until scope.is_a?(AST::ScopeNode)
                 scope = scope.parent
-                scope = scope.body.after if scope in Compiler::ASTIR::BareRubyAST::MethodDefinitionNode |
-                                                     Compiler::ASTIR::BareRubyAST::BlockNode |
-                                                     Compiler::ASTIR::BareRubyAST::LambdaNode
+                scope = scope.body.after if scope.frame?
               end
               scope
             end
 
             def new_statements(type)
-              statements = Compiler::ASTIR::BareRubyAST::StatementsNode.new(span: @call.span)
+              statements = AST::StatementsNode.new(span: @call.span)
               statements.type = type
               statements
             end
 
             def write(variable, values)
-              write = Compiler::ASTIR::BareRubyAST::WriteNode.new(span: @call.span)
-              write.target.insert_before(
-                Compiler::ASTIR::BareRubyAST::LocalVariableTargetNode.new(span: @call.span, variable:)
-              )
+              write = AST::WriteNode.new(span: @call.span)
+              write.target.insert_before(AST::LocalVariableTargetNode.new(span: @call.span, variable:))
               values.each { write.value.insert_before(it) }
               write
             end
@@ -87,24 +83,24 @@ module BareRuby
             def move_failures(last_write) = detach_chain(@call.failures).each { last_write.failures.insert_before(it) }
 
             def duplicated(variable)
-              index = nodes(@call.callee.body.after.variables).index { it.equal?(variable) }
-              nodes(callee_scope.variables).fetch(index)
+              index = @call.callee.body_scope.variables.find_index { it.equal?(variable) }
+              callee_scope.variables.to_a.fetch(index)
             end
 
             def default_writes = omitted_parameters.map { write(it.variable, detach_chain(it.value)) }
 
-            def parameters = nodes(@definition.positional_parameters) + nodes(@definition.keyword_parameters)
+            def parameters = @definition.positional_parameters.to_a + @definition.keyword_parameters.to_a
 
             # A variable has no type when it takes only the values of calls without a callee.
             def nil_writes(variables)
-              nilable = variables.select { it.type == :nil || it.type&.end_with?("?") }
+              nilable = variables.select { it.type == :nil || (it.type && AST::TypeName.nilable?(it.type)) }
               nilable.map { write(it, [nil_node]) }
             end
 
             def locals
               passed = parameters - omitted_parameters
               bound = [callee_scope.variables.after, *passed.map(&:variable), *unused_variables]
-              nodes(callee_scope.variables).reject { bound.include?(it) }
+              callee_scope.variables.reject { bound.include?(it) }
             end
 
             def receiver_values
@@ -113,32 +109,25 @@ module BareRuby
               detach_chain(@call.receiver)
             end
 
-            def enclosing_self
-              scope = @call.parent
-              until self_scope?(scope)
-                scope = scope.parent
-                scope = scope.body.after if scope.is_a?(Compiler::ASTIR::BareRubyAST::MethodDefinitionNode)
-              end
-              scope.variables.after
-            end
+            def enclosing_self = @call.enclosing_self_variable
 
             def self_scope?(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::ScopeNode) && (node.variables.after in { name: :self })
+              node.is_a?(AST::ScopeNode) && (node.variables.after in { name: :self })
             end
 
             def read(variable)
-              read = Compiler::ASTIR::BareRubyAST::LocalVariableReadNode.new(span: @call.span, variable:)
+              read = AST::LocalVariableReadNode.new(span: @call.span, variable:)
               read.type = variable.type
               read
             end
 
             # The other nodes keep their references because the expansion moves the variables of the copy.
             def restore_callees
-              variables = nodes(callee_scope.variables).zip(nodes(@call.callee.body.after.variables))
+              variables = callee_scope.variables.zip(@call.callee.body_scope.variables.to_a)
               originals = [[@definition, @call.callee], *variables].to_h.compare_by_identity
               evaluated_nodes.each do |node|
                 case node
-                when Compiler::ASTIR::BareRubyAST::CallNode, Compiler::ASTIR::BareRubyAST::ArgumentNode
+                when AST::CallNode, AST::ArgumentNode
                   node.redirect_references(originals)
                 end
               end
@@ -147,7 +136,7 @@ module BareRuby
 
             def write_receivers
               evaluated_nodes.each do |node|
-                next unless node.is_a?(Compiler::ASTIR::BareRubyAST::CallNode) && node.receiver.after.terminal?
+                next unless node.is_a?(AST::CallNode) && node.receiver.after.terminal?
 
                 node.receiver.insert_before(read(callee_scope.variables.after))
               end
@@ -182,9 +171,9 @@ module BareRuby
             def retarget_jumps(block, body, statements)
               all_nodes(block).each do |node|
                 case node
-                in Compiler::ASTIR::BareRubyAST::NextNode | Compiler::ASTIR::BareRubyAST::EnsureNode[kind: :next]
+                in AST::NextNode | AST::EnsureNode[kind: :next]
                   node.target = body if node.target.equal?(block)
-                in Compiler::ASTIR::BareRubyAST::BreakNode | Compiler::ASTIR::BareRubyAST::EnsureNode[kind: :break]
+                in AST::BreakNode | AST::EnsureNode[kind: :break]
                   node.target = statements if node.target.equal?(block)
                 else nil
                 end
@@ -193,9 +182,9 @@ module BareRuby
             end
 
             def argument_parameters(yield_node, block)
-              arguments = nodes(yield_node.arguments)
+              arguments = yield_node.arguments.to_a
               positional = filled_parameters(block, arguments.count { it.name.nil? })
-              keywords = nodes(block.keyword_parameters)
+              keywords = block.keyword_parameters.to_a
               arguments.map do |argument|
                 [argument, argument.name ? keywords.find { it.variable.name == argument.name } : positional.shift]
               end
@@ -203,7 +192,7 @@ module BareRuby
 
             # Ruby gives values to the parameters without a default value first.
             def filled_parameters(block, count)
-              parameters = nodes(block.positional_parameters)
+              parameters = block.positional_parameters.to_a
               optional = parameters.reject { it.value.after.terminal? }
               omitted = optional.drop([count - (parameters.size - optional.size), 0].max)
               parameters.reject { |parameter| omitted.any? { it.equal?(parameter) } }
@@ -216,15 +205,15 @@ module BareRuby
 
             def parameter_writes(block, bound)
               terminals = [block.positional_parameters, block.keyword_parameters, block.block_parameter]
-              missing = terminals.flat_map { nodes(it) }.reject { |parameter| bound.any? { it.equal?(parameter) } }
+              missing = terminals.flat_map(&:to_a).reject { |parameter| bound.any? { it.equal?(parameter) } }
               missing.map { write(it.variable, parameter_values(it)) }
             end
 
             def block_locals(block, bound)
               terminals = [block.positional_parameters, block.keyword_parameters, block.block_parameter]
-              required = terminals.flat_map { nodes(it) }.select { it.value.after.terminal? }
+              required = terminals.flat_map(&:to_a).select { it.value.after.terminal? }
               assigned = [*bound, *required].map(&:variable)
-              nodes(block.body.after.variables) - [block.return_variable, *assigned]
+              block.body_scope.variables.to_a - [block.return_variable, *assigned]
             end
 
             def parameter_values(parameter)
@@ -233,25 +222,25 @@ module BareRuby
             end
 
             def body_statements(definition)
-              statements = detach_chain(definition.body.after.body)
+              statements = detach_chain(definition.body_scope.body)
               statements.empty? ? [nil_node] : statements
             end
 
             # The scope around the call gets the variables, so without this node nothing would tell that every run of
             # the statements has its own variables. The environments of the calls expanded before keep theirs.
             def new_environment(variables, definition)
-              kept = all_nodes(definition).grep(Compiler::ASTIR::BareRubyAST::EnvironmentNode).flat_map(&:variables)
+              kept = all_nodes(definition).grep(AST::EnvironmentNode).flat_map(&:variables)
               variables = variables.reject { |variable| kept.any? { it.equal?(variable) } }
-              Compiler::ASTIR::BareRubyAST::EnvironmentNode.new(span: @call.span, variables:)
+              AST::EnvironmentNode.new(span: @call.span, variables:)
             end
 
             def block_variables(block)
-              nodes(block.body.after.variables).reject { it.equal?(block.return_variable) }
+              block.body_scope.variables.reject { it.equal?(block.return_variable) }
             end
 
             def move_block_variables(block)
               variables = block_variables(block)
-              detach_chain(block.body.after.variables)
+              detach_chain(block.body_scope.variables)
               variables.each { @scope.variables.insert_before(it) }
             end
 
@@ -261,11 +250,11 @@ module BareRuby
               copy
             end
 
-            def nil_node = Compiler::ASTIR::BareRubyAST::NilNode.new(span: @call.span)
+            def nil_node = AST::NilNode.new(span: @call.span)
 
             def callee_variables
               unused = unused_variables
-              nodes(callee_scope.variables).reject { |variable| unused.any? { it.equal?(variable) } }
+              callee_scope.variables.reject { |variable| unused.any? { it.equal?(variable) } }
             end
 
             def move_variables
@@ -280,19 +269,15 @@ module BareRuby
             end
 
             def literal_pairs(original, copy)
-              pairs = literal?(original) ? [[original, copy]] : []
-              terminals(original).zip(terminals(copy)).each do |original_terminal, copy_terminal|
-                nodes(original_terminal).zip(nodes(copy_terminal)).each { pairs.concat(literal_pairs(*it)) }
+              pairs = original.block_literal? ? [[original, copy]] : []
+              original.sub_code_blocks.each do |name, terminal|
+                terminal.zip(copy.sub_code_blocks[name].to_a).each { pairs.concat(literal_pairs(*it)) }
               end
               pairs
             end
 
-            def literal?(node)
-              node.is_a?(Compiler::ASTIR::BareRubyAST::BlockNode) || node.is_a?(Compiler::ASTIR::BareRubyAST::LambdaNode)
-            end
-
             def update_references(statements, replacements)
-              removed = [@call.block.after, *all_nodes(@call.block.after)].select { literal?(it) }
+              removed = [@call.block.after, *all_nodes(@call.block.after)].select(&:block_literal?)
               update_callees(removed)
               update_ensures(statements, [[@call, statements], *replacements], removed)
             end
@@ -302,7 +287,7 @@ module BareRuby
             end
 
             def update_ensures(statements, replacements, removed)
-              ensures = [root, statements].flat_map { all_nodes(it) }.grep(Compiler::ASTIR::BareRubyAST::EnsureNode)
+              ensures = [root, statements].flat_map { all_nodes(it) }.grep(AST::EnsureNode)
               ensures.each { update_ensure(it, replacements, removed, statements) }
               nil
             end
@@ -320,12 +305,12 @@ module BareRuby
             end
 
             def foreign?(ensure_node, replaced)
-              return false unless replaced.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode)
+              return false unless replaced.is_a?(AST::YieldNode)
 
               case ensure_node.kind
               when :break then !ensure_node.target.equal?(@call.block.after)
               when :return
-                returns = all_nodes(@call.block.after).grep(Compiler::ASTIR::BareRubyAST::ReturnNode)
+                returns = all_nodes(@call.block.after).grep(AST::ReturnNode)
                 returns.none? { it.target.equal?(ensure_node.target) }
               else false
               end
@@ -341,10 +326,7 @@ module BareRuby
             end
 
             def callers
-              all_nodes(root).select do |node|
-                (node.is_a?(Compiler::ASTIR::BareRubyAST::YieldNode) ||
-                  node.is_a?(Compiler::ASTIR::BareRubyAST::ProcCallNode)) && node.callees
-              end
+              all_nodes(root).select { it.block_call? && it.callees }
             end
 
             def callees_for(literal, removed)
@@ -358,34 +340,20 @@ module BareRuby
               node
             end
 
-            def all_nodes(node) = terminals(node).flat_map { nodes(it) }.flat_map { [it, *all_nodes(it)] }
-
-            def terminals(node)
-              node.deconstruct_keys(nil).values.grep(Compiler::ASTIR::BareRubyAST::SubCodeBlockTerminalNode)
-            end
+            def all_nodes(node) = node.each_descendant.to_a
 
             def descendants(terminal)
               found = []
-              nodes(terminal).each do |node|
+              terminal.each do |node|
                 next if self_scope?(node)
 
                 found << node
-                terminals(node).each { found.concat(descendants(it)) }
+                node.sub_code_blocks.each_value { found.concat(descendants(it)) }
               end
               found
             end
 
-            def nodes(terminal)
-              nodes = []
-              node = terminal.after
-              until node.terminal?
-                nodes << node
-                node = node.after
-              end
-              nodes
-            end
-
-            def detach_chain(terminal) = nodes(terminal).map(&:detach)
+            def detach_chain(terminal) = terminal.to_a.map(&:detach)
           end
         end
       end
