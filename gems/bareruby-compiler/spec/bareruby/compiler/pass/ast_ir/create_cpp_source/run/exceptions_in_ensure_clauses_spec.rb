@@ -189,5 +189,56 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("5\n1\n5\nread\n") }
     end
+
+    context "with a lambda in an ensure clause that reads the object of the exception" do
+      let(:program_text) { <<~RUBY }
+        def run(n)
+          begin
+            show("body")
+            return nil if n < 2
+            show("last")
+          ensure
+            begin
+              fail_node(n)
+            rescue NodeError => e
+              node = e.node
+              look = lambda { show_node(node) }
+              look.call
+            end
+          end
+          nil
+        end
+        run(1)
+        run(2)
+      RUBY
+
+      it { is_expected.to eq("body\n1\nbody\nlast\n2\n") }
+    end
+
+    context "with a block in an ensure clause that a method calls and that reads the object of the exception" do
+      let(:program_text) { <<~RUBY }
+        def keep(&block) = block.call
+        def run(n)
+          while n < 4
+            begin
+              n = n + 1
+              next if n < 3
+              show("last")
+            ensure
+              begin
+                fail_node(n)
+              rescue NodeError => e
+                node = e.node
+                keep { show_node(node) }
+              end
+            end
+          end
+          nil
+        end
+        run(1)
+      RUBY
+
+      it { is_expected.to eq("2\nlast\n3\nlast\n4\n") }
+    end
   end
 end
