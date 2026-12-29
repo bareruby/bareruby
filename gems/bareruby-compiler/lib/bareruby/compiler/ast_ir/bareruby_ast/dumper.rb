@@ -53,6 +53,7 @@ module BareRuby
           def field_value(value)
             case value
             when NodeBase then { "ref" => @ids.fetch(value) }
+            when Array then value.map { field_value(it) }
             when Symbol then value.name
             when String then { "string" => value }
             else value

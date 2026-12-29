@@ -3,6 +3,15 @@
 require "tmpdir"
 
 RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Dumper do
+  let(:ast) { BareRuby::Compiler::ASTIR::BareRubyAST }
+  let(:coordinates) { { start_offset: 0, end_offset: 1, start_line: 1, end_line: 1, start_column: 0, end_column: 1 } }
+  let(:span) { ast::Span.new(path: "main.rb", **coordinates) }
+
+  def with_children(node, **sub_code_blocks)
+    sub_code_blocks.each { |name, children| children.each { node.sub_code_blocks.fetch(name).insert_before(it) } }
+    node
+  end
+
   describe "#dump" do
     subject { described_class.new(root).dump }
 
@@ -34,6 +43,70 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Dumper do
       YAML
 
       it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a scope that defines variables" do
+      let(:a) { ast::VariableDefinitionNode.new(span:, name: :a) }
+      let(:b) { ast::VariableDefinitionNode.new(span:, name: :b) }
+      let(:c) { ast::VariableDefinitionNode.new(span:, name: :c) }
+      let(:scope) { with_children(ast::ScopeNode.new(span:), variables: [a, b, c], body: statements) }
+
+      context "when the body reads two of them in the reverse order of their definitions" do
+        let(:root) { scope }
+        let(:statements) { [c, a].map { ast::LocalVariableReadNode.new(span:, variable: it) } }
+
+        let(:expected_text) { <<~YAML }
+          ---
+          node: {kind: scope, line: 1}
+          variables:
+          - node: {kind: variable_definition, id: 1, line: 1, fields: {name: a}}
+          - node: {kind: variable_definition, line: 1, fields: {name: b}}
+          - node: {kind: variable_definition, id: 2, line: 1, fields: {name: c}}
+          body:
+          - node: {kind: local_variable_read, line: 1, fields: {variable: {ref: 2}}}
+          - node: {kind: local_variable_read, line: 1, fields: {variable: {ref: 1}}}
+        YAML
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "when a statement before the scope reads one of them" do
+        let(:root) { with_children(ast::StatementsNode.new(span:), body: [read, scope]) }
+        let(:read) { ast::LocalVariableReadNode.new(span:, variable: b) }
+        let(:statements) { [] }
+
+        let(:expected_text) { <<~YAML }
+          ---
+          node: {kind: statements, line: 1}
+          body:
+          - node: {kind: local_variable_read, line: 1, fields: {variable: {ref: 1}}}
+          - node: {kind: scope, line: 1}
+            variables:
+            - node: {kind: variable_definition, line: 1, fields: {name: a}}
+            - node: {kind: variable_definition, id: 1, line: 1, fields: {name: b}}
+            - node: {kind: variable_definition, line: 1, fields: {name: c}}
+        YAML
+
+        it { is_expected.to eq(expected_text) }
+      end
+
+      context "when an environment refers to two of them" do
+        let(:root) { scope }
+        let(:statements) { [ast::EnvironmentNode.new(span:, variables: [a, c])] }
+
+        let(:expected_text) { <<~YAML }
+          ---
+          node: {kind: scope, line: 1}
+          variables:
+          - node: {kind: variable_definition, id: 1, line: 1, fields: {name: a}}
+          - node: {kind: variable_definition, line: 1, fields: {name: b}}
+          - node: {kind: variable_definition, id: 2, line: 1, fields: {name: c}}
+          body:
+          - node: {kind: environment, line: 1, fields: {variables: [{ref: 1}, {ref: 2}], regions: []}}
+        YAML
+
+        it { is_expected.to eq(expected_text) }
+      end
     end
   end
 end
