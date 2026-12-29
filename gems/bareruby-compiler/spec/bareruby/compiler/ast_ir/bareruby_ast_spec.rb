@@ -32,6 +32,12 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST do
     end
   end
 
+  describe "#inspect" do
+    subject { brast.inspect }
+
+    it { is_expected.to eq("#<BareRubyAST>") }
+  end
+
   describe "BeginNode.new" do
     subject(:node) { described_class::BeginNode.new(span:, else_present:) }
 
