@@ -1,0 +1,76 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: a, type: Int32}}
+    body:
+    - node: {kind: class, line: 1, fields: {type: nil, ancestors: [Grand, Object]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: Grand, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Grand>"}}
+    - node: {kind: class, line: 3, fields: {type: nil, ancestors: [Parent, Grand, Object]}}
+      constant_path:
+      - node: {kind: constant_read, line: 3, fields: {name: Parent, qualified: false}}
+      body:
+      - node: {kind: scope, line: 3}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Parent>"}}
+    - node: {kind: class, line: 5, fields: {type: nil, ancestors: [Child, Parent, Grand, Object]}}
+      constant_path:
+      - node: {kind: constant_read, line: 5, fields: {name: Child, qualified: false}}
+      body:
+      - node: {kind: scope, line: 5}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Child>"}}
+    - node: {kind: class, line: 7, fields: {ancestors: [Integer, Object]}}
+      constant_path:
+      - node: {kind: constant_read, line: 7, fields: {name: Integer, qualified: false}}
+      body:
+      - node: {kind: scope, line: 7}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Integer>"}}
+        body:
+        - node: {kind: method_definition, id: 2, line: 8, fields: {name: child, kind: native_def, function: child, forwarding: false, return_variable: {ref: 3}}}
+          body:
+          - node: {kind: scope, line: 8}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 3, fields: {type: Child}}
+        - node: {kind: method_definition, id: 4, line: 9, fields: {name: take, kind: native_def, function: take_parent, forwarding: false, return_variable: {ref: 6}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 9, fields: {variable: {ref: 5}}}
+          body:
+          - node: {kind: scope, line: 9}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 5, fields: {name: value, type: Parent}}
+            - node: {kind: variable_definition, id: 6, fields: {type: Int32}}
+        - node: {kind: method_definition, line: 10, fields: {name: take, kind: native_def, function: take_grand, forwarding: false, return_variable: {ref: 8}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 10, fields: {variable: {ref: 7}}}
+          body:
+          - node: {kind: scope, line: 10}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 7, fields: {name: value, type: Grand}}
+            - node: {kind: variable_definition, id: 8, fields: {type: Float}}
+    - node: {kind: write, line: 12}
+      target:
+      - node: {kind: local_variable_target, line: 12, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: call, line: 12, fields: {name: take, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 4}, type: Int32}}
+        receiver:
+        - node: {kind: integer, line: 12, fields: {value: 1}}
+        arguments:
+        - node: {kind: argument, line: 12, fields: {parameter: {ref: 5}}}
+          value:
+          - node: {kind: call, line: 12, fields: {name: child, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 2}, type: Child}}
+            receiver:
+            - node: {kind: integer, line: 12, fields: {value: 1}}

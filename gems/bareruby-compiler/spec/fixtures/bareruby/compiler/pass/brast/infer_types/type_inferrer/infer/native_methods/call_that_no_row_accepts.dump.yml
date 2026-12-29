@@ -1,0 +1,38 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: a}}
+    body:
+    - node: {kind: class, line: 1, fields: {ancestors: [Integer, Object]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: Integer, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Integer>"}}
+        body:
+        - node: {kind: method_definition, line: 2, fields: {name: h, kind: native_def, function: h_float, forwarding: false, return_variable: {ref: 3}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 2, fields: {variable: {ref: 2}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 2, fields: {name: value, type: Float}}
+            - node: {kind: variable_definition, id: 3, fields: {type: Float}}
+    - node: {kind: write, line: 4}
+      target:
+      - node: {kind: local_variable_target, line: 4, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: call, line: 4, fields: {name: h, safe_navigation: false, forwarding: false, attribute_write: false, failure_class: TypeError}}
+        receiver:
+        - node: {kind: integer, line: 4, fields: {value: 1}}
+        arguments:
+        - node: {kind: argument, line: 4}
+          value:
+          - node: {kind: integer, line: 4, fields: {value: 1}}

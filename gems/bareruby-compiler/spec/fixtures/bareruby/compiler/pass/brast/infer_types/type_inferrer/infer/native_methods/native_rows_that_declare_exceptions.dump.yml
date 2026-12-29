@@ -1,0 +1,150 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: c, type: Bool}}
+    - node: {kind: variable_definition, id: 2, fields: {name: x, type: 'Int32?'}}
+    body:
+    - node: {kind: class, line: 1, fields: {type: nil, ancestors: [BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: BasicObject, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:BasicObject>"}}
+    - node: {kind: class, line: 3, fields: {type: nil, ancestors: [Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 3, fields: {name: Object, qualified: false}}
+      body:
+      - node: {kind: scope, line: 3}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Object>"}}
+    - node: {kind: class, line: 5, fields: {ancestors: [Integer, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 5, fields: {name: Integer, qualified: false}}
+      body:
+      - node: {kind: scope, line: 5}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Integer>"}}
+        body:
+        - node: {kind: method_definition, id: 3, line: 6, fields: {name: read, kind: native_def, function: read_int, forwarding: false, return_variable: {ref: 5}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 6, fields: {variable: {ref: 4}}}
+          raises:
+          - node: {kind: constant_read, line: 6, fields: {name: ReadError, qualified: false, type: "#<Class:ReadError>", owners: [Object]}}
+          body:
+          - node: {kind: scope, line: 6}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Int32}}
+            - node: {kind: variable_definition, id: 4, fields: {name: size, type: Int32}}
+            - node: {kind: variable_definition, id: 5, fields: {type: Int32}}
+        - node: {kind: method_definition, id: 6, line: 7, fields: {name: read, kind: native_def, function: read_nil, forwarding: false, return_variable: {ref: 8}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 7, fields: {variable: {ref: 7}}}
+          raises:
+          - node: {kind: constant_read, line: 7, fields: {name: TimeoutError, qualified: true, type: "#<Class:Io::TimeoutError>", owners: [Io]}}
+            receiver:
+            - node: {kind: constant_read, line: 7, fields: {name: Io, qualified: false, type: "#<Class:Io>", owners: [Object]}}
+          body:
+          - node: {kind: scope, line: 7}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Int32}}
+            - node: {kind: variable_definition, id: 7, fields: {name: size, type: nil}}
+            - node: {kind: variable_definition, id: 8, fields: {type: Int32}}
+        - node: {kind: method_definition, id: 9, line: 8, fields: {name: peek, kind: native_def, function: peek, forwarding: false, return_variable: {ref: 10}}}
+          body:
+          - node: {kind: scope, line: 8}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Int32}}
+            - node: {kind: variable_definition, id: 10, fields: {type: Int32}}
+    - node: {kind: class, line: 10, fields: {type: nil, ancestors: [Exception, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 10, fields: {name: Exception, qualified: false}}
+      body:
+      - node: {kind: scope, line: 10}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Exception>"}}
+    - node: {kind: class, line: 12, fields: {type: nil, ancestors: [StandardError, Exception, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 12, fields: {name: StandardError, qualified: false}}
+      body:
+      - node: {kind: scope, line: 12}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:StandardError>"}}
+    - node: {kind: class, line: 14, fields: {type: nil, ancestors: [ReadError, StandardError, Exception, Object, BasicObject]}}
+      constant_path:
+      - node: {kind: constant_read, line: 14, fields: {name: ReadError, qualified: false}}
+      body:
+      - node: {kind: scope, line: 14}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:ReadError>"}}
+    - node: {kind: module, line: 16, fields: {type: nil}}
+      constant_path:
+      - node: {kind: constant_read, line: 16, fields: {name: Io, qualified: false}}
+      body:
+      - node: {kind: scope, line: 16}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Io>"}}
+        body:
+        - node: {kind: class, line: 17, fields: {type: nil, ancestors: ['Io::TimeoutError', StandardError, Exception, Object, BasicObject]}}
+          constant_path:
+          - node: {kind: constant_read, line: 17, fields: {name: TimeoutError, qualified: false}}
+          body:
+          - node: {kind: scope, line: 17}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Io::TimeoutError>"}}
+    - node: {kind: write, line: 20}
+      target:
+      - node: {kind: local_variable_target, line: 20, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: 'true', line: 20}
+    - node: {kind: write, line: 21}
+      target:
+      - node: {kind: local_variable_target, line: 21, fields: {variable: {ref: 2}}}
+      value:
+      - node: {kind: if, line: 21, fields: {type: 'Int32?'}}
+        predicate:
+        - node: {kind: local_variable_read, line: 21, fields: {variable: {ref: 1}, type: Bool}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: integer, line: 21, fields: {value: 2}}
+        subsequent:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: nil, line: 21}
+    - node: {kind: begin, line: 22, fields: {type: 'Int32?'}}
+      statements:
+      - node: {kind: call, line: 23, fields: {name: peek, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 9}, type: Int32}}
+        receiver:
+        - node: {kind: integer, line: 23, fields: {value: 1}}
+      - node: {kind: call, line: 24, fields: {name: read, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 3}, type: Int32}}
+        receiver:
+        - node: {kind: integer, line: 24, fields: {value: 1}}
+        arguments:
+        - node: {kind: argument, line: 24, fields: {parameter: {ref: 4}}}
+          value:
+          - node: {kind: local_variable_read, line: 24, fields: {variable: {ref: 2}, type: 'Int32?'}}
+        nil_argument_paths:
+        - node: {kind: nil_argument_path, line: 24, fields: {nil_arguments: [0], callee: {ref: 6}}}
+      rescue_clauses:
+      - node: {kind: rescue, line: 25, fields: {variable: {ref: 11}, exception_class: ReadError}}
+        exceptions:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        variables:
+        - node: {kind: variable_definition, id: 11, fields: {name: e, type: ReadError}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: local_variable_read, line: 26, fields: {variable: {ref: 11}, type: ReadError}}
+        - node: {kind: nil, line: 26}
+      - node: {kind: rescue, line: 25, fields: {variable: {ref: 12}, exception_class: 'Io::TimeoutError'}}
+        exceptions:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        variables:
+        - node: {kind: variable_definition, id: 12, fields: {name: e, type: 'Io::TimeoutError'}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: local_variable_read, line: 26, fields: {variable: {ref: 12}, type: 'Io::TimeoutError'}}
+        - node: {kind: nil, line: 26}

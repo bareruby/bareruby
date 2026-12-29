@@ -1,0 +1,35 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    body:
+    - node: {kind: class, line: 1, fields: {ancestors: [Integer, Object]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: Integer, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Integer>"}}
+        body:
+        - node: {kind: method_definition, line: 2, fields: {name: f, kind: native_def, function: f_int, forwarding: false, return_variable: {ref: 2}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 2, fields: {variable: {ref: 1}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self, type: Int32}}
+            - node: {kind: variable_definition, id: 1, fields: {name: value, type: UInt8}}
+            - node: {kind: variable_definition, id: 2, fields: {type: Int32}}
+        - node: {kind: method_definition, line: 3, fields: {name: g, kind: native_def, function: g_opt, forwarding: false, return_variable: {ref: 4}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 3, fields: {variable: {ref: 3}}}
+          body:
+          - node: {kind: scope, line: 3}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 3, fields: {name: value, type: 'UInt8?'}}
+            - node: {kind: variable_definition, id: 4, fields: {type: 'Int32?'}}

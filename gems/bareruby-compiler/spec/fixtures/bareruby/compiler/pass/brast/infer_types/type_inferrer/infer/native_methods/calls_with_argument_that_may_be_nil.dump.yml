@@ -1,0 +1,92 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self, type: Object}}
+    - node: {kind: variable_definition, id: 1, fields: {name: t, type: Bool}}
+    - node: {kind: variable_definition, id: 2, fields: {name: a, type: 'Int32?'}}
+    - node: {kind: variable_definition, id: 3, fields: {name: r, type: 'Int32?'}}
+    - node: {kind: variable_definition, id: 4, fields: {name: s, type: Int32}}
+    body:
+    - node: {kind: class, line: 1, fields: {ancestors: [Integer, Object]}}
+      constant_path:
+      - node: {kind: constant_read, line: 1, fields: {name: Integer, qualified: false}}
+      body:
+      - node: {kind: scope, line: 1}
+        variables:
+        - node: {kind: variable_definition, fields: {name: self, type: "#<Class:Integer>"}}
+        body:
+        - node: {kind: method_definition, id: 5, line: 2, fields: {name: add, kind: native_def, function: add_int, forwarding: false, return_variable: {ref: 7}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 2, fields: {variable: {ref: 6}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 6, fields: {name: other, type: Int32}}
+            - node: {kind: variable_definition, id: 7, fields: {type: Int32}}
+        - node: {kind: method_definition, id: 8, line: 3, fields: {name: add, kind: native_def, function: add_nil, forwarding: false, return_variable: {ref: 10}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 3, fields: {variable: {ref: 9}}}
+          body:
+          - node: {kind: scope, line: 3}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 9, fields: {name: other, type: nil}}
+            - node: {kind: variable_definition, id: 10, fields: {type: nil}}
+        - node: {kind: method_definition, id: 11, line: 4, fields: {name: sub, kind: native_def, function: sub_int, forwarding: false, return_variable: {ref: 13}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 4, fields: {variable: {ref: 12}}}
+          body:
+          - node: {kind: scope, line: 4}
+            variables:
+            - node: {kind: variable_definition, fields: {name: self}}
+            - node: {kind: variable_definition, id: 12, fields: {name: other, type: Int32}}
+            - node: {kind: variable_definition, id: 13, fields: {type: Int32}}
+    - node: {kind: write, line: 6}
+      target:
+      - node: {kind: local_variable_target, line: 6, fields: {variable: {ref: 1}}}
+      value:
+      - node: {kind: 'true', line: 6}
+    - node: {kind: write, line: 7}
+      target:
+      - node: {kind: local_variable_target, line: 7, fields: {variable: {ref: 2}}}
+      value:
+      - node: {kind: if, line: 7, fields: {type: 'Int32?'}}
+        predicate:
+        - node: {kind: local_variable_read, line: 7, fields: {variable: {ref: 1}, type: Bool}}
+        statements:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: integer, line: 7, fields: {value: 1}}
+        subsequent:
+        - node: {kind: sub_code_block_terminal, fields: {reachable: true}}
+        - node: {kind: nil, line: 7}
+    - node: {kind: write, line: 8}
+      target:
+      - node: {kind: local_variable_target, line: 8, fields: {variable: {ref: 3}}}
+      value:
+      - node: {kind: call, line: 8, fields: {name: add, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 5}, type: 'Int32?'}}
+        receiver:
+        - node: {kind: integer, line: 8, fields: {value: 2}}
+        arguments:
+        - node: {kind: argument, line: 8, fields: {parameter: {ref: 6}}}
+          value:
+          - node: {kind: local_variable_read, line: 8, fields: {variable: {ref: 2}, type: 'Int32?'}}
+        nil_argument_paths:
+        - node: {kind: nil_argument_path, line: 8, fields: {nil_arguments: [0], callee: {ref: 8}}}
+    - node: {kind: write, line: 9}
+      target:
+      - node: {kind: local_variable_target, line: 9, fields: {variable: {ref: 4}}}
+      value:
+      - node: {kind: call, line: 9, fields: {name: sub, safe_navigation: false, forwarding: false, attribute_write: false, callee: {ref: 11}, type: Int32}}
+        receiver:
+        - node: {kind: integer, line: 9, fields: {value: 2}}
+        arguments:
+        - node: {kind: argument, line: 9, fields: {parameter: {ref: 12}}}
+          value:
+          - node: {kind: local_variable_read, line: 9, fields: {variable: {ref: 2}, type: 'Int32?'}}
+        nil_argument_paths:
+        - node: {kind: nil_argument_path, line: 9, fields: {nil_arguments: [0]}}
