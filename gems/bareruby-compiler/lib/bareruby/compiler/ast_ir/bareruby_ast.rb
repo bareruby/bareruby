@@ -76,6 +76,7 @@ require_relative "bareruby_ast/block_node"
 require_relative "bareruby_ast/lambda_node"
 require_relative "bareruby_ast/parameter_node"
 require_relative "bareruby_ast/dumper"
+require_relative "bareruby_ast/loader"
 require_relative "bareruby_ast/type_name"
 
 module BareRuby
@@ -86,8 +87,10 @@ module BareRuby
 
         attr_reader :root
 
-        def initialize
-          @root = RootNode.new(span: nil)
+        def self.load(text) = new(Loader.new(text).root)
+
+        def initialize(root = RootNode.new(span: nil))
+          @root = root
         end
 
         def inspect_text

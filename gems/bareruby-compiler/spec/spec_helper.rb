@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "bareruby/compiler"
+require_relative "support/verified_passes"
 
 RSpec.configure do |config|
   # Enable flags like --only-failures and --next-failure
