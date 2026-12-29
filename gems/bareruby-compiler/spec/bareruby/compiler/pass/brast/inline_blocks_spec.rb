@@ -1563,6 +1563,61 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with an expanded method that passes a block that breaks through an ensure of an unexpanded method" do
+      let(:source) { <<~RUBY }
+        #{prelude}def held
+          @h = 1
+          begin
+            yield
+          ensure
+            5
+          end
+        end
+        def once
+          yield
+          held { break 4 }
+        end
+        once { 3 }
+      RUBY
+
+      let(:held_begin) { children(children(statements.fetch(2), :body).fetch(0), :body).fetch(1) }
+      let(:held_ensures) { children(held_begin, :ensure_clause) }
+      let(:held_blocks) { nodes_of_kind(scope, :block) }
+
+      it do
+        expect(held_blocks.size).to eq(2)
+        expect(held_ensures.map { it[:fields].fetch(:kind) }).to eq(%i[break break])
+        expect(held_ensures.map { it[:fields].fetch(:target) }).to match_array(held_blocks.map { it.fetch(:id) })
+      end
+    end
+
+    context "with an expanded method that passes a block that breaks through an ensure in the block" do
+      let(:source) { <<~RUBY }
+        #{prelude}def held
+          @h = 1
+          yield
+        end
+        def once
+          yield
+          held do
+            break 4
+          ensure
+            5
+          end
+        end
+        once { 3 }
+      RUBY
+
+      let(:held_blocks) { nodes_of_kind(scope, :block) }
+      let(:block_ensures) { held_blocks.map { nodes_of_kind(it, :ensure) } }
+
+      it do
+        expect(held_blocks.size).to eq(2)
+        expect(block_ensures.map { |nodes| nodes.map { it[:fields].fetch(:target) } })
+          .to eq(held_blocks.map { [it.fetch(:id)] })
+      end
+    end
+
     context "with expanded calls to a method whose copy other blocks that break and return share" do
       let(:source) { <<~RUBY }
         #{prelude}def m

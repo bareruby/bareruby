@@ -28,9 +28,7 @@ module BareRuby
 
             private
 
-            def placed_pairs
-              @literal_pairs.select { |literal, copy| @removed.include?(literal) && in_tree?(copy) }
-            end
+            def placed_pairs = @literal_pairs.select { |_, copy| in_tree?(copy) }
 
             # The inner clauses come first so that the copies of the clauses around them have their copies too.
             def copy_ensures(field, copies)

@@ -195,5 +195,176 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("3\n7\n3\n7\n") }
     end
+
+    context "with a method that yields and passes a block that breaks" do
+      let(:program_text) { <<~RUBY }
+        def run(item)
+          yield
+          item.visit { |x| break }
+        end
+        run(Item.new) { show(1) }
+      RUBY
+
+      it { is_expected.to eq("1\n9\n") }
+    end
+
+    context "with several calls of a method that passes a block that breaks" do
+      let(:program_text) { <<~RUBY }
+        def run(item)
+          yield
+          item.visit { |x| show(x); break }
+          yield
+        end
+        def hand_on(&block) = run(Item.new, &block)
+        run(Item.new) { show(1) }
+        run(Item.new) { show(2) }
+        hand_on { show(4) }
+      RUBY
+
+      it { is_expected.to eq("1\n3\n9\n1\n2\n3\n9\n2\n4\n3\n9\n4\n") }
+    end
+
+    context "with a method that uses the value of a break" do
+      let(:program_text) { <<~RUBY }
+        def run(item)
+          yield
+          item.visit { |x| break x + 1 }
+        end
+        show(run(Item.new) { show(1) })
+        show(run(Item.new) { show(2) })
+      RUBY
+
+      it { is_expected.to eq("1\n9\n4\n2\n9\n4\n") }
+    end
+
+    context "with a method that passes a block that returns from a lambda" do
+      let(:program_text) { <<~RUBY }
+        def run(item)
+          yield
+          find = -> { item.visit { |x| return x + 1 }; 5 }
+          show(find.call)
+        end
+        run(Item.new) { show(1) }
+      RUBY
+
+      it { is_expected.to eq("1\n9\n4\n") }
+    end
+
+    context "with a method that passes a block that breaks in one run of a loop" do
+      let(:program_text) { <<~RUBY }
+        def run(item)
+          yield
+          number = 0
+          while number < 3
+            item.visit { |x| break if number == 1; show(x + number) }
+            number = number + 1
+          end
+        end
+        run(Item.new) { show(1) }
+      RUBY
+
+      it { is_expected.to eq("1\n3\n9\n9\n5\n9\n") }
+    end
+
+    context "with a break that never runs" do
+      let(:program_text) { <<~RUBY }
+        def run(item)
+          yield
+          item.visit { |x| show(x); next; break }
+        end
+        run(Item.new) { show(1) }
+      RUBY
+
+      it { is_expected.to eq("1\n3\n9\n") }
+    end
+
+    context "with a method that passes blocks in a block" do
+      let(:program_text) { <<~RUBY }
+        def run(item)
+          yield
+          item.visit { |x| item.visit { |y| show(y); break }; show(20); break }
+        end
+        run(Item.new) { show(1) }
+      RUBY
+
+      it { is_expected.to eq("1\n3\n9\n20\n9\n") }
+    end
+
+    context "with a break through an ensure clause of the block and one of the called method" do
+      let(:program_text) { <<~RUBY }
+        def run(item)
+          yield
+          item.visit do |x|
+            break if x == 3
+          ensure
+            show(8)
+          end
+        end
+        run(Item.new) { show(1) }
+      RUBY
+
+      it { is_expected.to eq("1\n8\n9\n") }
+    end
+
+    context "with a break through two ensure clauses" do
+      let(:program_text) { <<~RUBY }
+        class Item
+          def finish
+            begin
+              visit { |x| yield x }
+            ensure
+              show(10)
+            end
+            0
+          end
+        end
+        def run(item)
+          yield
+          item.finish { |x| break }
+        end
+        run(Item.new) { show(1) }
+      RUBY
+
+      it { is_expected.to eq("1\n9\n10\n") }
+    end
+
+    context "with a break in a rescue clause that has an ensure clause" do
+      let(:program_text) { <<~RUBY }
+        class Item
+          def finish
+            begin
+              raise StandardError if @value == 3
+            rescue StandardError
+              yield @value
+            ensure
+              show(10)
+            end
+            0
+          end
+        end
+        def run(item)
+          yield
+          item.finish { |x| break }
+        end
+        run(Item.new) { show(1) }
+      RUBY
+
+      it { is_expected.to eq("1\n10\n") }
+    end
+
+    context "with a Symbol passed to a method that passes a block that breaks" do
+      let(:program_text) { <<~RUBY }
+        class Item
+          def print = show(@value)
+        end
+        def run(item)
+          yield item
+          item.visit { |x| break }
+        end
+        run(Item.new, &:print)
+      RUBY
+
+      it { is_expected.to eq("3\n9\n") }
+    end
   end
 end
