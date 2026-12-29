@@ -292,5 +292,12 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Dumper do
 
       it { is_expected.to eq({ "value" => { "string" => "\xFF\x00".b } }) }
     end
+
+    context "with names that YAML would read as another value or as a symbol of its syntax" do
+      let(:names) { %i[true 1 + []= #<Class:Foo> << y null] }
+      let(:root) { ast::RegionHolderNode.new(span:, path: names) }
+
+      it { is_expected.to eq({ "path" => names.map(&:name) }) }
+    end
   end
 end
