@@ -532,5 +532,147 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(variable_types[:b]).to eq(:Int32?) }
       it { expect(variable_types[:c]).to eq(:Int32?) }
     end
+
+    context "with an if whose condition negates a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        if !a
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:nil) }
+      it { expect(variable_types[:c]).to eq(:Int32) }
+    end
+
+    context "with an if whose condition negates a call of nil? on a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        if !a.nil?
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+      it { expect(variable_types[:c]).to eq(:nil) }
+    end
+
+    context "with an if whose condition negates a negation of a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        if !!a
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+      it { expect(variable_types[:c]).to eq(:nil) }
+    end
+
+    context "with an if whose condition negates statements that end with a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        if !(1; a)
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:nil) }
+      it { expect(variable_types[:c]).to eq(:Int32) }
+    end
+
+    context "with an if whose condition negates an && of two variables that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        b = (t ? 2 : nil)
+        if !(a && b)
+          c = a
+          d = b
+        else
+          e = a
+          f = b
+        end
+      RUBY
+
+      it { expect(variable_types[:c]).to eq(:Int32?) }
+      it { expect(variable_types[:d]).to eq(:Int32?) }
+      it { expect(variable_types[:e]).to eq(:Int32) }
+      it { expect(variable_types[:f]).to eq(:Int32) }
+    end
+
+    context "with a return under a negation of a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        return if !a
+        b = a
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+    end
+
+    context "with a while whose condition negates a call of nil? on a variable that may be nil" do
+      let(:program_text) { <<~RUBY }
+        t = true
+        a = (t ? 1 : nil)
+        while !a.nil?
+          b = a
+          a = nil
+        end
+        c = a
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32) }
+      it { expect(variable_types[:c]).to eq(:nil) }
+    end
+
+    context "with an if whose condition calls a method of another name whose body negates self" do
+      let(:program_text) { <<~RUBY }
+        class BasicObject
+          def none? = self ? false : true
+        end
+        t = true
+        a = (t ? 1 : nil)
+        if a.none?
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:nil) }
+      it { expect(variable_types[:c]).to eq(:Int32) }
+    end
+
+    context "with an if whose condition calls ! where a program defines it with the body true for nil" do
+      let(:program_text) { <<~RUBY }
+        class NilClass
+          def ! = true
+        end
+        t = true
+        a = (t ? 1 : nil)
+        if !a
+          b = a
+        else
+          c = a
+        end
+      RUBY
+
+      it { expect(variable_types[:b]).to eq(:Int32?) }
+      it { expect(variable_types[:c]).to eq(:Int32?) }
+    end
   end
 end

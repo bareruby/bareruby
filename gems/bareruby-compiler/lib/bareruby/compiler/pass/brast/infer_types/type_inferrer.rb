@@ -1188,7 +1188,8 @@ module BareRuby
                 return [type, *reachable_sides(type, nil), @current_types, @current_types]
               end
 
-              receiver_type, receiver_truthy, receiver_falsy = infer_condition_node(receiver)
+              receiver_type, receiver_truthy, receiver_falsy, receiver_true, receiver_false =
+                infer_condition_node(receiver)
               type = call.type = infer_call_on(call, receiver_type)
               truthy, falsy = reachable_sides(type, nil)
               undecided = [type, truthy, falsy, @current_types, @current_types]
@@ -1196,7 +1197,7 @@ module BareRuby
               accepted = call.failure_class.nil? && call.nil_failure_class.nil? && callees.all? { it&.kind == :def }
               return undecided unless accepted
               if callees.all? { negating_body?(it) }
-                return [type, truthy && receiver_falsy, falsy && receiver_truthy, @current_types, @current_types]
+                return [type, truthy && receiver_falsy, falsy && receiver_truthy, receiver_false, receiver_true]
               end
 
               values = callees.map { constant_body(it) }
