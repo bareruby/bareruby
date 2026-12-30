@@ -669,40 +669,6 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes do
       end
     end
 
-    context "with a variable of Procs that take different numbers of parameters" do
-      let(:source) { <<~RUBY }
-        #{prelude}
-        class Object
-          def keep(&block) = block
-        end
-        m = keep { |a| a }
-        m = keep { |a, b| a }
-      RUBY
-
-      it do
-        expect { subject }.to raise_error(BareRuby::Compiler::Error)
-      end
-    end
-
-    context "with a variable of Procs that take keyword parameters of different names" do
-      let(:source) { <<~RUBY }
-        #{prelude}
-        class Object
-          Primitive.builtin_def :proc, returns: Proc, parameters: {}
-        end
-        class Proc
-          def call(...) = Primitive.proc_call(...)
-        end
-        pr = proc { |k: 1| k }
-        pr.call
-        pr = proc { |j: 1| j }
-      RUBY
-
-      it do
-        expect { subject }.to raise_error(BareRuby::Compiler::Error)
-      end
-    end
-
     context "with an array literal of an integer and a float" do
       let(:source) { <<~RUBY }
         a = [1, 1.5]

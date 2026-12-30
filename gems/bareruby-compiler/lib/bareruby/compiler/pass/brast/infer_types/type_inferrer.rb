@@ -257,13 +257,15 @@ module BareRuby
                 return :"Array[#{element_name}]#{"?" if type_name.end_with?("?")}"
               end
 
-              parameter_types, keyword_types, return_type = proc_parts(base)
-              names = [*parameter_types, return_type].map { final_type_name(it, [*visiting, base]) || :never }
-              keywords = keyword_types.map { |name, type| [name, final_type_name(type, [*visiting, base]) || :never] }
+              signatures = proc_parts(base).map do |parameter_types, keyword_types, return_type|
+                names = [*parameter_types, return_type].map { final_type_name(it, [*visiting, base]) || :never }
+                keywords = keyword_types.map { |name, type| [name, final_type_name(type, [*visiting, base]) || :never] }
 
-              *parameter_names, return_name = names
-              parameters = [*parameter_names, *keywords.map { |name, type| "#{name}: #{type}" }]
-              :"Proc[(#{parameters.join(", ")}) -> #{return_name}]#{"?" if type_name.end_with?("?")}"
+                *parameter_names, return_name = names
+                parameters = [*parameter_names, *keywords.map { |name, type| "#{name}: #{type}" }]
+                "(#{parameters.join(", ")}) -> #{return_name}"
+              end
+              :"Proc[#{signatures.join(" | ")}]#{"?" if type_name.end_with?("?")}"
             end
 
             def proc_type(block)
@@ -346,33 +348,28 @@ module BareRuby
               type_name.to_s[/\{(.*)\}/, 1].split(",").map { @proc_literals[it.to_i] }
             end
 
-            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method merges the positional and keyword parameters and the return values of every literal of a Proc type
-            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method merges the positional and keyword parameters and the return values of every literal of a Proc type
+            # Ruby keeps Procs of different parameters in one variable, so each number of positional parameters and set
+            # of keywords has its own types. One list for every literal would name parameters that some do not have.
+            # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method merges the positional and keyword parameters and the return values of the literals with the same parameters
+            # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one method merges the positional and keyword parameters and the return values of the literals with the same parameters
             def proc_parts(type_name)
-              members = proc_members(type_name)
-              lists = members.map { |literal| literal.positional_parameters.map { it.variable.type } }
-              keyword_lists = members.map do |literal|
-                literal.keyword_parameters.to_h { [it.variable.name, it.variable.type] }
+              groups = proc_members(type_name).group_by do |literal|
+                [literal.positional_parameters.count, literal.keyword_parameters.map { it.variable.name }.sort]
               end
-              sizes = lists.map(&:size).uniq
-              if sizes.size > 1
-                raise Compiler::Error, "no least upper bound of Procs with #{sizes.join(" and ")} parameters"
+              groups.sort_by(&:first).map do |(_count, names), literals|
+                lists = literals.map { |literal| literal.positional_parameters.map { it.variable.type } }
+                keyword_lists = literals.map do |literal|
+                  literal.keyword_parameters.to_h { [it.variable.name, it.variable.type] }
+                end
+                parameter_types = lists.transpose.map do |types|
+                  types.reduce { |left, right| least_upper_bound(left, right) }
+                end
+                keyword_types = names.map do |name|
+                  [name, keyword_lists.map { it[name] }.reduce { |left, right| least_upper_bound(left, right) }]
+                end
+                return_types = literals.map { it.return_variable.type }
+                [parameter_types, keyword_types, return_types.reduce { |left, right| least_upper_bound(left, right) }]
               end
-
-              keyword_names = keyword_lists.map { it.keys.sort }.uniq
-              if keyword_names.size > 1
-                names = keyword_names.map { "(#{it.join(", ")})" }
-                raise Compiler::Error, "no least upper bound of Procs with keywords #{names.join(" and ")}"
-              end
-
-              parameter_types = lists.transpose.map do |types|
-                types.reduce { |left, right| least_upper_bound(left, right) }
-              end
-              keyword_types = keyword_names.first.map do |name|
-                [name, keyword_lists.map { it[name] }.reduce { |left, right| least_upper_bound(left, right) }]
-              end
-              return_types = members.map { it.return_variable.type }
-              [parameter_types, keyword_types, return_types.reduce { |left, right| least_upper_bound(left, right) }]
             end
 
             def proc_signature(type_name, visiting = [])
@@ -382,10 +379,17 @@ module BareRuby
               base = non_nil_type(type_name)
               raise Compiler::Error, "a Proc type includes itself: #{base}" if visiting.include?(base)
 
-              parameter_types, keyword_types, return_type = proc_parts(base)
-              [:Proc, parameter_types.map { proc_signature(it, [*visiting, base]) },
-               keyword_types.map { |name, type| [name, proc_signature(type, [*visiting, base])] },
-               proc_signature(return_type, [*visiting, base])]
+              signatures = proc_parts(base).map do |parameter_types, keyword_types, return_type|
+                [parameter_types.map { proc_signature(it, [*visiting, base]) },
+                 keyword_types.map { |name, type| [name, proc_signature(type, [*visiting, base])] },
+                 proc_signature(return_type, [*visiting, base])]
+              end
+              [:Proc, *signatures]
+            end
+
+            def proc_return_signature(type_name)
+              return_types = proc_parts(type_name).map(&:last)
+              proc_signature(return_types.reduce { |left, right| least_upper_bound(left, right) })
             end
 
             def callees(members) = members.sort_by { [it.span.path, it.span.start_offset] }
@@ -2252,7 +2256,7 @@ module BareRuby
 
             def passed_members(method_definition, return_signature)
               procs = @passed_procs[method_definition]
-              procs = procs.select { proc_signature(proc_parts(it).last) == return_signature }
+              procs = procs.select { proc_return_signature(it) == return_signature }
               procs.flat_map { proc_members(it) }.uniq
             end
 
@@ -2470,8 +2474,7 @@ module BareRuby
               strict = proc_members(base).any? { lambda_literal?(it) || !it.keyword_parameters.after.terminal? }
               return [proc_origins(block_type)] if strict || keeps_block?(self_type, method_definition)
 
-              parameter_types, _keyword_types, return_type = proc_parts(base)
-              [parameter_types.size, proc_signature(return_type)]
+              [proc_parts(base).map { |types, _keyword_types, _return_type| types.size }, proc_return_signature(base)]
             end
 
             # The name alone does not decide, because & and super can pass the block on to a method that stores it.
