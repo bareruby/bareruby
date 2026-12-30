@@ -42,6 +42,7 @@ module BareRuby
               @escaped_stores = {}.compare_by_identity
               @used = {}.compare_by_identity
               @destinations = {}.compare_by_identity
+              @store_destinations = {}
               @closure_results_included = false
               @additions = 0
             end
@@ -58,6 +59,7 @@ module BareRuby
               flows = dup
               flows.include_closure_results
               @destinations.clear
+              @store_destinations.clear
               flows
             end
 
@@ -192,6 +194,7 @@ module BareRuby
               @reaching, @stored, @earlier_stores = tables.map { |table| table.transform_values(&:dup) }
               @earlier_containers = {}.compare_by_identity
               @destinations = {}.compare_by_identity
+              @store_destinations = {}
               @closure_results_included = true
               repeat_flows
               find_used_results
@@ -204,7 +207,7 @@ module BareRuby
             def repeat_flows
               loop do
                 additions = @additions
-                @earlier_containers.clear
+                [@earlier_containers, @store_destinations].each(&:clear)
                 @sites.sources.each { find_flow(it) }
                 @sites.calls.each { add_key(@permanent, it) if gives_permanent?(it) }
                 find_earlier_stores
@@ -237,6 +240,7 @@ module BareRuby
               return if table.key?(key)
 
               table[key] = true
+              @store_destinations.clear
               @additions += 1
             end
 
@@ -409,15 +413,34 @@ module BareRuby
               clauses.filter_map(&:variable).each { add_key(@permanent, it) }
             end
 
-            # Records what keeps a value stored in the containers, and gives what the containers can come from.
+            # Records what keeps a value stored in the containers, and gives what the containers can come from. Many
+            # nodes store values in the same containers, so the result stays in a table until one of the tables that it
+            # comes from changes.
             def store(containers, stored)
-              with_earlier_containers(containers).flat_map do |node, objects|
-                sources = container_sources(node, objects)
-                literals = sources.select(&:block_literal?)
-                keepers, values = kept_values(sources.product([objects]) + stores_outside(literals))
+              keepers, values = @store_destinations[containers] ||= store_destinations(containers)
+              ValueStores.add_objects(stored, keepers)
+              values
+            end
+
+            def store_destinations(containers)
+              stored = {}.compare_by_identity
+              followed = []
+              values = with_earlier_containers(containers).flat_map do |node, objects|
+                keepers, carriers = container_destinations(node, objects, followed)
                 ValueStores.add_objects(stored, keepers)
-                values + literals.flat_map { @escapes.fetch(it, {}).keys }
+                carriers
               end
+              [stored.to_a, values.uniq]
+            end
+
+            # Several containers can come from one block or lambda. It gives the same destinations to each of them, so
+            # only the first one takes them.
+            def container_destinations(node, objects, followed)
+              sources = container_sources(node, objects)
+              literals = sources.select(&:block_literal?) - followed
+              followed.concat(literals)
+              keepers, values = kept_values(sources.product([objects]) + stores_outside(literals))
+              [keepers, values + literals.flat_map { @escapes.fetch(it, {}).keys }]
             end
 
             def stores_outside(literals) = literals.flat_map { @escaped_stores.fetch(it, {}).to_a }
@@ -425,13 +448,14 @@ module BareRuby
             # The containers and what kept them before their sources gave them.
             def with_earlier_containers(containers)
               found = {}.compare_by_identity
-              until containers.empty?
-                (node, objects), *containers = containers
+              remaining = containers.dup
+              until remaining.empty?
+                node, objects = remaining.shift
                 added = objects - found.fetch(node, [])
                 next if found.key?(node) && added.empty?
 
                 ValueStores.add_objects(found, [[node, added]])
-                containers += (@earlier_containers[node] ||= {})[added] ||= earlier_containers(node, added)
+                remaining.concat((@earlier_containers[node] ||= {})[added] ||= earlier_containers(node, added))
               end
               found.to_a
             end
@@ -723,7 +747,10 @@ module BareRuby
             def add_kept_objects(stores, added)
               size = ValueStores.objects_size(stores)
               ValueStores.add_objects(stores, added)
-              @additions += 1 if ValueStores.objects_size(stores) > size
+              return unless ValueStores.objects_size(stores) > size
+
+              @store_destinations.clear
+              @additions += 1
             end
           end
         end

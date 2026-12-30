@@ -8580,6 +8580,30 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_ids(program_scope, :body)).to include(*regions) }
         it { expect(environments.fetch(0).fetch(:variables)).to include(*regions) }
       end
+
+      context "with a captured variable that can refer to the object of a global variable" do
+        let(:source) { <<~RUBY }
+          #{body_prelude}class Node
+            attr_writer :link
+          end
+          def attach(first, second)
+            $node = second
+            store = proc { first.link = Node.new(nil) }
+            first = store.call
+            nil
+          end
+          a = Node.new(nil)
+          b = Node.new(nil)
+          attach(a, b)
+          attach(b, a)
+          $node.link
+        RUBY
+
+        let(:body) { children(block, :body).fetch(0) }
+
+        it { expect(region_declarations(body, :body)).to match([region_of(site, :Node)]) }
+        it { expect(moves_of(block)).to eq([[site_regions.fetch(0), [tree.fetch(:id)]]]) }
+      end
     end
 
     context "with an exception in a loop" do
