@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../pass"
+require_relative "node_roles"
 
 module BareRuby
   module Compiler
@@ -121,7 +122,7 @@ module BareRuby
             def evaluate(node)
               case node
               when AST::MethodDefinitionNode then nil
-              when AST::BlockNode, AST::LambdaNode then capture(node)
+              when AST::BlockNode, AST::LambdaNode then capture(node) unless NodeRoles.in_unused_clause?(node)
               else paths(node)
               end
               @arriving += jumps_to(node, :leave)
@@ -294,11 +295,14 @@ module BareRuby
               start_again(node, jumps_to(node, :retry))
             end
 
+            # Nothing arrives at a clause that no exception reaches, so what it reads and assigns changes no path.
             def rescued_paths(node)
               raised = interrupted_steps { chain(node.statements) }
               @runs[node] = [@started.fetch(node)...@following.size]
               chain(node.else_clause) if node.else_clause
-              branches(node.rescue_clauses.to_a, from: raised) { rescue_run(node, it) }
+              taking, unused = node.rescue_clauses.partition(&:exception_class)
+              branches(taking, from: raised) { rescue_run(node, it) }
+              branches(unused, from: []) { rescue_run(node, it) }
             end
 
             def rescue_run(node, clause)

@@ -157,6 +157,8 @@ module BareRuby
             end
 
             def followed?(node, clause)
+              return false if NodeRoles.in_unused_clause?(node)
+
               case node
               when AST::RaiseExceptionNode, AST::RescueNode then false
               when AST::LocalVariableReadNode

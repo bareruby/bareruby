@@ -93,7 +93,8 @@ module BareRuby
                   @sources << node.variable
                   (@clauses[node.variable] ||= []) << node
                 end
-              when AST::RetryNode then @retried[node.target] = true
+              when AST::RetryNode
+                @retried[node.target] = true unless NodeRoles.in_unused_clause?(node)
               when AST::MethodDefinitionNode
                 @sources.concat(NodeRoles.parameter_variables(node), NodeRoles.block_variables(node))
               when AST::ScopeNode
