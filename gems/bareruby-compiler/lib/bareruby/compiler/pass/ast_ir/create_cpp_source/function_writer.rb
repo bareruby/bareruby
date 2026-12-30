@@ -2299,9 +2299,10 @@ module BareRuby
             # a method that takes the arguments fails, so it has no path and the other way is written alone.
             def value_path(node) = call_path(node, node.callee)
 
+            # Neither way of the call runs after a receiver that does not complete, so their methods may have no names.
             def nilable_receiver?(node)
               receiver = node.receiver.before
-              !receiver.terminal? && nilable?(expression_type(receiver))
+              !receiver.terminal? && completes?(node.receiver) && nilable?(expression_type(receiver))
             end
 
             def branching_call?(node)
