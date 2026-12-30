@@ -112,7 +112,7 @@ module BareRuby
             end
 
             def outlives?(method, reached, stored)
-              !method.nil? && (returned?(method, reached) || @flows.kept_outside(method, reached, stored).any?)
+              !method.nil? && (returned?(method, reached) || @flows.kept_outside(method, reached.keys, stored).any?)
             end
 
             def reading_chain(call, positions, reached)
@@ -379,7 +379,7 @@ module BareRuby
             end
 
             def keep(keepers, method, reached, stored, raised)
-              [@flows.kept_outside(method, reached, stored), raised].each { add_kept_objects(keepers, it) }
+              [@flows.kept_outside(method, reached.keys, stored), raised].each { add_kept_objects(keepers, it) }
               add_kept_objects(keepers, { method => [] }) if returned?(method, reached)
             end
 

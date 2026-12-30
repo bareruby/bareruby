@@ -43,6 +43,7 @@ module BareRuby
               @used = {}.compare_by_identity
               @destinations = {}.compare_by_identity
               @store_destinations = {}
+              @keeper_flows = {}
               @closure_results_included = false
               @additions = 0
             end
@@ -136,11 +137,11 @@ module BareRuby
 
             # What keeps a value of the definition after a run of it. Whatever can call a block or a lambda refers to
             # it, but has no name for the variables outside it, so those become one key.
-            def kept_outside(definition, reached, stored)
+            def kept_outside(definition, nodes, stored)
               return stored unless definition&.block_literal?
 
               stores, kept = stored.partition { |keeper, _| outside?(keeper, definition) }
-              escapes = reached.keys.reject { it.inside?(definition) }
+              escapes = nodes.reject { it.inside?(definition) }
               add_escapes(definition, escapes, stores)
               kept << [CLOSURE, []] unless escapes.empty? && stores.empty?
               kept.to_h.compare_by_identity
@@ -220,9 +221,10 @@ module BareRuby
             def find_flow(source)
               _, reached, containers, raised = flow([source], [])
               replace_objects(@raised, source, raised)
-              @source_flows[source] = [reached, containers]
-              replace_objects(@stored, source, kept_outside(NodeRoles.definition(source), reached, containers))
-              carriers = reached.keys + earlier_flow(source).keys
+              nodes = reached.keys
+              @source_flows[source] = [nodes, containers]
+              replace_objects(@stored, source, kept_outside(NodeRoles.definition(source), nodes, containers))
+              carriers = nodes + earlier_flow(source)
               carriers.each { add_reaching(it, source) }
             end
 
@@ -240,7 +242,7 @@ module BareRuby
               return if table.key?(key)
 
               table[key] = true
-              @store_destinations.clear
+              [@store_destinations, @keeper_flows].each(&:clear)
               @additions += 1
             end
 
@@ -254,9 +256,9 @@ module BareRuby
             # Where the object of the source goes from what kept it before the source gave it.
             def earlier_flow(source)
               earlier = @earlier_stores.fetch(source, {}).keys
-              _, reached, stored = flow([], earlier.map { |created, keeper| keeping_container(keeper, created) })
-              kept_outside(NodeRoles.definition(source), reached, stored)
-              reached
+              nodes, stored = flow_from(earlier.map { |created, keeper| keeping_container(keeper, created) })
+              kept_outside(NodeRoles.definition(source), nodes, stored)
+              nodes
             end
 
             # A method can store an object before it gives the object to its caller as a value or as an exception. The
@@ -269,6 +271,7 @@ module BareRuby
                   add_rescued_stores(call, method)
                 end
               end
+              @keeper_flows.clear
             end
 
             def add_thrown_stores(source, exceptions)
@@ -333,9 +336,20 @@ module BareRuby
               source.is_a?(AST::VariableDefinitionNode) && !@sites.clauses.key?(source)
             end
 
+            # Many stores have the same containers, so each flow stays in a table until find_earlier_stores ends or one
+            # of the tables that the flow comes from changes. kept_outside still runs every time, because it also
+            # records what escapes from the definition.
             def keepers_of(definition, created, containers)
-              _, reached, stored = flow([], containers.map { keeping_container(it, created) })
-              kept_outside(definition, reached, stored).keys
+              containers = containers.map { keeping_container(it, created) }
+              nodes, stored = @keeper_flows[containers] ||= flow_from(containers)
+              kept_outside(definition, nodes, stored).keys
+            end
+
+            # The nodes and the containers that a value stored in the containers goes to. The nodes are an array because
+            # a table of many flows takes much more memory with a Hash in each of them.
+            def flow_from(containers)
+              _, reached, stored = flow([], containers)
+              [reached.keys, stored]
             end
 
             # A container is a node or a variable that a store goes to, with the objects that take the stored value. A
@@ -749,7 +763,7 @@ module BareRuby
               ValueStores.add_objects(stores, added)
               return unless ValueStores.objects_size(stores) > size
 
-              @store_destinations.clear
+              [@store_destinations, @keeper_flows].each(&:clear)
               @additions += 1
             end
           end
