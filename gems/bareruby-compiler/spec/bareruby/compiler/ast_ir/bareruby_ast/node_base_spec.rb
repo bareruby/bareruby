@@ -886,6 +886,13 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
         it { expect(copied_referencing.destinations).to match([equal(copied_referenced)]) }
       end
 
+      context "with the stale variables of a MovedRegionNode" do
+        let(:moved_region) { ast::MovedRegionNode.new(span:, region: nil, destinations: []) }
+        let(:referencing) { moved_region.tap { it.stale_variables.push(referenced) } }
+
+        it { expect(copied_referencing.stale_variables).to match([equal(copied_referenced)]) }
+      end
+
       context "with the region that a YieldNode receives" do
         let(:referencing) { ast::YieldNode.new(span:, block_parameter: nil).tap { it.received_region = referenced } }
 

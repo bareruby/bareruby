@@ -24,6 +24,7 @@ module BareRuby
               @packed = {}.compare_by_identity
               @strings = {}.compare_by_identity
               @packing = []
+              @unread = []
             end
 
             def place
@@ -135,6 +136,7 @@ module BareRuby
                 @packing << loop_node
                 regions.each { |region, flows| move_in_loop(loop_node, region, merged_flow(flows)) }
               end
+              find_stale_variables
             end
 
             # A loop packs its objects in a region outside it, and a loop around it can pack that region again.
@@ -156,8 +158,19 @@ module BareRuby
             # that the next run or the nodes after the loop read lead to more of them.
             def move_in_loop(loop_node, region, flow)
               _, reached, stored = flow
-              kept = frame_variables(loop_node, reached).select { read_after_run?(loop_node, it) }
-              NodeRoles.add_moved_region(loop_node, region, permanent_destinations(stored) | kept)
+              kept, unread = frame_variables(loop_node, reached).partition { read_after_run?(loop_node, it) }
+              moved = NodeRoles.add_moved_region(loop_node, region, permanent_destinations(stored) | kept)
+              @unread << [loop_node, moved, unread] if region.inside?(loop_node)
+            end
+
+            # A variable that nothing reads after a run can still refer to an object that the run made in its body. A
+            # loop around this one starts its moves from the variable too when another way out of that loop reads it.
+            def find_stale_variables
+              @unread.each do |loop_node, moved, variables|
+                loops = @keepers.enclosing_loops(loop_node)
+                started = loops.flat_map { it.moved_regions.flat_map(&:destinations) }
+                moved.stale_variables.concat(variables.select { |variable| started.any? { it.equal?(variable) } })
+              end
             end
 
             def frame_variables(node, reached)

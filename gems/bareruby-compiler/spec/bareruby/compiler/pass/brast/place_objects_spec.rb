@@ -43,6 +43,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
     children(node, :moved_regions).map { it.fetch(:fields).values_at(:region, :destinations) }
   end
 
+  def stale_variables_of(node)
+    children(node, :moved_regions).map { it.fetch(:fields).values_at(:region, :stale_variables) }
+  end
+
   def region_ids(node, name) = region_declarations(node, name).map { it.fetch(:id) }
 
   def passed_regions(call) = children(call, :region_arguments).map { it.fetch(:fields).fetch(:region) }
@@ -2751,9 +2755,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         let(:site_region) { region_of(definition_sites.fetch(0), :Node) }
         let(:expected_regions) { [site_region, received_region_of(recursive_calls.fetch(0))] }
         let(:declared_regions) { region_declarations(definition_scope, :body) }
+        let(:expected_moves) { declared_regions.map { include(region: it.fetch(:id), destinations: []) } }
 
         it { expect(declared_regions).to match(expected_regions) }
-        it { expect(moved_regions).to match(declared_regions.map { { region: it.fetch(:id), destinations: [] } }) }
+        it { expect(moved_regions).to match(expected_moves) }
         it { expect(children(definition, :region_parameters)).to be_empty }
         it { expect(region_declarations(program_scope, :body)).to match([received_region_of(program_calls.fetch(0))]) }
       end
@@ -3156,7 +3161,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(destinations).to match([[], []]) }
         it { expect(children(node_new, :region_parameters)).to match([include(fields: { name: nil, type: :Node })]) }
         it { expect(region_declarations(new_scope, :body)).to match([received_region_of(new_instance)]) }
-        it { expect(new_moved_regions).to match([{ region: received_region, destinations: [] }]) }
+        it { expect(new_moved_regions).to match([include(region: received_region, destinations: [])]) }
         it { expect(region_declarations(program_scope, :body)).to match(program_regions) }
       end
     end
@@ -3193,7 +3198,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         RUBY
 
         it { expect(region_declarations(receive_scope, :body)).to match([received_region_of(build_call)]) }
-        it { expect(moved_regions).to match([{ region: received_region, destinations: [] }]) }
+        it { expect(moved_regions).to match([include(region: received_region, destinations: [])]) }
         it { expect(region_declarations(program_scope, :body)).to match([received_region_of(receive_call)]) }
       end
 
@@ -3209,7 +3214,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           nil
         RUBY
 
-        it { expect(moved_regions).to match([{ region: received_region, destinations: [] }]) }
+        it { expect(moved_regions).to match([include(region: received_region, destinations: [])]) }
       end
 
       context "with a method that reads them only in the body of an if" do
@@ -9362,7 +9367,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         let(:definitions) { method_definitions.select { names.include?(it.fetch(:fields).fetch(:name)) } }
         let(:moved_regions) { definitions.map { children(it, :moved_regions) } }
         let(:region_parameters) { definitions.map { children(it, :region_parameters).fetch(0).fetch(:id) } }
-        let(:expected_regions) { region_parameters.map { [include(fields: { region: it, destinations: [] })] } }
+        let(:expected_regions) { region_parameters.map { [include(fields: include(region: it, destinations: []))] } }
 
         it { expect(moved_regions).to match(expected_regions) }
       end
@@ -9378,7 +9383,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         let(:rename) { method_definitions.find { it.fetch(:fields).fetch(:name) == :rename } }
         let(:region) { children(rename, :region_parameters).fetch(0).fetch(:id) }
 
-        it { expect(children(rename, :moved_regions)).to match([include(fields: { region:, destinations: [] })]) }
+        it { expect(children(rename, :moved_regions)).to match([include(fields: include(region:, destinations: []))]) }
       end
 
       context "with a string that initialize stores" do
@@ -9395,8 +9400,9 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         let(:tag_call) { program_calls.find { it.fetch(:fields).fetch(:name) == :new } }
         let(:new_method) { method_definitions.find { it.fetch(:id) == tag_call.fetch(:fields).fetch(:callee) } }
         let(:region) { children(new_method, :region_parameters).fetch(1).fetch(:id) }
+        let(:moved_regions) { children(new_method, :moved_regions) }
 
-        it { expect(children(new_method, :moved_regions)).to match([include(fields: { region:, destinations: [] })]) }
+        it { expect(moved_regions).to match([include(fields: include(region:, destinations: []))]) }
       end
 
       context "with a method that returns an object of a fixed size" do
@@ -9822,6 +9828,59 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
           it { expect(region_ids(loop_node, :statements)).to eq([string_region]) }
           it { expect(moves_of(loop_node).map(&:first)).to eq([received_region, string_region]) }
+        end
+
+        context "with loops that assign strings to one variable" do
+          let(:loops_prelude) { <<~RUBY }
+            #{loop_prelude}class Integer
+              def to_s = "1"
+            end
+            s = "a"
+            $text = s
+          RUBY
+          let(:received_region) { loop_node.fetch(:fields).fetch(:received_region) }
+          let(:created_region) { region_ids(loop_node, :statements).fetch(0) }
+
+          context "with a condition of the outer loop that writes the variable before the next read" do
+            let(:source) { <<~RUBY }
+              #{loops_prelude}until (s = "b \#{"b".size}"; flag)
+                while flag
+                  s = "c \#{"c".size}"
+                end
+              end
+              s.size
+            RUBY
+
+            let(:stale_variables) { [[received_region, []], [created_region, [variable_id(program_scope, :s)]]] }
+
+            it { expect(stale_variables_of(loop_node)).to eq(stale_variables) }
+          end
+
+          context "with a read after the inner loop" do
+            let(:source) { <<~RUBY }
+              #{loops_prelude}until (s = "b \#{"b".size}"; flag)
+                while flag
+                  s = "c \#{"c".size}"
+                end
+                s.size
+              end
+              s.size
+            RUBY
+
+            it { expect(stale_variables_of(loop_node)).to eq([[received_region, []], [created_region, []]]) }
+          end
+
+          context "without a read after the outer loop" do
+            let(:source) { <<~RUBY }
+              #{loops_prelude}until (s = "b \#{"b".size}"; flag)
+                while flag
+                  s = "c \#{"c".size}"
+                end
+              end
+            RUBY
+
+            it { expect(stale_variables_of(loop_node)).to eq([[received_region, []], [created_region, []]]) }
+          end
         end
 
         context "with a string that retry makes again" do
