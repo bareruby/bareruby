@@ -157,6 +157,69 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { is_expected.to eq("5\n7\n4\n7\n") }
     end
 
+    context "with a lambda literal" do
+      let(:program_text) { <<~RUBY }
+        def run(k)
+          f = ->(a = (break 5 if k < 2; 3), b: (break 6 if k < 3; 4)) { a + b }
+          show(f.call)
+          show(f.call(7, b: 1))
+        end
+        run(1)
+        run(2)
+        run(3)
+      RUBY
+
+      it { is_expected.to eq("5\n8\n6\n8\n7\n8\n") }
+    end
+
+    context "with a lambda literal in a loop" do
+      let(:program_text) { <<~RUBY }
+        number = 0
+        while number < 3
+          number = number + 1
+          show(->(a = (break 5 if number < 2; 3)) { a + number }.call)
+        end
+        show(number)
+      RUBY
+
+      it { is_expected.to eq("5\n5\n6\n3\n") }
+    end
+
+    context "with a lambda literal that a method returns" do
+      let(:program_text) { <<~RUBY }
+        def make(k) = ->(a = (break 5 if k < 2; 3)) { a + 1 }
+        show(make(1).call)
+        show(make(2).call)
+      RUBY
+
+      it { is_expected.to eq("5\n4\n") }
+    end
+
+    context "with a lambda literal that returns nil" do
+      let(:program_text) { <<~RUBY }
+        def run(k)
+          f = ->(a = (break 5 if k < 2; 3)) { nil }
+          show(f.call || 0)
+        end
+        run(1)
+        run(2)
+      RUBY
+
+      it { is_expected.to eq("5\n0\n") }
+    end
+
+    context "with a return in the default value of a lambda literal at the top level" do
+      let(:program_text) { <<~RUBY }
+        number = 1
+        f = ->(a = (return 5 if number < 2; 3)) { a + 1 }
+        show(f.call)
+        number = 2
+        show(f.call)
+      RUBY
+
+      it { is_expected.to eq("5\n4\n") }
+    end
+
     context "with a block in a loop" do
       let(:program_text) { <<~RUBY }
         number = 0

@@ -422,9 +422,9 @@ module BareRuby
                   parameter_nodes[:positional_parameters].each { lambda_node.positional_parameters.insert_before(it) }
                   parameter_nodes[:keyword_parameters].each { lambda_node.keyword_parameters.insert_before(it) }
                   parameter_nodes[:block_parameter].each { lambda_node.block_parameter.insert_before(it) }
+                  @jump_targets << lambda_node
                   default_values(parameters, parameter_nodes, scope)
                   @scopes << scope
-                  @jump_targets << lambda_node
                   statements(body).each { scope.body.insert_before(it) }
                   @jump_targets.pop
                   @scopes.pop
