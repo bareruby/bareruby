@@ -3,6 +3,7 @@
 require_relative "../../../pass"
 require_relative "../../argument_mismatch"
 require_relative "../captured_variables"
+require_relative "call_cycles"
 require_relative "call_expander"
 
 module BareRuby
@@ -24,15 +25,22 @@ module BareRuby
             def initialize(root)
               @root = root
               @expanding = []
+              @kept_literals = {}.compare_by_identity
             end
 
             def inline
+              keep_calls_of_cycles
               inline_children(@root)
               keep_captured_variables
               nil
             end
 
             private
+
+            def keep_calls_of_cycles
+              calls = @root.each_descendant.select { candidate?(it) }.partition { yields_expandable?(it) }
+              CallCycles.new(*calls).kept_calls.each { @kept_literals[literal(it)] = true }
+            end
 
             # Only the variables that the remaining blocks and lambdas capture need an environment.
             def keep_captured_variables
@@ -58,6 +66,14 @@ module BareRuby
             end
 
             def expandable?(node)
+              return false unless candidate?(node) && !@kept_literals.key?(literal(node)) && !recursive?(node)
+
+              yields_expandable?(node)
+            end
+
+            # The conditions that the expansions of other calls do not change. The calls to keep are chosen before the
+            # first expansion, while a yield can still leave a block later.
+            def candidate?(node)
               return false unless node in AST::CallNode[
                 callee: AST::MethodDefinitionNode[kind: :def],
                 nil_callee: nil,
@@ -65,9 +81,7 @@ module BareRuby
                 safe_navigation: false
               ]
 
-              block = literal(node)
-              block && !recursive?(node) && accepted?(node) &&
-                callee_expandable?(node) && block_expandable?(block, node)
+              literal(node) && accepted?(node) && callee_expandable?(node)
             end
 
             # A lambda that a program writes after & stays a value. The lambda that DesugarBareRubyAST makes for a
@@ -94,12 +108,13 @@ module BareRuby
             # An expanded call does not evaluate the default value of a parameter that it passes an argument for.
             def evaluated_terminals(call) = [*omitted_parameters(call).map(&:value), call.callee.body_scope.body]
 
-            def block_expandable?(block, call) = yields(call).all? { binds?(block, it) }
-
-            def yields(call)
-              found = evaluated_terminals(call).flat_map { body_nodes(it, false) }
-              found.map(&:first).grep(AST::YieldNode)
+            # A yield in a block runs the block of the method when that inner block runs.
+            def yields_expandable?(call)
+              found = evaluated_nodes(call).select { |node, _| node.is_a?(AST::YieldNode) }
+              found.all? { |yield_node, in_block| !in_block && binds?(literal(call), yield_node) }
             end
+
+            def evaluated_nodes(call) = evaluated_terminals(call).flat_map { body_nodes(it, false) }
 
             def binds?(block, yield_node)
               arguments = yield_node.arguments.to_a
@@ -123,9 +138,7 @@ module BareRuby
               parameter = definition.block_parameter.after
               return false if definition.forwarding || !(parameter.terminal? || parameter.variable.name.nil?)
 
-              evaluated_terminals(call).flat_map { body_nodes(it, false) }.none? do |node, in_block|
-                stops?(node, definition, in_block)
-              end
+              evaluated_nodes(call).none? { |node, _| stops?(node, definition) }
             end
 
             def body_nodes(terminal, in_block)
@@ -140,10 +153,9 @@ module BareRuby
               found
             end
 
-            def stops?(node, definition, in_block)
+            def stops?(node, definition)
               case node
               when AST::ReturnNode then node.target.equal?(definition)
-              when AST::YieldNode then in_block
               when AST::LocalVariableReadNode
                 definition.block_parameter.any? { it.variable.equal?(node.variable) }
               else reads_self?(node)
@@ -168,11 +180,22 @@ module BareRuby
               call.inside?(call.callee) || @expanding.any? { it.equal?(call.callee) }
             end
 
-            def expand(call)
-              callee = call.callee
+            # The second literal of a pair can be the first one of a later pair.
+            def keep_copied_calls(copies)
+              copies.each { |original, copy| @kept_literals[copy] = true if @kept_literals.key?(original) }
+            end
+
+            def replace_block_argument(call)
               block = literal(call)
               call.block.after.replace(block.detach) unless block.equal?(call.block.after)
-              statements = CallExpander.new(call).expand
+            end
+
+            def expand(call)
+              callee = call.callee
+              replace_block_argument(call)
+              expander = CallExpander.new(call)
+              statements = expander.expand
+              keep_copied_calls(expander.copies)
               call.replace(statements)
               @expanding.push(callee)
               inline_children(statements)
