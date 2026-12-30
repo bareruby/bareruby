@@ -57,12 +57,10 @@ module BareRuby
               @labels = {}.compare_by_identity
               @retries = {}.compare_by_identity
               @terminates = false
-              namespace = namespace_lines
-              main_object = "::BareRuby::aot::Object main_object{};" unless @layout.stored_main_object?
-              lines = [*main_object, *main_region_lines, *program_block_lines]
-              main = ["int main() {", *CppLines.nested(lines), "}"]
+              code = [*namespace_lines, "", *main_lines]
+              @names_proc = code.any? { it.include?("::BareRuby::Proc") }
               head = [*include_lines, "", *@layout.symbol_table_lines, *@layout.string_lines]
-              "#{[*head, *namespace, "", *main].join("\n")}\n"
+              "#{[*head, *code].join("\n")}\n"
             end
 
             def arrays? = @layout.arrays?
@@ -71,8 +69,9 @@ module BareRuby
 
             def strings? = @layout.strings?
 
-            # A call reads its Proc even when the program never makes one.
-            def procs? = @literals.any? || reached_block_calls.any?
+            # A call reads its Proc even when the program never makes one. The code that never runs makes no Proc, but
+            # the declarations of its variables name the type.
+            def procs? = @literals.any? || reached_block_calls.any? || @names_proc
 
             def jumps? = @leaving_code.any?
 
@@ -172,6 +171,12 @@ module BareRuby
               headers = { "array.hpp" => arrays?, "string.hpp" => strings?, "symbol_table.hpp" => symbols?,
                           "proc.hpp" => procs?, "moving.hpp" => @object_moves.any?, "jump.hpp" => jumps? }
               headers.select { |_name, used| used }.keys
+            end
+
+            def main_lines
+              main_object = "::BareRuby::aot::Object main_object{};" unless @layout.stored_main_object?
+              lines = [*main_object, *main_region_lines, *program_block_lines]
+              ["int main() {", *CppLines.nested(lines), "}"]
             end
 
             # The objects in these regions last until the program ends.
