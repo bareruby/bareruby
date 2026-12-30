@@ -520,6 +520,12 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
       it { is_expected.to eq(expected_dump) }
     end
 
+    context "with break in the default value of a block parameter in a loop" do
+      let(:fixture) { "break_in_default_value_of_block_parameter_in_loop" }
+
+      it { is_expected.to eq(expected_dump) }
+    end
+
     context "with return in a lambda" do
       let(:fixture) { "return_in_lambda" }
 
