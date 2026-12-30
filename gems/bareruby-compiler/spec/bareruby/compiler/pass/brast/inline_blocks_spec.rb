@@ -396,6 +396,164 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(default_call[:fields].fetch(:callee)).to eql(method_definition.fetch(:id)) }
     end
 
+    context "with a cycle of calls between methods" do
+      let(:definitions) { nodes_of_kind(program, :method_definition).select { methods.include?(it[:fields][:name]) } }
+      let(:remaining_calls) { [*definitions, statements.last].map { nodes_of_kind(it, :call).size } }
+      let(:copied_bodies) { [*definitions, statements.last].map { nodes_of_kind(it, :while).size } }
+
+      context "with a method that calls itself with blocks of several types" do
+        let(:methods) { %i[visit] }
+        let(:source) { <<~RUBY }
+          #{prelude}def visit(flag)
+            while flag
+              visit(flag) { 1 }
+              visit(flag) { nil }
+            end
+            yield
+            nil
+          end
+          visit(true) { nil }
+        RUBY
+
+        it { expect(remaining_calls).to eq([2, 2, 2]) }
+        it { expect(copied_bodies).to eq([1, 1, 1]) }
+      end
+
+      context "with a method that calls another method twice, which calls it back" do
+        let(:methods) { %i[first second] }
+        let(:source) { <<~RUBY }
+          #{prelude}def first(flag)
+            while flag
+              second(flag) { 1 }
+              second(flag) { 2 }
+            end
+            yield
+            nil
+          end
+          def second(flag)
+            while flag
+              first(flag) { 3 }
+            end
+            yield
+            nil
+          end
+          first(true) { 4 }
+        RUBY
+
+        it { expect(remaining_calls).to eq([2, 1, 2]) }
+        it { expect(copied_bodies).to eq([3, 1, 3]) }
+      end
+
+      context "with a method that yields in a block of a call in the cycle" do
+        let(:methods) { %i[first second] }
+        let(:source) { <<~RUBY }
+          #{prelude}def first(flag)
+            while flag
+              second(flag) { 1 }
+            end
+            yield
+            nil
+          end
+          def second(flag)
+            while flag
+              first(flag) { yield }
+              first(flag) { 2 }
+            end
+            nil
+          end
+          first(true) { 3 }
+        RUBY
+
+        it { expect(remaining_calls).to eq([1, 2, 1]) }
+        it { expect(copied_bodies).to eq([1, 3, 1]) }
+      end
+
+      context "with methods that each have one call of the cycle" do
+        let(:methods) { %i[first second] }
+        let(:source) { <<~RUBY }
+          #{prelude}def first(flag)
+            while flag
+              second(flag) { 1 }
+            end
+            yield
+            nil
+          end
+          def second(flag)
+            while flag
+              first(flag) { 2 }
+            end
+            yield
+            nil
+          end
+          first(true) { 3 }
+        RUBY
+
+        it { expect(remaining_calls).to eq([1, 1, 1]) }
+        it { expect(copied_bodies).to eq([2, 3, 2]) }
+      end
+
+      context "with three methods that each have one call of the cycle in a block" do
+        let(:methods) { %i[first second third] }
+        let(:source) { <<~RUBY }
+          #{prelude}def twice
+            yield
+            yield
+          end
+          def first(flag)
+            while flag
+              twice { third(flag) { 1 } }
+            end
+            yield
+            nil
+          end
+          def second(flag)
+            while flag
+              twice { first(flag) { 2 } }
+            end
+            yield
+            nil
+          end
+          def third(flag)
+            while flag
+              twice { second(flag) { 3 } }
+            end
+            yield
+            nil
+          end
+          third(true) { 4 }
+        RUBY
+
+        it { expect(copied_bodies).to eq([3, 7, 1, 1]) }
+      end
+
+      context "with two methods that each have one call of the cycle in a block" do
+        let(:methods) { %i[first second] }
+        let(:source) { <<~RUBY }
+          #{prelude}def twice
+            yield
+            yield
+          end
+          def first(flag)
+            while flag
+              twice { second(flag) { 1 } }
+            end
+            yield
+            nil
+          end
+          def second(flag)
+            while flag
+              twice { first(flag) { 2 } }
+            end
+            yield
+            nil
+          end
+          first(true) { 3 }
+        RUBY
+
+        it { expect(copied_bodies).to eq([3, 7, 3]) }
+      end
+    end
+
     context "with a call that passes a block with &" do
       let(:source) { <<~RUBY }
         #{prelude}def m = yield

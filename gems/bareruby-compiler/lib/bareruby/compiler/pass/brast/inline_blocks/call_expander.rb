@@ -11,6 +11,9 @@ module BareRuby
           # CallExpander stays one class because every step of one expansion reads and writes the same call
           # and the same copy of its callee.
           class CallExpander # rubocop:disable Metrics/ClassLength
+            # The pairs of a block or a lambda and its copy, in the order of the copying.
+            attr_reader :copies
+
             def initialize(call)
               @call = call
               @definition = call.callee.duplicate
