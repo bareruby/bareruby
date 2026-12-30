@@ -13,9 +13,9 @@ module BareRuby
           class EnsureCopier
             JUMPS = [AST::BreakNode, AST::NextNode, AST::ReturnNode].freeze
 
-            def initialize(call, statements, removed, literal_pairs)
+            def initialize(call, removed, literal_pairs)
               @block = call.block.after
-              @trees = [call.each_ancestor.to_a.last, statements]
+              @root = call.each_ancestor.to_a.last
               @removed = removed
               @literal_pairs = literal_pairs
             end
@@ -84,10 +84,10 @@ module BareRuby
             end
 
             def ensures
-              @ensures ||= @trees.flat_map { nodes(it) }.grep(AST::EnsureNode).reject { it.inside?(@block) }
+              @ensures ||= nodes(@root).grep(AST::EnsureNode).reject { it.inside?(@block) }
             end
 
-            def in_tree?(node) = @trees.any? { node.inside?(it) }
+            def in_tree?(node) = node.inside?(@root)
 
             def node_table(pairs) = pairs.to_h.compare_by_identity
 

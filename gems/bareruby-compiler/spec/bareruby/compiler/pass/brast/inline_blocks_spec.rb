@@ -1379,6 +1379,26 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with methods that call each other with blocks and one that yields in a block" do
+      let(:source) { <<~RUBY }
+        #{prelude}def climb
+          descend { yield }
+        end
+        def descend
+          climb { 3 }
+          yield
+          2
+        end
+        descend { 1 }
+      RUBY
+
+      let(:climb_yields) { nodes_of_kind(statements.fetch(2), :yield) }
+      let(:callees) { climb_yields.map { it[:fields].fetch(:callees) } }
+      let(:block_ids) { nodes_of_kind(program, :block).map { it.fetch(:id) } }
+
+      it { expect(callees).to have_attributes(size: 1).and(all(have_attributes(size: 3).and(match_array(block_ids)))) }
+    end
+
     context "with an expanded call that raises through an ensure around it" do
       let(:source) { <<~RUBY }
         #{prelude}class Exception

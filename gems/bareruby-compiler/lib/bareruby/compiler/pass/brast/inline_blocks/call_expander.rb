@@ -280,11 +280,14 @@ module BareRuby
               pairs
             end
 
+            # The nodes in the statements have references to update too, so they stay in the tree until the end.
             def update_references(statements, replacements)
+              @call.insert_before(statements)
               removed = [@call.block.after, *all_nodes(@call.block.after)].select(&:block_literal?)
               update_ensures(statements, [[@call, statements], *replacements])
-              EnsureCopier.new(@call, statements, removed, @copies).copy
+              EnsureCopier.new(@call, removed, @copies).copy
               update_callees(removed)
+              statements.detach
             end
 
             def update_callees(removed)
@@ -292,8 +295,7 @@ module BareRuby
             end
 
             def update_ensures(statements, replacements)
-              ensures = [root, statements].flat_map { all_nodes(it) }.grep(AST::EnsureNode)
-              ensures.each { update_ensure(it, replacements, statements) }
+              all_nodes(root).grep(AST::EnsureNode).each { update_ensure(it, replacements, statements) }
               nil
             end
 
