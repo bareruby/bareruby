@@ -3464,6 +3464,7 @@ module BareRuby
 
             def convert(code, from_type, to_type)
               return code if from_type == to_type || valueless?(to_type) || nil_inside?(from_type)
+              return fixed_value(code, from_type, to_type) if from_type == :never
               return nilable_value(code, from_type, to_type) if nilable?(to_type)
 
               nilable?(from_type) ? non_nil_value(code, from_type) : code
