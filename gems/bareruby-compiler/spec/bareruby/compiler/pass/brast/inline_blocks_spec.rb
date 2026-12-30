@@ -1663,6 +1663,46 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with expanded blocks that pass a block that breaks through an ensure whose clause has inner ensures" do
+      let(:source) { <<~RUBY }
+        #{prelude}def closing
+          @h = 1
+          begin
+            yield 1
+          ensure
+            begin
+              begin
+                yield 2
+              ensure
+                yield 3
+              end
+            ensure
+              5
+            end
+          end
+        end
+        def two
+          yield
+          yield
+        end
+        two { closing { break 4 } }
+      RUBY
+
+      let(:closing_begin) { children(children(statements.fetch(2), :body).fetch(0), :body).fetch(1) }
+      let(:closing_ensures) { children(closing_begin, :ensure_clause) }
+      let(:outer_begins) { closing_ensures.map { children(it, :statements).fetch(0) } }
+      let(:clause_yields) { outer_begins.map { nodes_of_kind(it, :yield).drop(1) } }
+      let(:yield_ids) { clause_yields.map { |nodes| nodes.map { it.fetch(:id) } } }
+      let(:block_ids) { nodes_of_kind(statements.last, :block).map { it.fetch(:id) } }
+      let(:outer_ensures) { outer_begins.map { children(it, :ensure_clause) } }
+      let(:ways) { outer_ensures.map { |nodes| nodes.map { it[:fields].values_at(:source, :target) } } }
+
+      let(:first_ways) { yield_ids.fetch(0).product(block_ids) }
+      let(:second_ways) { yield_ids.fetch(1).product(block_ids) }
+
+      it { expect(ways).to match([match_array(first_ways), match_array(second_ways)]) }
+    end
+
     context "with expanded blocks that pass a block that breaks through an ensure whose clause has a closure" do
       let(:source) { <<~RUBY }
         #{prelude}def held
