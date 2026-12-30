@@ -8,9 +8,9 @@ class Exception
 end
 class StandardError < Exception
 end
-class NoMethodError < StandardError
+class ArgumentError < StandardError
   attr_reader :code
-  def initialize
+  def initialize(message = nil)
     @code = 5
     $failed = self
   end
@@ -21,6 +21,9 @@ class KeepError < StandardError
     @code = 3 unless $kept
     $kept = self
   end
+end
+class NilClass
+  def next(step) = step
 end
 class Integer
   Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
@@ -35,7 +38,7 @@ rescue KeepError
 end
 def count(flag)
   show(maybe(flag).next)
-rescue NoMethodError
+rescue ArgumentError
   0
 end
 i = 0

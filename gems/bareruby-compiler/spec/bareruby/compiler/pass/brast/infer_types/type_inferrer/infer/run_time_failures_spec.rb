@@ -348,9 +348,49 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
       it { expect(children(tree, :failures)).to be_empty }
     end
 
-    context "with failures whose exception class raises in initialize or takes a required argument" do
+    context "with failures whose exception class raises in initialize or takes two required arguments" do
       let(:source) { <<~RUBY }
         #{prelude}class Exception
+          def initialize = nil
+        end
+        class Foo < Exception
+        end
+        class ArgumentError < Exception
+          def initialize(message = nil) = Primitive.raise_exception(Foo)
+        end
+        class RuntimeError < Exception
+          def initialize(message, code) = nil
+        end
+        class NilClass
+          def one(value) = value
+        end
+        class Integer
+          def one = 1
+        end
+        c = true
+        y = c ? 1 : nil
+        begin
+          y.one
+        rescue Foo
+          2
+        end
+        Primitive.raise_exception
+      RUBY
+
+      let(:failures) { children(tree, :failures) }
+      let(:raises) { failures.map { children(children(it, :body).fetch(0), :body).fetch(0) } }
+      let(:rescue_node) { nodes_of_kind(tree, :rescue).fetch(0) }
+
+      it { expect(rescue_node[:blocks][:statements][:reachable]).to be(true) }
+      it { expect(raises.map { it[:fields].fetch(:failure_class) }).to eq([nil, :ArgumentError]) }
+    end
+
+    context "with failures whose exception classes define an initialize that only a raise runs" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Class
+          def new(...) = Primitive.new_instance(...)
+        end
+        class Exception
           def initialize = nil
         end
         class Foo < Exception
@@ -359,7 +399,10 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
           def initialize = Primitive.raise_exception(Foo)
         end
         class NoMethodError < Exception
-          def initialize(name) = nil
+          def initialize(code)
+            @code = code
+          end
+          def code = @code
         end
         class Integer
           def one = 1
@@ -372,15 +415,25 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
         rescue Foo
           2
         end
-        y.one
+        begin
+          y.one
+        rescue NoMethodError => e
+          e.code
+        end
+        NoMethodError.new(3).code
       RUBY
 
       let(:failures) { children(tree, :failures) }
       let(:raises) { failures.map { children(children(it, :body).fetch(0), :body).fetch(0) } }
-      let(:rescue_node) { nodes_of_kind(tree, :rescue).fetch(0) }
+      let(:failure_callees) { raises.map { it[:fields].fetch(:callee) } }
+      let(:base_class) { nodes_of_kind(tree, :class).fetch(3) }
+      let(:base_initializes) { nodes_of_kind(base_class, :method_definition).map { it.fetch(:id) } }
+      let(:reads) { nodes_of_kind(tree, :instance_variable_read) }
 
-      it { expect(rescue_node[:blocks][:statements][:reachable]).to be(true) }
-      it { expect(raises.map { it[:fields].fetch(:failure_class) }).to eq([nil, :ArgumentError]) }
+      it { expect(nodes_of_kind(tree, :rescue).map { it[:blocks][:statements][:reachable] }).to eq([false, true]) }
+      it { expect(raises.map { it[:fields].fetch(:failure_class) }).to all(be_nil) }
+      it { expect(failure_callees).to eq(base_initializes) }
+      it { expect(reads.map { it[:fields].fetch(:type) }).to eq(%i[Int32?]) }
     end
 
     context "with failures whose exception classes undefine initialize" do
@@ -430,7 +483,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(failures.map { it[:fields].fetch(:name) }).to eq(%i[NameError RuntimeError TypeError]) }
       it { expect(raises.map { it[:fields].fetch(:exception_class) }).to eq(%i[NameError NoMethodError NoMethodError]) }
-      it { expect(failure_callees.map { methods.dig(it, :fields, :name) }).to eq([nil, :initialize, :initialize]) }
+      it { expect(failure_callees.map { methods.dig(it, :fields, :name) }).to all(eq(:initialize)) }
       it { expect(reached_clauses.map { it[:fields].fetch(:exception_class) }).to eq(%i[NoMethodError NameError]) }
     end
 

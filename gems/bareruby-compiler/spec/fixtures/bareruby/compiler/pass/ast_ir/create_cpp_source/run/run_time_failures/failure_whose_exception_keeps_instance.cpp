@@ -5,20 +5,20 @@
 
 namespace BareRuby::aot {
 struct Pin_1;
-struct NoMethodError_2;
+struct ArgumentError_2;
 struct Object {};
 struct Pin_1 {};
-struct NoMethodError_2 {};
+struct ArgumentError_2 {};
 ::BareRuby::aot::Pin_1* last_10{};
-[[noreturn]] void fail_NoMethodError_3(::BareRuby::aot::Pin_1*);
+[[noreturn]] void fail_ArgumentError_3(::BareRuby::aot::Pin_1*);
 void initialize_4(::BareRuby::aot::Pin_1*);
 ::BareRuby::aot::Pin_1* new_5(::BareRuby::aot::Pin_1*);
 int32_t number_6(::BareRuby::aot::Pin_1*);
-::BareRuby::aot::Pin_1* initialize_7(::BareRuby::aot::NoMethodError_2*, ::BareRuby::aot::Pin_1*);
+::BareRuby::aot::Pin_1* initialize_7(::BareRuby::aot::ArgumentError_2*, ::BareRuby::aot::Pin_1*);
 int32_t size_8(int32_t);
 int32_t failed_9(::BareRuby::aot::Object*, ::BareRuby::aot::Pin_1*, bool);
-[[noreturn]] void fail_NoMethodError_3(::BareRuby::aot::Pin_1* region_11) {
-  ::BareRuby::aot::NoMethodError_2* region_12 = ::BareRuby::allocate_exception<::BareRuby::aot::NoMethodError_2>();
+[[noreturn]] void fail_ArgumentError_3(::BareRuby::aot::Pin_1* region_11) {
+  ::BareRuby::aot::ArgumentError_2* region_12 = ::BareRuby::allocate_exception<::BareRuby::aot::ArgumentError_2>();
   if (::BareRuby::handled != nullptr) std::terminate();
   ::BareRuby::aot::initialize_7(region_12, region_11);
   throw region_12;
@@ -33,7 +33,7 @@ void initialize_4(::BareRuby::aot::Pin_1* self_13) {
 int32_t number_6(::BareRuby::aot::Pin_1* self_15) {
   return 8;
 }
-::BareRuby::aot::Pin_1* initialize_7(::BareRuby::aot::NoMethodError_2* self_16, ::BareRuby::aot::Pin_1* region_17) {
+::BareRuby::aot::Pin_1* initialize_7(::BareRuby::aot::ArgumentError_2* self_16, ::BareRuby::aot::Pin_1* region_17) {
   return (last_10 = ::BareRuby::aot::new_5(region_17));
 }
 int32_t size_8(int32_t self_18) {
@@ -45,8 +45,8 @@ int32_t failed_9(::BareRuby::aot::Object* self_19, ::BareRuby::aot::Pin_1* regio
   {
     const std::size_t top_26 = ::BareRuby::exception_top;
     try {
-      return (arg_22 = (a_21 ? ::BareRuby::Nilable<int32_t>{true, 3} : ::BareRuby::Nilable<int32_t>{}), (arg_22.present ? static_cast<void>(0) : ::BareRuby::aot::fail_NoMethodError_3(region_20)), ::BareRuby::aot::size_8(arg_22.value));
-    } catch (::BareRuby::aot::NoMethodError_2* exception_23) {
+      return (arg_22 = (a_21 ? ::BareRuby::Nilable<int32_t>{true, 3} : ::BareRuby::Nilable<int32_t>{}), (arg_22.present ? static_cast<void>(0) : ::BareRuby::aot::fail_ArgumentError_3(region_20)), ::BareRuby::aot::size_8(arg_22.value));
+    } catch (::BareRuby::aot::ArgumentError_2* exception_23) {
       ::BareRuby::Handling handling_24{exception_23};
       value_25 = 5;
       ::BareRuby::exception_top = top_26;
