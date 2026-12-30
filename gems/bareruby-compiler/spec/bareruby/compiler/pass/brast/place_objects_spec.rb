@@ -11529,6 +11529,202 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
+    context "with a block that gives an object" do
+      let(:text_prelude) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :lambda, returns: Proc, parameters: {}
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class String
+          def size = 1
+        end
+        class Integer
+          def to_s = "1"
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        def pass(n, &block) = block.call(n)
+        def keep(n, &block)
+          pass(n, &block)
+          nil
+        end
+      RUBY
+      let(:block) { nodes_of_kind(tree, :block).fetch(0) }
+      let(:block_scope) { children(block, :body).fetch(0) }
+      let(:return_variable) { nodes_of_kind(block, :variable_definition).find { it.fetch(:id) == return_id } }
+      let(:return_id) { block.fetch(:fields).fetch(:return_variable) }
+      let(:last_kind) { children(block_scope, :body).last.fetch(:kind) }
+
+      context "with a call on the way that moves the string of a return" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}def read(n)
+            keep(n) do |x|
+              return "return \#{x}" if take(x)
+              next "next \#{x}" if take(x)
+              "text \#{x}"
+            end
+            "end"
+          end
+          read(1).size
+        RUBY
+
+        let(:next_node) { nodes_of_kind(block, :next).fetch(0) }
+
+        it { expect(return_variable.fetch(:fields)).to include(type: :String?) }
+        it { expect(last_kind).to eq(:nil) }
+        it { expect(children(next_node, :value).last.fetch(:kind)).to eq(:nil) }
+      end
+
+      context "with an object that keeps a string" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}def read(n)
+            keep(n) do |x|
+              return "return \#{x}" if take(x)
+              Rect.new("text \#{x}", 1)
+            end
+            "end"
+          end
+          read(1).size
+        RUBY
+
+        it { expect(last_kind).to eq(:nil) }
+      end
+
+      context "with a string that may be nil" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}def read(n)
+            keep(n) do |x|
+              return "return \#{x}" if take(x)
+              take(n) ? "text \#{x}" : nil
+            end
+            "end"
+          end
+          read(1).size
+        RUBY
+
+        it { expect(last_kind).to eq(:nil) }
+      end
+
+      context "with an array of strings" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}def read(n)
+            keep(n) do |x|
+              return "return \#{x}" if take(x)
+              ["text \#{x}"]
+            end
+            "end"
+          end
+          read(1).size
+        RUBY
+
+        it { expect(last_kind).to eq(:nil) }
+      end
+
+      context "with a range of strings" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}def read(n)
+            keep(n) do |x|
+              return "return \#{x}" if take(x)
+              ("a \#{x}".."b \#{x}")
+            end
+            "end"
+          end
+          read(1).size
+        RUBY
+
+        it { expect(last_kind).to eq(:nil) }
+      end
+
+      context "with a proc that keeps a string" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}def read(n)
+            keep(n) do |x|
+              return "return \#{x}" if take(x)
+              text = "text \#{x}"
+              proc { text }
+            end
+            "end"
+          end
+          read(1).size
+        RUBY
+
+        it { expect(last_kind).to eq(:nil) }
+      end
+
+      context "with an initialize that moves its own string" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}class Reader
+            def initialize(n)
+              @name = "name \#{n}"
+              yield n
+            end
+            def name = @name
+          end
+          def read(n)
+            reader = Reader.new(n) { |x| "text \#{x}" }
+            reader.name
+          end
+          read(1).size
+        RUBY
+
+        it { expect(last_kind).to eq(:nil) }
+      end
+
+      context "with a block around it that gives the string on" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}def read(n)
+            keep(n) do |x|
+              return "return \#{x}" if take(x)
+              pass(x) { |y| "text \#{y}" }
+            end
+            "end"
+          end
+          read(1).size
+        RUBY
+
+        let(:block) { nodes_of_kind(tree, :block).fetch(1) }
+
+        it { expect(last_kind).to eq(:nil) }
+      end
+
+      context "with a return at the end of the block" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}def read(n)
+            keep(n) do |x|
+              next "next \#{x}" if take(x)
+              return "return \#{x}"
+            end
+            "end"
+          end
+          read(1).size
+        RUBY
+
+        let(:next_node) { nodes_of_kind(block, :next).fetch(0) }
+
+        it { expect(children(next_node, :value).last.fetch(:kind)).to eq(:nil) }
+      end
+
+      context "with a lambda that ends with a break" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}def read(n)
+            text = "read \#{n}"
+            look = lambda do |x|
+              break "break \#{x}" if take(x)
+              "text \#{x}"
+            end
+            look.call(n)
+            text
+          end
+          read(1).size
+        RUBY
+
+        let(:break_node) { nodes_of_kind(block, :break).fetch(0) }
+
+        it { expect(children(break_node, :value).last.fetch(:kind)).to eq(:nil) }
+      end
+    end
+
     context "with a call that CreateCppSource reports as an error" do
       let(:source) { <<~RUBY }
         #{prelude}class Exception
