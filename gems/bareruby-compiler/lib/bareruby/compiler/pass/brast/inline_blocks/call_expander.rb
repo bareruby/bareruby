@@ -283,20 +283,34 @@ module BareRuby
               pairs
             end
 
+            # The nodes in the statements have references to update too, so they stay in the tree until the end.
             def update_references(statements, replacements)
+              @call.insert_before(statements)
               removed = [@call.block.after, *all_nodes(@call.block.after)].select(&:block_literal?)
               update_ensures(statements, [[@call, statements], *replacements])
-              EnsureCopier.new(@call, statements, removed, @copies).copy
+              EnsureCopier.new(@call, removed, @copies).copy
               update_callees(removed)
+              statements.detach
             end
 
+            # A yield in a copied literal can run any copy of that literal, but duplicate made its callees name only the
+            # copy around it, so the callees get their originals back first.
             def update_callees(removed)
-              callers.each { |node| node.callees = node.callees.flat_map { callees_for(it, removed) } }
+              originals = original_literals
+              callers.each do |node|
+                node.callees = node.callees.flat_map { callees_for(originals.fetch(it, it), removed) }
+              end
+            end
+
+            # An ensure clause can copy a literal that is already a copy.
+            def original_literals
+              @copies.each_with_object({}.compare_by_identity) do |(original, copy), originals|
+                originals[copy] = originals.fetch(original, original)
+              end
             end
 
             def update_ensures(statements, replacements)
-              ensures = [root, statements].flat_map { all_nodes(it) }.grep(AST::EnsureNode)
-              ensures.each { update_ensure(it, replacements, statements) }
+              all_nodes(root).grep(AST::EnsureNode).each { update_ensure(it, replacements, statements) }
               nil
             end
 
