@@ -1677,7 +1677,7 @@ module BareRuby
               if block.is_a?(AST::BlockNode)
                 deferred = (callee && keeps_block?(value_type, rows.first)) ||
                            (call.nil_callee && keeps_block?(:nil, nil_rows.first))
-                retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
+                retarget_returns(block, block) if callee in { kind: :builtin_def, name: :lambda }
                 infer_block(block, deferred)
               end
               read_unassigned_of([callee, call.nil_callee]) if on_self?(call)
@@ -1761,7 +1761,7 @@ module BareRuby
               @mismatched_callees << [super_node, :callee] if mismatched
               if block.is_a?(AST::BlockNode)
                 deferred = callee && keeps_block?(self_type, rows.first)
-                retarget_returns(block, block.body.after) if callee in { kind: :builtin_def, name: :lambda }
+                retarget_returns(block, block) if callee in { kind: :builtin_def, name: :lambda }
                 infer_block(block, deferred)
               end
               # The initialize of the superclass went on from the assignments made here and read what it reads there.
