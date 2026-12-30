@@ -2,7 +2,7 @@
 
 require_relative "../../../pass"
 require_relative "ensure_copier"
-require_relative "running_code"
+require_relative "possible_ways"
 
 module BareRuby
   module Compiler
@@ -317,12 +317,6 @@ module BareRuby
               end
             end
 
-            # The callees name only some copies of a literal until update_callees, so this has all copies of each one.
-            def same_literals
-              copies = original_literals.group_by(&:last).map { |original, pairs| [original, *pairs.map(&:first)] }
-              copies.each_with_object({}.compare_by_identity) { |same, table| same.each { table[it] = same } }
-            end
-
             def update_ensures(statements, replacements)
               ensures = all_nodes(root).grep(AST::EnsureNode)
               ensures.each { update_ensure(it, replacements, statements) }
@@ -341,20 +335,10 @@ module BareRuby
               %i[break return].include?(ensure_node.kind) && bodies.any? { it.inside?(ensure_node.source) }
             end
 
-            # The callee has a way for every block that its calls pass, but only this block runs here. A jump leaves the
-            # source only if the call or the method that it ends has begun the source.
+            # The callee has a way for every block that its calls pass, but only this block runs here.
             def delete_foreign(ways)
-              copies = same_literals
-              codes = Hash.new { |hash, code| hash[code] = RunningCode.new(code, copies) }.compare_by_identity
-              ways.reject { passed?(it, codes) }.each(&:delete)
-            end
-
-            def passed?(ensure_node, codes)
-              target = ensure_node.target
-              return false unless codes[ensure_node.source].jump_to?(target)
-
-              ended = target.is_a?(AST::BlockNode) ? target.parent : target
-              ended.nil? || codes[ended].include?(ensure_node.source)
+              possible_ways = PossibleWays.new(@copies)
+              ways.reject { possible_ways.include?(it.source, it.target) }.each(&:delete)
             end
 
             def callers
