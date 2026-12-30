@@ -5,6 +5,7 @@ require_relative "../../block_binding"
 require_relative "cpp_lines"
 require_relative "cpp_types"
 require_relative "function_writer"
+require_relative "jump_paths"
 require_relative "name_counter"
 require_relative "node_queries"
 require_relative "program_layout"
@@ -42,8 +43,8 @@ module BareRuby
             def initialize(root, native_headers, object_moves, raising_code)
               @root = root
               @leaving_code = LeavingCode.new(root)
-              @helpers = [native_headers, object_moves, raising_code, @leaving_code]
-              @native_headers, @object_moves, = @helpers
+              @helpers = [native_headers, object_moves, raising_code, @leaving_code, JumpPaths.new(@leaving_code)]
+              @native_headers, @object_moves, *, @jump_paths = @helpers
               @name_counter = NameCounter.new
               @names = {}.compare_by_identity
               collect_descendants
@@ -107,7 +108,7 @@ module BareRuby
             # a Proc of a literal that TraceReachableCode did not visit.
             def reached_literals(node) = node.callees.select { @literals.key?(it) }
 
-            # The place where the value of a jump to the target waits.
+            # The place where the value of a jump to the target waits. No value arrives at some targets.
             def jump_value(target)
               type = jump_type(target)
               [:assign, @jump_values.fetch(type), type] if type
@@ -265,6 +266,8 @@ module BareRuby
             end
 
             def jump_type(target)
+              return unless @jump_paths.takes_value?(target)
+
               type = @leaving_code.breaks?(target) ? expression_type(target.parent) : value_type(target)
               type unless valueless?(type)
             end

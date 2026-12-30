@@ -50,7 +50,7 @@ module BareRuby
               @program_writer = program_writer
               @layout = layout
               @name_counter = name_counter
-              @native_headers, @object_moves, @raising_code, @leaving_code = helpers
+              @native_headers, @object_moves, @raising_code, @leaving_code, @jump_paths = helpers
               @running_names = {}.compare_by_identity
               @clause_runs = {}.compare_by_identity
               @passing_jumps = {}.compare_by_identity
@@ -568,12 +568,14 @@ module BareRuby
             # The call may end with a jump, whose value waits outside of the functions. Without a jump on its way, the
             # variable still has the value of an earlier jump, whose object may be gone.
             def waiting_roots(node)
-              values = @leaving_code.targets(node).group_by { @program_writer.jump_value(it) }
+              values = @leaving_code.targets(node).group_by { passing_value(node, it) }
               visited = values.select { |value, _targets| value && @layout.visited?(value.last) }
               visited.map do |(_, name, type), targets|
                 "(#{jump_test(targets)} ? #{name} : ::BareRuby::aot::#{@program_writer.empty_value(type)})"
               end
             end
+
+            def passing_value(call, target) = (@program_writer.jump_value(target) if @jump_paths.passes?(call, target))
 
             def held_root(held) = (held[1] if held && @layout.visited?(held.last))
 
@@ -1196,7 +1198,7 @@ module BareRuby
             def departing_lines(node)
               return effect_lines(node.value) unless completes?(node.value)
 
-              destination = @program_writer.jump_value(@leaving_code.target(node))
+              destination = @program_writer.jump_value(@leaving_code.target(node)) if @jump_paths.arrives?(node)
               held = crossing(node) ? held_destination(destination, node.value) : destination
               lines = held ? body_lines(node.value, held) : effect_lines(node.value)
               [*lines, *ended_target_lines(node), *gone_lines(node, held)]
@@ -1217,8 +1219,14 @@ module BareRuby
             end
 
             def departure_lines(jump, running, held)
-              number = @leaving_code.number(@leaving_code.target(jump))
-              ["::BareRuby::jump = {#{number}, #{running}};", *passing_lines(held)]
+              target = @leaving_code.target(jump)
+              lines = held ? [] : emptying_value_lines(jump, @program_writer.jump_value(target))
+              [*lines, "::BareRuby::jump = {#{@leaving_code.number(target)}, #{running}};", *passing_lines(held)]
+            end
+
+            # A call on the way reads the value for every jump to the target. The object of an earlier one may be gone.
+            def emptying_value_lines(jump, value)
+              value && @layout.visited?(value.last) && @jump_paths.read?(jump) ? ["#{value[1]} = {};"] : []
             end
 
             # The function returns without a value of its own, and its caller goes on with the jump.
@@ -1254,14 +1262,13 @@ module BareRuby
 
               jump = passing_jump(node, target)
               _, clause = crossing(jump)
-              return arriving_lines(jump, @program_writer.jump_value(target), WAITING_RUN) unless clause
+              return arriving_lines(jump, passing_value(node, target), WAITING_RUN) unless clause
 
-              held_jump_lines(jump, clause)
+              held_jump_lines(jump, clause, passing_value(node, target))
             end
 
             # The statements of an ensure clause may jump too, so the value and the run of the jump wait in variables.
-            def held_jump_lines(jump, clause)
-              value = @program_writer.jump_value(jump.target)
+            def held_jump_lines(jump, clause, value)
               held = held_destination(value, clause.statements)
               lines = held ? value_lines(value[1], value.last, held) : []
               if compared?(jump)
@@ -1273,12 +1280,12 @@ module BareRuby
 
             def passing_jump(node, target)
               jumps = @passing_jumps[node] ||= {}.compare_by_identity
-              jumps[target] ||= shared_jump(node, target) || PassingJump.new(node, passing_kind(target), target)
+              jumps[target] ||= shared_jump(node, target) || PassingJump.new(node, @leaving_code.kind(target), target)
             end
 
             # A call in the value of a return leaves with the return when that needs no second copy of the clauses.
             def shared_jump(node, target)
-              kind = passing_kind(target)
+              kind = @leaving_code.kind(target)
               around = node.each_ancestor.find do |ancestor|
                 EnsurePaths::JUMPS[ancestor.class] == kind && @leaving_code.target(ancestor).equal?(target)
               end
@@ -1287,8 +1294,6 @@ module BareRuby
               jump, shared = [node, around].map { PassingJump.new(it, kind, target) }
               shared if @ensures.all? { it.same_way?(jump, shared) }
             end
-
-            def passing_kind(target) = @leaving_code.breaks?(target) ? :break : :return
 
             def pointer_temporary
               name = @name_counter.numbered("running")
@@ -1331,7 +1336,7 @@ module BareRuby
             end
 
             def resumed_lines(jump, held, running)
-              value = @program_writer.jump_value(@leaving_code.target(jump))
+              value = @program_writer.jump_value(@leaving_code.target(jump)) if held
               lines = value ? value_lines(held[1], held.last, value) : []
               [*lines, *departure_lines(jump, running, value)]
             end
@@ -1375,7 +1380,7 @@ module BareRuby
             # The ensure clauses that a jump runs are written after the C++ try, whose catch clauses would otherwise
             # take the exceptions of the ensure clauses. The jump goes to them with its value held.
             def ensured_jump_lines(jump, destination)
-              held = held_destination(destination, jump.value)
+              held = held_destination(destination, jump.value) if @jump_paths.arrives?(jump)
               lines = held ? body_lines(jump.value, held) : effect_lines(jump.value)
               completes?(jump.value) ? [*lines, *leave_lines(jump, held)] : lines
             end
