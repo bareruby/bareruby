@@ -202,13 +202,18 @@ module BareRuby
               @arriving += completed
             end
 
-            # Goes on to the next clause, and gives the steps that leave the case after the statements of this one.
+            # Goes on to the next clause, and gives the steps that leave the case after the statements of this one. The
+            # case evaluates no condition after the one that matches.
             def clause_end(clause)
-              chain(clause.conditions)
-              condition = @arriving
+              matched = clause.conditions.flat_map do |condition|
+                evaluate(condition)
+                @arriving
+              end
+              conditions = @arriving
+              @arriving = matched
               chain(clause.statements)
               completed = @arriving
-              @arriving = condition
+              @arriving = conditions
               completed
             end
 
