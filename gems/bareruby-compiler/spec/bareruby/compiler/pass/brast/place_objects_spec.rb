@@ -2619,6 +2619,29 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
+    context "with an object that the default value of a parameter of a block or a lambda creates" do
+      let(:closure_prelude) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+      RUBY
+      let(:literal) { nodes_of_kind(tree, :block).fetch(0) }
+      let(:default_site) { nodes_of_kind(literal, :call).find { it.fetch(:fields).fetch(:name) == :new } }
+
+      context "with an object read only in the default value" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}proc { |width = Rect.new(1, 2).w| width }.call
+        RUBY
+
+        let(:parameter) { children(literal, :positional_parameters).fetch(0) }
+
+        it { expect(region_declarations(parameter, :value)).to match([region_of(default_site)]) }
+      end
+    end
+
     context "with a recursive method that creates at most one object that outlives it" do
       let(:recursive_prelude) { <<~RUBY }
         #{prelude}class Object
