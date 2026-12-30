@@ -18,11 +18,11 @@ module BareRuby
               @root = call.each_ancestor.to_a.last
               @removed = removed
               @literal_pairs = literal_pairs
+              @waiting = placed_pairs.map { |pair| node_table([pair]) }
             end
 
             def copy
-              waiting = placed_pairs.map { |pair| [:target, node_table([pair])] }
-              waiting.concat(copy_ensures(*waiting.shift)) until waiting.empty?
+              copy_ways_to(@waiting.shift) until @waiting.empty?
               delete_unused
             end
 
@@ -30,18 +30,17 @@ module BareRuby
 
             def placed_pairs = @literal_pairs.select { |_, copy| in_tree?(copy) }
 
-            # The inner clauses come first so that the copies of the clauses around them have their copies too.
-            def copy_ensures(field, copies)
-              passed = ensures.select { passed?(it, field, copies) }
+            # A way enters the clauses around a clause after it, and those come later in the tree. The last clauses come
+            # first here so that the copy of a clause finds every way on from it.
+            def copy_ways_to(literals)
+              passed = ensures.select { goes_to?(it, literals) }
               @ensures = nil if passed.any?
-              passed.reverse.flat_map { copy_ensure(it, field, copies) }
+              passed.reverse_each { copy_ensure(it, :target, literals) }
             end
 
-            def passed?(ensure_node, field, copies)
-              return copies.key?(ensure_node.source) && !copies.key?(ensure_node) if field == :source
-
-              # A jump written in a literal goes to that literal and never to a copy of it.
-              copies.key?(ensure_node.target) && JUMPS.none? { ensure_node.source.is_a?(it) }
+            # A jump written in a literal goes to that literal and never to a copy of it.
+            def goes_to?(ensure_node, literals)
+              literals.key?(ensure_node.target) && JUMPS.none? { ensure_node.source.is_a?(it) }
             end
 
             def copy_ensure(ensure_node, field, copies)
@@ -52,7 +51,24 @@ module BareRuby
               copy_variables(ensure_node, pairs)
               literals = pairs.select { |node, _| node.block_literal? }
               @literal_pairs.concat(literals)
-              [[:target, node_table(literals)], [:source, node_table(pairs)]]
+              @waiting << node_table(literals)
+              copy_ways_from(ensure_node, node_table(pairs))
+            end
+
+            # The next clause to copy can be around this one, and its copy has to hold these ways too.
+            def copy_ways_from(ensure_node, copies)
+              passed = clauses_around(ensure_node).select { copies.key?(it.source) }
+              passed.reverse_each { copy_ensure(it, :source, copies) }
+            end
+
+            def clauses_around(ensure_node)
+              ensure_node.each_ancestor.flat_map do |node|
+                case node
+                when AST::BeginNode then node.ensure_clause.to_a
+                when AST::RescueNode then node.ensure_clauses.to_a
+                else []
+                end
+              end
             end
 
             def copy_variables(ensure_node, pairs)

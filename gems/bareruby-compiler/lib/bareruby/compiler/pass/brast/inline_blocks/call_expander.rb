@@ -307,8 +307,9 @@ module BareRuby
             # copy around it, so the callees get their originals back first.
             def update_callees(removed)
               originals = original_literals
+              copies = @copies.group_by(&:first)
               callers.each do |node|
-                node.callees = node.callees.flat_map { callees_for(originals.fetch(it, it), removed) }
+                node.callees = node.callees.flat_map { callees_for(originals.fetch(it, it), copies, removed) }
               end
             end
 
@@ -363,9 +364,8 @@ module BareRuby
               all_nodes(root).select { it.block_call? && it.callees }
             end
 
-            def callees_for(literal, removed)
-              copies = @copies.select { |original, _| original.equal?(literal) }.map(&:last)
-              callees = copies.flat_map { callees_for(it, removed) }
+            def callees_for(literal, copies, removed)
+              callees = copies.fetch(literal, []).flat_map { |_, copy| callees_for(copy, copies, removed) }
               removed.include?(literal) ? callees : [literal, *callees]
             end
 
