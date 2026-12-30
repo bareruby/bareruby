@@ -24,6 +24,9 @@ module BareRuby
             UNCONSTRUCTED_CLASSES = [:Object, *VALUE_CLASSES].freeze
             # Ruby creates these exceptions without initialize when an expression that is not a raise fails.
             UNINITIALIZED_EXCEPTIONS = %i[NameError NoMethodError].freeze
+            # The key of a mark in the table of types. Every path to a point with the mark has called code whose type is
+            # still undecided. Such code calls itself on its way to any value, so what follows the call may never run.
+            PENDING_CALL = :pending_call
             Completion = Data.define(:kind, :source, :target, :type, :table,
                                      :exception_class, :exception_origin, :handled, :reached, :earlier_run) do
               def initialize(reached: true, earlier_run: false, **) = super
@@ -84,6 +87,9 @@ module BareRuby
               @runs = {}.compare_by_identity
               @stopped_operands = false
               @settled = false
+              @pending_types = false
+              @stopping = []
+              @halting = {}.compare_by_identity
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop infers every program again until no type changes
@@ -100,6 +106,8 @@ module BareRuby
                 @transfers.fetch(:origins).clear
                 @failed_classes.clear
                 @failing_nodes.clear
+                @pending_types = false
+                @stopping.clear
                 @root.programs.each { infer_program(it) }
                 infer_failures
                 settle_stopped_calls
@@ -118,9 +126,12 @@ module BareRuby
 
             # An operand that never completes gives a parameter no value, which may leave the type of a call undecided.
             # A call in a cycle has no type either until a later round finds it, so the calls that never complete are
-            # told from the others after every other type is known.
+            # told from the others after every other type is known. The same holds for a method that calls itself on
+            # every path but those that raise.
             def settle_stopped_calls
-              return if @changed || @transfers_changed || @settled || !@stopped_operands
+              return if @changed || @transfers_changed
+              return @stopping.each { widen(it.return_variable, :never) } if @settled
+              return unless @stopped_operands || @pending_types
 
               @settled = true
               @changed = true
@@ -130,7 +141,38 @@ module BareRuby
             def settled_type(type, operand_types, fails: false)
               stopped = operand_types.include?(:never)
               @stopped_operands ||= stopped
-              type || (:never if @settled && (stopped || fails))
+              type ||= :never if @settled && (stopped || fails)
+              mark_pending(@current_types, type)
+              type
+            end
+
+            # A method or a block without a type never returns. It stops where a path that calls no code without a type
+            # leaves it, and a path without an end, like a retry, also stops it. Where every path calls such code first,
+            # nothing but the calls themselves ends it, and its type stays undecided.
+            def note_stop(definition, ends, exits)
+              return unless definition.return_variable.type.nil?
+
+              @pending_types = true
+              return if ends.any? { !it.key?(PENDING_CALL) }
+
+              stops = exits.any? { it.kind != :pending && !it.table.key?(PENDING_CALL) } || @halting.key?(definition)
+              @stopping << definition if stops
+              nil
+            end
+
+            # The path to this point goes on forever or ends the program, so no exit tells that it leaves the code.
+            def note_halt
+              return if !@settled || @current_types.key?(PENDING_CALL) || @halting.key?(@writers.last)
+
+              @halting[@writers.last] = true
+              @changed = true
+              nil
+            end
+
+            # An exit of code without a type may come after a call of the code itself.
+            def mark_pending(table, type)
+              table[PENDING_CALL] = :assigned if @settled && type.nil?
+              table
             end
 
             # Where blocks and methods call one another in a cycle, a transfer recorded with an earlier type goes around
@@ -574,6 +616,7 @@ module BareRuby
 
             def propagate_transfers(call, owner, part: owner)
               note_run(owner)
+              note_halt if @halting.key?(owner)
               @transfers.fetch(:summaries).fetch(part, []).each do |completion, origins|
                 remaining = outer_origins(call, owner, origins)
                 propagated = completion_at(call, completion, owner) if remaining
@@ -601,6 +644,7 @@ module BareRuby
               return if earlier_run && !runs_inside?(@writers.last, completion.target)
 
               table = earlier_run ? joined_table(call, completion, owner) : table_after(call, owner, completion.table)
+              table = mark_pending(table, owner.return_variable.type)
               completion.with(source: call, table:, handled: @handled.dup, earlier_run:)
             end
 
@@ -691,7 +735,7 @@ module BareRuby
 
             def raised_table(call, owner, part, row)
               types = @transfers.fetch(:outer_types).fetch(part, {}).fetch(row, {})
-              table_after(call, owner, types) unless types.empty?
+              mark_pending(table_after(call, owner, types), owner.return_variable.type)
             end
 
             def raise_row(exception)
@@ -736,8 +780,12 @@ module BareRuby
                 count = collector.size
                 type = block_given? && statement.after.terminal? ? yield(statement) : infer_node(statement)
                 if collector.size > count && collector.drop(count).any? { it.kind == :pending }
-                  type = nil
-                  break
+                  if !@settled || @current_types.key?(PENDING_CALL)
+                    type = nil
+                    break
+                  end
+                  # Some path to the next statement does not wait for the call.
+                  collector.reject! { it.kind == :pending }
                 end
                 break if type == :never
 
@@ -1016,6 +1064,8 @@ module BareRuby
             def forget_storage
               members = @member_names.fetch(@self_variable&.type, [])
               @current_types.keys.grep(Symbol).each do |name|
+                next if name == PENDING_CALL
+
                 if members.include?(name) && assigned?(name) then @current_types[name] = :assigned
                 else @current_types.delete(name)
                 end
@@ -1294,7 +1344,7 @@ module BareRuby
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method follows the condition, the body and the jumps of a loop in the order they are evaluated
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- the loop consumes transfers only after their cleanup has run
             def infer_loop(node)
-              @current_types = merge_tables([@current_types, @loop_tables[node]].compact)
+              enter_loop(node)
               (_, true_side, false_side, true_table, false_table), predicate_exits =
                 collect_completions { infer_condition(node.predicate) }
               until_node = node.is_a?(AST::UntilNode)
@@ -1388,6 +1438,15 @@ module BareRuby
               types = tables.filter_map { it[variable] }
               type = types.map { it[:type] }.reduce { |type_name, other| least_upper_bound(type_name, other) }
               { type:, always: types.size == tables.size && types.all? { it[:always] } }.freeze
+            end
+
+            # The mark of a pending call tells of the way into the loop, and every later run comes after it.
+            def enter_loop(node)
+              return unless @loop_tables.key?(node)
+
+              mark = @current_types.slice(PENDING_CALL)
+              @current_types = merge_tables([@current_types, @loop_tables[node]]).merge!(mark)
+              nil
             end
 
             def join_loop_table(node, tables)
@@ -1634,8 +1693,8 @@ module BareRuby
               end
               type = (argument_types.values.last unless value_type == :never) if call.attribute_write && !mismatched
               fails = failures.any? && failures.all? && !undetermined
-              type = settled_type(type, [receiver_type, *argument_types.values], fails:)
-              safe_navigation && value_type != receiver_type ? least_upper_bound(type, :nil) : type
+              type = least_upper_bound(type, :nil) if safe_navigation && value_type != receiver_type
+              settled_type(type, [receiver_type, *argument_types.values], fails:)
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method finds the method around a super, its owner and the next method after the owner and binds the arguments to it
@@ -1773,7 +1832,7 @@ module BareRuby
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one method infers the protected body, the else clause and the rescue clauses and merges the types and the tables of the ways that end
             # rubocop:disable-next Metrics/PerceivedComplexity -- retry returns to the body before ordinary exits run cleanup
             def infer_begin(node)
-              @current_types = merge_tables([@current_types, @loop_tables[node]]) if @loop_tables.key?(node)
+              enter_loop(node)
               body_type, raised = collect_completions { infer_statements(node.statements) }
               normal_type = raised.any? { it.kind == :pending } ? :never : body_type
               outgoing = []
@@ -1809,6 +1868,7 @@ module BareRuby
                                           table: @current_types.dup, exception_class: nil, exception_origin: nil,
                                           handled: @handled.dup)
               route_completion(completion)
+              note_halt
               :never
             end
 
@@ -2060,8 +2120,8 @@ module BareRuby
                   origin = :new if current.nil? && @handled.any?
                 end
                 if @handled.any?
-                  next if origin == :new
-                  next if origin == :unknown && @handled.none? do |handled_class, _|
+                  next note_halt if origin == :new
+                  next note_halt if origin == :unknown && @handled.none? do |handled_class, _|
                     [exception_class, :current].include?(handled_class)
                   end
                 end
@@ -2291,6 +2351,7 @@ module BareRuby
               widen(block.return_variable, body_type)
               end_tables = following.map { without_block_variables(it.table, block) }
               end_tables << without_block_variables(@current_types, block) unless body_type == :never
+              note_stop(block, end_tables, exceptions + outgoing + breaks) if @invocations.key?(block)
               join_loop_table(block, end_tables)
               break_tables = breaks.map { without_block_variables(it.table, block) }
               @current_types = merge_tables([entry, @loop_tables[block], *break_tables].compact)
@@ -2306,7 +2367,7 @@ module BareRuby
             # that run it take.
             def enter_block(block, entry, deferred)
               @writers << block
-              kept = deferred ? entry.select { |variable, _| variable.is_a?(Symbol) } : {}
+              kept = entry.select { |key, _| key == PENDING_CALL || (deferred && key.is_a?(Symbol)) }
               kept.each_key { @current_types.delete(it) }
               kept
             end
@@ -2696,6 +2757,7 @@ module BareRuby
               @writers.pop
               raised = exceptions.select { it.kind == :exception }
               widen_raised(method_definition, raised.map { raise_row(it) })
+              note_stop(method_definition, ends, exceptions)
               ending = returns.select { it.reached && !ends_only_earlier_run?(it, method_definition) }
               record_method_ends(method_definition, [end_table, *ending.map(&:table)].compact, raised)
               leaving = returns.select(&:earlier_run) + exceptions.reject { %i[exception pending].include?(it.kind) }
