@@ -688,7 +688,8 @@ module BareRuby
               environment.outer ? [*values, ["outer", @names.fetch(environment.outer)]] : values
             end
 
-            def unchanging?(variable) = variable.name == :self
+            # The self of an expanded method gets its value from a write that comes after its environment.
+            def unchanging?(variable) = variable.equal?(variable.enclosing_self_variable)
 
             def region_lines(terminal)
               regions = variables(terminal).reject { @object_moves.room?(it) || @declared.key?(it) || hoisted?(it) }
