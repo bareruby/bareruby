@@ -31,8 +31,16 @@ module BareRuby
               reached(call.callee).key?(other.callee) && reached(other.callee).key?(call.callee)
             end
 
-            # A cycle has no branch when each method has one call of the cycle.
-            def branches?(calls) = calls.size > calls.map { @writers[it] }.uniq.size
+            # A cycle has no branch when each method has one call of the cycle. A block can run at several places of its
+            # callee, so a call in a block has several copies. They stay few while the cycle has only two methods.
+            def branches?(calls)
+              size = calls.map { @writers[it] }.uniq.size
+              calls.size > size || (size > 2 && calls.any? { in_block?(it) })
+            end
+
+            def in_block?(call)
+              call.each_ancestor.take_while { !it.equal?(@writers[call]) }.any?(&:block_literal?)
+            end
 
             # The definitions that InferTypes copies from one method have the same span.
             def expand?(call)

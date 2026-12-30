@@ -491,6 +491,67 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
         it { expect(remaining_calls).to eq([1, 1, 1]) }
         it { expect(copied_bodies).to eq([2, 3, 2]) }
       end
+
+      context "with three methods that each have one call of the cycle in a block" do
+        let(:methods) { %i[first second third] }
+        let(:source) { <<~RUBY }
+          #{prelude}def twice
+            yield
+            yield
+          end
+          def first(flag)
+            while flag
+              twice { third(flag) { 1 } }
+            end
+            yield
+            nil
+          end
+          def second(flag)
+            while flag
+              twice { first(flag) { 2 } }
+            end
+            yield
+            nil
+          end
+          def third(flag)
+            while flag
+              twice { second(flag) { 3 } }
+            end
+            yield
+            nil
+          end
+          third(true) { 4 }
+        RUBY
+
+        it { expect(copied_bodies).to eq([3, 7, 1, 1]) }
+      end
+
+      context "with two methods that each have one call of the cycle in a block" do
+        let(:methods) { %i[first second] }
+        let(:source) { <<~RUBY }
+          #{prelude}def twice
+            yield
+            yield
+          end
+          def first(flag)
+            while flag
+              twice { second(flag) { 1 } }
+            end
+            yield
+            nil
+          end
+          def second(flag)
+            while flag
+              twice { first(flag) { 2 } }
+            end
+            yield
+            nil
+          end
+          first(true) { 3 }
+        RUBY
+
+        it { expect(copied_bodies).to eq([3, 7, 3]) }
+      end
     end
 
     context "with a call that passes a block with &" do
