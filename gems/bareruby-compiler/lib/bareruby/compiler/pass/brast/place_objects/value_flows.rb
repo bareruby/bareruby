@@ -247,7 +247,7 @@ module BareRuby
               return if table.key?(key)
 
               table[key] = true
-              [@store_destinations, @keeper_flows].each(&:clear)
+              @store_destinations.clear
               @additions += 1
             end
 
@@ -341,9 +341,10 @@ module BareRuby
               source.is_a?(AST::VariableDefinitionNode) && !@sites.clauses.key?(source)
             end
 
-            # Many stores have the same containers, so each flow stays in a table until find_earlier_stores ends or one
-            # of the tables that the flow comes from changes. kept_outside still runs every time, because it also
-            # records what escapes from the definition.
+            # Many stores have the same containers, so each flow stays in a table until find_earlier_stores ends. A
+            # flow can miss what this round adds after it. That round is never the last one, and the last round adds
+            # nothing, so all of its flows come from the final tables. kept_outside still runs every time, because it
+            # also records what escapes from the definition.
             def keepers_of(definition, created, containers)
               containers = containers.map { keeping_container(it, created) }
               nodes, stored = @keeper_flows[containers] ||= flow_from(containers)
@@ -759,7 +760,7 @@ module BareRuby
               ValueStores.add_objects(stores, added)
               return unless ValueStores.objects_size(stores) > size
 
-              [@store_destinations, @keeper_flows].each(&:clear)
+              @store_destinations.clear
               @additions += 1
             end
           end
