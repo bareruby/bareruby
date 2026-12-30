@@ -7,6 +7,7 @@ require_relative "holder_records"
 require_relative "holding_places"
 require_relative "loop_keepers"
 require_relative "object_references"
+require_relative "other_object_reads"
 require_relative "placement_sites"
 require_relative "region_holder_builder"
 require_relative "region_passer"
@@ -49,7 +50,7 @@ module BareRuby
             def checked_flows(sites)
               direct_flows = ValueFlows.new(sites, @running_raises, @references).find
               flows = direct_flows.find_with_closure_results
-              ExportCheck.new(sites, flows, direct_flows).check
+              ExportCheck.new(sites, flows, direct_flows, OtherObjectReads.new(sites, @keepers)).check
               flows
             end
           end

@@ -64,15 +64,16 @@ module BareRuby
               flows
             end
 
+            # A flow of an exception of a clause leaves out the reads that take another object.
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop follows the values until they reach no new node
-            def flow(values, containers, exceptions = [], clause = nil)
+            def flow(values, containers, exceptions = [], clause = nil, other_reads = {})
               positions = []
               reached = {}.compare_by_identity
               stored = {}.compare_by_identity
               values += store(containers, stored)
               until values.empty?
                 carrier = values.shift
-                next if reached.key?(carrier) || !carries?(carrier, clause)
+                next if reached.key?(carrier) || !carries?(carrier, clause, other_reads)
 
                 destinations = known_destinations(carrier)
                 next unless destinations
@@ -504,7 +505,9 @@ module BareRuby
               !node.is_a?(AST::VariableDefinitionNode) || node.type.nil? || ObjectReferences.reference?(node.type)
             end
 
-            def carries?(node, clause) = clause.nil? || followed?(node, clause)
+            def carries?(node, clause, other_reads)
+              clause.nil? || (!other_reads.key?(node) && followed?(node, clause))
+            end
 
             # The type of an EmbeddedStatementsNode is the type of its statements, and the value of to_s is a String.
             def gives_reference?(node)
