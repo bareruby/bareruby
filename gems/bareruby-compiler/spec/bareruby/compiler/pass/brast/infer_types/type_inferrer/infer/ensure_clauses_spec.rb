@@ -509,5 +509,26 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(return_clauses.map { it[:fields].fetch(:source) }).to match_array(calls.map { it.fetch(:id) }) }
     end
+
+    context "with a recursive call beside a call whose block returns from the run that makes it" do
+      let(:source) { <<~RUBY }
+        #{prelude}def yielding = yield
+        def outer(first)
+          begin
+            outer(false) if first
+            yielding { return 5 }
+          ensure
+            0
+          end
+        end
+        outer(true)
+      RUBY
+
+      let(:clauses) { children(nodes_of_kind(tree, :begin).fetch(0), :ensure_clause) }
+      let(:return_clauses) { clauses.select { it[:fields].fetch(:kind) == :return } }
+      let(:call) { nodes_of_kind(tree, :call).find { it[:fields].fetch(:name) == :yielding } }
+
+      it { expect(return_clauses.map { it[:fields].fetch(:source) }).to eq([call.fetch(:id)]) }
+    end
   end
 end
