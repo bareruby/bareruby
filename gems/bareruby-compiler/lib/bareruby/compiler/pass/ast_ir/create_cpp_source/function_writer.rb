@@ -489,9 +489,17 @@ module BareRuby
             def passed_strings = moved_regions(@method).reject { moves_whole?(@method, it) }
 
             def string_rooms(owner, chain)
-              makers = reached(@object_moves.string_makers(owner))
+              makers = @object_moves.string_makers(owner).select { written_maker?(it) }
               makers.select! { inside_chain?(it, chain) } if chain
               makers.filter_map { string_room(it) }
+            end
+
+            # TraceReachableCode visits the node that fails, but not its failures or the raise that defines a failure.
+            def written_maker?(node)
+              return false if node.is_a?(AST::FailureNode) && !@program_writer.failure?(node.callee)
+              return true if @program_writer.failure?(@method)
+
+              !(node.is_a?(AST::FailureNode) ? node.parent : node).completes.nil?
             end
 
             def inside_chain?(node, terminal)
