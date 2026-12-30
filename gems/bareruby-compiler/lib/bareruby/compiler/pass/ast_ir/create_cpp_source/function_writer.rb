@@ -3068,7 +3068,7 @@ module BareRuby
               case node
               in AST::NewInstanceNode[region:]
                 [new_instance_lines(node), (region_code(region) if value_used)]
-              in _ if block_query?(node) then [[], block_query_code(node)]
+              in _ if block_query?(node) then lowered_block_query(node)
               in _ if proc_creation?(node) then lowered_proc(node, value_used:)
               in AST::SuperNode then lowered_super(node, value_used:)
               in _ if node.block_call? then lowered_block_call(node)
@@ -3192,6 +3192,12 @@ module BareRuby
 
             def block_query?(node)
               node in { callee: { kind: :builtin_def, name: :block_given? } }
+            end
+
+            # The answer is about the block of the method around the call, so the value passed with & only runs.
+            def lowered_block_query(node)
+              lines, _codes, evaluations = lowered_operands(block_operands(node))
+              [lines, comma_code([*evaluations, block_query_code(node)])]
             end
 
             def block_query_code(node)
@@ -3405,7 +3411,8 @@ module BareRuby
 
             def constant?(node)
               case node
-              in _ if any_kind?(node, CONSTANT_NODES) || block_query?(node) || created_literal(node) then true
+              in _ if any_kind?(node, CONSTANT_NODES) || created_literal(node) then true
+              in _ if block_query?(node) then [*block_value(node)].all? { pure?(it) }
               in AST::LocalVariableReadNode then valueless?(node.type) || fixed_variable?(node.variable)
               in AST::ConstantReadNode then fixed_constant?(node)
               else false
