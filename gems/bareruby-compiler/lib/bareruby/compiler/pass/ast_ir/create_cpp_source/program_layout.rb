@@ -60,12 +60,18 @@ module BareRuby
               @nodes.any? { any_kind?(it, nodes) } || @native_headers.strings?
             end
 
+            # A data member that the functions written by hand read is a Proc, or an array that leads to one.
+            def exposed_procs?
+              variables = instance_variables.values_at(*@native_headers.exposed_types).compact.flatten
+              variables.any? { proc?(pointed_type(it.type)) }
+            end
+
             # The functions written by hand read and write the data members of these structs.
             def objects_header
               members = instance_variables
               types = definition_order(@native_headers.exposed_types, members)
               definitions = types.flat_map { struct_definition(it, members) }
-              includes = [*("array.hpp" if arrays?), *("string.hpp" if strings?),
+              includes = [*("array.hpp" if arrays?), *("string.hpp" if strings?), *("proc.hpp" if exposed_procs?),
                           *("moving.hpp" if types.any? { @object_moves.movable?(it) })]
               lines = ["namespace BareRuby::aot {", *pointed_declarations(types, members), *definitions, "}"]
               header_text([*includes.map { "#include \"#{it}\"" }, "", *lines])
