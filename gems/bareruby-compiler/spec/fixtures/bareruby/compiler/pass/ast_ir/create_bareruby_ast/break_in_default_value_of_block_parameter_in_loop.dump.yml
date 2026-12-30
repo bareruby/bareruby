@@ -1,0 +1,31 @@
+---
+node: {kind: root}
+programs:
+- node: {kind: program, line: 1, fields: {path: {string: main.rb}}}
+  scope:
+  - node: {kind: scope, line: 1}
+    variables:
+    - node: {kind: variable_definition, fields: {name: self}}
+    body:
+    - node: {kind: while, line: 1, fields: {begin_modifier: false}}
+      predicate:
+      - node: {kind: constant_read, line: 1, fields: {name: A, qualified: false}}
+      statements:
+      - node: {kind: call, line: 2, fields: {name: m, safe_navigation: false, forwarding: false, attribute_write: false}}
+        block:
+        - node: {kind: block, id: 1, line: 2, fields: {trailing_comma: false, return_variable: {ref: 3}}}
+          positional_parameters:
+          - node: {kind: parameter, line: 2, fields: {variable: {ref: 2}}}
+            value:
+            - node: {kind: if, line: 2}
+              predicate:
+              - node: {kind: constant_read, line: 2, fields: {name: B, qualified: false}}
+              statements:
+              - node: {kind: break, line: 2, fields: {target: {ref: 1}}}
+          body:
+          - node: {kind: scope, line: 2}
+            variables:
+            - node: {kind: variable_definition, id: 2, fields: {name: x}}
+            - node: {kind: variable_definition, id: 3}
+            body:
+            - node: {kind: local_variable_read, line: 2, fields: {variable: {ref: 2}}}
