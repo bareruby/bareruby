@@ -2628,8 +2628,44 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           def call(...) = Primitive.proc_call(...)
         end
       RUBY
-      let(:literal) { nodes_of_kind(tree, :block).fetch(0) }
+      let(:literal) { [*nodes_of_kind(tree, :block), *nodes_of_kind(tree, :lambda)].fetch(0) }
+      let(:literal_scope) { children(literal, :body).fetch(0) }
       let(:default_site) { nodes_of_kind(literal, :call).find { it.fetch(:fields).fetch(:name) == :new } }
+
+      context "with a block whose body reads the parameter" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}proc { |rect = Rect.new(1, 2)| rect.w }.call
+        RUBY
+
+        it { expect(region_declarations(literal_scope, :body)).to match([region_of(default_site)]) }
+      end
+
+      context "with a block whose next default value reads the parameter" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}proc { |rect = Rect.new(1, 2), width = rect.w| width }.call
+        RUBY
+
+        it { expect(region_declarations(literal_scope, :body)).to match([region_of(default_site)]) }
+      end
+
+      context "with a lambda whose body reads the keyword parameter" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}->(rect: Rect.new(1, 2)) { rect.w }.call
+        RUBY
+
+        it { expect(region_declarations(literal_scope, :body)).to match([region_of(default_site)]) }
+      end
+
+      context "with a closure that the default value calls" do
+        let(:source) { <<~RUBY }
+          #{closure_prelude}proc { |width, height = proc { width }.call| height }.call(1)
+        RUBY
+
+        let(:environment) { nodes_of_kind(tree, :environment).fetch(0) }
+        let(:region) { environment.fetch(:fields).fetch(:regions).fetch(0) }
+
+        it { expect(region_ids(literal_scope, :body)).to eq([region]) }
+      end
 
       context "with an object read only in the default value" do
         let(:source) { <<~RUBY }
