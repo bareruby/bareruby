@@ -6270,6 +6270,149 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
+
+        context "with a later rescue clause that takes an exception on one path and reads the variable" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                rect = e.rect
+              end
+              begin
+                Primitive.raise_exception(FirstError) if flag
+              rescue FirstError
+                rect.w
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:61: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a later rescue clause that takes an exception raised again and reads the variable" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                rect = e.rect
+              end
+              begin
+                begin
+                  Primitive.raise_exception(FirstError)
+                rescue FirstError
+                  Primitive.raise_exception
+                end
+              rescue FirstError
+                rect.w
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:65: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a rescue clause that never takes an exception and gives another object to the variable" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                rect = e.rect
+              end
+              begin
+                Rect.new(5, 6)
+              rescue FirstError
+                rect = Rect.new(3, 4)
+              end
+              rect.w
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:63: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a read in the else clause beside a rescue clause that never takes an exception" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                rect = e.rect
+              end
+              begin
+                Rect.new(5, 6)
+              rescue FirstError
+                nil
+              else
+                rect.w
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:63: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a rescue clause that never takes an exception before the first read that runs" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                rect = e.rect
+              end
+              begin
+                Rect.new(5, 6)
+              rescue FirstError
+                rect.w
+              end
+              rect.w
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:63: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
       end
     end
 
@@ -6440,6 +6583,17 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         end
         flag = true
       RUBY
+      let(:error_prelude) { <<~RUBY }
+        #{loop_prelude}class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Exception
+        end
+        class StandardError < Exception
+        end
+        class ReadError < StandardError
+        end
+      RUBY
       let(:site) { sites.fetch(0) }
 
       context "with a variable that some runs of the body assign" do
@@ -6455,6 +6609,44 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(region_choices_of(site).size).to eq(2) }
         it { expect(region_declarations(program_scope, :body)).to match(region_choices_of(site)) }
         it { expect(holders_of(site)).to eq([[variable_id(program_scope, :max)]]) }
+      end
+
+      context "with a variable that only a rescue clause that never runs reads" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}max = nil
+          while flag
+            begin
+              true
+            rescue ReadError
+              max.w
+            end
+            r = Rect.new(1, 2)
+            max = r if flag
+          end
+        RUBY
+
+        it { expect(region_choices_of(site).size).to eq(1) }
+        it { expect(holders_of(site)).to be_empty }
+      end
+
+      context "with a variable that only a lambda in a rescue clause that never runs captures" do
+        let(:source) { <<~RUBY }
+          #{error_prelude}while flag
+            max = nil
+            while flag
+              begin
+                true
+              rescue ReadError
+                look = -> { max.w }
+                look.call
+              end
+              max = Rect.new(1, 2)
+            end
+          end
+        RUBY
+
+        it { expect(region_choices_of(site).size).to eq(1) }
+        it { expect(holders_of(site)).to be_empty }
       end
 
       context "with a variable that takes the object of the last run" do

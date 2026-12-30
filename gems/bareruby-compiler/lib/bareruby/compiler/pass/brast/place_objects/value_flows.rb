@@ -157,6 +157,8 @@ module BareRuby
             end
 
             def followed?(node, clause)
+              return false if NodeRoles.in_unused_clause?(node)
+
               case node
               when AST::RaiseExceptionNode, AST::RescueNode then false
               when AST::LocalVariableReadNode
@@ -421,7 +423,7 @@ module BareRuby
             # The tree does not tell which method raised the exception of a clause, so every clause of the class of an
             # exception that is read until the program ends can take it.
             def find_permanent_exceptions
-              types = permanent_exceptions.map { exception_type(it) }
+              types = permanent_exceptions.map { ObjectReferences.exception_type(it) }
               clauses = @sites.clauses.values.flatten
               keep_stored_objects(clauses.select { types.include?(nil) || types.include?(it.exception_class) })
             end
@@ -727,7 +729,7 @@ module BareRuby
             # Follows an exception outward from the node to the rescue clauses that take it. The exception is the node
             # that raises it, the clause that raises it again, or nil when a caller handles it.
             def throw_from(node, exception)
-              type = exception_type(exception)
+              type = ObjectReferences.exception_type(exception)
               clauses = []
               until node.parent.nil?
                 taking = clauses_taking(node, type)
@@ -739,17 +741,6 @@ module BareRuby
                 node = node.parent
               end
               [clauses, [], [@root]]
-            end
-
-            # A raise that takes an object gives the type of the object. The type is nil when the tree does not tell it.
-            def exception_type(exception)
-              return if exception.nil?
-              return exception.exception_class if exception.exception_class
-
-              case exception.arguments.after.value.before
-              in { type: Symbol => type } then AST::TypeName.non_nil(type)
-              else nil
-              end
             end
 
             # InferTypes gives a class to every clause that an exception can reach. An exception of an unknown class can

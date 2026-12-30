@@ -60,6 +60,12 @@ module BareRuby
               node.is_a?(AST::LocalVariableReadNode) && node.variable.equal?(clause.variable)
             end
 
+            # InferTypes gives no class to a rescue clause that no exception reaches, so nothing in the clause runs.
+            def in_unused_clause?(node)
+              node.each_ancestor { return true if it.is_a?(AST::RescueNode) && it.exception_class.nil? }
+              false
+            end
+
             def join(destinations)
               destinations.reduce([[], [], []]) { |joined, each| joined.zip(each).map { |left, right| left + right } }
             end

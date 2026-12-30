@@ -40,7 +40,7 @@ module BareRuby
             # The handling of an exception ends with the rescue clause and its ensure clause, so nothing may use the
             # exception later. An exception that is raised again starts another handling.
             def check
-              @sites.clauses.values.flatten.each { check_clause(it) }
+              @sites.clauses.values.flatten.each { check_clause(it) unless NodeRoles.in_unused_clause?(it) }
             end
 
             private
@@ -62,7 +62,7 @@ module BareRuby
             def stale_read(clause)
               reads = @sites.reads.values.flatten.grep(AST::LocalVariableReadNode)
               reads.find do |read|
-                read.variable.name == clause.variable.name &&
+                read.variable.name == clause.variable.name && !NodeRoles.in_unused_clause?(read) &&
                   (reads_in_ensure?(read, clause) || reads_in_outer_clause?(read, clause))
               end
             end
@@ -141,7 +141,7 @@ module BareRuby
             def reads_earlier_exception?(node, clause)
               node.is_a?(AST::LocalVariableReadNode) &&
                 ObjectReferences.reference?(node.type) && !NodeRoles.reads_exception?(node, clause) &&
-                @flows.reads_earlier_round?(node, clause)
+                !NodeRoles.in_unused_clause?(node) && @flows.reads_earlier_round?(node, clause)
             end
           end
         end

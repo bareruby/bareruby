@@ -28,6 +28,20 @@ module BareRuby
 
             def self.reference?(type) = !type.nil? && !VALUE_TYPES.include?(AST::TypeName.non_nil(type).to_s)
 
+            # A raise that takes an object gives the type of the object. The type is nil when the tree does not tell it.
+            def self.exception_type(exception)
+              return if exception.nil?
+              return exception.exception_class if exception.exception_class
+
+              argument = exception.arguments.after
+              return if argument.terminal?
+
+              case argument.value.before
+              in { type: Symbol => type } then AST::TypeName.non_nil(type)
+              else nil
+              end
+            end
+
             # rubocop:disable-next Metrics/MethodLength -- one line makes each table that the nodes fill
             def initialize(root)
               @referred = {}.compare_by_identity
@@ -282,7 +296,7 @@ module BareRuby
                   give_block(node, literal)
                 end
               when AST::RescueNode
-                refer(node.variable, raised_objects) if node.variable
+                refer(node.variable, raised_objects(node)) if node.variable
               end
             end
 
@@ -417,8 +431,11 @@ module BareRuby
               node.exception_class ? [node] : node.arguments.flat_map { last_value(it.value) }
             end
 
-            def raised_objects
-              @nodes.grep(AST::RaiseExceptionNode).flat_map { value(it) }
+            # A clause takes only the exceptions of its class, so its variable never leads to what the others keep.
+            def raised_objects(clause)
+              classes = [nil, clause.exception_class]
+              raises = @nodes.grep(AST::RaiseExceptionNode).select { classes.include?(self.class.exception_type(it)) }
+              raises.flat_map { value(it) }
             end
           end
         end
