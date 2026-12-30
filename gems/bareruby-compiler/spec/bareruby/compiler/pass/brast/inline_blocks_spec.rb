@@ -1648,6 +1648,27 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(proc_call[:fields].fetch(:callees)).to have_attributes(size: 1).and(eql(lambda_ids)) }
     end
 
+    context "with expanded calls whose ensure clause passes a block and has a way out for each of their blocks" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Proc
+          def call = Primitive.proc_call
+        end
+        def held(&b) = b.call
+        def closing
+          yield
+        ensure
+          held { 1 }
+        end
+        closing { break }
+        closing { break }
+      RUBY
+
+      let(:callees) { nodes_of_kind(program, :proc_call).flat_map { it[:fields].fetch(:callees) } }
+      let(:block_ids) { nodes_of_kind(program, :block).map { it.fetch(:id) } }
+
+      it { expect(callees).to match_array(block_ids) }
+    end
+
     context "with an expanded call that raises through an ensure around it" do
       let(:source) { <<~RUBY }
         #{prelude}class Exception

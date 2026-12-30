@@ -286,15 +286,16 @@ module BareRuby
             # The nodes in the statements have references to update too, so they stay in the tree until the end.
             def update_references(statements, replacements)
               @call.insert_before(statements)
-              removed = removed_literals
               update_ensures(statements, [[@call, statements], *replacements])
+              removed = removed_literals
               EnsureCopier.new(@call, removed, @copies).copy
               update_callees(removed)
               statements.detach
             end
 
-            # Some copies stay out of the tree: the copy of the block, whose statements replace a yield, and the
-            # literals in the default value of a parameter that takes an argument.
+            # Some copies are not in the tree: the copy of the block, whose statements replace a yield, the literals in
+            # the default value of a parameter that takes an argument, and those in the clauses that update_ensures
+            # deleted.
             def removed_literals
               tree = root
               literals = [@call.block.after, *all_nodes(@call.block.after)].select(&:block_literal?)
