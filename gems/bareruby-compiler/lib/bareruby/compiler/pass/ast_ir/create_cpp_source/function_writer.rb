@@ -2298,7 +2298,7 @@ module BareRuby
             end
 
             def two_ways?(node)
-              return false unless node.safe_navigation || completes?(node.arguments)
+              return false unless node.safe_navigation || passed_chains(node).all? { completes?(it) }
 
               !value_path(node).nil? && (node.safe_navigation || !nil_path(node).nil?)
             end
@@ -2340,16 +2340,15 @@ module BareRuby
             end
 
             def way_lines(node, path, codes, destination)
+              passed = passed_chains(node)
+              return operand_lines(passed) unless passed.all? { completes?(it) }
               return path_lines(node, path, codes, destination) unless rejected_call?(node)
 
-              lines = evaluated(node.arguments).flat_map { effect_lines(it.value) }
-              completes?(node.arguments) ? [*lines, "#{failure_code(node.failure_class, node)};"] : lines
+              [*operand_lines(passed), "#{failure_code(node.failure_class, node)};"]
             end
 
-            # rubocop:disable-next Metrics/AbcSize -- one method writes a path from its arguments to its value
             def path_lines(node, path, codes, destination)
               return value_lines(nil, :nil, destination) unless path
-              return evaluated(node.arguments).flat_map { effect_lines(it.value) } unless completes?(node.arguments)
 
               lines, code = lowered_path(node, path, codes, value_used: !destination.nil?)
               type = path_type(node, path)
@@ -2803,19 +2802,31 @@ module BareRuby
 
             def interrupted_operation(node)
               operands = operands(node)
-              stop = operands.index { !completes?(it) }
-              return [unfinished_call_lines(node), nil] unless stop
+              return [unfinished_call_lines(node), nil] if operands.all? { completes?(it) }
 
-              [operands.take(stop + 1).flat_map { effect_lines(it) }, nil]
+              [operand_lines(operands), nil]
+            end
+
+            # Nothing runs after an operand that does not complete, so it is the last one written.
+            def operand_lines(operands)
+              stop = operands.index { !completes?(it) } || operands.size
+              operands.take(stop + 1).flat_map { effect_lines(it) }
             end
 
             def operands(node)
               case node
               in AST::ArrayNode then [node.elements]
               in AST::RangeNode then [node.left, node.right]
-              in AST::CallNode then [node.receiver, *chain(node.arguments).map(&:value)]
-              else chain(node.arguments).map(&:value)
+              in AST::CallNode then [node.receiver, *passed_chains(node)]
+              else passed_chains(node)
               end
+            end
+
+            # Ruby evaluates the value passed with & after the arguments.
+            def passed_chains(node)
+              arguments = chain(node.arguments).map(&:value)
+              block = node.sub_code_blocks[:block]&.after
+              block.is_a?(AST::BlockArgumentNode) ? [*arguments, block.expression] : arguments
             end
 
             # The method of the call never returns, so the call gives no value.
