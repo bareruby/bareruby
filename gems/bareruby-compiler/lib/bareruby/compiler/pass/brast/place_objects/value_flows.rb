@@ -137,16 +137,14 @@ module BareRuby
             def throw_each(call, exceptions) = NodeRoles.join(exceptions.map { throw_from(call, it) })
 
             # What keeps a value of the definition after a run of it. Whatever can call a block or a lambda refers to
-            # it, but has no name for the variables outside it, so those become one key. Most of the nodes that escape
-            # are already in the table, and to find them there takes less time than to walk to their ancestors.
+            # it, but has no name for the variables outside it, so those become one key.
             def kept_outside(definition, nodes, stored)
               return stored unless definition&.block_literal?
 
               stores, kept = stored.partition { |keeper, _| outside?(keeper, definition) }
-              escaped = @escapes.fetch(definition, {})
-              escapes = nodes.select { escaped.key?(it) || !it.inside?(definition) }
-              add_escapes(definition, escapes, stores)
-              kept << [CLOSURE, []] unless escapes.empty? && stores.empty?
+              add_escapes(definition, nodes, stores)
+              escaped = @escapes.fetch(definition)
+              kept << [CLOSURE, []] if stores.any? || nodes.any? { escaped.key?(it) }
               kept.to_h.compare_by_identity
             end
 
@@ -247,7 +245,7 @@ module BareRuby
               return if table.key?(key)
 
               table[key] = true
-              [@store_destinations, @keeper_flows].each(&:clear)
+              @store_destinations.clear
               @additions += 1
             end
 
@@ -341,9 +339,10 @@ module BareRuby
               source.is_a?(AST::VariableDefinitionNode) && !@sites.clauses.key?(source)
             end
 
-            # Many stores have the same containers, so each flow stays in a table until find_earlier_stores ends or one
-            # of the tables that the flow comes from changes. kept_outside still runs every time, because it also
-            # records what escapes from the definition.
+            # Many stores have the same containers, so each flow stays in a table until find_earlier_stores ends. A
+            # flow can miss what this round adds after it. That round is never the last one, and the last round adds
+            # nothing, so all of its flows come from the final tables. kept_outside still runs every time, because it
+            # also records what escapes from the definition.
             def keepers_of(definition, created, containers)
               containers = containers.map { keeping_container(it, created) }
               nodes, stored = @keeper_flows[containers] ||= flow_from(containers)
@@ -367,9 +366,11 @@ module BareRuby
             # What kept the created object before a method gave it.
             def keeping_container(keeper, created) = container(keeper, @references.referred_objects(created))
 
-            def add_escapes(definition, escapes, stores)
+            # Most of the nodes that escape are already in the table, and to find them there takes less time than to
+            # walk to their ancestors.
+            def add_escapes(definition, nodes, stores)
               escaped = (@escapes[definition] ||= {}.compare_by_identity)
-              escapes.each { add_key(escaped, it) }
+              nodes.each { add_key(escaped, it) unless escaped.key?(it) || it.inside?(definition) }
               add_kept_objects(@escaped_stores[definition] ||= {}.compare_by_identity, stores)
             end
 
@@ -480,11 +481,11 @@ module BareRuby
             end
 
             # A call can give an object that only keeps the stored one, so only a stored object that leads to what takes
-            # the value counts.
+            # the value counts. One keeper can have many stored objects and is still one container.
             def earlier_containers(node, objects)
               stores = container_sources(node, objects).flat_map { @earlier_stores.fetch(it, {}).keys }
-              stores.uniq.select { |created, _| @references.leads_to?(created, objects) }
-                    .map { |_, keeper| container(keeper, objects) }
+              stores = stores.select { |created, _| @references.leads_to?(created, objects) }
+              stores.map(&:last).uniq.map { container(it, objects) }
             end
 
             def kept_values(stores)
@@ -759,7 +760,7 @@ module BareRuby
               ValueStores.add_objects(stores, added)
               return unless ValueStores.objects_size(stores) > size
 
-              [@store_destinations, @keeper_flows].each(&:clear)
+              @store_destinations.clear
               @additions += 1
             end
           end
