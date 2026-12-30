@@ -67,15 +67,11 @@ int32_t initialize_9(::BareRuby::aot::Unit_3* self_23, int32_t scale_24) {
 void poll_14(::BareRuby::aot::Sensor_1* self_31, ::BareRuby::aot::Reading_2* region_32, ::BareRuby::aot::Reading_2* region_33, ::BareRuby::aot::Reading_2* region_34, ::BareRuby::aot::Reading_2* region_35, ::BareRuby::aot::Reading_2* region_36, ::BareRuby::aot::Unit_3* region_37, ::BareRuby::aot::Unit_3* region_38, ::BareRuby::aot::Unit_3* region_39, ::BareRuby::aot::Unit_3* region_40, ::BareRuby::aot::Unit_3* region_41, int32_t count_42) {
   int32_t i_43{};
   ::BareRuby::aot::Reading_2* reading_44{};
-  int32_t arg_45{};
-  int32_t arg_46{};
-  int32_t arg_47{};
-  std::size_t choice_48{};
+  std::size_t choice_45{};
   i_43 = 0;
-  while ((arg_45 = i_43, arg_46 = count_42, ::BareRuby::Integer::less(arg_45, arg_46))) {
-    arg_47 = i_43;
-    choice_48 = ::BareRuby::moving::unused({{region_32, region_37}, {region_33, region_38}, {region_34, region_39}, {region_35, region_40}, {region_36, region_41}}, {self_31->first, self_31->last, (self_31->first != nullptr ? self_31->first->unit : nullptr), (self_31->last != nullptr ? self_31->last->unit : nullptr)});
-    reading_44 = ::BareRuby::aot::new_6(::BareRuby::moving::chosen({region_32, region_33, region_34, region_35, region_36}, choice_48), ::BareRuby::moving::chosen({region_37, region_38, region_39, region_40, region_41}, choice_48), arg_47);
+  while (::BareRuby::Integer::less(i_43, count_42)) {
+    choice_45 = ::BareRuby::moving::unused({{region_32, region_37}, {region_33, region_38}, {region_34, region_39}, {region_35, region_40}, {region_36, region_41}}, {self_31->first, self_31->last, (self_31->first != nullptr ? self_31->first->unit : nullptr), (self_31->last != nullptr ? self_31->last->unit : nullptr)});
+    reading_44 = ::BareRuby::aot::new_6(::BareRuby::moving::chosen({region_32, region_33, region_34, region_35, region_36}, choice_45), ::BareRuby::moving::chosen({region_37, region_38, region_39, region_40, region_41}, choice_45), i_43);
     if (::BareRuby::Integer::less(i_43, 1)) {
       self_31->first = reading_44;
     }
@@ -88,30 +84,30 @@ void poll_14(::BareRuby::aot::Sensor_1* self_31, ::BareRuby::aot::Reading_2* reg
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::aot::Object* self_49{&main_object};
-    ::BareRuby::aot::Sensor_1* sensor_50{};
-    ::BareRuby::aot::Reading_2* first_51{};
-    ::BareRuby::aot::Reading_2* last_52{};
-    ::BareRuby::aot::Sensor_1 region_53{};
+    ::BareRuby::aot::Object* self_46{&main_object};
+    ::BareRuby::aot::Sensor_1* sensor_47{};
+    ::BareRuby::aot::Reading_2* first_48{};
+    ::BareRuby::aot::Reading_2* last_49{};
+    ::BareRuby::aot::Sensor_1 region_50{};
+    ::BareRuby::aot::Reading_2 region_51{};
+    ::BareRuby::aot::Reading_2 region_52{};
+    ::BareRuby::aot::Reading_2 region_53{};
     ::BareRuby::aot::Reading_2 region_54{};
     ::BareRuby::aot::Reading_2 region_55{};
-    ::BareRuby::aot::Reading_2 region_56{};
-    ::BareRuby::aot::Reading_2 region_57{};
-    ::BareRuby::aot::Reading_2 region_58{};
+    ::BareRuby::aot::Unit_3 region_56{};
+    ::BareRuby::aot::Unit_3 region_57{};
+    ::BareRuby::aot::Unit_3 region_58{};
     ::BareRuby::aot::Unit_3 region_59{};
     ::BareRuby::aot::Unit_3 region_60{};
-    ::BareRuby::aot::Unit_3 region_61{};
-    ::BareRuby::aot::Unit_3 region_62{};
-    ::BareRuby::aot::Unit_3 region_63{};
-    sensor_50 = ::BareRuby::aot::new_5(&region_53);
-    ::BareRuby::aot::poll_14(sensor_50, &region_54, &region_55, &region_56, &region_57, &region_58, &region_59, &region_60, &region_61, &region_62, &region_63, 4);
-    first_51 = ::BareRuby::aot::first_12(sensor_50);
-    last_52 = ::BareRuby::aot::last_13(sensor_50);
-    if (first_51 != nullptr) {
-      ::BareRuby::Object::show(::BareRuby::aot::scale_8(::BareRuby::aot::unit_10(first_51)));
+    sensor_47 = ::BareRuby::aot::new_5(&region_50);
+    ::BareRuby::aot::poll_14(sensor_47, &region_51, &region_52, &region_53, &region_54, &region_55, &region_56, &region_57, &region_58, &region_59, &region_60, 4);
+    first_48 = ::BareRuby::aot::first_12(sensor_47);
+    last_49 = ::BareRuby::aot::last_13(sensor_47);
+    if (first_48 != nullptr) {
+      ::BareRuby::Object::show(::BareRuby::aot::scale_8(::BareRuby::aot::unit_10(first_48)));
     }
-    if (last_52 != nullptr) {
-      ::BareRuby::Object::show(::BareRuby::aot::scale_8(::BareRuby::aot::unit_10(last_52)));
+    if (last_49 != nullptr) {
+      ::BareRuby::Object::show(::BareRuby::aot::scale_8(::BareRuby::aot::unit_10(last_49)));
     }
   }
 }

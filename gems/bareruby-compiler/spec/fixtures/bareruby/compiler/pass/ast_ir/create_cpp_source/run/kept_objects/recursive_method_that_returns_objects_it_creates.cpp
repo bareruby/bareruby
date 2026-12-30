@@ -45,35 +45,32 @@ void initialize_6(::BareRuby::aot::Node_1* self_15, int32_t number_16) {
   ::BareRuby::aot::Node_1 region_21{};
   ::BareRuby::aot::Node_1* value_22{};
   ::BareRuby::aot::Node_1* arg_24{};
-  ::BareRuby::aot::Node_1* arg_25{};
-  ::BareRuby::aot::Node_1* received_26{};
-  ::BareRuby::moving::Frame frame_27{&region_21, &region_23};
+  ::BareRuby::aot::Node_1* received_25{};
+  ::BareRuby::moving::Frame frame_26{&region_21, &region_23};
   if (::BareRuby::Integer::same(count_18, 0)) {
     value_22 = nullptr;
     ::BareRuby::moving::leave({&region_21, region_23}, value_22);
     return value_22;
   }
   node_19 = ::BareRuby::aot::new_2(&region_21, count_18);
-  arg_24 = node_19;
-  received_26 = ::BareRuby::aot::build_7(self_17, ::BareRuby::Integer::minus(count_18, 1));
+  received_25 = ::BareRuby::aot::build_7(self_17, ::BareRuby::Integer::minus(count_18, 1));
   if (region_23.small()) region_23.start = __builtin_alloca(region_23.grow());
-  ::BareRuby::moving::receive(region_23, received_26);
-  arg_25 = received_26;
-  ::BareRuby::aot::following_set_5(arg_24, arg_25);
+  ::BareRuby::moving::receive(region_23, received_25);
+  arg_24 = received_25;
+  ::BareRuby::aot::following_set_5(node_19, arg_24);
   value_20 = node_19;
   ::BareRuby::moving::leave({&region_21, region_23}, value_20);
   return value_20;
 }
-int32_t total_8(::BareRuby::aot::Object* self_28, ::BareRuby::aot::Node_1* node_29) {
-  int32_t sum_30{};
-  int32_t arg_31{};
-  int32_t arg_32{};
-  sum_30 = 0;
-  while (node_29 != nullptr) {
-    sum_30 = (arg_31 = sum_30, arg_32 = ::BareRuby::aot::number_3(node_29), ::BareRuby::Integer::plus(arg_31, arg_32));
-    node_29 = ::BareRuby::aot::following_4(node_29);
+int32_t total_8(::BareRuby::aot::Object* self_27, ::BareRuby::aot::Node_1* node_28) {
+  int32_t sum_29{};
+  int32_t arg_30{};
+  sum_29 = 0;
+  while (node_28 != nullptr) {
+    sum_29 = (arg_30 = ::BareRuby::aot::number_3(node_28), ::BareRuby::Integer::plus(sum_29, arg_30));
+    node_28 = ::BareRuby::aot::following_4(node_28);
   }
-  return sum_30;
+  return sum_29;
 }
 }
 namespace BareRuby::moving {
@@ -84,16 +81,16 @@ void detach_holders() { detach<::BareRuby::aot::Node_1>(); }
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::moving::Room region_37{};
-    ::BareRuby::aot::Object* self_33{&main_object};
-    int32_t arg_34{};
-    ::BareRuby::aot::Node_1* arg_35{};
-    ::BareRuby::aot::Node_1* received_36{};
-    received_36 = ::BareRuby::aot::build_7(self_33, 4);
-    if (region_37.small()) region_37.start = __builtin_alloca(region_37.grow());
-    ::BareRuby::moving::receive(region_37, received_36);
-    arg_35 = received_36;
-    arg_34 = ::BareRuby::aot::total_8(self_33, arg_35);
-    ::BareRuby::Object::show(arg_34);
+    ::BareRuby::moving::Room region_35{};
+    ::BareRuby::aot::Object* self_31{&main_object};
+    int32_t arg_32{};
+    ::BareRuby::aot::Node_1* arg_33{};
+    ::BareRuby::aot::Node_1* received_34{};
+    received_34 = ::BareRuby::aot::build_7(self_31, 4);
+    if (region_35.small()) region_35.start = __builtin_alloca(region_35.grow());
+    ::BareRuby::moving::receive(region_35, received_34);
+    arg_33 = received_34;
+    arg_32 = ::BareRuby::aot::total_8(self_31, arg_33);
+    ::BareRuby::Object::show(arg_32);
   }
 }

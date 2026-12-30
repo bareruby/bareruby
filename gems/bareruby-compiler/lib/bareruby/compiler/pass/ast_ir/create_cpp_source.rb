@@ -12,6 +12,7 @@ require_relative "create_cpp_source/object_moves"
 require_relative "create_cpp_source/passing_jump"
 require_relative "create_cpp_source/raising_code"
 require_relative "create_cpp_source/string_header"
+require_relative "create_cpp_source/variable_writes"
 
 module BareRuby
   module Compiler
@@ -67,7 +68,8 @@ module BareRuby
             call_graph = CallGraph.new(root)
             object_moves = ObjectMoves.new(call_graph)
             raising_code = RaisingCode.new(root)
-            writer = MainSourceWriter.new(root, native_headers, object_moves, raising_code)
+            helpers = [native_headers, object_moves, raising_code, VariableWrites.new(call_graph)]
+            writer = MainSourceWriter.new(root, helpers)
             @result = { "main.cpp" => writer.source, **headers(writer, object_moves, raising_code.raises?(root)),
                         **native_headers.files, **objects_headers(writer, native_headers) }
 

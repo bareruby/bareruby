@@ -42,75 +42,72 @@ int32_t tested_7(::BareRuby::aot::Object* self_27, bool c_28) {
 }
 int32_t held_8(::BareRuby::aot::Object* self_30, bool c_31) {
   ::BareRuby::aot::Object* self_32{};
-  bool arg_33{};
-  int32_t arg_34{};
-  arg_33 = c_31;
+  int32_t arg_33{};
   {
     self_32 = self_30;
     {
       if (c_31) {
-        arg_34 = 6;
+        arg_33 = 6;
         goto end_1;
       }
-      arg_34 = 9;
+      arg_33 = 9;
     }
     end_1:;
   }
-  return ::BareRuby::aot::pair_3(self_30, arg_33, arg_34);
+  return ::BareRuby::aot::pair_3(self_30, c_31, arg_33);
 }
-bool left_9(::BareRuby::aot::Object* self_35, bool c_36) {
-  ::BareRuby::aot::Object* self_37{};
-  bool value_38{};
+bool left_9(::BareRuby::aot::Object* self_34, bool c_35) {
+  ::BareRuby::aot::Object* self_36{};
+  bool value_37{};
   {
-    self_37 = self_35;
+    self_36 = self_34;
     {
-      if (c_36) {
-        value_38 = false;
+      if (c_35) {
+        value_37 = false;
         goto end_2;
       }
-      value_38 = true;
+      value_37 = true;
     }
     end_2:;
   }
-  if (value_38) {
-    return c_36;
+  if (value_37) {
+    return c_35;
   } else {
     return false;
   }
 }
-int32_t looped_10(::BareRuby::aot::Object* self_39, bool c_40) {
-  ::BareRuby::aot::Object* self_41{};
-  bool arg_42{};
-  int32_t arg_43{};
-  arg_42 = c_40;
+int32_t looped_10(::BareRuby::aot::Object* self_38, bool c_39) {
+  ::BareRuby::aot::Object* self_40{};
+  bool arg_41{};
+  int32_t arg_42{};
+  arg_41 = c_39;
   {
-    self_41 = self_39;
+    self_40 = self_38;
     {
-      while (c_40) {
-        c_40 = false;
+      while (c_39) {
+        c_39 = false;
       }
-      arg_43 = 5;
+      arg_42 = 5;
     }
   }
-  return ::BareRuby::aot::pair_3(self_39, arg_42, arg_43);
+  return ::BareRuby::aot::pair_3(self_38, arg_41, arg_42);
 }
-void empty_11(::BareRuby::aot::Object* self_44, bool c_45) {
-  ::BareRuby::aot::Object* self_46{};
-  bool arg_47{};
-  (arg_47 = c_45, (self_46 = self_44, static_cast<void>((::BareRuby::aot::flag_1(self_44, c_45), static_cast<void>(0)))), ::BareRuby::aot::pair_4(self_44, arg_47));
+void empty_11(::BareRuby::aot::Object* self_43, bool c_44) {
+  ::BareRuby::aot::Object* self_45{};
+  ((self_45 = self_43, static_cast<void>((::BareRuby::aot::flag_1(self_43, c_44), static_cast<void>(0)))), ::BareRuby::aot::pair_4(self_43, c_44));
 }
 }
 
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::aot::Object* self_48{&main_object};
-    ::BareRuby::aot::group_5(self_48, true);
-    ::BareRuby::aot::passed_6(self_48, true);
-    ::BareRuby::aot::tested_7(self_48, false);
-    ::BareRuby::aot::held_8(self_48, true);
-    ::BareRuby::aot::left_9(self_48, true);
-    ::BareRuby::aot::looped_10(self_48, true);
-    ::BareRuby::aot::empty_11(self_48, true);
+    ::BareRuby::aot::Object* self_46{&main_object};
+    ::BareRuby::aot::group_5(self_46, true);
+    ::BareRuby::aot::passed_6(self_46, true);
+    ::BareRuby::aot::tested_7(self_46, false);
+    ::BareRuby::aot::held_8(self_46, true);
+    ::BareRuby::aot::left_9(self_46, true);
+    ::BareRuby::aot::looped_10(self_46, true);
+    ::BareRuby::aot::empty_11(self_46, true);
   }
 }

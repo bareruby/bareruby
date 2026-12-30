@@ -26,8 +26,6 @@ int main() {
     int64_t arg_10{};
     int64_t arg_11{};
     ::BareRuby::Nilable<int32_t> arg_12{};
-    uint32_t arg_13{};
-    uint32_t arg_14{};
     a_5 = ::BareRuby::Integer::add(static_cast<int64_t>(1), static_cast<int64_t>(2));
     b_6 = (arg_10 = static_cast<int64_t>(::BareRuby::Integer::one()), arg_11 = static_cast<int64_t>(::BareRuby::Integer::one()), ::BareRuby::Integer::add(arg_10, arg_11));
     arg_12 = ::BareRuby::aot::maybe_1(self_4, true);
@@ -37,6 +35,6 @@ int main() {
       c_7 = ::BareRuby::Nilable<int64_t>{};
     }
     d_8 = ::BareRuby::Integer::low(1);
-    e_9 = (arg_13 = static_cast<uint32_t>(d_8), arg_14 = static_cast<uint32_t>(d_8), ::BareRuby::Integer::mask(arg_13, arg_14));
+    e_9 = ::BareRuby::Integer::mask(static_cast<uint32_t>(d_8), static_cast<uint32_t>(d_8));
   }
 }

@@ -40,24 +40,22 @@ int32_t risky_6(::BareRuby::aot::Object* self_11, bool a_12, bool b_13) {
   return 3;
 }
 int32_t kind_7(::BareRuby::aot::Object* self_16, bool a_17, bool b_18) {
-  bool arg_19{};
-  bool arg_20{};
-  int32_t value_23{};
-  int32_t value_27{};
+  int32_t value_21{};
+  int32_t value_25{};
   {
-    const std::size_t top_24 = ::BareRuby::exception_top;
+    const std::size_t top_22 = ::BareRuby::exception_top;
     try {
-      return (arg_19 = a_17, arg_20 = b_18, ::BareRuby::aot::risky_6(self_16, arg_19, arg_20));
-    } catch (::BareRuby::aot::Stop_2* exception_21) {
-      ::BareRuby::Handling handling_22{exception_21};
-      value_23 = 5;
-      ::BareRuby::exception_top = top_24;
-      return value_23;
-    } catch (::BareRuby::aot::Boom_1* e_25) {
-      ::BareRuby::Handling handling_26{e_25};
-      value_27 = ::BareRuby::aot::code_5(e_25);
-      ::BareRuby::exception_top = top_24;
-      return value_27;
+      return ::BareRuby::aot::risky_6(self_16, a_17, b_18);
+    } catch (::BareRuby::aot::Stop_2* exception_19) {
+      ::BareRuby::Handling handling_20{exception_19};
+      value_21 = 5;
+      ::BareRuby::exception_top = top_22;
+      return value_21;
+    } catch (::BareRuby::aot::Boom_1* e_23) {
+      ::BareRuby::Handling handling_24{e_23};
+      value_25 = ::BareRuby::aot::code_5(e_23);
+      ::BareRuby::exception_top = top_22;
+      return value_25;
     }
   }
 }
@@ -67,10 +65,10 @@ int main() {
   ::BareRuby::aot::Object main_object{};
   try {
     {
-      ::BareRuby::aot::Object* self_28{&main_object};
-      ::BareRuby::Object::show(::BareRuby::aot::kind_7(self_28, false, false));
-      ::BareRuby::Object::show(::BareRuby::aot::kind_7(self_28, true, false));
-      ::BareRuby::Object::show(::BareRuby::aot::kind_7(self_28, false, true));
+      ::BareRuby::aot::Object* self_26{&main_object};
+      ::BareRuby::Object::show(::BareRuby::aot::kind_7(self_26, false, false));
+      ::BareRuby::Object::show(::BareRuby::aot::kind_7(self_26, true, false));
+      ::BareRuby::Object::show(::BareRuby::aot::kind_7(self_26, false, true));
     }
   } catch (...) {
     std::terminate();

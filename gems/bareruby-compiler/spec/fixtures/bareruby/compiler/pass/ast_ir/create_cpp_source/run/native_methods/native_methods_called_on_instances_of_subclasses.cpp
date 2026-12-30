@@ -58,18 +58,16 @@ int main() {
   {
     ::BareRuby::aot::Object* self_29{&main_object};
     ::BareRuby::aot::Red_1* red_30{};
-    ::BareRuby::aot::Red_1* arg_33{};
-    ::BareRuby::aot::Led* arg_34{};
+    ::BareRuby::aot::Led* arg_33{};
+    ::BareRuby::aot::Board::Pin region_34{};
     ::BareRuby::aot::Board::Pin* arg_35{};
-    ::BareRuby::aot::Board::Pin region_36{};
-    ::BareRuby::aot::Board::Pin* arg_37{};
     ::BareRuby::aot::Red_1 region_31{};
     ::BareRuby::aot::Led region_32{};
     red_30 = ::BareRuby::aot::new_2(&region_31, 3);
     ::BareRuby::aot::name_set_5(red_30, 40);
     ::BareRuby::aot::level_set_9(red_30, 600);
-    (arg_33 = red_30, arg_34 = ::BareRuby::aot::new_3(&region_32, 7), ::BareRuby::aot::pair_set_10(arg_33, arg_34));
-    ::BareRuby::Object::show((arg_35 = red_30, arg_37 = ::BareRuby::aot::new_4(&region_36, 1000), ::BareRuby::Board::Pin::sum(arg_35, arg_37)));
+    (arg_33 = ::BareRuby::aot::new_3(&region_32, 7), ::BareRuby::aot::pair_set_10(red_30, arg_33));
+    ::BareRuby::Object::show((arg_35 = ::BareRuby::aot::new_4(&region_34, 1000), ::BareRuby::Board::Pin::sum(red_30, arg_35)));
     ::BareRuby::Object::show(::BareRuby::Led::level(red_30));
   }
 }

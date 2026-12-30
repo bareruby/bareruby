@@ -41,21 +41,19 @@ int32_t risky_6(::BareRuby::aot::Object* self_11, bool a_12, bool b_13) {
 }
 int32_t value_7(::BareRuby::aot::Object* self_16, bool a_17, bool b_18) {
   int32_t x_19{};
-  bool arg_20{};
-  bool arg_21{};
   {
-    const std::size_t top_24 = ::BareRuby::exception_top;
+    const std::size_t top_22 = ::BareRuby::exception_top;
     try {
-      (arg_20 = a_17, arg_21 = b_18, ::BareRuby::aot::risky_6(self_16, arg_20, arg_21));
-    } catch (::BareRuby::aot::Boom_1* e_22) {
-      ::BareRuby::Handling handling_23{e_22};
-      x_19 = ::BareRuby::aot::code_5(e_22);
-      ::BareRuby::exception_top = top_24;
+      ::BareRuby::aot::risky_6(self_16, a_17, b_18);
+    } catch (::BareRuby::aot::Boom_1* e_20) {
+      ::BareRuby::Handling handling_21{e_20};
+      x_19 = ::BareRuby::aot::code_5(e_20);
+      ::BareRuby::exception_top = top_22;
       goto end_1;
-    } catch (::BareRuby::aot::Stop_2* e_25) {
-      ::BareRuby::Handling handling_26{e_25};
+    } catch (::BareRuby::aot::Stop_2* e_23) {
+      ::BareRuby::Handling handling_24{e_23};
       x_19 = 7;
-      ::BareRuby::exception_top = top_24;
+      ::BareRuby::exception_top = top_22;
       goto end_1;
     }
     {
@@ -71,10 +69,10 @@ int main() {
   ::BareRuby::aot::Object main_object{};
   try {
     {
-      ::BareRuby::aot::Object* self_27{&main_object};
-      ::BareRuby::Object::show(::BareRuby::aot::value_7(self_27, false, false));
-      ::BareRuby::Object::show(::BareRuby::aot::value_7(self_27, true, false));
-      ::BareRuby::Object::show(::BareRuby::aot::value_7(self_27, false, true));
+      ::BareRuby::aot::Object* self_25{&main_object};
+      ::BareRuby::Object::show(::BareRuby::aot::value_7(self_25, false, false));
+      ::BareRuby::Object::show(::BareRuby::aot::value_7(self_25, true, false));
+      ::BareRuby::Object::show(::BareRuby::aot::value_7(self_25, false, true));
     }
   } catch (...) {
     std::terminate();

@@ -61,50 +61,45 @@ void again_10(::BareRuby::aot::Object* self_36, int32_t n_37, ::BareRuby::Proc b
   return ::BareRuby::aot::new_4(region_39, ::BareRuby::Integer::plus(x_40, 1));
 }
 ::BareRuby::Array<int32_t>* block_12(::BareRuby::ArrayRegion<int32_t, 3>* region_41, int32_t x_42) {
-  int32_t arg_43{};
-  int32_t arg_44{};
-  int32_t arg_45{};
-  return (arg_43 = x_42, arg_44 = x_42, arg_45 = x_42, region_41->assign({arg_43, arg_44, arg_45}));
+  return region_41->assign({x_42, x_42, x_42});
 }
-void block_13(::BareRuby::aot::Environment_2* environment_46, int32_t x_47) {
-  ::BareRuby::aot::Environment_3 region_48{};
-  region_48 = ::BareRuby::aot::Environment_3{};
-  region_48.x_19 = x_47;
-  region_48.outer = environment_46;
-  ::BareRuby::aot::again_10(environment_46->self_15, 4, ::BareRuby::Proc{3, &region_48});
+void block_13(::BareRuby::aot::Environment_2* environment_43, int32_t x_44) {
+  ::BareRuby::aot::Environment_3 region_45{};
+  region_45 = ::BareRuby::aot::Environment_3{};
+  region_45.x_19 = x_44;
+  region_45.outer = environment_43;
+  ::BareRuby::aot::again_10(environment_43->self_15, 4, ::BareRuby::Proc{3, &region_45});
 }
-void block_14(::BareRuby::aot::Environment_3* environment_49, int32_t y_50) {
-  int32_t arg_51{};
-  int32_t arg_52{};
-  int32_t arg_53{};
-  std::size_t choice_54{};
-  arg_53 = (arg_51 = environment_49->x_19, arg_52 = y_50, ::BareRuby::Integer::plus(arg_51, arg_52));
-  choice_54 = ::BareRuby::moving::unused({{environment_49->outer->region_17}, {environment_49->outer->region_18}}, {environment_49->outer->q_16});
-  environment_49->outer->q_16 = ::BareRuby::aot::new_4(::BareRuby::moving::chosen({environment_49->outer->region_17, environment_49->outer->region_18}, choice_54), arg_53);
+void block_14(::BareRuby::aot::Environment_3* environment_46, int32_t y_47) {
+  int32_t arg_48{};
+  std::size_t choice_49{};
+  arg_48 = ::BareRuby::Integer::plus(environment_46->x_19, y_47);
+  choice_49 = ::BareRuby::moving::unused({{environment_46->outer->region_17}, {environment_46->outer->region_18}}, {environment_46->outer->q_16});
+  environment_46->outer->q_16 = ::BareRuby::aot::new_4(::BareRuby::moving::chosen({environment_46->outer->region_17, environment_46->outer->region_18}, choice_49), arg_48);
 }
 }
 
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::aot::Object* self_55{&main_object};
-    ::BareRuby::Array<int32_t>* a_56{};
-    ::BareRuby::aot::P_1 region_62{};
-    ::BareRuby::aot::P_1 region_63{};
-    ::BareRuby::aot::Environment_2 region_57{};
+    ::BareRuby::aot::Object* self_50{&main_object};
+    ::BareRuby::Array<int32_t>* a_51{};
+    ::BareRuby::aot::P_1 region_57{};
     ::BareRuby::aot::P_1 region_58{};
-    ::BareRuby::aot::P_1 region_59{};
-    ::BareRuby::ArrayRegion<int32_t, 1> region_60{};
-    ::BareRuby::ArrayRegion<int32_t, 3> region_61{};
-    region_57 = ::BareRuby::aot::Environment_2{};
-    region_57.self_15 = self_55;
-    region_57.region_17 = &region_58;
-    region_57.region_18 = &region_59;
-    ::BareRuby::Kernel::show(::BareRuby::aot::n_7(::BareRuby::aot::make_8(self_55, &region_62, &region_63, 5, ::BareRuby::Proc{1, nullptr})));
-    region_57.q_16 = nullptr;
-    ::BareRuby::aot::again_10(self_55, 3, ::BareRuby::Proc{2, &region_57});
-    ::BareRuby::Kernel::show((region_57.q_16 != nullptr ? ::BareRuby::aot::n_7(region_57.q_16) : 0));
-    a_56 = ::BareRuby::aot::list_9(self_55, &region_60, &region_61, 8, ::BareRuby::Proc{4, nullptr});
-    ::BareRuby::Kernel::show(::BareRuby::aot::length_5(a_56));
+    ::BareRuby::aot::Environment_2 region_52{};
+    ::BareRuby::aot::P_1 region_53{};
+    ::BareRuby::aot::P_1 region_54{};
+    ::BareRuby::ArrayRegion<int32_t, 1> region_55{};
+    ::BareRuby::ArrayRegion<int32_t, 3> region_56{};
+    region_52 = ::BareRuby::aot::Environment_2{};
+    region_52.self_15 = self_50;
+    region_52.region_17 = &region_53;
+    region_52.region_18 = &region_54;
+    ::BareRuby::Kernel::show(::BareRuby::aot::n_7(::BareRuby::aot::make_8(self_50, &region_57, &region_58, 5, ::BareRuby::Proc{1, nullptr})));
+    region_52.q_16 = nullptr;
+    ::BareRuby::aot::again_10(self_50, 3, ::BareRuby::Proc{2, &region_52});
+    ::BareRuby::Kernel::show((region_52.q_16 != nullptr ? ::BareRuby::aot::n_7(region_52.q_16) : 0));
+    a_51 = ::BareRuby::aot::list_9(self_50, &region_55, &region_56, 8, ::BareRuby::Proc{4, nullptr});
+    ::BareRuby::Kernel::show(::BareRuby::aot::length_5(a_51));
   }
 }

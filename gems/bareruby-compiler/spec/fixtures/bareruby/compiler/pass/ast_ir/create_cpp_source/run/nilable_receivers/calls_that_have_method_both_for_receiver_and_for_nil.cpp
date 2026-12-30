@@ -65,34 +65,32 @@ int main() {
     int32_t d_37{};
     ::BareRuby::Nilable<int32_t> e_38{};
     ::BareRuby::Nilable<int32_t> f_39{};
-    ::BareRuby::Nilable<int32_t> arg_40{};
+    int32_t arg_40{};
     int32_t arg_41{};
-    int32_t arg_42{};
+    ::BareRuby::Nilable<int32_t> arg_42{};
     ::BareRuby::Nilable<int32_t> arg_43{};
     ::BareRuby::Nilable<int32_t> arg_44{};
     ::BareRuby::Nilable<int32_t> arg_45{};
     ::BareRuby::Nilable<int32_t> arg_46{};
     ::BareRuby::Nilable<int32_t> arg_47{};
     ::BareRuby::Nilable<int32_t> arg_48{};
-    ::BareRuby::Nilable<int32_t> arg_49{};
     x_33 = ::BareRuby::aot::pick_9(self_32, true, 3);
     if (x_33.present) {
       a_34 = ::BareRuby::aot::add_1(x_33.value, ::BareRuby::Nilable<int32_t>{true, 1});
     } else {
       a_34 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::add_5(::BareRuby::Nilable<int32_t>{true, 1})};
     }
-    arg_40 = x_33;
-    arg_41 = (a_34.present ? 4 : 5);
-    arg_42 = ((::BareRuby::aot::pick_9(self_32, true, 6)).present ? 7 : 8);
-    if (arg_40.present) {
-      b_35 = ::BareRuby::aot::add_2(arg_40.value, arg_41, arg_42);
+    arg_40 = (a_34.present ? 4 : 5);
+    arg_41 = ((::BareRuby::aot::pick_9(self_32, true, 6)).present ? 7 : 8);
+    if (x_33.present) {
+      b_35 = ::BareRuby::aot::add_2(x_33.value, arg_40, arg_41);
     } else {
-      b_35 = ::BareRuby::aot::add_6(arg_41, arg_42);
+      b_35 = ::BareRuby::aot::add_6(arg_40, arg_41);
     }
-    arg_43 = ::BareRuby::aot::pick_9(self_32, false, 3);
+    arg_42 = ::BareRuby::aot::pick_9(self_32, false, 3);
     ((::BareRuby::aot::pick_9(self_32, false, 2)).present ? 9 : 10);
-    if (arg_43.present) {
-      c_36 = ::BareRuby::aot::add_3(arg_43.value, 1, 11);
+    if (arg_42.present) {
+      c_36 = ::BareRuby::aot::add_3(arg_42.value, 1, 11);
     } else {
       c_36 = ::BareRuby::aot::add_7(1, 11);
     }
@@ -101,27 +99,27 @@ int main() {
     } else {
       ::BareRuby::aot::add_5(::BareRuby::Nilable<int32_t>{true, 1});
     }
-    arg_44 = ::BareRuby::aot::pick_9(self_32, true, 3);
-    if (arg_44.present) {
-      ::BareRuby::aot::level_4(arg_44.value);
+    arg_43 = ::BareRuby::aot::pick_9(self_32, true, 3);
+    if (arg_43.present) {
+      ::BareRuby::aot::level_4(arg_43.value);
     } else {
       ::BareRuby::aot::level_8();
     }
-    if (((arg_45 = ::BareRuby::aot::pick_9(self_32, true, 3), (arg_45.present ? ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::level_4(arg_45.value)} : (::BareRuby::aot::level_8(), ::BareRuby::Nilable<int32_t>{})))).present) {
+    if (((arg_44 = ::BareRuby::aot::pick_9(self_32, true, 3), (arg_44.present ? ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::level_4(arg_44.value)} : (::BareRuby::aot::level_8(), ::BareRuby::Nilable<int32_t>{})))).present) {
       d_37 = 1;
     } else {
       d_37 = 2;
     }
-    arg_46 = x_33;
-    arg_47 = (x_33 = ::BareRuby::aot::pick_9(self_32, false, 4));
-    if (arg_46.present) {
-      e_38 = ::BareRuby::aot::add_1(arg_46.value, arg_47);
+    arg_45 = x_33;
+    arg_46 = (x_33 = ::BareRuby::aot::pick_9(self_32, false, 4));
+    if (arg_45.present) {
+      e_38 = ::BareRuby::aot::add_1(arg_45.value, arg_46);
     } else {
-      e_38 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::add_5(arg_47)};
+      e_38 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::add_5(arg_46)};
     }
-    arg_49 = (arg_48 = ::BareRuby::aot::pick_9(self_32, true, 2), (arg_48.present ? ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::level_4(arg_48.value)} : (::BareRuby::aot::level_8(), ::BareRuby::Nilable<int32_t>{})));
-    if (arg_49.present) {
-      f_39 = ::BareRuby::aot::add_1(arg_49.value, ::BareRuby::Nilable<int32_t>{true, 6});
+    arg_48 = (arg_47 = ::BareRuby::aot::pick_9(self_32, true, 2), (arg_47.present ? ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::level_4(arg_47.value)} : (::BareRuby::aot::level_8(), ::BareRuby::Nilable<int32_t>{})));
+    if (arg_48.present) {
+      f_39 = ::BareRuby::aot::add_1(arg_48.value, ::BareRuby::Nilable<int32_t>{true, 6});
     } else {
       f_39 = ::BareRuby::Nilable<int32_t>{true, ::BareRuby::aot::add_5(::BareRuby::Nilable<int32_t>{true, 6})};
     }

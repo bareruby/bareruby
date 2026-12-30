@@ -21,27 +21,23 @@ void initialize_5(::BareRuby::aot::Board::Pin*, int32_t, ::BareRuby::aot::Bus_1*
   return region_8;
 }
 ::BareRuby::aot::Board::Pin* new_3(::BareRuby::aot::Board::Pin* region_10, int32_t forwarded_11, ::BareRuby::aot::Bus_1* forwarded_12) {
-  int32_t arg_13{};
-  ::BareRuby::aot::Bus_1* arg_14{};
-  arg_13 = forwarded_11;
-  arg_14 = forwarded_12;
   *region_10 = ::BareRuby::aot::Board::Pin{};
-  ::BareRuby::aot::initialize_5(region_10, arg_13, arg_14);
+  ::BareRuby::aot::initialize_5(region_10, forwarded_11, forwarded_12);
   return region_10;
 }
-int32_t initialize_4(::BareRuby::aot::Bus_1* self_15, int32_t id_16) {
-  return (self_15->id = id_16);
+int32_t initialize_4(::BareRuby::aot::Bus_1* self_13, int32_t id_14) {
+  return (self_13->id = id_14);
 }
-void initialize_5(::BareRuby::aot::Board::Pin* self_17, int32_t level_18, ::BareRuby::aot::Bus_1* bus_19) {
-  self_17->level = ::BareRuby::Nilable<int32_t>{true, level_18};
-  self_17->bus = bus_19;
+void initialize_5(::BareRuby::aot::Board::Pin* self_15, int32_t level_16, ::BareRuby::aot::Bus_1* bus_17) {
+  self_15->level = ::BareRuby::Nilable<int32_t>{true, level_16};
+  self_15->bus = bus_17;
 }
-::BareRuby::Nilable<int32_t> level_6(::BareRuby::aot::Board::Pin* self_20) {
-  return self_20->level;
+::BareRuby::Nilable<int32_t> level_6(::BareRuby::aot::Board::Pin* self_18) {
+  return self_18->level;
 }
-::BareRuby::aot::Board::Pin* maybe_7(::BareRuby::aot::Object* self_21, ::BareRuby::aot::Board::Pin* pin_22, bool c_23) {
-  if (c_23) {
-    return pin_22;
+::BareRuby::aot::Board::Pin* maybe_7(::BareRuby::aot::Object* self_19, ::BareRuby::aot::Board::Pin* pin_20, bool c_21) {
+  if (c_21) {
+    return pin_20;
   } else {
     return nullptr;
   }
@@ -51,24 +47,21 @@ void initialize_5(::BareRuby::aot::Board::Pin* self_17, int32_t level_18, ::Bare
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::aot::Object* self_24{&main_object};
-    ::BareRuby::aot::Board::Pin* pin_25{};
-    ::BareRuby::Nilable<int32_t> arg_28{};
-    ::BareRuby::aot::Board::Pin* arg_29{};
-    ::BareRuby::aot::Bus_1 region_30{};
-    ::BareRuby::aot::Board::Pin region_31{};
-    ::BareRuby::aot::Board::Pin* arg_32{};
-    ::BareRuby::aot::Board::Pin* arg_33{};
-    ::BareRuby::aot::Board::Pin* arg_34{};
-    ::BareRuby::aot::Board::Pin* arg_35{};
-    ::BareRuby::aot::Board::Pin* arg_36{};
-    ::BareRuby::aot::Board::Pin region_26{};
+    ::BareRuby::aot::Object* self_22{&main_object};
+    ::BareRuby::aot::Board::Pin* pin_23{};
+    ::BareRuby::Nilable<int32_t> arg_26{};
     ::BareRuby::aot::Bus_1 region_27{};
-    pin_25 = ::BareRuby::aot::new_3(&region_26, 3, ::BareRuby::aot::new_2(&region_27, 1));
-    ::BareRuby::Board::Pin::raise_level(pin_25, 4);
-    (arg_28 = ::BareRuby::aot::level_6(pin_25), (arg_28.present ? static_cast<void>(::BareRuby::Object::show(arg_28.value)) : std::terminate()));
-    ::BareRuby::Object::show((arg_29 = pin_25, arg_32 = ::BareRuby::aot::new_3(&region_31, 5, ::BareRuby::aot::new_2(&region_30, 2)), ::BareRuby::Board::Pin::sum(arg_29, arg_32)));
-    ::BareRuby::Object::show((arg_33 = pin_25, arg_34 = ::BareRuby::aot::maybe_7(self_24, pin_25, true), (arg_34 != nullptr ? ::BareRuby::Board::Pin::sum(arg_33, arg_34) : ::BareRuby::Board::Pin::sum_nil(arg_33))));
-    ::BareRuby::Object::show((arg_35 = pin_25, arg_36 = ::BareRuby::aot::maybe_7(self_24, pin_25, false), (arg_36 != nullptr ? ::BareRuby::Board::Pin::sum(arg_35, arg_36) : ::BareRuby::Board::Pin::sum_nil(arg_35))));
+    ::BareRuby::aot::Board::Pin region_28{};
+    ::BareRuby::aot::Board::Pin* arg_29{};
+    ::BareRuby::aot::Board::Pin* arg_30{};
+    ::BareRuby::aot::Board::Pin* arg_31{};
+    ::BareRuby::aot::Board::Pin region_24{};
+    ::BareRuby::aot::Bus_1 region_25{};
+    pin_23 = ::BareRuby::aot::new_3(&region_24, 3, ::BareRuby::aot::new_2(&region_25, 1));
+    ::BareRuby::Board::Pin::raise_level(pin_23, 4);
+    (arg_26 = ::BareRuby::aot::level_6(pin_23), (arg_26.present ? static_cast<void>(::BareRuby::Object::show(arg_26.value)) : std::terminate()));
+    ::BareRuby::Object::show((arg_29 = ::BareRuby::aot::new_3(&region_28, 5, ::BareRuby::aot::new_2(&region_27, 2)), ::BareRuby::Board::Pin::sum(pin_23, arg_29)));
+    ::BareRuby::Object::show((arg_30 = ::BareRuby::aot::maybe_7(self_22, pin_23, true), (arg_30 != nullptr ? ::BareRuby::Board::Pin::sum(pin_23, arg_30) : ::BareRuby::Board::Pin::sum_nil(pin_23))));
+    ::BareRuby::Object::show((arg_31 = ::BareRuby::aot::maybe_7(self_22, pin_23, false), (arg_31 != nullptr ? ::BareRuby::Board::Pin::sum(pin_23, arg_31) : ::BareRuby::Board::Pin::sum_nil(pin_23))));
   }
 }

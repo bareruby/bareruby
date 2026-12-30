@@ -72,7 +72,6 @@ int main() {
     ::BareRuby::aot::Range_4* h_30{};
     int32_t i_31{};
     int32_t j_32{};
-    int32_t arg_38{};
     ::BareRuby::aot::Range_1 region_33{};
     ::BareRuby::aot::Range_2 region_34{};
     ::BareRuby::aot::Range_4 region_35{};
@@ -85,7 +84,7 @@ int main() {
     f_28 = ::BareRuby::aot::begin_6(&(region_36 = ::BareRuby::aot::Range_2{3, false}));
     ::BareRuby::aot::Range_3 region_37{};
     g_29 = ::BareRuby::aot::end_8(&(region_37 = ::BareRuby::aot::Range_3{4, false}));
-    h_30 = ((i_31 = 5), arg_38 = i_31, &(region_35 = ::BareRuby::aot::Range_4{arg_38, 6, false}));
+    h_30 = ((i_31 = 5), &(region_35 = ::BareRuby::aot::Range_4{i_31, 6, false}));
     j_32 = ::BareRuby::aot::end_9(h_30);
     ::BareRuby::aot::end_10(d_26);
   }
