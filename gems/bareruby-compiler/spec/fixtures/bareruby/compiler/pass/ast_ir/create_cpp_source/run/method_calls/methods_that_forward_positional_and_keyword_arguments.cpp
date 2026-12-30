@@ -18,21 +18,18 @@ int32_t area_2(::BareRuby::aot::Object* self_9, int32_t width_10) {
   return height_11;
 }
 int32_t forward_3(::BareRuby::aot::Object* self_13, int32_t width_14, int32_t forwarded_15, float scale_16) {
-  int32_t arg_17{};
-  int32_t arg_18{};
-  float arg_19{};
-  return (arg_17 = width_14, arg_18 = forwarded_15, arg_19 = scale_16, ::BareRuby::aot::area_1(self_13, arg_17, arg_18, arg_19));
+  return ::BareRuby::aot::area_1(self_13, width_14, forwarded_15, scale_16);
 }
-int32_t all_4(::BareRuby::aot::Object* self_20, int32_t forwarded_21) {
-  return ::BareRuby::aot::area_2(self_20, forwarded_21);
+int32_t all_4(::BareRuby::aot::Object* self_17, int32_t forwarded_18) {
+  return ::BareRuby::aot::area_2(self_17, forwarded_18);
 }
 }
 
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::aot::Object* self_22{&main_object};
-    ::BareRuby::aot::forward_3(self_22, 1, 2, 2.5f);
-    ::BareRuby::aot::all_4(self_22, 3);
+    ::BareRuby::aot::Object* self_19{&main_object};
+    ::BareRuby::aot::forward_3(self_19, 1, 2, 2.5f);
+    ::BareRuby::aot::all_4(self_19, 3);
   }
 }

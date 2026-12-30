@@ -44,67 +44,63 @@ int32_t get_4(bool c_16) {
 }
 int32_t put_5(bool c_17, int32_t n_18) {
   int32_t arg_19{};
-  int32_t arg_20{};
-  arg_19 = n_18;
   if (c_17) {
     return 8;
   } else {
     value_8 = 9;
   }
   value_8_initialized = true;
-  arg_20 = value_8;
-  return ::BareRuby::aot::take_2(arg_19, arg_20);
+  arg_19 = value_8;
+  return ::BareRuby::aot::take_2(n_18, arg_19);
 }
-int32_t fill_6(bool c_21, int32_t n_22) {
-  int32_t arg_23{};
-  int32_t arg_24{};
-  int32_t assigned_25{};
-  arg_23 = n_22;
+int32_t fill_6(bool c_20, int32_t n_21) {
+  int32_t arg_22{};
+  int32_t assigned_23{};
   if (value_9_initialized && value_8_initialized) std::terminate();
   if (!value_9_initialized && !value_8_initialized) std::terminate();
-  if (c_21) {
+  if (c_20) {
     return 2;
   } else {
-    assigned_25 = 3;
+    assigned_23 = 3;
   }
   if (value_9_initialized && value_8_initialized) std::terminate();
   if (value_8_initialized) {
-    value_8 = assigned_25;
+    value_8 = assigned_23;
   } else {
-    value_9 = assigned_25;
+    value_9 = assigned_23;
     value_9_initialized = true;
   }
-  arg_24 = assigned_25;
-  return ::BareRuby::aot::take_3(arg_23, arg_24);
+  arg_22 = assigned_23;
+  return ::BareRuby::aot::take_3(n_21, arg_22);
 }
 }
 
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::aot::Object* self_26{&main_object};
-    int32_t d_27{};
-    int32_t e_28{};
-    int32_t a_29{};
-    int32_t b_30{};
-    int32_t f_31{};
-    int32_t g_32{};
-    d_27 = ::BareRuby::aot::get_4(true);
-    e_28 = ::BareRuby::aot::get_4(false);
+    ::BareRuby::aot::Object* self_24{&main_object};
+    int32_t d_25{};
+    int32_t e_26{};
+    int32_t a_27{};
+    int32_t b_28{};
+    int32_t f_29{};
+    int32_t g_30{};
+    d_25 = ::BareRuby::aot::get_4(true);
+    e_26 = ::BareRuby::aot::get_4(false);
     {
-      int32_t assigned_33{};
-      assigned_33 = 1;
+      int32_t assigned_31{};
+      assigned_31 = 1;
       if (::BareRuby::aot::value_9_initialized && ::BareRuby::aot::value_8_initialized) std::terminate();
       if (::BareRuby::aot::value_8_initialized) {
-        ::BareRuby::aot::value_8 = assigned_33;
+        ::BareRuby::aot::value_8 = assigned_31;
       } else {
-        ::BareRuby::aot::value_9 = assigned_33;
+        ::BareRuby::aot::value_9 = assigned_31;
         ::BareRuby::aot::value_9_initialized = true;
       }
     }
-    a_29 = ::BareRuby::aot::set_1(self_26, true);
-    b_30 = ::BareRuby::aot::set_1(self_26, false);
-    f_31 = ::BareRuby::aot::put_5(false, 1);
-    g_32 = ::BareRuby::aot::fill_6(false, 1);
+    a_27 = ::BareRuby::aot::set_1(self_24, true);
+    b_28 = ::BareRuby::aot::set_1(self_24, false);
+    f_29 = ::BareRuby::aot::put_5(false, 1);
+    g_30 = ::BareRuby::aot::fill_6(false, 1);
   }
 }

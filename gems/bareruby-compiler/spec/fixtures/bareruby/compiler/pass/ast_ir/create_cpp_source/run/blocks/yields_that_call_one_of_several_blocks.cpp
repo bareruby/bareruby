@@ -23,49 +23,46 @@ int32_t count_2(::BareRuby::aot::Object* self_11, int32_t n_12) {
 }
 int32_t pick_3(::BareRuby::aot::Object* self_13, int32_t n_14, ::BareRuby::Proc block_15) {
   int32_t arg_16{};
-  int32_t arg_17{};
-  return (arg_16 = n_14, arg_17 = ::BareRuby::aot::count_2(self_13, n_14), (block_15.literal == 1 ? ::BareRuby::aot::block_5(static_cast<::BareRuby::aot::Environment_1*>(block_15.environment), arg_16, arg_17) : block_15.literal == 2 ? ::BareRuby::aot::block_6(arg_16, arg_17) : ::BareRuby::aot::block_7(arg_16, ::BareRuby::Nilable<int32_t>{true, arg_17})));
+  return (arg_16 = ::BareRuby::aot::count_2(self_13, n_14), (block_15.literal == 1 ? ::BareRuby::aot::block_5(static_cast<::BareRuby::aot::Environment_1*>(block_15.environment), n_14, arg_16) : block_15.literal == 2 ? ::BareRuby::aot::block_6(n_14, arg_16) : ::BareRuby::aot::block_7(n_14, ::BareRuby::Nilable<int32_t>{true, arg_16})));
 }
-void once_4(::BareRuby::aot::Object* self_18, int32_t n_19, ::BareRuby::Proc block_20) {
-  (block_20.literal == 4 ? ::BareRuby::aot::block_8(static_cast<::BareRuby::aot::Environment_1*>(block_20.environment), n_19) : ::BareRuby::aot::block_9(n_19));
+void once_4(::BareRuby::aot::Object* self_17, int32_t n_18, ::BareRuby::Proc block_19) {
+  (block_19.literal == 4 ? ::BareRuby::aot::block_8(static_cast<::BareRuby::aot::Environment_1*>(block_19.environment), n_18) : ::BareRuby::aot::block_9(n_18));
 }
-int32_t block_5(::BareRuby::aot::Environment_1* environment_21, int32_t a_22, int32_t b_23) {
-  int32_t arg_24{};
-  int32_t arg_25{};
-  return (arg_24 = b_23, arg_25 = environment_21->t_10, ::BareRuby::Integer::plus(arg_24, arg_25));
+int32_t block_5(::BareRuby::aot::Environment_1* environment_20, int32_t a_21, int32_t b_22) {
+  return ::BareRuby::Integer::plus(b_22, environment_20->t_10);
 }
-int32_t block_6(int32_t a_26, int32_t b_27) {
+int32_t block_6(int32_t a_23, int32_t b_24) {
   return 7;
 }
-int32_t block_7(int32_t a_28, ::BareRuby::Nilable<int32_t> b_29) {
-  if (::BareRuby::Integer::less(a_28, 9)) {
-    b_29 = ::BareRuby::Nilable<int32_t>{};
+int32_t block_7(int32_t a_25, ::BareRuby::Nilable<int32_t> b_26) {
+  if (::BareRuby::Integer::less(a_25, 9)) {
+    b_26 = ::BareRuby::Nilable<int32_t>{};
   }
-  if (b_29.present) {
+  if (b_26.present) {
     return 1;
   } else {
-    return a_28;
+    return a_25;
   }
 }
-void block_8(::BareRuby::aot::Environment_1* environment_30, int32_t a_31) {
-  environment_30->t_10 = a_31;
+void block_8(::BareRuby::aot::Environment_1* environment_27, int32_t a_28) {
+  environment_27->t_10 = a_28;
 }
-void block_9(int32_t a_32) {
+void block_9(int32_t a_29) {
 }
 }
 
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::aot::Object* self_33{&main_object};
-    ::BareRuby::aot::Environment_1 region_34{};
-    region_34 = ::BareRuby::aot::Environment_1{};
-    region_34.t_10 = 1;
-    ::BareRuby::Kernel::show(::BareRuby::aot::pick_3(self_33, 1, ::BareRuby::Proc{1, &region_34}));
-    ::BareRuby::Kernel::show(::BareRuby::aot::pick_3(self_33, 2, ::BareRuby::Proc{2, nullptr}));
-    ::BareRuby::Kernel::show(::BareRuby::aot::pick_3(self_33, 3, ::BareRuby::Proc{3, nullptr}));
-    ::BareRuby::aot::once_4(self_33, 4, ::BareRuby::Proc{4, &region_34});
-    ::BareRuby::aot::once_4(self_33, 5, ::BareRuby::Proc{5, nullptr});
-    ::BareRuby::Kernel::show(region_34.t_10);
+    ::BareRuby::aot::Object* self_30{&main_object};
+    ::BareRuby::aot::Environment_1 region_31{};
+    region_31 = ::BareRuby::aot::Environment_1{};
+    region_31.t_10 = 1;
+    ::BareRuby::Kernel::show(::BareRuby::aot::pick_3(self_30, 1, ::BareRuby::Proc{1, &region_31}));
+    ::BareRuby::Kernel::show(::BareRuby::aot::pick_3(self_30, 2, ::BareRuby::Proc{2, nullptr}));
+    ::BareRuby::Kernel::show(::BareRuby::aot::pick_3(self_30, 3, ::BareRuby::Proc{3, nullptr}));
+    ::BareRuby::aot::once_4(self_30, 4, ::BareRuby::Proc{4, &region_31});
+    ::BareRuby::aot::once_4(self_30, 5, ::BareRuby::Proc{5, nullptr});
+    ::BareRuby::Kernel::show(region_31.t_10);
   }
 }

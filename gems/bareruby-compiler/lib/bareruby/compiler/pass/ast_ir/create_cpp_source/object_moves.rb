@@ -23,8 +23,9 @@ module BareRuby
               AST::LocalVariableTargetNode, AST::EnvironmentNode
             ].freeze
 
-            def initialize(root)
-              @nodes = descendants(root)
+            def initialize(call_graph)
+              @call_graph = call_graph
+              @nodes = call_graph.nodes
               @captors = captors
               @moves = @nodes.grep(AST::MovedRegionNode)
               @retried = retried_begins
@@ -67,7 +68,7 @@ module BareRuby
             # A loop of the program moves what lasts until the program ends, and the main object may keep it. A function
             # lists the main object when it stores a moved object there, but no function runs around these loops.
             def follows_main_object?
-              @moves.any? { frame(it).nil? && it.destinations.any?(AST::RootNode) }
+              @moves.any? { @call_graph.frame(it).nil? && it.destinations.any?(AST::RootNode) }
             end
 
             # A function lists what keeps a moved object outside its own frame, so an environment that the same function
@@ -76,7 +77,7 @@ module BareRuby
               return false unless store.records_holder
 
               environment = stored_environment(store)
-              environment.nil? || environment.regions.any? { !in_frame?(it, frame(store)) }
+              environment.nil? || environment.regions.any? { !in_frame?(it, @call_graph.frame(store)) }
             end
 
             # An environment takes the values of its variables when the program makes it, and later from the targets
@@ -98,7 +99,7 @@ module BareRuby
             # A callee that moves nothing leaves no records. The record of an object in the list of the holders is then
             # still its link, so the caller must not read the records.
             def maybe_empty?(node)
-              holders.any? && callees(node).any? { !it.frame? || moves(it).empty? }
+              holders.any? && @call_graph.callees(node).any? { !it.frame? || moves(it).empty? }
             end
 
             # The code around the string runs again while the function still has the bytes that it made before.
@@ -112,25 +113,25 @@ module BareRuby
               strings = moves(owner).map(&:region).select { string_region?(it) }.to_h { [it, true] }.compare_by_identity
               return [] if strings.empty?
 
-              nodes_in_frame(owner).select { |node| made_strings(node).any? { strings.key?(it) } }
+              @call_graph.nodes_in_frame(owner).select { |node| made_strings(node).any? { strings.key?(it) } }
             end
 
             # The function puts a string, or the objects that a callee moved, in the area of the exceptions.
             def raised_string?(function)
-              regions = nodes_in_frame(function).grep(AST::ExceptionRegionNode)
+              regions = @call_graph.nodes_in_frame(function).grep(AST::ExceptionRegionNode)
               regions.any? { it.type.nil? || string_region?(it) }
             end
 
             # Tells whether an object may enter the list of the holders while the function runs. The end of a function
             # that it calls, and the end of a move, put the objects of the list there again.
             def lists_holder?(function)
-              @listing ||= with_callers(@nodes.select { lists?(it) })
+              @listing ||= @call_graph.with_callers(@nodes.select { lists?(it) })
               @listing.key?(function)
             end
 
             # Tells whether an object that the list may hold enters the area of the exceptions while the function runs.
             def raises_holder?(function)
-              @raising ||= with_callers(@nodes.select { raised_holder?(it) })
+              @raising ||= @call_graph.with_callers(@nodes.select { raised_holder?(it) })
               @raising.key?(function)
             end
 
@@ -162,28 +163,6 @@ module BareRuby
               end
             end
 
-            # The functions with one of the nodes, and the functions that call them.
-            def with_callers(nodes)
-              waiting = nodes.map { it.frame? ? it : frame(it) }
-              found = {}.compare_by_identity
-              until waiting.empty?
-                function = waiting.pop
-                next if function.nil? || found.key?(function)
-
-                found[function] = true
-                waiting.concat(callers.fetch(function, []))
-              end
-              found
-            end
-
-            def callers
-              return @callers if @callers
-
-              @callers = {}.compare_by_identity
-              @nodes.each { |node| callees(node).each { (@callers[it] ||= []) << frame(node) } }
-              @callers
-            end
-
             def environment_candidates(environment)
               environment.regions.size > 1 ? environment.regions.map { [it] } : []
             end
@@ -191,13 +170,6 @@ module BareRuby
             def retried_begins
               retries = @nodes.grep(AST::RetryNode)
               retries.to_h { [it.target, true] }.compare_by_identity
-            end
-
-            def callees(node)
-              many = node.respond_to?(:callees) ? node.callees.to_a : []
-              one = %i[callee nil_callee].filter_map { node.public_send(it) if node.respond_to?(it) }
-              paths = node.sub_code_blocks[:nil_argument_paths]
-              [*many, *one, *paths&.filter_map(&:callee)]
             end
 
             def run_again?(node) = node.loop? || @retried.key?(node)
@@ -214,10 +186,6 @@ module BareRuby
               return moves(node).map(&:region) if OWNERS.any? { node.is_a?(it) }
 
               RECEIVERS.any? { node.is_a?(it) } ? passed_strings(node) : []
-            end
-
-            def nodes_in_frame(node)
-              node.sub_code_blocks.each_value.flat_map(&:to_a).flat_map { it.frame? ? [] : [it, *nodes_in_frame(it)] }
             end
 
             def destinations = @destinations ||= @moves.flat_map(&:destinations)
@@ -245,14 +213,7 @@ module BareRuby
             end
 
             def in_frame?(region, frame)
-              region.sub_code_block_name != :region_parameters && frame(region).equal?(frame)
-            end
-
-            def frame(node) = node.each_ancestor.find(&:frame?)
-
-            def descendants(node)
-              children = node.sub_code_blocks.each_value.flat_map(&:to_a)
-              [*children, *children.flat_map { descendants(it) }]
+              region.sub_code_block_name != :region_parameters && @call_graph.frame(region).equal?(frame)
             end
           end
         end

@@ -40,47 +40,41 @@ void initialize_6(::BareRuby::aot::RangeError_2* self_15) {
   return (element_18 = self_16->at(index_17), element_18 != nullptr ? ::BareRuby::Nilable<int32_t>{true, *element_18} : ::BareRuby::Nilable<int32_t>{});
 }
 int32_t aset_8(::BareRuby::Array<int32_t>* self_19, int32_t index_20, int32_t value_21) {
-  int32_t arg_22{};
-  int32_t arg_23{};
-  int32_t* element_24{};
-  return (arg_22 = index_20, arg_23 = value_21, element_24 = self_19->at(arg_22), (element_24 != nullptr ? static_cast<void>(0) : arg_22 < 0 ? ::BareRuby::aot::fail_IndexError_3() : ::BareRuby::aot::fail_RangeError_4()), *element_24 = arg_23, arg_23);
+  int32_t* element_22{};
+  return (element_22 = self_19->at(index_20), (element_22 != nullptr ? static_cast<void>(0) : index_20 < 0 ? ::BareRuby::aot::fail_IndexError_3() : ::BareRuby::aot::fail_RangeError_4()), *element_22 = value_21, value_21);
 }
-int32_t first_set_9(::BareRuby::Array<int32_t>* self_25, int32_t value_26) {
-  int32_t arg_27{};
-  int32_t* element_28{};
-  return (arg_27 = ::BareRuby::aot::stepped_10(self_25, value_26), element_28 = self_25->at(0), (element_28 != nullptr ? static_cast<void>(0) : 0 < 0 ? ::BareRuby::aot::fail_IndexError_3() : ::BareRuby::aot::fail_RangeError_4()), *element_28 = arg_27, arg_27);
+int32_t first_set_9(::BareRuby::Array<int32_t>* self_23, int32_t value_24) {
+  int32_t arg_25{};
+  int32_t* element_26{};
+  return (arg_25 = ::BareRuby::aot::stepped_10(self_23, value_24), element_26 = self_23->at(0), (element_26 != nullptr ? static_cast<void>(0) : 0 < 0 ? ::BareRuby::aot::fail_IndexError_3() : ::BareRuby::aot::fail_RangeError_4()), *element_26 = arg_25, arg_25);
 }
-int32_t stepped_10(::BareRuby::Array<int32_t>* self_29, int32_t value_30) {
-  ::BareRuby::Object::show(value_30);
-  return value_30;
+int32_t stepped_10(::BareRuby::Array<int32_t>* self_27, int32_t value_28) {
+  ::BareRuby::Object::show(value_28);
+  return value_28;
 }
-int32_t stored_11(::BareRuby::aot::Object* self_31, ::BareRuby::Array<int32_t>* array_32, int32_t index_33) {
-  ::BareRuby::Array<int32_t>* arg_34{};
-  int32_t arg_35{};
-  ::BareRuby::Array<int32_t>* arg_36{};
-  int32_t arg_37{};
-  ::BareRuby::Nilable<int32_t> left_38{};
-  int32_t value_41{};
-  int32_t value_45{};
+int32_t stored_11(::BareRuby::aot::Object* self_29, ::BareRuby::Array<int32_t>* array_30, int32_t index_31) {
+  ::BareRuby::Nilable<int32_t> left_32{};
+  int32_t value_35{};
+  int32_t value_39{};
   {
-    const std::size_t top_42 = ::BareRuby::exception_top;
+    const std::size_t top_36 = ::BareRuby::exception_top;
     try {
-      (arg_34 = array_32, arg_35 = index_33, ::BareRuby::aot::aset_8(arg_34, arg_35, 9));
-      if ((left_38 = (arg_36 = array_32, arg_37 = index_33, ::BareRuby::aot::aref_7(arg_36, arg_37))).present) {
-        return left_38.value;
+      ::BareRuby::aot::aset_8(array_30, index_31, 9);
+      if ((left_32 = ::BareRuby::aot::aref_7(array_30, index_31)).present) {
+        return left_32.value;
       } else {
         return 0;
       }
-    } catch (::BareRuby::aot::IndexError_1* exception_39) {
-      ::BareRuby::Handling handling_40{exception_39};
-      value_41 = 5;
-      ::BareRuby::exception_top = top_42;
-      return value_41;
-    } catch (::BareRuby::aot::RangeError_2* exception_43) {
-      ::BareRuby::Handling handling_44{exception_43};
-      value_45 = 6;
-      ::BareRuby::exception_top = top_42;
-      return value_45;
+    } catch (::BareRuby::aot::IndexError_1* exception_33) {
+      ::BareRuby::Handling handling_34{exception_33};
+      value_35 = 5;
+      ::BareRuby::exception_top = top_36;
+      return value_35;
+    } catch (::BareRuby::aot::RangeError_2* exception_37) {
+      ::BareRuby::Handling handling_38{exception_37};
+      value_39 = 6;
+      ::BareRuby::exception_top = top_36;
+      return value_39;
     }
   }
 }
@@ -90,21 +84,21 @@ int main() {
   ::BareRuby::aot::Object main_object{};
   try {
     {
-      ::BareRuby::aot::Object* self_46{&main_object};
-      ::BareRuby::Array<int32_t>* a_47{};
-      ::BareRuby::Nilable<int32_t> left_49{};
-      ::BareRuby::Nilable<int32_t> left_50{};
-      ::BareRuby::Nilable<int32_t> left_51{};
-      ::BareRuby::ArrayRegion<int32_t, 2> region_48{};
-      a_47 = region_48.assign({1, 2});
-      ::BareRuby::Object::show(::BareRuby::aot::stored_11(self_46, a_47, 1));
-      ::BareRuby::aot::aset_8(a_47, -2, 8);
-      ::BareRuby::Object::show(((left_49 = ::BareRuby::aot::aref_7(a_47, 0)).present ? left_49.value : 0));
-      ::BareRuby::Object::show(::BareRuby::aot::stored_11(self_46, a_47, -3));
-      ::BareRuby::Object::show(::BareRuby::aot::stored_11(self_46, a_47, 2));
-      ::BareRuby::Object::show(((left_50 = ::BareRuby::aot::aref_7(a_47, 0)).present ? left_50.value : 0));
-      ::BareRuby::aot::first_set_9(a_47, 7);
-      ::BareRuby::Object::show(((left_51 = ::BareRuby::aot::aref_7(a_47, 0)).present ? left_51.value : 0));
+      ::BareRuby::aot::Object* self_40{&main_object};
+      ::BareRuby::Array<int32_t>* a_41{};
+      ::BareRuby::Nilable<int32_t> left_43{};
+      ::BareRuby::Nilable<int32_t> left_44{};
+      ::BareRuby::Nilable<int32_t> left_45{};
+      ::BareRuby::ArrayRegion<int32_t, 2> region_42{};
+      a_41 = region_42.assign({1, 2});
+      ::BareRuby::Object::show(::BareRuby::aot::stored_11(self_40, a_41, 1));
+      ::BareRuby::aot::aset_8(a_41, -2, 8);
+      ::BareRuby::Object::show(((left_43 = ::BareRuby::aot::aref_7(a_41, 0)).present ? left_43.value : 0));
+      ::BareRuby::Object::show(::BareRuby::aot::stored_11(self_40, a_41, -3));
+      ::BareRuby::Object::show(::BareRuby::aot::stored_11(self_40, a_41, 2));
+      ::BareRuby::Object::show(((left_44 = ::BareRuby::aot::aref_7(a_41, 0)).present ? left_44.value : 0));
+      ::BareRuby::aot::first_set_9(a_41, 7);
+      ::BareRuby::Object::show(((left_45 = ::BareRuby::aot::aref_7(a_41, 0)).present ? left_45.value : 0));
     }
   } catch (...) {
     std::terminate();

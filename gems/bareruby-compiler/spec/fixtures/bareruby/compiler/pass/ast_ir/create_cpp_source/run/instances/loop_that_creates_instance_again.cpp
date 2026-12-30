@@ -56,8 +56,7 @@ int main() {
     bool b_23{};
     ::BareRuby::Nilable<int32_t> c_24{};
     int32_t d_25{};
-    ::BareRuby::aot::Pin_1* arg_29{};
-    std::size_t choice_30{};
+    std::size_t choice_29{};
     ::BareRuby::aot::Pin_1 region_26{};
     ::BareRuby::aot::Pin_1 region_27{};
     ::BareRuby::aot::Pin_1 region_28{};
@@ -67,9 +66,8 @@ int main() {
     while (a_22) {
       a_22 = b_23;
       b_23 = false;
-      arg_29 = pin_21;
-      choice_30 = ::BareRuby::moving::unused({{&region_27}, {&region_28}}, {pin_21});
-      pin_21 = ::BareRuby::aot::make_3(::BareRuby::moving::chosen({&region_27, &region_28}, choice_30), arg_29);
+      choice_29 = ::BareRuby::moving::unused({{&region_27}, {&region_28}}, {pin_21});
+      pin_21 = ::BareRuby::aot::make_3(::BareRuby::moving::chosen({&region_27, &region_28}, choice_29), pin_21);
       c_24 = ::BareRuby::aot::mark_4(pin_21);
       ::BareRuby::aot::mark_set_5(pin_21, 1);
     }

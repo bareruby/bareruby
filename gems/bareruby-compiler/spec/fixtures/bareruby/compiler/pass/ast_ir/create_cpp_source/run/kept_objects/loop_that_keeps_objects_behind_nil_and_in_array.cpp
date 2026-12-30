@@ -59,111 +59,101 @@ void initialize_5(::BareRuby::aot::Box_3* self_21) {
   return (element_28 = self_26->at(index_27), element_28 != nullptr ? *element_28 : nullptr);
 }
 ::BareRuby::aot::Item_2* aset_10(::BareRuby::Array<::BareRuby::aot::Item_2*>* self_29, int32_t index_30, ::BareRuby::aot::Item_2* value_31) {
-  int32_t arg_32{};
-  ::BareRuby::aot::Item_2* arg_33{};
-  ::BareRuby::aot::Item_2** element_34{};
-  return (arg_32 = index_30, arg_33 = value_31, element_34 = self_29->at(arg_32), (element_34 != nullptr ? static_cast<void>(0) : std::terminate()), *element_34 = arg_33, arg_33);
+  ::BareRuby::aot::Item_2** element_32{};
+  return (element_32 = self_29->at(index_30), (element_32 != nullptr ? static_cast<void>(0) : std::terminate()), *element_32 = value_31, value_31);
 }
-int32_t number_11(::BareRuby::aot::Item_2* self_35) {
-  return self_35->number;
+int32_t number_11(::BareRuby::aot::Item_2* self_33) {
+  return self_33->number;
 }
-int32_t initialize_12(::BareRuby::aot::Item_2* self_36, int32_t number_37) {
-  return (self_36->number = number_37);
+int32_t initialize_12(::BareRuby::aot::Item_2* self_34, int32_t number_35) {
+  return (self_34->number = number_35);
 }
-::BareRuby::aot::Item_2* item_13(::BareRuby::aot::Box_3* self_38) {
-  return self_38->item;
+::BareRuby::aot::Item_2* item_13(::BareRuby::aot::Box_3* self_36) {
+  return self_36->item;
 }
-::BareRuby::aot::Item_2* item_set_14(::BareRuby::aot::Box_3* self_39, ::BareRuby::aot::Item_2* forwarded_40) {
-  return (self_39->item = forwarded_40);
+::BareRuby::aot::Item_2* item_set_14(::BareRuby::aot::Box_3* self_37, ::BareRuby::aot::Item_2* forwarded_38) {
+  return (self_37->item = forwarded_38);
 }
-::BareRuby::aot::Box_3* box_15(::BareRuby::aot::Shelf_1* self_41) {
-  return self_41->box;
+::BareRuby::aot::Box_3* box_15(::BareRuby::aot::Shelf_1* self_39) {
+  return self_39->box;
 }
-::BareRuby::aot::Box_3* box_set_16(::BareRuby::aot::Shelf_1* self_42, ::BareRuby::aot::Box_3* forwarded_43) {
-  return (self_42->box = forwarded_43);
+::BareRuby::aot::Box_3* box_set_16(::BareRuby::aot::Shelf_1* self_40, ::BareRuby::aot::Box_3* forwarded_41) {
+  return (self_40->box = forwarded_41);
 }
 ::BareRuby::aot::Item_2* best_17() {
   return best_19;
 }
-::BareRuby::aot::Item_2* best_set_18(::BareRuby::aot::Item_2* item_44) {
-  return (best_19 = item_44);
+::BareRuby::aot::Item_2* best_set_18(::BareRuby::aot::Item_2* item_42) {
+  return (best_19 = item_42);
 }
 }
 
 int main() {
   ::BareRuby::aot::Object main_object{};
+  ::BareRuby::aot::Item_2 region_43{};
+  ::BareRuby::aot::Item_2 region_44{};
   ::BareRuby::aot::Item_2 region_45{};
   ::BareRuby::aot::Item_2 region_46{};
   ::BareRuby::aot::Item_2 region_47{};
   ::BareRuby::aot::Item_2 region_48{};
-  ::BareRuby::aot::Item_2 region_49{};
-  ::BareRuby::aot::Item_2 region_50{};
   {
-    ::BareRuby::aot::Object* self_51{&main_object};
-    ::BareRuby::aot::Shelf_1* shelf_52{};
-    ::BareRuby::Array<::BareRuby::aot::Item_2*>* items_53{};
-    int32_t i_54{};
-    ::BareRuby::aot::Item_2* item_55{};
-    ::BareRuby::aot::Box_3* box_56{};
-    ::BareRuby::aot::Item_2* kept_57{};
-    ::BareRuby::aot::Item_2* first_58{};
-    ::BareRuby::aot::Item_2* best_59{};
-    int32_t arg_65{};
-    std::size_t choice_66{};
-    ::BareRuby::aot::Shelf_1* arg_67{};
-    ::BareRuby::aot::Box_3* arg_68{};
-    std::size_t choice_69{};
-    ::BareRuby::aot::Box_3* arg_70{};
-    ::BareRuby::aot::Item_2* arg_71{};
-    ::BareRuby::Array<::BareRuby::aot::Item_2*>* arg_72{};
-    ::BareRuby::aot::Item_2* arg_73{};
-    ::BareRuby::aot::Shelf_1 region_60{};
-    ::BareRuby::ArrayRegion<::BareRuby::aot::Item_2*, 2> region_61{};
-    ::BareRuby::aot::Item_2 region_62{};
-    ::BareRuby::aot::Box_3 region_63{};
-    ::BareRuby::aot::Box_3 region_64{};
+    ::BareRuby::aot::Object* self_49{&main_object};
+    ::BareRuby::aot::Shelf_1* shelf_50{};
+    ::BareRuby::Array<::BareRuby::aot::Item_2*>* items_51{};
+    int32_t i_52{};
+    ::BareRuby::aot::Item_2* item_53{};
+    ::BareRuby::aot::Box_3* box_54{};
+    ::BareRuby::aot::Item_2* kept_55{};
+    ::BareRuby::aot::Item_2* first_56{};
+    ::BareRuby::aot::Item_2* best_57{};
+    std::size_t choice_63{};
+    ::BareRuby::aot::Box_3* arg_64{};
+    std::size_t choice_65{};
+    ::BareRuby::aot::Shelf_1 region_58{};
+    ::BareRuby::ArrayRegion<::BareRuby::aot::Item_2*, 2> region_59{};
+    ::BareRuby::aot::Item_2 region_60{};
+    ::BareRuby::aot::Box_3 region_61{};
+    ::BareRuby::aot::Box_3 region_62{};
     {
       ::BareRuby::aot::best_19 = nullptr;
     }
-    shelf_52 = ::BareRuby::aot::new_6(&region_60);
-    items_53 = region_61.assign({nullptr, ::BareRuby::aot::new_7(&region_62, 9)});
-    i_54 = 0;
-    while (::BareRuby::Integer::less(i_54, 6)) {
-      arg_65 = i_54;
-      choice_66 = ::BareRuby::moving::unused({{&region_45}, {&region_46}, {&region_47}, {&region_48}, {&region_49}, {&region_50}}, {(shelf_52 != nullptr && shelf_52->box != nullptr ? shelf_52->box->item : nullptr), (items_53 != nullptr && items_53->at(0) != nullptr ? *items_53->at(0) : nullptr), (items_53 != nullptr && items_53->at(1) != nullptr ? *items_53->at(1) : nullptr), kept_57, ::BareRuby::aot::best_19});
-      item_55 = ::BareRuby::aot::new_7(::BareRuby::moving::chosen({&region_45, &region_46, &region_47, &region_48, &region_49, &region_50}, choice_66), arg_65);
-      if (::BareRuby::Integer::same(i_54, 1)) {
-        arg_67 = shelf_52;
-        choice_69 = ::BareRuby::moving::unused({{&region_63}, {&region_64}}, {(shelf_52 != nullptr ? shelf_52->box : nullptr)});
-        arg_68 = ::BareRuby::aot::new_8(::BareRuby::moving::chosen({&region_63, &region_64}, choice_69));
-        ::BareRuby::aot::box_set_16(arg_67, arg_68);
+    shelf_50 = ::BareRuby::aot::new_6(&region_58);
+    items_51 = region_59.assign({nullptr, ::BareRuby::aot::new_7(&region_60, 9)});
+    i_52 = 0;
+    while (::BareRuby::Integer::less(i_52, 6)) {
+      choice_63 = ::BareRuby::moving::unused({{&region_43}, {&region_44}, {&region_45}, {&region_46}, {&region_47}, {&region_48}}, {(shelf_50 != nullptr && shelf_50->box != nullptr ? shelf_50->box->item : nullptr), (items_51 != nullptr && items_51->at(0) != nullptr ? *items_51->at(0) : nullptr), (items_51 != nullptr && items_51->at(1) != nullptr ? *items_51->at(1) : nullptr), kept_55, ::BareRuby::aot::best_19});
+      item_53 = ::BareRuby::aot::new_7(::BareRuby::moving::chosen({&region_43, &region_44, &region_45, &region_46, &region_47, &region_48}, choice_63), i_52);
+      if (::BareRuby::Integer::same(i_52, 1)) {
+        choice_65 = ::BareRuby::moving::unused({{&region_61}, {&region_62}}, {(shelf_50 != nullptr ? shelf_50->box : nullptr)});
+        arg_64 = ::BareRuby::aot::new_8(::BareRuby::moving::chosen({&region_61, &region_62}, choice_65));
+        ::BareRuby::aot::box_set_16(shelf_50, arg_64);
       }
-      box_56 = ::BareRuby::aot::box_15(shelf_52);
-      if (((box_56 != nullptr ? static_cast<uint8_t>(::BareRuby::Integer::less(i_54, 3)) : 2)) == 1) {
-        (arg_70 = box_56, arg_71 = item_55, ::BareRuby::aot::item_set_14(arg_70, arg_71));
+      box_54 = ::BareRuby::aot::box_15(shelf_50);
+      if (((box_54 != nullptr ? static_cast<uint8_t>(::BareRuby::Integer::less(i_52, 3)) : 2)) == 1) {
+        ::BareRuby::aot::item_set_14(box_54, item_53);
       }
-      if (::BareRuby::Integer::same(i_54, 3)) {
-        (arg_72 = items_53, arg_73 = item_55, ::BareRuby::aot::aset_10(arg_72, 0, arg_73));
+      if (::BareRuby::Integer::same(i_52, 3)) {
+        ::BareRuby::aot::aset_10(items_51, 0, item_53);
       }
-      if (::BareRuby::Integer::same(i_54, 4)) {
-        ::BareRuby::aot::best_set_18(item_55);
+      if (::BareRuby::Integer::same(i_52, 4)) {
+        ::BareRuby::aot::best_set_18(item_53);
       }
-      i_54 = ::BareRuby::Integer::plus(i_54, 1);
+      i_52 = ::BareRuby::Integer::plus(i_52, 1);
     }
-    box_56 = ::BareRuby::aot::box_15(shelf_52);
-    if (box_56 != nullptr) {
-      kept_57 = ::BareRuby::aot::item_13(box_56);
+    box_54 = ::BareRuby::aot::box_15(shelf_50);
+    if (box_54 != nullptr) {
+      kept_55 = ::BareRuby::aot::item_13(box_54);
     }
-    if (kept_57 != nullptr) {
-      ::BareRuby::Object::show(::BareRuby::aot::number_11(kept_57));
+    if (kept_55 != nullptr) {
+      ::BareRuby::Object::show(::BareRuby::aot::number_11(kept_55));
     }
-    first_58 = ::BareRuby::aot::aref_9(items_53, 0);
-    if (first_58 != nullptr) {
-      ::BareRuby::Object::show(::BareRuby::aot::number_11(first_58));
+    first_56 = ::BareRuby::aot::aref_9(items_51, 0);
+    if (first_56 != nullptr) {
+      ::BareRuby::Object::show(::BareRuby::aot::number_11(first_56));
     }
-    best_59 = ::BareRuby::aot::best_17();
-    if (best_59 != nullptr) {
-      ::BareRuby::Object::show(::BareRuby::aot::number_11(best_59));
+    best_57 = ::BareRuby::aot::best_17();
+    if (best_57 != nullptr) {
+      ::BareRuby::Object::show(::BareRuby::aot::number_11(best_57));
     }
   }
 }

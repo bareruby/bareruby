@@ -40,16 +40,16 @@ module BareRuby
             # so they give them the same labels.
             attr_reader :labels, :retries
 
-            def initialize(root, native_headers, object_moves, raising_code)
+            def initialize(root, helpers)
               @root = root
               @leaving_code = LeavingCode.new(root)
-              @helpers = [native_headers, object_moves, raising_code, @leaving_code, JumpPaths.new(@leaving_code)]
+              @helpers = [*helpers, @leaving_code, JumpPaths.new(@leaving_code)]
               @native_headers, @object_moves, *, @jump_paths = @helpers
               @name_counter = NameCounter.new
               @names = {}.compare_by_identity
               collect_descendants
               nodes = [@nodes, @failure_nodes, @nodes_by_class]
-              @layout = ProgramLayout.new(root, nodes, @name_counter, native_headers, object_moves)
+              @layout = ProgramLayout.new(root, nodes, @name_counter, @native_headers, @object_moves)
               collect_nodes
             end
 

@@ -30,8 +30,6 @@ int32_t block_5(::BareRuby::Array<int32_t>* values_16) {
   ::BareRuby::Nilable<int32_t> a_17{};
   int32_t b_18{};
   int32_t length_19{};
-  int32_t arg_20{};
-  int32_t arg_21{};
   length_19 = values_16 == nullptr ? 0 : values_16->length;
   if (length_19 > 0) {
     a_17 = ::BareRuby::Nilable<int32_t>{true, values_16->elements[0]};
@@ -44,34 +42,32 @@ int32_t block_5(::BareRuby::Array<int32_t>* values_16) {
     b_18 = 8;
   }
   if (a_17.present) {
-    return (arg_20 = a_17.value, arg_21 = b_18, ::BareRuby::Integer::plus(arg_20, arg_21));
+    return ::BareRuby::Integer::plus(a_17.value, b_18);
   } else {
     return b_18;
   }
 }
-int32_t block_6(::BareRuby::Array<int32_t>* values_22) {
-  ::BareRuby::Nilable<int32_t> a_23{};
-  int32_t b_24{};
-  ::BareRuby::Nilable<int32_t> c_25{};
-  int32_t length_26{};
-  int32_t taken_27{};
-  int32_t arg_28{};
-  int32_t arg_29{};
-  length_26 = values_22->length;
-  taken_27 = length_26 < 2 ? 0 : length_26 < 3 ? length_26 - 2 : 1;
-  if (length_26 > 0) {
-    a_23 = ::BareRuby::Nilable<int32_t>{true, values_22->elements[0]};
+int32_t block_6(::BareRuby::Array<int32_t>* values_20) {
+  ::BareRuby::Nilable<int32_t> a_21{};
+  int32_t b_22{};
+  ::BareRuby::Nilable<int32_t> c_23{};
+  int32_t length_24{};
+  int32_t taken_25{};
+  length_24 = values_20->length;
+  taken_25 = length_24 < 2 ? 0 : length_24 < 3 ? length_24 - 2 : 1;
+  if (length_24 > 0) {
+    a_21 = ::BareRuby::Nilable<int32_t>{true, values_20->elements[0]};
   }
-  if (taken_27 > 0) {
-    b_24 = values_22->elements[1];
+  if (taken_25 > 0) {
+    b_22 = values_20->elements[1];
   } else {
-    b_24 = 5;
+    b_22 = 5;
   }
-  if (length_26 > 1 + taken_27) {
-    c_25 = ::BareRuby::Nilable<int32_t>{true, values_22->elements[1 + taken_27]};
+  if (length_24 > 1 + taken_25) {
+    c_23 = ::BareRuby::Nilable<int32_t>{true, values_20->elements[1 + taken_25]};
   }
-  if (c_25.present) {
-    return (arg_28 = c_25.value, arg_29 = b_24, ::BareRuby::Integer::plus(arg_28, arg_29));
+  if (c_23.present) {
+    return ::BareRuby::Integer::plus(c_23.value, b_22);
   } else {
     return 0;
   }
@@ -81,15 +77,15 @@ int32_t block_6(::BareRuby::Array<int32_t>* values_22) {
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::aot::Object* self_30{&main_object};
-    ::BareRuby::Array<int32_t>* v_31{};
-    ::BareRuby::ArrayRegion<int32_t, 2> region_33{};
-    ::BareRuby::ArrayRegion<int32_t, 1> region_32{};
-    v_31 = nullptr;
-    ::BareRuby::Kernel::show(::BareRuby::aot::one_1(self_30, ::BareRuby::Proc{1, nullptr}));
-    if (::BareRuby::Integer::less(::BareRuby::aot::two_3(self_30, region_33.assign({1, 2}), ::BareRuby::Proc{2, nullptr}), 8)) {
-      v_31 = region_32.assign({5});
+    ::BareRuby::aot::Object* self_26{&main_object};
+    ::BareRuby::Array<int32_t>* v_27{};
+    ::BareRuby::ArrayRegion<int32_t, 2> region_29{};
+    ::BareRuby::ArrayRegion<int32_t, 1> region_28{};
+    v_27 = nullptr;
+    ::BareRuby::Kernel::show(::BareRuby::aot::one_1(self_26, ::BareRuby::Proc{1, nullptr}));
+    if (::BareRuby::Integer::less(::BareRuby::aot::two_3(self_26, region_29.assign({1, 2}), ::BareRuby::Proc{2, nullptr}), 8)) {
+      v_27 = region_28.assign({5});
     }
-    ::BareRuby::Kernel::show(::BareRuby::aot::one_2(self_30, v_31, ::BareRuby::Proc{3, nullptr}));
+    ::BareRuby::Kernel::show(::BareRuby::aot::one_2(self_26, v_27, ::BareRuby::Proc{3, nullptr}));
   }
 }

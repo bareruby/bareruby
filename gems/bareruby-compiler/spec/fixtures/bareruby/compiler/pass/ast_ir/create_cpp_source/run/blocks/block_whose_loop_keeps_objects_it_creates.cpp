@@ -25,51 +25,44 @@ int32_t value_4(::BareRuby::aot::Node_1*);
 void again_7(::BareRuby::aot::Object*, int32_t, ::BareRuby::Proc);
 void block_8(::BareRuby::aot::Environment_2*, int32_t);
 ::BareRuby::aot::Node_1* new_3(::BareRuby::aot::Node_1* region_10, int32_t forwarded_11, ::BareRuby::aot::Node_1* forwarded_12) {
-  int32_t arg_13{};
-  ::BareRuby::aot::Node_1* arg_14{};
-  arg_13 = forwarded_11;
-  arg_14 = forwarded_12;
   *region_10 = ::BareRuby::aot::Node_1{};
-  ::BareRuby::aot::initialize_6(region_10, arg_13, arg_14);
+  ::BareRuby::aot::initialize_6(region_10, forwarded_11, forwarded_12);
   return region_10;
 }
-int32_t value_4(::BareRuby::aot::Node_1* self_15) {
-  return self_15->value;
+int32_t value_4(::BareRuby::aot::Node_1* self_13) {
+  return self_13->value;
 }
-::BareRuby::aot::Node_1* rest_5(::BareRuby::aot::Node_1* self_16) {
-  return self_16->rest;
+::BareRuby::aot::Node_1* rest_5(::BareRuby::aot::Node_1* self_14) {
+  return self_14->rest;
 }
-::BareRuby::aot::Node_1* initialize_6(::BareRuby::aot::Node_1* self_17, int32_t value_18, ::BareRuby::aot::Node_1* rest_19) {
-  self_17->value = value_18;
-  return (self_17->rest = rest_19);
+::BareRuby::aot::Node_1* initialize_6(::BareRuby::aot::Node_1* self_15, int32_t value_16, ::BareRuby::aot::Node_1* rest_17) {
+  self_15->value = value_16;
+  return (self_15->rest = rest_17);
 }
-void again_7(::BareRuby::aot::Object* self_20, int32_t count_21, ::BareRuby::Proc block_22) {
-  ::BareRuby::aot::block_8(static_cast<::BareRuby::aot::Environment_2*>(block_22.environment), count_21);
-  if (::BareRuby::Integer::less(1, count_21)) {
-    ::BareRuby::aot::again_7(self_20, ::BareRuby::Integer::plus(count_21, -1), block_22);
+void again_7(::BareRuby::aot::Object* self_18, int32_t count_19, ::BareRuby::Proc block_20) {
+  ::BareRuby::aot::block_8(static_cast<::BareRuby::aot::Environment_2*>(block_20.environment), count_19);
+  if (::BareRuby::Integer::less(1, count_19)) {
+    ::BareRuby::aot::again_7(self_18, ::BareRuby::Integer::plus(count_19, -1), block_20);
   }
 }
-void block_8(::BareRuby::aot::Environment_2* environment_23, int32_t count_24) {
-  ::BareRuby::moving::Room region_32{};
-  ::BareRuby::aot::Node_1* list_25{};
-  int32_t index_26{};
-  int32_t arg_28{};
-  int32_t arg_29{};
-  int32_t arg_30{};
-  ::BareRuby::aot::Node_1* arg_31{};
-  list_25 = nullptr;
-  index_26 = 0;
-  while (::BareRuby::Integer::less(index_26, 3)) {
-    ::BareRuby::aot::Node_1 region_27{};
-    list_25 = (arg_30 = (arg_28 = index_26, arg_29 = count_24, ::BareRuby::Integer::plus(arg_28, arg_29)), arg_31 = list_25, ::BareRuby::aot::new_3(&region_27, arg_30, arg_31));
-    index_26 = ::BareRuby::Integer::plus(index_26, 1);
-    ::BareRuby::moving::leave({region_32, &region_27}, list_25);
-    if (region_32.small()) region_32.start = __builtin_alloca(region_32.grow());
-    ::BareRuby::moving::receive(region_32, list_25);
+void block_8(::BareRuby::aot::Environment_2* environment_21, int32_t count_22) {
+  ::BareRuby::moving::Room region_27{};
+  ::BareRuby::aot::Node_1* list_23{};
+  int32_t index_24{};
+  int32_t arg_26{};
+  list_23 = nullptr;
+  index_24 = 0;
+  while (::BareRuby::Integer::less(index_24, 3)) {
+    ::BareRuby::aot::Node_1 region_25{};
+    list_23 = (arg_26 = ::BareRuby::Integer::plus(index_24, count_22), ::BareRuby::aot::new_3(&region_25, arg_26, list_23));
+    index_24 = ::BareRuby::Integer::plus(index_24, 1);
+    ::BareRuby::moving::leave({region_27, &region_25}, list_23);
+    if (region_27.small()) region_27.start = __builtin_alloca(region_27.grow());
+    ::BareRuby::moving::receive(region_27, list_23);
   }
-  while (list_25 != nullptr) {
-    ::BareRuby::Kernel::show(::BareRuby::aot::value_4(list_25));
-    list_25 = ::BareRuby::aot::rest_5(list_25);
+  while (list_23 != nullptr) {
+    ::BareRuby::Kernel::show(::BareRuby::aot::value_4(list_23));
+    list_23 = ::BareRuby::aot::rest_5(list_23);
   }
 }
 }
@@ -77,10 +70,10 @@ void block_8(::BareRuby::aot::Environment_2* environment_23, int32_t count_24) {
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::aot::Object* self_33{&main_object};
-    ::BareRuby::aot::Environment_2 region_34{};
-    region_34 = ::BareRuby::aot::Environment_2{};
-    region_34.self_9 = self_33;
-    ::BareRuby::aot::again_7(self_33, 2, ::BareRuby::Proc{1, &region_34});
+    ::BareRuby::aot::Object* self_28{&main_object};
+    ::BareRuby::aot::Environment_2 region_29{};
+    region_29 = ::BareRuby::aot::Environment_2{};
+    region_29.self_9 = self_28;
+    ::BareRuby::aot::again_7(self_28, 2, ::BareRuby::Proc{1, &region_29});
   }
 }

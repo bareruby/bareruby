@@ -81,19 +81,17 @@ int32_t block_16(int32_t x_46) {
   return ::BareRuby::Integer::plus(x_46, 20);
 }
 void block_17(::BareRuby::aot::Environment_3* environment_47, int32_t x_48) {
-  int32_t arg_49{};
-  int32_t arg_50{};
-  ::BareRuby::Kernel::show(::BareRuby::aot::m_10(environment_47->self_18, (arg_49 = environment_47->n_19, arg_50 = x_48, ::BareRuby::Integer::plus(arg_49, arg_50)), environment_47->block_21));
+  ::BareRuby::Kernel::show(::BareRuby::aot::m_10(environment_47->self_18, ::BareRuby::Integer::plus(environment_47->n_19, x_48), environment_47->block_21));
 }
 }
 
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::aot::Object* self_51{&main_object};
-    ::BareRuby::aot::B_1 region_52{};
-    ::BareRuby::aot::C_2 region_53{};
-    ::BareRuby::Kernel::show(::BareRuby::aot::m_11(::BareRuby::aot::new_6(&region_52), 1, ::BareRuby::Proc{3, nullptr}));
-    ::BareRuby::Kernel::show(::BareRuby::aot::m_12(::BareRuby::aot::new_7(&region_53), 3, ::BareRuby::Proc{4, nullptr}));
+    ::BareRuby::aot::Object* self_49{&main_object};
+    ::BareRuby::aot::B_1 region_50{};
+    ::BareRuby::aot::C_2 region_51{};
+    ::BareRuby::Kernel::show(::BareRuby::aot::m_11(::BareRuby::aot::new_6(&region_50), 1, ::BareRuby::Proc{3, nullptr}));
+    ::BareRuby::Kernel::show(::BareRuby::aot::m_12(::BareRuby::aot::new_7(&region_51), 3, ::BareRuby::Proc{4, nullptr}));
   }
 }

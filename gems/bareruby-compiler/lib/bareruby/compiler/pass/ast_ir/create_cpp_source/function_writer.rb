@@ -50,7 +50,7 @@ module BareRuby
               @program_writer = program_writer
               @layout = layout
               @name_counter = name_counter
-              @native_headers, @object_moves, @raising_code, @leaving_code, @jump_paths = helpers
+              @native_headers, @object_moves, @raising_code, @variable_writes, @leaving_code, @jump_paths = helpers
               @running_names = {}.compare_by_identity
               @clause_runs = {}.compare_by_identity
               @passing_jumps = {}.compare_by_identity
@@ -2375,7 +2375,20 @@ module BareRuby
               operands = [[receiver, receiver, expression_type(receiver)]]
               operands.concat(arguments) unless node.safe_navigation
               held = !pure?(receiver) || arguments.any? { |_key, value, _type| !constant?(value) }
-              lowered_operands(operands, held ? [receiver] : [])
+              lowered_operands(operands, held ? [receiver] : [], overwritten_operands(node, receiver, arguments))
+            end
+
+            # The two ways read the receiver, and an assignment gives its value, after this evaluates the operands.
+            def overwritten_operands(node, receiver, arguments)
+              settled = settled?(receiver, arguments.map { |_key, value, _type| value })
+              [*(receiver unless settled), *overwritten_value(node, assigned_value(node))]
+            end
+
+            # The value of an assignment to an attribute is read after the call.
+            def overwritten_value(node, value)
+              return unless value.is_a?(AST::LocalVariableReadNode)
+
+              value if @variable_writes.calls_writer?(node, value.variable)
             end
 
             def value_test(value, codes)
@@ -2410,9 +2423,10 @@ module BareRuby
             def lowered_path(node, path, held, value_used:)
               failure = missing_way_failure(node, path) if held.empty?
               written = assigned_value(node) if value_used
-              reread = [nilable_argument(node, path) || written, *(receiver(node) if failure), *chosen_after(node)]
               operands = path_operands(node, path, held, failure)
-              lines, codes, evaluations = lowered_operands(operands, reread)
+              checked = operands_before_check(node, operands, failure)
+              reread = [nilable_argument(node, path) || written, *checked, *chosen_after(node)]
+              lines, codes, evaluations = lowered_operands(operands, reread, [*overwritten_value(node, written)])
               codes = held.merge(codes)
               evaluations += [missing_way_check(node, path, codes, failure)] if failure
               choosing_call(node, lines, evaluations) { path_value_codes(node, path, codes, written) }
@@ -2426,6 +2440,14 @@ module BareRuby
               code = chosen_row_code(node, path, codes)
               code = "static_cast<void>(#{code})" if written && codes[written].nil?
               [code, codes[written]]
+            end
+
+            # The check reads the receiver, and the arguments that do something run before it.
+            def operands_before_check(node, operands, failure)
+              return [] unless failure
+
+              arguments = operands.map { |_key, value, _type| value }.reject { pure?(it) }
+              [receiver(node), *arguments]
             end
 
             # Ruby looks for the method after it evaluated the arguments.
@@ -3270,28 +3292,41 @@ module BareRuby
 
             # The operands before the last one that jumps or loops are held in temporaries, so a branch that writes
             # a local variable after one of them is read does not change the value passed. The operands are
-            # evaluated in the order they are written and passed in the order of the parameters.
-            def lowered_operands(operands, reread = [])
+            # evaluated in the order they are written and passed in the order of the parameters. The caller reads the
+            # overwritten operands after something that may write their variables.
+            def lowered_operands(operands, reread = [], overwritten = [])
+              settled = settled_values(operands.map { |_key, value, _type| value }) - overwritten
               last = operands.rindex { |_key, value, _type| stepwise?(value) }
               held = last ? operands.first(last + 1) : []
-              lines, codes = held_operands(held)
-              rest, evaluations = operand_codes(operands.drop(held.size), reread)
+              lines, codes = held_operands(held, settled)
+              rest, evaluations = operand_codes(operands.drop(held.size), settled, reread)
               [lines, codes.merge(rest), evaluations]
             end
 
-            def held_operands(operands)
+            def settled_values(values)
+              values.select.with_index { |value, index| settled?(value, values.drop(index + 1)) }
+            end
+
+            # A variable that nothing evaluated later writes still has the same value where the call reads it.
+            def settled?(value, later)
+              return true if constant?(value)
+
+              value.is_a?(AST::LocalVariableReadNode) && later.none? { @variable_writes.writes?(it, value.variable) }
+            end
+
+            def held_operands(operands, settled)
               lines = []
               codes = {}
               operands.each do |variable, value, type|
-                codes[variable], held = held_operand(value, type)
+                codes[variable], held = held_operand(value, type, settled.include?(value))
                 lines.concat(held)
               end
               [lines, codes]
             end
 
-            def held_operand(value, type)
-              return [argument_code(value_code(value), expression_type(value), type), []] if constant?(value)
-              return [nil, statement_lines(value, nil)] if valueless?(type)
+            def held_operand(value, type, settled)
+              return [nil, statement_lines(value, nil)] if valueless?(type) && !constant?(value)
+              return [argument_code(value_code(value), expression_type(value), type), []] if settled
 
               name = temporary(value, type)
               [name, statement_lines(value, [:assign, name, type])]
@@ -3342,16 +3377,18 @@ module BareRuby
             end
 
             # An operand whose code appears twice is held, so that it is evaluated once.
-            def operand_codes(operands, reread)
-              ordered = operands.count { |_key, value, _type| !constant?(value) } >= 2
-              pairs = operands.map { |_key, value, type| operand_code(value, type, ordered || reread.include?(value)) }
+            def operand_codes(operands, settled, reread)
+              values = operands.map { |_key, value, _type| value }
+              ordered = values.count { !constant?(it) } >= 2
+              held = (ordered ? values : reread) - settled
+              pairs = operands.map { |_key, value, type| operand_code(value, type, held.include?(value)) }
               [operands.map(&:first).zip(pairs.map(&:first)).to_h, pairs.filter_map(&:last)]
             end
 
             def operand_code(value, type, held)
               code = argument_code(value_code(value), expression_type(value), type)
               return [nil, (code unless constant?(value) || pure?(value))] if valueless?(type)
-              return [code, nil] unless held && !constant?(value)
+              return [code, nil] unless held
 
               name = temporary(value, type)
               [name, "#{name} = #{code}"]

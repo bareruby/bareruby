@@ -54,13 +54,12 @@ int main() {
     bool d_24{};
     ::BareRuby::Nilable<int32_t> arg_25{};
     ::BareRuby::Nilable<int32_t> arg_26{};
-    ::BareRuby::Nilable<int32_t> arg_27{};
-    bool arg_28{};
+    bool arg_27{};
     a_20 = (arg_25 = ::BareRuby::aot::pick_5(self_19, true, 3), (arg_25.present ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::twice_1(arg_25.value));
     b_21 = (arg_26 = ::BareRuby::aot::pick_5(self_19, false, 3), (!(arg_26.present) ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::add_3(4));
     x_22 = ::BareRuby::aot::pick_5(self_19, true, 7);
-    (arg_27 = x_22, (arg_27.present ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::twice_1(arg_27.value));
-    c_23 = (arg_28 = ::BareRuby::aot::pick_6(self_19, true), (arg_28 ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::size_4());
+    ((x_22.present ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::twice_1(x_22.value));
+    c_23 = (arg_27 = ::BareRuby::aot::pick_6(self_19, true), (arg_27 ? static_cast<void>(0) : std::terminate()), ::BareRuby::aot::size_4());
     d_24 = ::BareRuby::aot::flagged_7(self_19, true);
   }
 }

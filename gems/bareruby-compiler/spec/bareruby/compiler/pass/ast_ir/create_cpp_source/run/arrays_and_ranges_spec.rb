@@ -238,9 +238,8 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           return (element_9 = self_7->at(index_8), element_9 != nullptr ? ::BareRuby::Nilable<float>{true, *element_9} : ::BareRuby::Nilable<float>{});
         }
         uint8_t aref_3(::BareRuby::Array<bool>* self_10, ::BareRuby::Nilable<float> index_11) {
-          ::BareRuby::Nilable<float> arg_12{};
-          bool* element_13{};
-          return (arg_12 = index_11, (arg_12.present ? static_cast<void>(0) : std::terminate()), (element_13 = self_10->at(static_cast<int32_t>(arg_12.value)), element_13 != nullptr ? static_cast<uint8_t>(*element_13) : 2));
+          bool* element_12{};
+          return ((index_11.present ? static_cast<void>(0) : std::terminate()), (element_12 = self_10->at(static_cast<int32_t>(index_11.value)), element_12 != nullptr ? static_cast<uint8_t>(*element_12) : 2));
         }
       CPP
 

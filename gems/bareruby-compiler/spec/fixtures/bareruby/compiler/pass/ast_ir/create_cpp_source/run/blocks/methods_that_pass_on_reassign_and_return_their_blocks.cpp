@@ -60,11 +60,10 @@ int main() {
     ::BareRuby::aot::Object* self_28{&main_object};
     ::BareRuby::Proc k_29{};
     int32_t arg_30{};
-    ::BareRuby::Proc arg_31{};
     ::BareRuby::Kernel::show(::BareRuby::aot::through_3(self_28, 1, ::BareRuby::Proc{1, nullptr}));
     ::BareRuby::Kernel::show(::BareRuby::aot::swap_4(self_28, 0, ::BareRuby::Proc{2, nullptr}));
     k_29 = ::BareRuby::aot::keep_5(self_28, ::BareRuby::Proc{3, nullptr});
-    ::BareRuby::Kernel::show((arg_30 = ::BareRuby::Integer::plus(1, 2), arg_31 = k_29, ::BareRuby::aot::call_2(self_28, arg_30, arg_31)));
+    ::BareRuby::Kernel::show((arg_30 = ::BareRuby::Integer::plus(1, 2), ::BareRuby::aot::call_2(self_28, arg_30, k_29)));
     if (::BareRuby::Integer::less(0, 1)) {
       k_29 = ::BareRuby::Proc{};
     }

@@ -14,32 +14,30 @@ int32_t take_2(::BareRuby::aot::Object* self_9, int32_t n_10) {
   return n_10;
 }
 float first_3(::BareRuby::aot::Object* self_11, bool c_12, int32_t a_13) {
-  int32_t arg_14{};
-  float arg_15{};
-  arg_14 = a_13;
+  float arg_14{};
   if (c_12) {
     return 1.5f;
   } else {
-    arg_15 = 2.5f;
+    arg_14 = 2.5f;
   }
-  return ::BareRuby::aot::pick_1(self_11, arg_14, arg_15, a_13);
+  return ::BareRuby::aot::pick_1(self_11, a_13, arg_14, a_13);
 }
-int32_t only_4(::BareRuby::aot::Object* self_16, bool c_17) {
-  int32_t arg_18{};
-  if (c_17) {
+int32_t only_4(::BareRuby::aot::Object* self_15, bool c_16) {
+  int32_t arg_17{};
+  if (c_16) {
     return 1;
   } else {
-    arg_18 = 2;
+    arg_17 = 2;
   }
-  return ::BareRuby::aot::take_2(self_16, arg_18);
+  return ::BareRuby::aot::take_2(self_15, arg_17);
 }
 }
 
 int main() {
   ::BareRuby::aot::Object main_object{};
   {
-    ::BareRuby::aot::Object* self_19{&main_object};
-    ::BareRuby::aot::first_3(self_19, true, 1);
-    ::BareRuby::aot::only_4(self_19, true);
+    ::BareRuby::aot::Object* self_18{&main_object};
+    ::BareRuby::aot::first_3(self_18, true, 1);
+    ::BareRuby::aot::only_4(self_18, true);
   }
 }
