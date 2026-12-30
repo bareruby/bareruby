@@ -11570,10 +11570,58 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         RUBY
 
         let(:next_node) { nodes_of_kind(block, :next).fetch(0) }
+        let(:return_node) { nodes_of_kind(block, :return).fetch(0) }
 
         it { expect(return_variable.fetch(:fields)).to include(type: :String?) }
         it { expect(last_kind).to eq(:nil) }
         it { expect(children(next_node, :value).last.fetch(:kind)).to eq(:nil) }
+        it { expect(children(return_node, :value).last.fetch(:kind)).to eq(:interpolated_string) }
+      end
+
+      context "without a call that moves an object" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}def made(n)
+            return "return \#{n}" if take(n)
+            "made \#{n}"
+          end
+          made(1).size
+          keep(1) { |x| "text \#{x}" }
+        RUBY
+
+        it { expect(return_variable.fetch(:fields)).to include(type: :String) }
+        it { expect(last_kind).to eq(:interpolated_string) }
+      end
+
+      context "with a call that uses the string" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}def read(n)
+            text = pass(n) do |x|
+              return "return \#{x}" if take(x)
+              "text \#{x}"
+            end
+            text.size
+            "end"
+          end
+          read(1).size
+        RUBY
+
+        it { expect(return_variable.fetch(:fields)).to include(type: :String) }
+        it { expect(last_kind).to eq(:interpolated_string) }
+      end
+
+      context "with an object that no move visits" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}def read(n)
+            keep(n) do |x|
+              return "return \#{x}" if take(x)
+              Rect.new(x, 1)
+            end
+            "end"
+          end
+          read(1).size
+        RUBY
+
+        it { expect(last_kind).to eq(:call) }
       end
 
       context "with an object that keeps a string" do
@@ -11688,6 +11736,40 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(last_kind).to eq(:nil) }
       end
 
+      context "with a value that a variable outside the block keeps" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}def read(n)
+            name = "name \#{n}"
+            keep(n) do |x|
+              return "return \#{x}" if take(x)
+              text = "text \#{x}"
+              text.size
+              name
+            end
+            name
+          end
+          read(1).size
+        RUBY
+
+        it { expect(last_kind).to eq(:local_variable_read) }
+      end
+
+      context "with a string that the block stores in a variable outside it" do
+        let(:source) { <<~RUBY }
+          #{text_prelude}def read(n)
+            name = "name \#{n}"
+            keep(n) do |x|
+              return "return \#{x}" if take(x)
+              name = "text \#{x}"
+            end
+            name
+          end
+          read(1).size
+        RUBY
+
+        it { expect(last_kind).to eq(:write) }
+      end
+
       context "with a return at the end of the block" do
         let(:source) { <<~RUBY }
           #{text_prelude}def read(n)
@@ -11702,6 +11784,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         let(:next_node) { nodes_of_kind(block, :next).fetch(0) }
 
+        it { expect(last_kind).to eq(:return) }
         it { expect(children(next_node, :value).last.fetch(:kind)).to eq(:nil) }
       end
 

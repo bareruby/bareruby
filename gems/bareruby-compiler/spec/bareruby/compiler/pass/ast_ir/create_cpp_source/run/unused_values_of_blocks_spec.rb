@@ -133,6 +133,23 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { is_expected.to eq("kept\nkept\nreturn 3\n") }
     end
 
+    context "with a next that an ensure clause replaces with a break" do
+      let(:program_text) { <<~'RUBY' }
+        def run(n)
+          keep(n) do |x|
+            next "next #{x}" if x == 1
+            "text #{x}"
+          ensure
+            break "break #{x}"
+          end
+        end
+        show(run(1))
+        show(run(2))
+      RUBY
+
+      it { is_expected.to eq("break 1\nbreak 2\n") }
+    end
+
     context "with a block whose value is the string of a block inside it" do
       let(:program_text) { <<~'RUBY' }
         def run(n)
