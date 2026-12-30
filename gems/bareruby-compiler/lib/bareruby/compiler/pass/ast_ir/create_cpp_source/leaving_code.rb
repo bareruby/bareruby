@@ -53,6 +53,13 @@ module BareRuby
               @passing[call] ||= resolve(items(call)).select { passes?(call, it) }
             end
 
+            # The calls in the node that the jump to the target may end.
+            def calls(node, target)
+              return [] unless any?
+
+              @calls.select { it.inside?(node) && targets(it).include?(target) }
+            end
+
             # A break ends the call that takes the block, and a return ends the method, the lambda or the program.
             def arrives?(call, target)
               breaks?(target) ? target.parent.equal?(call) : frame(call).equal?(target)

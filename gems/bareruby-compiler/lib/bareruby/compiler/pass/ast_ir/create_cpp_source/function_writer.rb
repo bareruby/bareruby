@@ -51,6 +51,7 @@ module BareRuby
               @native_headers, @object_moves, @raising_code, @leaving_code = helpers
               @running_names = {}.compare_by_identity
               @clause_runs = {}.compare_by_identity
+              @passing_jumps = {}.compare_by_identity
               @program = nil
               @names = program_writer.region_names.dup
               @region_pointers = {}.compare_by_identity
@@ -1249,7 +1250,7 @@ module BareRuby
               breaks = @leaving_code.breaks?(target)
               return broken_lines(target, result) if breaks && @leaving_code.arrives?(node, target)
 
-              jump = PassingJump.new(node, breaks ? :break : :return, target)
+              jump = passing_jump(node, target)
               _, clause = crossing(jump)
               return arriving_lines(jump, @program_writer.jump_value(target), WAITING_RUN) unless clause
 
@@ -1267,6 +1268,25 @@ module BareRuby
               end
               [*lines, "::BareRuby::jump = {};", *leave_lines(jump, held)]
             end
+
+            def passing_jump(node, target)
+              jumps = @passing_jumps[node] ||= {}.compare_by_identity
+              jumps[target] ||= shared_jump(node, target) || PassingJump.new(node, passing_kind(target), target)
+            end
+
+            # A call in the value of a return leaves with the return when that needs no second copy of the clauses.
+            def shared_jump(node, target)
+              kind = passing_kind(target)
+              around = node.each_ancestor.find do |ancestor|
+                EnsurePaths::JUMPS[ancestor.class] == kind && @leaving_code.target(ancestor).equal?(target)
+              end
+              return unless around
+
+              jump, shared = [node, around].map { PassingJump.new(it, kind, target) }
+              shared if @ensures.all? { it.same_way?(jump, shared) }
+            end
+
+            def passing_kind(target) = @leaving_code.breaks?(target) ? :break : :return
 
             def pointer_temporary
               name = @name_counter.numbered("running")
@@ -1370,11 +1390,38 @@ module BareRuby
               paths, clause = crossing(jump)
               return arrival_lines(jump, held) unless paths
 
-              _, label, _, destination =
-                paths.exits.assoc(clause) || paths.add_exit(clause, @name_counter.numbered("leave"), jump, held)
+              _, label, left, destination = paths.exits.assoc(clause) || add_exit(paths, clause, jump, held)
               lines = held_value_lines(held, destination) unless destination.equal?(held)
-              lines = [*lines, *crossed_loop_lines(paths.owner, destination)]
+              lines = [*lines, *joined_run_lines(jump, left), *crossed_loop_lines(paths.owner, destination)]
               [*lines, *rescued_run_lines(paths.owner, destination), *area_exit_lines(paths.owner), "goto #{label};"]
+            end
+
+            def add_exit(paths, clause, jump, held)
+              label = @name_counter.numbered("leave")
+              paths.add_exit(clause, label, jump_after(paths, clause, jump), held)
+            end
+
+            # A call that lets a jump for an earlier run through may run the same clause as a jump of this run, so the
+            # code after the clause compares the runs for both of them.
+            def jump_after(paths, clause, jump)
+              return jump if jump.is_a?(PassingJump)
+
+              target = @leaving_code.target(jump)
+              passing_jumps = @leaving_code.calls(clause.source, target).map { passing_jump(it, target) }
+              passing = passing_jumps.find { compared?(it) && paths.crossed_by(it).equal?(clause) }
+              return jump unless passing
+
+              @running_names[passing] = @clause_runs[clause] ||= pointer_temporary
+              passing
+            end
+
+            # The variable of the exit takes the run that the jump ends, which is this one when no call let it through.
+            def joined_run_lines(jump, left)
+              running = @running_names[left]
+              return [] unless running
+
+              code = @running_names.fetch(jump) { "&#{@names.fetch(@leaving_code.variable(left.target))}" }
+              code == running ? [] : ["#{running} = #{code};"]
             end
 
             def arrival_lines(jump, held)
