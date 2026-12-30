@@ -85,5 +85,30 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("1\n") }
     end
+
+    context "with a default value that assigns another object and that a call does not evaluate" do
+      let(:program_text) { <<~RUBY }
+        def run(
+          count: begin
+            i = 0
+            node = Node.new(0)
+            while i < 3
+              i = i + 1
+              made = Node.new(i)
+              node = made if i < 3
+            end
+            i
+          end,
+          last: (node = Node.new(7); 5)
+        )
+          show_node(node)
+          nil
+        end
+        run(last: 4)
+        run
+      RUBY
+
+      it { is_expected.to eq("2\n7\n") }
+    end
   end
 end

@@ -134,6 +134,8 @@ module BareRuby
               case node
               when AST::LocalVariableReadNode then @read[node.variable] << step
               when AST::WriteNode then assign(node)
+              # A call that gives an argument skips the default value of the parameter.
+              when AST::ParameterNode then branches([node.value]) { chain(it) }
               when AST::OrWriteNode, AST::AndWriteNode
                 target = node.target.after
                 @read[target.variable] << step if target.is_a?(AST::LocalVariableTargetNode)
