@@ -664,7 +664,7 @@ module BareRuby
 
               table = earlier_run ? joined_table(call, completion, owner) : table_after(call, owner, completion.table)
               table = mark_pending(table, owner.return_variable.type)
-              completion.with(source: call, table:, handled: @handled.dup, earlier_run:)
+              completion.with(source: call, table:, earlier_run:)
             end
 
             # A block belongs to the run of the method or the lambda that made it. While a later run of the same method
@@ -1411,7 +1411,7 @@ module BareRuby
                      end
               completion = Completion.new(kind:, source: node, target:, type: type == :never ? :nil : type,
                                           table: @current_types.dup,
-                                          exception_class: nil, exception_origin: nil, handled: @handled.dup,
+                                          exception_class: nil, exception_origin: nil, handled: nil,
                                           reached: type != :never)
               route_completion(completion)
               :never
@@ -1868,7 +1868,7 @@ module BareRuby
               end
               normal_table = @current_types
               normal = Completion.new(kind: :normal, source: node, target: nil, type: normal_type, table: normal_table,
-                                      exception_class: nil, exception_origin: nil, handled: @handled.dup)
+                                      exception_class: nil, exception_origin: nil, handled: nil)
               outgoing.concat(infer_rescue_clauses(node, raised))
               awaiting_result = normal_type.nil? && outgoing.any? { it.kind == :pending }
               outgoing << normal unless normal_type == :never || awaiting_result
@@ -1892,7 +1892,7 @@ module BareRuby
             def infer_retry(node)
               completion = Completion.new(kind: :retry, source: node, target: node.target, type: nil,
                                           table: @current_types.dup, exception_class: nil, exception_origin: nil,
-                                          handled: @handled.dup)
+                                          handled: nil)
               route_completion(completion)
               note_halt
               :never
@@ -1924,7 +1924,8 @@ module BareRuby
               @current_types = merge_tables(completions.map(&:table))
               forget_storage
               handled = @handled
-              @handled = completion.handled.dup
+              # A rescue clause still handles an exception that it raises again, but a jump out of it ends the handling.
+              @handled = (completion.handled || handled).dup
               @handled << [completion.exception_class, true] if completion.kind == :exception
               @handled << [owner.exception_class, false] if owner.is_a?(AST::RescueNode)
               type, outgoing = collect_completions { infer_reachable(copy.statements, true) }
@@ -2012,7 +2013,7 @@ module BareRuby
                   next if type == :never || transfers.any? { it.kind == :pending }
 
                   outgoing << Completion.new(kind: :normal, source: copy, target: nil, type:, table: @current_types,
-                                             exception_class: nil, exception_origin: nil, handled: @handled.dup)
+                                             exception_class: nil, exception_origin: nil, handled: nil)
                 end
               end
               @current_types = entry
