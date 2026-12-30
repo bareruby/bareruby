@@ -1786,6 +1786,92 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with expanded calls to a method whose block yields to blocks that return, break and do not jump" do
+      let(:source) { <<~RUBY }
+        #{prelude}def closing
+          yield
+        ensure
+          1
+        end
+        def around = closing { yield }
+        def leave(t)
+          around { return 2 if t }
+          around { break 3 if t }
+          around { 4 }
+        end
+        leave(true)
+      RUBY
+
+      let(:method_scope) { children(statements.find { it[:fields][:name] == :leave }, :body).fetch(0) }
+      let(:clauses) { nodes_of_kind(method_scope, :begin).map { children(it, :ensure_clause) } }
+      let(:ensure_kinds) { clauses.map { |nodes| nodes.map { it[:fields].fetch(:kind) }.sort } }
+
+      it { expect(ensure_kinds).to eq([%i[normal return], %i[break normal], %i[normal]]) }
+    end
+
+    context "with expanded calls whose blocks call a method with a block that returns and with one that does not" do
+      let(:source) { <<~RUBY }
+        #{prelude}def closing
+          yield
+        ensure
+          1
+        end
+        def once = yield
+        def leave(t)
+          closing { once { return 2 if t } }
+          closing { once { 3 } }
+        end
+        leave(true)
+      RUBY
+
+      let(:method_scope) { children(statements.find { it[:fields][:name] == :leave }, :body).fetch(0) }
+      let(:clauses) { nodes_of_kind(method_scope, :begin).map { children(it, :ensure_clause) } }
+      let(:ensure_kinds) { clauses.map { |nodes| nodes.map { it[:fields].fetch(:kind) }.sort } }
+
+      it { expect(ensure_kinds).to eq([%i[normal return], %i[normal]]) }
+    end
+
+    context "with an expanded call whose block passes a block that breaks an expanded call in it" do
+      let(:source) { <<~RUBY }
+        #{prelude}def closing
+          yield
+        ensure
+          1
+        end
+        def leave(t) = closing { closing { break 2 if t } }
+        leave(true)
+      RUBY
+
+      let(:method_scope) { children(statements.find { it[:fields][:name] == :leave }, :body).fetch(0) }
+      let(:clauses) { nodes_of_kind(method_scope, :begin).map { children(it, :ensure_clause) } }
+      let(:ensure_kinds) { clauses.map { |nodes| nodes.map { it[:fields].fetch(:kind) }.sort } }
+
+      it { expect(ensure_kinds).to eq([%i[normal], %i[break normal]]) }
+    end
+
+    context "with an expanded call whose block calls a method that passes on a block that breaks" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        def closing
+          yield
+        ensure
+          1
+        end
+        def held(&block) = block.call
+        def around(&block) = closing { held(&block) }
+        def leave(t) = closing { around { break 2 if t; 3 } }
+        leave(true)
+      RUBY
+
+      let(:method_scope) { children(statements.find { it[:fields][:name] == :leave }, :body).fetch(0) }
+      let(:clauses) { nodes_of_kind(method_scope, :begin).map { children(it, :ensure_clause) } }
+      let(:ensure_kinds) { clauses.map { |nodes| nodes.map { it[:fields].fetch(:kind) }.sort } }
+
+      it { expect(ensure_kinds).to eq([%i[exception normal]]) }
+    end
+
     context "with calls that pass a block to a receiver that may be nil" do
       let(:source) { <<~RUBY }
         #{prelude}class NilClass

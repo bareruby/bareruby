@@ -2,6 +2,7 @@
 
 require_relative "../../../pass"
 require_relative "ensure_copier"
+require_relative "running_code"
 
 module BareRuby
   module Compiler
@@ -315,29 +316,44 @@ module BareRuby
               end
             end
 
+            # The callees name only some copies of a literal until update_callees, so this has all copies of each one.
+            def same_literals
+              copies = original_literals.group_by(&:last).map { |original, pairs| [original, *pairs.map(&:first)] }
+              copies.each_with_object({}.compare_by_identity) { |same, table| same.each { table[it] = same } }
+            end
+
             def update_ensures(statements, replacements)
-              all_nodes(root).grep(AST::EnsureNode).each { update_ensure(it, replacements, statements) }
+              ensures = all_nodes(root).grep(AST::EnsureNode)
+              ensures.each { update_ensure(it, replacements, statements) }
+              bodies = replacements.drop(1).map(&:last)
+              delete_foreign(ensures.select { it.inside?(statements) && passes_yield?(it, bodies) })
               nil
             end
 
             def update_ensure(ensure_node, replacements, statements)
               replaced, body = replacements.find { |node, _| node.equal?(ensure_node.source) }
-              return ensure_node.delete if foreign?(ensure_node, replaced)
-
               ensure_node.source = body if replaced
               ensure_node.target = statements if ensure_node.target.equal?(@call.block.after)
             end
 
-            def foreign?(ensure_node, replaced)
-              return false unless replaced.is_a?(AST::YieldNode)
+            def passes_yield?(ensure_node, bodies)
+              %i[break return].include?(ensure_node.kind) && bodies.any? { it.inside?(ensure_node.source) }
+            end
 
-              case ensure_node.kind
-              when :break then !ensure_node.target.equal?(@call.block.after)
-              when :return
-                returns = all_nodes(@call.block.after).grep(AST::ReturnNode)
-                returns.none? { it.target.equal?(ensure_node.target) }
-              else false
-              end
+            # The callee has a way for every block that its calls pass, but only this block runs here. A jump leaves the
+            # source only if the call or the method that it ends has begun the source.
+            def delete_foreign(ways)
+              copies = same_literals
+              codes = Hash.new { |hash, code| hash[code] = RunningCode.new(code, copies) }.compare_by_identity
+              ways.reject { passed?(it, codes) }.each(&:delete)
+            end
+
+            def passed?(ensure_node, codes)
+              target = ensure_node.target
+              return false unless codes[ensure_node.source].jump_to?(target)
+
+              ended = target.is_a?(AST::BlockNode) ? target.parent : target
+              ended.nil? || codes[ended].include?(ensure_node.source)
             end
 
             def callers
