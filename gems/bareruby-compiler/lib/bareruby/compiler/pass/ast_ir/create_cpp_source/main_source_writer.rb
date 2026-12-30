@@ -71,7 +71,8 @@ module BareRuby
 
             def strings? = @layout.strings?
 
-            def procs? = @literals.any?
+            # A call reads its Proc even when the program never makes one.
+            def procs? = @literals.any? || reached_block_calls.any?
 
             def jumps? = @leaving_code.any?
 
@@ -396,11 +397,13 @@ module BareRuby
             end
 
             def block_functions
-              calls = @nodes.select(&:block_call?)
-              reached = calls.reject { it.completes.nil? }
-              bindings = reached.flat_map { |node| called_literals(node).map { [it, BlockBinding.new(node, it)] } }
+              bindings = reached_block_calls.flat_map do |node|
+                called_literals(node).map { [it, BlockBinding.new(node, it)] }
+              end
               bindings.uniq { |literal, binding| [literal, binding.variant] }
             end
+
+            def reached_block_calls = @nodes.select(&:block_call?).reject { it.completes.nil? }
 
             def called_literals(node)
               names = chain(node.arguments).map(&:name)

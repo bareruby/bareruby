@@ -40,6 +40,8 @@ module BareRuby
             STATEMENT_CHAINS = %i[statements subsequent else_clause body right rescue_clauses ensure_clause].freeze
             # The run that the jump on its way goes to.
             WAITING_RUN = "::BareRuby::jump.running"
+            # Stops the program in the place of code that it never runs.
+            TRAP = "__builtin_trap()"
             Logical = Data.define(:and_node, :prefix, :left, :type, :right, :code, :pure)
             Storage = ProgramLayout::Storage
 
@@ -3029,9 +3031,18 @@ module BareRuby
               literals = @program_writer.reached_literals(node)
               reread = [*reread_values(node, arguments, literals), *chosen_after(node)]
               lines, codes, evaluations = lowered_operands(arguments, reread)
+              return [lines, comma_code([*evaluations, missing_block_code(node)])] if literals.empty?
+
               choosing_call(node, lines, [*evaluations, *block_checks(node)]) do
                 [chosen_block_code(node, literals, literals.map { block_call_code(node, it, codes) })]
               end
+            end
+
+            # The program makes none of the Procs that this call may take. A yield then finds no block, and code that
+            # reads a Proc only where there is one never runs.
+            def missing_block_code(node)
+              code = nilable?(called_variable(node).type) ? failure_code(:LocalJumpError, node) : TRAP
+              valueless?(node.type) ? code : default_after(code, node.type)
             end
 
             def proc_creation?(node) = (node in { callee: { kind: :builtin_def, name: :proc | :lambda } })
@@ -3080,7 +3091,7 @@ module BareRuby
             # the block.
             def reread_values(node, arguments, literals)
               values = arguments.map(&:first).reject { pure?(it) }
-              return values if literals.size > 1 || nilable?(called_variable(node).type)
+              return values if literals.size != 1 || nilable?(called_variable(node).type)
 
               values - BlockBinding.new(node, literals.first).taken
             end
