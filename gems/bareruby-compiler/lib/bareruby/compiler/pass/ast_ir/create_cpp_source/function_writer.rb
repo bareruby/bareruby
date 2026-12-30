@@ -2977,7 +2977,7 @@ module BareRuby
             def lowered_call(node, value_used:)
               lowered = lowered_invocation(node, value_used:)
               type = expression_type(node) if value_used
-              lowered = [lowered.first, own_value(node, lowered.last, type)] if type && broken?(node)
+              lowered = [lowered.first, own_value(node, lowered.last, type)] if type && joins_breaks?(node, type)
               finished(node, type, lowered)
             end
 
@@ -3003,11 +3003,15 @@ module BareRuby
               @leaving_code.targets(node).any? { @leaving_code.breaks?(it) && @leaving_code.arrives?(node, it) }
             end
 
+            # The type of a call joins the types of the breaks in its block, also of a break that never runs.
+            def joins_breaks?(node, type)
+              broken?(node) || (!valueless?(type) && node.sub_code_blocks[:block]&.first.is_a?(AST::BlockNode))
+            end
+
             # The value that the method gives, in the type that the values of the breaks have too.
             def own_value(node, code, type)
               path = value_path(node) || nil_path(node)
-              nilable = node.is_a?(AST::CallNode) && nilable_receiver?(node)
-              own = nilable || nil_rows?(node, path) ? node.type : path.first.return_variable.type
+              own = nil_rows?(node, path) ? node.type : path.first.return_variable.type
               common_value(code, own, type)
             end
 
