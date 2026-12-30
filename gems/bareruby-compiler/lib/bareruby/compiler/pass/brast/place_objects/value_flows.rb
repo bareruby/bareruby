@@ -137,16 +137,14 @@ module BareRuby
             def throw_each(call, exceptions) = NodeRoles.join(exceptions.map { throw_from(call, it) })
 
             # What keeps a value of the definition after a run of it. Whatever can call a block or a lambda refers to
-            # it, but has no name for the variables outside it, so those become one key. Most of the nodes that escape
-            # are already in the table, and to find them there takes less time than to walk to their ancestors.
+            # it, but has no name for the variables outside it, so those become one key.
             def kept_outside(definition, nodes, stored)
               return stored unless definition&.block_literal?
 
               stores, kept = stored.partition { |keeper, _| outside?(keeper, definition) }
-              escaped = @escapes.fetch(definition, {})
-              escapes = nodes.select { escaped.key?(it) || !it.inside?(definition) }
-              add_escapes(definition, escapes, stores)
-              kept << [CLOSURE, []] unless escapes.empty? && stores.empty?
+              add_escapes(definition, nodes, stores)
+              escaped = @escapes.fetch(definition)
+              kept << [CLOSURE, []] if stores.any? || nodes.any? { escaped.key?(it) }
               kept.to_h.compare_by_identity
             end
 
@@ -368,9 +366,11 @@ module BareRuby
             # What kept the created object before a method gave it.
             def keeping_container(keeper, created) = container(keeper, @references.referred_objects(created))
 
-            def add_escapes(definition, escapes, stores)
+            # Most of the nodes that escape are already in the table, and to find them there takes less time than to
+            # walk to their ancestors.
+            def add_escapes(definition, nodes, stores)
               escaped = (@escapes[definition] ||= {}.compare_by_identity)
-              escapes.each { add_key(escaped, it) }
+              nodes.each { add_key(escaped, it) unless escaped.key?(it) || it.inside?(definition) }
               add_kept_objects(@escaped_stores[definition] ||= {}.compare_by_identity, stores)
             end
 
