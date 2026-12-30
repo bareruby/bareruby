@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "ending_clauses"
+
 module BareRuby
   module Compiler
     module Pass
@@ -14,17 +16,19 @@ module BareRuby
           class LeavingCode # rubocop:disable Metrics/ClassLength -- one class follows the jumps through the calls
             FRAMES_AND_PROGRAMS = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode, AST::ProgramNode].freeze
 
+            attr_reader :jumps
+
             def initialize(root)
               @nodes = reached_nodes(root)
               @jumps = @nodes.select { leaves?(it) }
               @leaving = Hash.new { |table, frame| table[frame] = {}.compare_by_identity }.compare_by_identity
               @passing = {}.compare_by_identity
+              @ending_clauses = EndingClauses.new(self)
               return unless any?
 
               collect_targets
               collect_calls
-              follow_jumps
-              check_targets
+              trace_jumps
             end
 
             def any? = @jumps.any?
@@ -47,17 +51,27 @@ module BareRuby
             def target(jump) = jump.target || enclosing(jump, [AST::ProgramNode])
 
             # The targets of the jumps that the call may end with.
-            def targets(call)
+            def targets(call) = jumps_out(call).map { target(it) }.uniq(&:object_id)
+
+            # The jumps that the call may end with.
+            def jumps_out(call)
               return [] unless any?
 
-              @passing[call] ||= resolve(items(call)).select { passes?(call, it) }
+              @passing[call] ||= resolve(items(call)).select { passes?(call, target(it)) }
             end
+
+            def kind(target) = breaks?(target) ? :break : :return
 
             # The calls in the node that the jump to the target may end.
             def calls(node, target)
               return [] unless any?
 
               @calls.select { it.inside?(node) && targets(it).include?(target) }
+            end
+
+            # The calls that the jump may end when it leaves the function.
+            def calls_ended_by(jump, function)
+              @callers.fetch(function, []).select { jumps_out(it).include?(jump) }
             end
 
             # A break ends the call that takes the block, and a return ends the method, the lambda or the program.
@@ -74,6 +88,13 @@ module BareRuby
 
             def variable(target) = @variables.fetch(target)
 
+            # Tells whether an ensure clause ends a jump that goes from the node to the target.
+            def ended?(node, target) = @ending_clauses.ended?(node, target)
+
+            def frame(node) = enclosing(node, FRAMES_AND_PROGRAMS)
+
+            def frame?(node) = FRAMES_AND_PROGRAMS.any? { node.is_a?(it) }
+
             # A block that may run after its target has ended reads the variable to know that.
             def ending?(variable) = @ending.any? { it.equal?(variable) }
 
@@ -88,22 +109,38 @@ module BareRuby
             def collect_calls
               @calls = @nodes.select { callees(it).any? }
               @called = @calls.group_by { frame(it) }.compare_by_identity
+              @callers = callers
               @passing_calls = passing_calls
               @assigned = @nodes.grep(AST::LocalVariableTargetNode).map(&:variable)
               @reached = @numbers.keys.to_h { [it, frames_from(home(it))] }.compare_by_identity
             end
 
-            def follow_jumps
-              @jumps.each { @leaving[frame(it)][target(it)] = true }
-              until (found = @calls.flat_map { passed_on(it) }).empty?
+            # The check of the targets has to know where the jumps go, so it runs before the clauses end some of them.
+            def trace_jumps
+              follow_jumps { false }
+              check_targets
+              leave_out_ended_jumps if @nodes.grep(AST::EnsureNode).any? { it.completes == false }
+            end
+
+            # The block tells whether an item ends in the function of the node.
+            def follow_jumps(&)
+              @jumps.each { @leaving[frame(it)][it] = true unless yield(it, it) }
+              until (found = @calls.flat_map { passed_on(it, &) }).empty?
                 found.each { |frame, item| @leaving[frame][item] = true }
               end
+            end
+
+            def leave_out_ended_jumps
+              [@leaving, @passing].each(&:clear)
+              follow_jumps { |node, item| resolve([item]).all? { ended?(node, target(it)) } }
+              @passing.clear
             end
 
             # The jumps that the call lets out of the function around it and that the walk has not found before.
             def passed_on(call)
               frame = frame(call)
-              items(call).select { goes_on?(call, it) && !@leaving[frame].key?(it) }.map { [frame, it] }
+              found = items(call).select { goes_on?(call, it) && !@leaving[frame].key?(it) && !yield(call, it) }
+              found.map { [frame, it] }
             end
 
             # A jump always fails when no call that it can come out of is in the function of its target.
@@ -124,6 +161,12 @@ module BareRuby
               table
             end
 
+            def callers
+              table = Hash.new { |calls, function| calls[function] = [] }.compare_by_identity
+              @calls.each { |call| callees(call).uniq(&:object_id).each { table[it] << call } }
+              table
+            end
+
             def frames_from(frame)
               reached = {}.compare_by_identity
               waiting = [frame]
@@ -136,9 +179,10 @@ module BareRuby
             end
 
             def goes_on?(call, item)
-              return true unless @numbers.key?(item)
+              return true if item.is_a?(AST::VariableDefinitionNode)
 
-              passes?(call, item) && (repeated?(item) || !home(item).equal?(frame(call)))
+              target = target(item)
+              passes?(call, target) && (repeated?(target) || !home(target).equal?(frame(call)))
             end
 
             def passes?(call, target)
@@ -170,16 +214,16 @@ module BareRuby
             # The value of any other expression, and of a variable that the method assigns, can be any block.
             def handed_items(value)
               variable = method_block(value)
-              return all_targets unless value.is_a?(AST::LocalVariableReadNode)
+              return @jumps unless value.is_a?(AST::LocalVariableReadNode)
 
-              value.variable.equal?(variable) && !assigned?(variable) ? [variable] : all_targets
+              value.variable.equal?(variable) && !assigned?(variable) ? [variable] : @jumps
             end
 
             def assigned?(variable) = @assigned.any? { it.equal?(variable) }
 
             def resolve(items, followed = {}.compare_by_identity)
               items.flat_map do |item|
-                next [item] if @numbers.key?(item)
+                next [item] unless item.is_a?(AST::VariableDefinitionNode)
                 next [] if followed.key?(item)
 
                 followed[item] = true
@@ -204,8 +248,6 @@ module BareRuby
               method = enclosing(node, [AST::MethodDefinitionNode])
               block_variable(method) if method
             end
-
-            def frame(node) = enclosing(node, FRAMES_AND_PROGRAMS)
 
             def enclosing(node, classes)
               node.each_ancestor.find { |ancestor| classes.any? { ancestor.is_a?(it) } }
