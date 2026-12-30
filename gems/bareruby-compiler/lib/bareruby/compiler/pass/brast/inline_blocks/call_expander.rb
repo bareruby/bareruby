@@ -325,10 +325,14 @@ module BareRuby
               nil
             end
 
+            # The break of the block ends only the statements now, so a clause outside them has no way to it any more.
+            # That clause keeps the block as its target, and EnsureCopier deletes it because the block leaves the tree.
             def update_ensure(ensure_node, replacements, statements)
               replaced, body = replacements.find { |node, _| node.equal?(ensure_node.source) }
               ensure_node.source = body if replaced
-              ensure_node.target = statements if ensure_node.target.equal?(@call.block.after)
+              return unless ensure_node.target.equal?(@call.block.after) && ensure_node.inside?(statements)
+
+              ensure_node.target = statements
             end
 
             def passes_yield?(ensure_node, bodies)
