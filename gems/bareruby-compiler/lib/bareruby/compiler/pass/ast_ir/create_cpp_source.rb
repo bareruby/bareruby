@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "create_cpp_source/array_header"
+require_relative "create_cpp_source/call_graph"
 require_relative "create_cpp_source/exception_header"
 require_relative "create_cpp_source/jump_header"
 require_relative "create_cpp_source/leaving_code"
@@ -63,7 +64,8 @@ module BareRuby
           def run
             root = @bareruby_ast.root
             native_headers = NativeHeaders.new(root)
-            object_moves = ObjectMoves.new(root)
+            call_graph = CallGraph.new(root)
+            object_moves = ObjectMoves.new(call_graph)
             raising_code = RaisingCode.new(root)
             writer = MainSourceWriter.new(root, native_headers, object_moves, raising_code)
             @result = { "main.cpp" => writer.source, **headers(writer, object_moves, raising_code.raises?(root)),
