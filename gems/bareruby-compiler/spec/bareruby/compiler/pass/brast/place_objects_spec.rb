@@ -5880,6 +5880,352 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
+
+        context "with a branch after the begin that gives another object to the variable" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                rect = e.rect
+              end
+              rect = Rect.new(3, 4) if flag
+              rect.w
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:59: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a branch in the clause that gives another object to the variable" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                rect = e.rect
+                rect = Rect.new(3, 4) if flag
+              end
+              rect.w
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:59: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a loop without a round that gives another object to the variable" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                rect = e.rect
+              end
+              while flag
+                rect = Rect.new(3, 4)
+              end
+              rect.w
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:61: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a later condition of a case that gives another object to the variable" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                rect = e.rect
+              end
+              case
+              when flag, (rect = Rect.new(3, 4))
+                rect.w
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:60: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a default value that gives another object to the variable" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder, kept: begin
+              fail_with_rect
+            rescue RectError => e
+              rect = e.rect
+              1
+            end, made: (rect = Rect.new(3, 4)))
+              rect.w
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:58: the exception rescued at line 54 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with an assignment of another object whose value raises an exception" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                begin
+                  fail_with_rect
+                rescue RectError => e
+                  rect = e.rect
+                end
+                rect = Rect.new(fail_with_rect, 4)
+                nil
+              rescue RectError
+                rect.w
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:62: the exception rescued at line 56 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with another variable that takes the object before the variable takes another object" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                rect = e.rect
+              end
+              other = rect
+              rect = Rect.new(3, 4)
+              other.w
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:58: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a return before the variable takes another object and an ensure clause that reads the variable" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                begin
+                  fail_with_rect
+                rescue RectError => e
+                  rect = e.rect
+                  return nil if flag
+                end
+                rect = Rect.new(3, 4)
+              ensure
+                rect.w
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:62: the exception rescued at line 56 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a break before the variable takes another object and a read after the loop" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              while flag
+                begin
+                  fail_with_rect
+                rescue RectError => e
+                  rect = e.rect
+                  break
+                end
+                rect = Rect.new(3, 4)
+              end
+              rect.w if rect
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:62: the exception rescued at line 56 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a next before the variable takes another object and a read in the next round" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              rect = Rect.new(5, 6)
+              while flag
+                rect.w
+                begin
+                  fail_with_rect
+                rescue RectError => e
+                  rect = e.rect
+                  next
+                end
+                rect = Rect.new(3, 4)
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:55: the exception rescued at line 58 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a lambda that reads the variable before the variable takes another object" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}class Proc
+              def call(...) = Primitive.proc_call(...)
+            end
+            def run(flag, holder)
+              rect = Rect.new(5, 6)
+              look = -> { rect.w }
+              begin
+                fail_with_rect
+              rescue RectError => e
+                rect = e.rect
+              end
+              look.call
+              rect = Rect.new(3, 4)
+              look.call
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:63: the exception rescued at line 60 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a lambda that gives another object to the variable after a read" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}class Proc
+              def call(...) = Primitive.proc_call(...)
+            end
+            def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                rect = e.rect
+              end
+              change = -> { rect = Rect.new(3, 4) }
+              rect.w
+              change.call
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:61: the exception rescued at line 58 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
+        context "with a method that keeps its argument before its parameter takes another object" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def first(rect, other)
+              kept = rect
+              rect = other
+              rect.w
+              kept
+            end
+            def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                rect = first(e.rect, Rect.new(3, 4))
+              end
+              rect.w
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:64: the exception rescued at line 61 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
       end
     end
 
