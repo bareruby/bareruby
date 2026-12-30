@@ -481,11 +481,11 @@ module BareRuby
             end
 
             # A call can give an object that only keeps the stored one, so only a stored object that leads to what takes
-            # the value counts.
+            # the value counts. One keeper can have many stored objects and is still one container.
             def earlier_containers(node, objects)
               stores = container_sources(node, objects).flat_map { @earlier_stores.fetch(it, {}).keys }
-              stores.uniq.select { |created, _| @references.leads_to?(created, objects) }
-                    .map { |_, keeper| container(keeper, objects) }
+              stores = stores.select { |created, _| @references.leads_to?(created, objects) }
+              stores.map(&:last).uniq.map { container(it, objects) }
             end
 
             def kept_values(stores)
