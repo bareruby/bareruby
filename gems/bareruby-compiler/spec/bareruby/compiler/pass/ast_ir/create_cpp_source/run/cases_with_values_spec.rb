@@ -339,6 +339,74 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { is_expected.to eq("3\nrescued\n") }
     end
 
+    context "with cases whose second condition always raises" do
+      let(:program_text) { <<~RUBY }
+        def failing = raise(MatchError)
+        def name(n)
+          case n
+          when told(1), failing then "found"
+          else "else"
+          end
+        end
+        begin
+          case 4
+          when told(1), failing then show("found")
+          else show("else")
+          end
+        rescue MatchError
+          show("statement")
+        end
+        begin
+          told(1 + case 4 when told(1), failing then 2 else 3 end)
+        rescue MatchError
+          show("argument")
+        end
+        begin
+          show(name(1))
+          show(name(4))
+        rescue MatchError
+          show("method")
+        end
+      RUBY
+
+      it { is_expected.to eq("1\nstatement\n1\nargument\n1\nfound\n1\nmethod\n") }
+    end
+
+    context "with cases whose second when has a condition that always raises" do
+      let(:program_text) { <<~RUBY }
+        def failing = raise(MatchError)
+        def name(n)
+          case n
+          when told(1) then "one"
+          when failing then "found"
+          else "else"
+          end
+        end
+        begin
+          case 4
+          when told(1) then show("one")
+          when failing then show("found")
+          else show("else")
+          end
+        rescue MatchError
+          show("statement")
+        end
+        begin
+          told(1 + case 4 when told(1) then 2 when failing then 3 else 5 end)
+        rescue MatchError
+          show("argument")
+        end
+        begin
+          show(name(1))
+          show(name(4))
+        rescue MatchError
+          show("method")
+        end
+      RUBY
+
+      it { is_expected.to eq("1\nstatement\n1\nargument\n1\none\n1\nmethod\n") }
+    end
+
     context "with a loop whose case returns, breaks and goes to the next run" do
       let(:program_text) { <<~RUBY }
         def run(n)
