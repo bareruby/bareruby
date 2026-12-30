@@ -135,7 +135,9 @@ module BareRuby
             end
 
             def add_moved_region(owner, region, destinations)
-              owner.moved_regions.insert_before(AST::MovedRegionNode.new(span: region.span, region:, destinations:))
+              moved = AST::MovedRegionNode.new(span: region.span, region:, destinations:)
+              owner.moved_regions.insert_before(moved)
+              moved
             end
           end
         end

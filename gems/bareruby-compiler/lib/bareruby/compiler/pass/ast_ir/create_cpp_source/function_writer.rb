@@ -1147,7 +1147,16 @@ module BareRuby
 
             def packed_lines(node, regions, chain, roots)
               ["#{leaving_code(left_places(node, regions, chain), roots)};",
-               *receiving_lines(node, roots), *forgetting_lines(node, regions)]
+               *receiving_lines(node, roots), *forgetting_lines(node, regions), *emptying_lines(node, regions, roots)]
+            end
+
+            # The objects of these variables end with the run. An empty variable adds nothing to the move of a loop
+            # around this one. One of the roots may be such a variable that just took the value of a break.
+            def emptying_lines(node, regions, roots)
+              moves = @object_moves.moves(node).select { |move| regions.any? { it.equal?(move.region) } }
+              variables = moves.flat_map(&:stale_variables).uniq(&:object_id)
+              names = variables.flat_map { destination_codes(it) } - roots
+              names.map { "#{it} = {};" }
             end
 
             # The next run makes a new object in the same place, which is not in the list and has not moved.
