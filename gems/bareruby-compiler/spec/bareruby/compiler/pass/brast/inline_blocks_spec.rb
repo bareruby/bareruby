@@ -1735,6 +1735,38 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with an expanded call whose block calls the method again and breaks through an ensure" do
+      let(:source) { <<~RUBY }
+        #{prelude}def two
+          yield
+          yield
+        end
+        def visit
+          yield
+          two do
+            visit do
+              begin
+                yield
+              ensure
+                5
+              end
+              break 4
+            end
+          end
+          6
+        end
+        visit { 3 }
+      RUBY
+
+      let(:definitions) { statements.values_at(3, 4) }
+      let(:clause_yields) { nodes_of_kind(definitions.last, :yield).drop(1).map { it.fetch(:id) } }
+      let(:block_ids) { definitions.flat_map { nodes_of_kind(it, :block) }.map { it.fetch(:id) } }
+      let(:ensures) { nodes_of_kind(definitions.last, :ensure).select { it[:fields].fetch(:kind) == :break } }
+      let(:ways) { ensures.map { it[:fields].values_at(:source, :target) } }
+
+      it { expect(ways).to match_array(clause_yields.product(block_ids)) }
+    end
+
     context "with an expanded call whose block makes a lambda that returns through an ensure" do
       let(:source) { <<~RUBY }
         #{prelude}def two

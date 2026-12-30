@@ -2,6 +2,7 @@
 
 require_relative "../../../pass"
 require_relative "../captured_variables"
+require_relative "possible_ways"
 
 module BareRuby
   module Compiler
@@ -18,15 +19,27 @@ module BareRuby
               @root = call.each_ancestor.to_a.last
               @removed = removed
               @literal_pairs = literal_pairs
+              @possible_ways = PossibleWays.new(literal_pairs)
               @waiting = placed_pairs.map { |pair| node_table([pair]) }
             end
 
             def copy
+              restore_targets(ensures, @literal_pairs)
               copy_ways_to(@waiting.shift) until @waiting.empty?
               delete_unused
             end
 
             private
+
+            # A call or a yield in a copied literal can end any copy of that literal, but duplicate made the clauses
+            # in it name only the copy around them. They get the original back to be copied for the other copies too.
+            def restore_targets(ensure_nodes, literal_pairs)
+              originals = node_table(literal_pairs.map(&:reverse))
+              ensure_nodes.reject { jump?(it) }.each { it.target = originals.fetch(it.target, it.target) }
+            end
+
+            # A jump written in a literal goes to that literal and never to a copy of it.
+            def jump?(ensure_node) = JUMPS.any? { ensure_node.source.is_a?(it) }
 
             def placed_pairs = @literal_pairs.select { |_, copy| in_tree?(copy) }
 
@@ -38,9 +51,16 @@ module BareRuby
               passed.reverse_each { copy_ensure(it, :target, literals) }
             end
 
-            # A jump written in a literal goes to that literal and never to a copy of it.
             def goes_to?(ensure_node, literals)
-              literals.key?(ensure_node.target) && JUMPS.none? { ensure_node.source.is_a?(it) }
+              literals.key?(ensure_node.target) && !jump?(ensure_node) &&
+                way?(ensure_node, literals.fetch(ensure_node.target))
+            end
+
+            # InferTypes already found the way when the clause is in the target.
+            def way?(ensure_node, target)
+              return true if ensure_node.inside?(target)
+
+              @possible_ways.include?(ensure_node.source, target)
             end
 
             def copy_ensure(ensure_node, field, copies)
@@ -49,10 +69,16 @@ module BareRuby
               ensure_node.insert_before(copy)
               pairs = nodes(ensure_node).zip(nodes(copy))
               copy_variables(ensure_node, pairs)
-              literals = pairs.select { |node, _| node.block_literal? }
-              @literal_pairs.concat(literals)
-              @waiting << node_table(literals)
+              add_literals(pairs)
               copy_ways_from(ensure_node, node_table(pairs))
+            end
+
+            def add_literals(pairs)
+              literals = pairs.select { |node, _| node.block_literal? }
+              restore_targets(pairs.map(&:last).grep(AST::EnsureNode), literals)
+              @literal_pairs.concat(literals)
+              @possible_ways.add(literals) if literals.any?
+              @waiting << node_table(literals)
             end
 
             # The next clause to copy can be around this one, and its copy has to hold these ways too.
@@ -86,6 +112,7 @@ module BareRuby
             end
 
             def delete_unused
+              @originals = node_table(@literal_pairs)
               until (unused = ensures.select { unused?(it) }).empty?
                 @removed.concat(unused.flat_map { nodes(it) }.select(&:block_literal?))
                 [*unused.flat_map { environment_variables(it) }.uniq, *unused].each(&:delete)
@@ -96,7 +123,10 @@ module BareRuby
             # A clause that InferTypes never entered has no source.
             def unused?(ensure_node)
               source = ensure_node.source
-              @removed.include?(ensure_node.target) || !(source.nil? || in_tree?(source))
+              return true if @removed.include?(ensure_node.target) || !(source.nil? || in_tree?(source))
+
+              # An original in the callee stays in the tree, but there may be no way to it from a clause in its copy.
+              @originals.key?(ensure_node.target) && !jump?(ensure_node) && !way?(ensure_node, ensure_node.target)
             end
 
             def ensures
