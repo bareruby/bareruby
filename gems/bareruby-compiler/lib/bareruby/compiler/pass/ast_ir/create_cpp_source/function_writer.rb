@@ -2272,7 +2272,7 @@ module BareRuby
             def called_definitions(node)
               case node
               in AST::ProcCallNode then node.callees
-              in AST::CallNode then [node.callee, *node.nil_callee]
+              in AST::CallNode then [*node.callee, *node.nil_callee]
               else [node.callee]
               end
             end
