@@ -8,7 +8,8 @@ module BareRuby
     module Pass
       module BRAST
         class PlaceObjects
-          # Finds the reads whose variable took another object after every assignment of an exception.
+          # Finds the reads whose variable took another object after every assignment of an exception. Also
+          # leaves out the reads whose variable has an exception only while its rescue clause handles it.
           class OtherObjectReads
             def initialize(sites, keepers)
               @sites = sites
@@ -17,13 +18,30 @@ module BareRuby
             end
 
             def find(flows)
-              nodes = flows.flat_map { |_, reached| reached.keys }
-              values = nodes.select { it.sub_code_block_name == :value && it.after.terminal? }
-              assignments = values.map(&:parent).group_by { assigned_variable(it) }.compare_by_identity
-              nodes.grep(AST::LocalVariableReadNode).reject { takes_exception?(it, assignments) }
+              assignments = assignments_in(flows)
+              reads = flows.flat_map { |_, reached| reached.keys.grep(AST::LocalVariableReadNode) }
+              reads.reject { |read| takes_exception?(read, assignments) { order(read).reads_value_of?(read, it) } }
+            end
+
+            # The handling of an exception goes on in the run of the clause that takes it, so a read in the clause is a
+            # use after the clause only when an earlier run gave the exception to its variable.
+            def reject_handled(users, flows, clause)
+              inside, outside = users.partition { it.inside?(clause) }
+              return outside if inside.empty?
+
+              assignments = assignments_in(flows)
+              outside + inside.select do |read|
+                takes_exception?(read, assignments) { order(read).reads_value_of_ended_run?(read, it, clause) }
+              end
             end
 
             private
+
+            def assignments_in(flows)
+              values = flows.flat_map { |_, reached| reached.keys }
+              values.select! { it.sub_code_block_name == :value && it.after.terminal? }
+              values.map(&:parent).group_by { assigned_variable(it) }.compare_by_identity
+            end
 
             def assigned_variable(node)
               case node
@@ -37,8 +55,7 @@ module BareRuby
             # The variable of a rescue clause takes its exception without an assignment.
             def takes_exception?(read, assignments)
               assigning = assignments[read.variable]
-              assigning.nil? || @sites.clauses.key?(read.variable) ||
-                order(read).reads_value_of?(read, assigning)
+              assigning.nil? || @sites.clauses.key?(read.variable) || yield(assigning)
             end
 
             def order(read)
