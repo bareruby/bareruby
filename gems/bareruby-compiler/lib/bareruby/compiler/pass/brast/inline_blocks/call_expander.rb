@@ -250,7 +250,7 @@ module BareRuby
 
             def copied_block
               copy = @call.block.after.duplicate
-              @copies.concat(literal_pairs(@call.block.after.body.after, copy.body.after))
+              @copies.concat(literal_pairs(@call.block.after, copy))
               copy
             end
 
@@ -283,11 +283,19 @@ module BareRuby
             # The nodes in the statements have references to update too, so they stay in the tree until the end.
             def update_references(statements, replacements)
               @call.insert_before(statements)
-              removed = [@call.block.after, *all_nodes(@call.block.after)].select(&:block_literal?)
+              removed = removed_literals
               update_ensures(statements, [[@call, statements], *replacements])
               EnsureCopier.new(@call, removed, @copies).copy
               update_callees(removed)
               statements.detach
+            end
+
+            # Some copies stay out of the tree: the copy of the block, whose statements replace a yield, and the
+            # literals in the default value of a parameter that takes an argument.
+            def removed_literals
+              tree = root
+              literals = [@call.block.after, *all_nodes(@call.block.after)].select(&:block_literal?)
+              literals.concat(@copies.map(&:last).reject { it.inside?(tree) })
             end
 
             # A yield in a copied literal can run any copy of that literal, but duplicate made its callees name only the
