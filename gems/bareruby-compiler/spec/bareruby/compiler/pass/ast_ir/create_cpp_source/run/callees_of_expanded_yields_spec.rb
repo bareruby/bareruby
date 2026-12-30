@@ -94,5 +94,96 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("100\n11\n8\n") }
     end
+
+    context "with a method that passes a block that yields to itself from an expanded block" do
+      let(:program_text) { <<~RUBY }
+        def climb(number)
+          yield number
+          both(number) { |x| climb(x + 1) { |y| yield y; show(x + 100) } } if number < 3
+        end
+        climb(1) { |x| show(x) }
+      RUBY
+
+      it { is_expected.to eq("1\n2\n101\n3\n101\n102\n4\n101\n103\n3\n102\n") }
+    end
+
+    context "with several calls of a method that passes a block that yields to itself from an expanded block" do
+      let(:program_text) { <<~RUBY }
+        def climb(number)
+          yield number
+          both(number) { |x| climb(x + 1) { |y| yield y; show(x + 100) } } if number < 3
+        end
+        climb(1) { |x| show(x) }
+        climb(2) { |x| show(x + 10) }
+      RUBY
+
+      it { is_expected.to eq("1\n2\n101\n3\n101\n102\n4\n101\n103\n3\n102\n12\n13\n102\n14\n103\n") }
+    end
+
+    context "with a method that calls super and passes a block that yields to itself from an expanded block" do
+      let(:program_text) { <<~RUBY }
+        class Base
+          def climb(number) = yield(number)
+        end
+        class Leaf < Base
+          def climb(number)
+            super(number) { |x| yield x }
+            both(number) { |x| climb(x + 1) { |y| yield y; show(x + 100) } } if number < 3
+          end
+        end
+        Leaf.new.climb(1) { |x| show(x) }
+      RUBY
+
+      it { is_expected.to eq("1\n2\n101\n3\n101\n102\n4\n101\n103\n3\n102\n") }
+    end
+
+    context "with a method that passes a block that rescues an exception of its yield to itself" do
+      let(:program_text) { <<~RUBY }
+        def climb(number)
+          yield number
+          if number < 3
+            both(number) do |x|
+              climb(x + 1) do |y|
+                yield y
+              rescue StandardError
+                show(9)
+              ensure
+                show(x + 100)
+              end
+            end
+          end
+        end
+        climb(1) { |x| show(x); raise StandardError if x == 3 }
+      RUBY
+
+      it { is_expected.to eq("1\n2\n101\n3\n9\n101\n102\n4\n101\n103\n3\n9\n102\n") }
+    end
+
+    context "with a method that passes a block with a next and a break after its yield to itself" do
+      let(:program_text) { <<~RUBY }
+        def climb(number)
+          yield number
+          if number < 3
+            both(number) { |x| climb(x + 1) { |y| yield y; next if y == 3; show(x + 100); break if x == 3 } }
+          end
+          0
+        end
+        climb(1) { |x| show(x) }
+      RUBY
+
+      it { is_expected.to eq("1\n2\n101\n3\n4\n101\n103\n3\n") }
+    end
+
+    context "with a method that passes a block that yields to itself in a lambda" do
+      let(:program_text) { <<~RUBY }
+        def climb(number)
+          yield number
+          both(number) { |x| ->(z) { climb(z + 1) { |y| yield y; show(z + 100) } }.call(x) } if number < 3
+        end
+        climb(1) { |x| show(x) }
+      RUBY
+
+      it { is_expected.to eq("1\n2\n101\n3\n101\n102\n4\n101\n103\n3\n102\n") }
+    end
   end
 end

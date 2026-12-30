@@ -290,8 +290,20 @@ module BareRuby
               statements.detach
             end
 
+            # A yield in a copied literal can run any copy of that literal, but duplicate made its callees name only the
+            # copy around it, so the callees get their originals back first.
             def update_callees(removed)
-              callers.each { |node| node.callees = node.callees.flat_map { callees_for(it, removed) } }
+              originals = original_literals
+              callers.each do |node|
+                node.callees = node.callees.flat_map { callees_for(originals.fetch(it, it), removed) }
+              end
+            end
+
+            # An ensure clause can copy a literal that is already a copy.
+            def original_literals
+              @copies.each_with_object({}.compare_by_identity) do |(original, copy), originals|
+                originals[copy] = originals.fetch(original, original)
+              end
             end
 
             def update_ensures(statements, replacements)
