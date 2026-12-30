@@ -28,6 +28,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       end
       class Object < BasicObject
         Primitive.native_def :show, function: :show, returns: nil, parameters: { text: String }
+        Primitive.builtin_def :proc, returns: Proc, parameters: {}
         Primitive.builtin_def :block_given?, returns: Bool, parameters: {}
       end
       class Class
@@ -192,6 +193,27 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       RUBY
 
       it { is_expected.to eq("none\nm1\nm2\nm3\n") }
+    end
+
+    context "with an ensure clause around a block that never yields to nil" do
+      let(:program_text) { <<~RUBY }
+        def increment(n) = yield(n) + 1
+        def count(n)
+          handler = nil
+          increment(3) do |x|
+            unused = proc { |y| increment(n, &handler) }
+            x
+          end
+          handler = proc { |x| x }
+        end
+        begin
+          count(0)
+        ensure
+          show("done")
+        end
+      RUBY
+
+      it { is_expected.to eq("done\n") }
     end
 
     context "with a raise in a rescue clause that no exception reaches" do
