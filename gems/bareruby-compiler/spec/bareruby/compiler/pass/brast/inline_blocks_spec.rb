@@ -1609,6 +1609,45 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(callees).to have_attributes(size: 7).and(all(have_attributes(size: 6).and(match_array(block_ids)))) }
     end
 
+    context "with an expanded block that has literals in a default value of a parameter" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Proc
+          def call = Primitive.proc_call
+        end
+        def held(&b) = b.call
+        def two
+          yield
+          yield
+        end
+        two { |a = held { 1 }, b: -> { 2 }.call| 3 }
+      RUBY
+
+      let(:callees) { nodes_of_kind(program, :proc_call).flat_map { it[:fields].fetch(:callees) } }
+      let(:block_ids) { nodes_of_kind(program, :block).map { it.fetch(:id) } }
+      let(:lambda_ids) { nodes_of_kind(program, :lambda).map { it.fetch(:id) } }
+
+      it { expect(callees - lambda_ids).to have_attributes(size: 2).and(match_array(block_ids)) }
+      it { expect(callees - block_ids).to have_attributes(size: 2).and(match_array(lambda_ids)) }
+    end
+
+    context "with an expanded block that has a literal in a default value that one of two yields does not evaluate" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Proc
+          def call = Primitive.proc_call
+        end
+        def two
+          yield
+          yield 4
+        end
+        two { |a = -> { 1 }.call| 3 }
+      RUBY
+
+      let(:proc_call) { nodes_of_kind(program, :proc_call).fetch(0) }
+      let(:lambda_ids) { nodes_of_kind(program, :lambda).map { it.fetch(:id) } }
+
+      it { expect(proc_call[:fields].fetch(:callees)).to have_attributes(size: 1).and(eql(lambda_ids)) }
+    end
+
     context "with an expanded call that raises through an ensure around it" do
       let(:source) { <<~RUBY }
         #{prelude}class Exception
