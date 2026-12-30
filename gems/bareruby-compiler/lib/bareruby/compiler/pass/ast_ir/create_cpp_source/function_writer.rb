@@ -2410,8 +2410,9 @@ module BareRuby
             def lowered_path(node, path, held, value_used:)
               failure = missing_way_failure(node, path) if held.empty?
               written = assigned_value(node) if value_used
-              reread = [nilable_argument(node, path) || written, *(receiver(node) if failure), *chosen_after(node)]
               operands = path_operands(node, path, held, failure)
+              checked = operands_before_check(node, operands, failure)
+              reread = [nilable_argument(node, path) || written, *checked, *chosen_after(node)]
               lines, codes, evaluations = lowered_operands(operands, reread)
               codes = held.merge(codes)
               evaluations += [missing_way_check(node, path, codes, failure)] if failure
@@ -2426,6 +2427,14 @@ module BareRuby
               code = chosen_row_code(node, path, codes)
               code = "static_cast<void>(#{code})" if written && codes[written].nil?
               [code, codes[written]]
+            end
+
+            # The check reads the receiver, and the arguments that do something run before it.
+            def operands_before_check(node, operands, failure)
+              return [] unless failure
+
+              arguments = operands.map { |_key, value, _type| value }.reject { pure?(it) }
+              [receiver(node), *arguments]
             end
 
             # Ruby looks for the method after it evaluated the arguments.
