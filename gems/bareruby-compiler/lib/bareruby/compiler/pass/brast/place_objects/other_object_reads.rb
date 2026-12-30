@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../pass"
+require_relative "ensured_order"
 
 module BareRuby
   module Compiler
@@ -12,6 +13,7 @@ module BareRuby
             def initialize(sites, keepers)
               @sites = sites
               @keepers = keepers
+              @orders = {}.compare_by_identity
             end
 
             def find(flows)
@@ -36,7 +38,12 @@ module BareRuby
             def takes_exception?(read, assignments)
               assigning = assignments[read.variable]
               assigning.nil? || @sites.clauses.key?(read.variable) ||
-                @keepers.order(read).reads_value_of?(read, assigning)
+                order(read).reads_value_of?(read, assigning)
+            end
+
+            def order(read)
+              frame = @keepers.enclosing_frame(read)
+              @orders[frame] ||= EnsuredOrder.new(frame)
             end
           end
         end
