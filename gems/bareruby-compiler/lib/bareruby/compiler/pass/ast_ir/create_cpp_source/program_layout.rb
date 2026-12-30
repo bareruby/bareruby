@@ -163,7 +163,7 @@ module BareRuby
             def visited_storages
               names = @storages.each_value.select { it.name && visited?(it.type) }.map(&:name)
               members = stored_main_object? ? visited_members(:Object, instance_variables) : []
-              [*names, *members.uniq.map { "main_object.#{it}" }]
+              [*names, *members.map { "main_object.#{it}" }]
             end
 
             def struct?(type) = @structs.key?(type)
@@ -360,12 +360,14 @@ module BareRuby
               end
             end
 
+            # A read and an assignment of one instance variable may have different types, and a data member may hide the
+            # one of an ancestor, so one name may come more than once.
             def visited_members(type, members)
               types = if range?(type) then %w[begin end].zip(end_types(type))
                       elsif @environments.key?(type) then environment_members(@environments.fetch(type))
                       else object_members(type, members)
                       end
-              types.select { visited?(it.last) }.map(&:first)
+              types.select { visited?(it.last) }.map(&:first).uniq
             end
 
             def object_members(type, members)
