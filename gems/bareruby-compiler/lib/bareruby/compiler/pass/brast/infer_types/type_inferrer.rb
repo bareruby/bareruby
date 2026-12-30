@@ -39,6 +39,7 @@ module BareRuby
               @templates = {}.compare_by_identity
               @current_types = {}.compare_by_identity
               @loop_tables = {}.compare_by_identity
+              @restarts = {}.compare_by_identity
               @subject_types = {}.compare_by_identity
               @constant_types = {}
               @storage_types = {}
@@ -76,7 +77,8 @@ module BareRuby
               @rescue_copies = {}.compare_by_identity
               @handled = []
               @transfers = { summaries: {}.compare_by_identity, origins: {}.compare_by_identity,
-                             blocks: {}.compare_by_identity }
+                             blocks: {}.compare_by_identity, outer_types: {}.compare_by_identity }
+              @outer_variables = {}
               @transfers_changed = false
               @accumulates_transfers = false
               @runs = {}.compare_by_identity
@@ -136,9 +138,9 @@ module BareRuby
             # only grow. They do not grow from the start, because a transfer that a later round finds unreachable would
             # stay in them.
             def accumulate_repeated_transfers(earlier_summaries)
-              summaries = @transfers.fetch(:summaries)
+              summaries = @transfers.fetch_values(:summaries, :outer_types)
               @accumulates_transfers ||= earlier_summaries.include?(summaries)
-              earlier_summaries << summaries.dup
+              earlier_summaries << summaries.map(&:dup)
               nil
             end
 
@@ -454,9 +456,116 @@ module BareRuby
               nil
             end
 
+            # A jump that is never reached leaves no value in the variables.
             def visible_transfer(completion, owner)
-              table = completion.table.reject { |variable, _| variable.is_a?(Symbol) || variable.inside?(owner) }
+              table = completion.reached ? visible_types(completion.table, owner) : {}
               [completion.with(table:), @transfers.fetch(:origins).fetch(completion, [])]
+            end
+
+            def visible_types(table, owner)
+              table.reject { |key, _| key.is_a?(Symbol) || defined_inside?(key, owner) }
+            end
+
+            def defined_inside?(key, node) = key.is_a?(AST::VariableDefinitionNode) && key.inside?(node)
+
+            # Records the types that the exits of the method or the block leave in the variables outside it. The key of
+            # a table is :end for the end of a method and the row of @raised for an exception.
+            def record_outer_types(part, tables)
+              outer_types = @transfers.fetch(:outer_types)
+              recorded = outer_types.fetch(part, {})
+              tables = tables.reject { |_, table| table.empty? }
+              tables = recorded.merge(tables) { |_, *same| merge_tables(same) } if @accumulates_transfers
+              return if recorded == tables
+
+              outer_types[part] = tables
+              @transfers_changed = true
+              nil
+            end
+
+            # Returns the table after the call when an exit of the callee leaves the types in the variables outside it.
+            # The exit replaces the types that the variables had only when it is certain.
+            def table_after(call, owner, types, certain: true)
+              types.each_with_object(@current_types.dup) do |(key, type), table|
+                key, type = outer_entry(key, type)
+                origins = outer_origins(call, owner, key[:origins])
+                next unless origins
+
+                type = { **type, always: false }.freeze unless certain
+                leave_outer_type(table, outer_variable(key[:variable], origins), type)
+              end
+            end
+
+            def leave_outer_type(table, key, type)
+              if key[:origins].any?
+                table[key] = type[:always] ? type : add_outer_type(table[key], type)
+              else
+                known = table.fetch(key[:variable], :nil)
+                table[key[:variable]] = type[:always] ? type[:type] : least_upper_bound(known, type[:type])
+              end
+              nil
+            end
+
+            def outer_entry(key, type)
+              outer_variable?(key) ? [key, type] : [outer_variable(key, []), { type:, always: true }.freeze]
+            end
+
+            def outer_variable?(key) = key.is_a?(Hash)
+
+            # Returns the key of a local variable outside the method that runs the block in the table of that method.
+            # Each pair in origins is a method and the block it was given. The pairs tell the calls that the variable
+            # belongs to. The same key is always the same object, because the tables compare their keys by identity.
+            def outer_variable(variable, origins)
+              key = { variable:, origins: }.freeze
+              @outer_variables[key] ||= key
+            end
+
+            # The value under the key of an outer variable is the type that an exit of a block left in it. The value of
+            # always is false where a path to this point may have left another type there.
+            def add_outer_type(known, added)
+              return { **added, always: false }.freeze unless known
+
+              { **known, type: least_upper_bound(known[:type], added[:type]) }.freeze
+            end
+
+            # The callees may end after they dropped a return of a block or rescued an exception that the block raised.
+            def merge_ends(call, callees)
+              ends = callees.map { @transfers.fetch(:outer_types).fetch(it, {}).fetch(:end, {}) }
+              return if ends.all?(&:empty?)
+
+              tables = callees.zip(ends).map { |callee, types| table_after(call, callee, types, certain: false) }
+              @current_types = merge_tables(tables)
+              nil
+            end
+
+            # A block that the method runs again starts from the types that its earlier run left in the variables
+            # outside the method. Where the run is certain, the way in which it ends tells the types after it.
+            def restart_blocks(method_definition, blocks, certain: true)
+              blocks.each do |block|
+                given = [method_definition, block]
+                left = @current_types.select { |key, _| outer_variable?(key) && key[:origins].include?(given) }
+                left.each do |key, type|
+                  certain ? @current_types.delete(key) : @current_types[key] = { **type, always: false }.freeze
+                  origins = key[:origins] - [given]
+                  note_restart(block, outer_variable(key[:variable], origins), type)
+                end
+              end
+              nil
+            end
+
+            def note_restart(block, key, type)
+              restarts = @restarts[block] ||= {}.compare_by_identity
+              joined = add_outer_type(restarts[key], type)
+              return if joined == restarts[key]
+
+              restarts[key] = joined
+              @changed = true
+              nil
+            end
+
+            def start_table(block, entry)
+              table = merge_tables([entry, @loop_tables[block]].compact)
+              @restarts.fetch(block, {}).each { |key, type| leave_outer_type(table, key, type) }
+              table
             end
 
             def propagate_transfers(call, owner, part: owner)
@@ -487,7 +596,7 @@ module BareRuby
               earlier_run = completion.earlier_run || ends_earlier_run?(completion, owner)
               return if earlier_run && !runs_inside?(@writers.last, completion.target)
 
-              table = earlier_run ? joined_table(call, completion) : @current_types.merge(completion.table)
+              table = earlier_run ? joined_table(call, completion, owner) : table_after(call, owner, completion.table)
               completion.with(source: call, table:, handled: @handled.dup, earlier_run:)
             end
 
@@ -533,11 +642,10 @@ module BareRuby
             # The run that the return ends and the run around the call have the same variables, and the table does not
             # tell which of the two runs assigned them. A return that reaches the run it ends leaves the variables as
             # the block of the call assigned them.
-            def joined_table(call, completion)
+            def joined_table(call, completion, owner)
               returns = returns_of_block(call.sub_code_blocks[:block]&.first, completion.target)
-              [completion, *returns].map(&:table).reduce(@current_types) do |joined, table|
-                joined.merge(table) { |_, type, other| least_upper_bound(type, other) }
-              end
+              table = table_after(call, owner, completion.table, certain: false)
+              merge_tables([table, *returns.map { table.merge(it.table) }])
             end
 
             def returns_of_block(block, target)
@@ -569,15 +677,25 @@ module BareRuby
             end
 
             def propagate_raises(call, owner, part: owner)
-              rows = @raised.fetch(part, []).filter_map do |exception_class, origin, origins|
+              rows = @raised.fetch(part, []).filter_map do |row|
+                exception_class, origin, origins = row
                 remaining = outer_origins(call, owner, origins)
-                [exception_class, origin, remaining] if remaining
+                [exception_class, origin, remaining, raised_table(call, owner, part, row)] if remaining
               end
               raise_classes(rows, source: call)
             end
 
-            def raise_rows(exceptions)
-              exceptions.map { [it.exception_class, it.exception_origin, @transfers.fetch(:origins).fetch(it, [])] }
+            def raised_table(call, owner, part, row)
+              types = @transfers.fetch(:outer_types).fetch(part, {}).fetch(row, {})
+              table_after(call, owner, types) unless types.empty?
+            end
+
+            def raise_row(exception)
+              [exception.exception_class, exception.exception_origin, @transfers.fetch(:origins).fetch(exception, [])]
+            end
+
+            def raised_tables(exceptions)
+              exceptions.group_by { raise_row(it) }.transform_values { |same| merge_tables(same.map(&:table)) }
             end
 
             def record_invocation(members, arguments, block_type)
@@ -1238,9 +1356,11 @@ module BareRuby
               merged = {}.compare_by_identity
               tables.flat_map(&:keys).uniq.each do |variable|
                 next merge_point(merged, variable, tables) if variable.is_a?(Symbol)
+                next merged[variable] = merge_outer_types(variable, tables) if outer_variable?(variable)
 
-                types = tables.map { it.fetch(variable, :nil) }
-                merged[variable] = types.reduce { |type_name, other| least_upper_bound(type_name, other) }
+                merged[variable] = tables.map { it.fetch(variable, :nil) }.reduce do |type_name, other|
+                  least_upper_bound(type_name, other)
+                end
               end
               merged
             end
@@ -1257,6 +1377,13 @@ module BareRuby
                       end
               merged[name] = point if point
               nil
+            end
+
+            # A path without the variable left it as the code around the call did.
+            def merge_outer_types(variable, tables)
+              types = tables.filter_map { it[variable] }
+              type = types.map { it[:type] }.reduce { |type_name, other| least_upper_bound(type_name, other) }
+              { type:, always: types.size == tables.size && types.all? { it[:always] } }.freeze
             end
 
             def join_loop_table(node, tables)
@@ -1490,6 +1617,7 @@ module BareRuby
                 failures << (:ArgumentError if block_type && AST::TypeName.nilable?(block_type))
               end
               raise_failures(failures.compact.uniq, source: call) if failures.include?(nil)
+              merge_ends(call, accepted)
               mismatched = accepted.empty? && !(callee || call.nil_callee).nil?
               return_types = accepted.map { callee_type(it, block_type, literal_type) }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
@@ -1528,6 +1656,7 @@ module BareRuby
               if method_definition && block.terminal?
                 received_type = @block_types[method_definition]
                 members = yielded_members(method_definition)
+                restart_blocks(method_definition, members, certain: false)
                 block_type =
                   if @block_keys.fetch(method_definition, []).empty? then :nil
                   elsif !proc_type?(received_type) then received_type
@@ -1564,6 +1693,7 @@ module BareRuby
               outgoing.each { route_completion(it) }
               break_type = breaks.map(&:type).reduce { |left, right| least_upper_bound(left, right) }
               raise_failures([:TypeError], source: super_node) unless nil_path_rows.all?
+              merge_ends(super_node, accepted)
               return_types = accepted.map { callee_type(it, block_type, literal_type) }
               type = return_types.reduce { |type_name, other| least_upper_bound(type_name, other) }
               type = settled_type(type, argument_types.values)
@@ -1602,6 +1732,7 @@ module BareRuby
                 [callee, *nil_path_rows].compact.each { propagate_raises(new_instance, it) }
                 raise_failures([:TypeError], source: new_instance) unless nil_path_rows.all?
                 propagate_transfers(new_instance, callee)
+                merge_ends(new_instance, [callee])
               end
               return :never if mismatched
               return instance_type unless callee
@@ -1656,7 +1787,7 @@ module BareRuby
               pending.each { route_completion(it) }
               retries, exits = leaving.partition { it.kind == :retry && it.target.equal?(node) }
               retry_tables = retries.map do |retry_exit|
-                retry_exit.table.reject { |variable, _| !variable.is_a?(Symbol) && variable.inside?(node) }
+                retry_exit.table.reject { |key, _| defined_inside?(key, node) }
               end
               join_loop_table(node, retry_tables)
               endings = ensured_exits(node, exits).flat_map { |key, completions| infer_ensure(node, key, completions) }
@@ -1858,7 +1989,8 @@ module BareRuby
               fail_with(class_names, node: source)
               callees = class_names.filter_map { @failures[it]&.callee }
               created = class_names.map { created_class(it) }.uniq
-              raise_classes([*callees.flat_map { @raised.fetch(it, []) }, *created], source:)
+              callees.each { propagate_raises(source, it) }
+              raise_classes(created, source:)
             end
 
             # A missing initialize is not a compile error here, because the values at run time decide whether the
@@ -1916,7 +2048,7 @@ module BareRuby
             def raise_classes(classes, source:)
               return unless @completions.last
 
-              classes.each do |exception_class, origin, origins|
+              classes.each do |exception_class, origin, origins, table|
                 origin ||= :new
                 if origin == :current && exception_class == :current
                   current = @handled.rassoc(true)&.first
@@ -1931,7 +2063,7 @@ module BareRuby
                 end
 
                 completion = Completion.new(kind: :exception, source:, target: nil, type: nil,
-                                            table: @current_types.dup, exception_class:,
+                                            table: table || @current_types.dup, exception_class:,
                                             exception_origin: origin, handled: @handled.dup)
                 @transfers.fetch(:origins)[completion] = origins if origins
                 route_completion(completion)
@@ -1975,7 +2107,9 @@ module BareRuby
                 argument_types.keys.last.parameter = parameters.first if parameters && message_arguments.any?
                 if parameters
                   nil_path_rows = place_nil_argument_paths(node, rows, node.exception_class, message_types)
-                  raise_classes([node.callee, *nil_path_rows].compact.flat_map { @raised.fetch(it, []) }, source: node)
+                  callees = [node.callee, *nil_path_rows].compact
+                  callees.each { propagate_raises(node, it) }
+                  merge_ends(node, callees)
                 end
               end
               instance_name = class_of(non_nil_type(types.first)) if types.size == 1
@@ -2064,8 +2198,10 @@ module BareRuby
               @mismatched_callees << [embedded, :callee] if embedded.callee && !parameters
               @mismatched_callees << [embedded, :nil_callee] if embedded.nil_callee && !nil_parameters
               accepted = [(embedded.callee if parameters), (embedded.nil_callee if nil_parameters)].compact
-              raise_classes(accepted.flat_map { @raised.fetch(it, []) }, source: embedded)
-              accepted.each { propagate_transfers(embedded, it) }
+              accepted.each do |callee|
+                propagate_raises(embedded, callee)
+                propagate_transfers(embedded, callee)
+              end
               failures = []
               if value_type && value_type != :never
                 embedded.failure_class = (failure_class(rows, embedded.callee, parameters) unless string)
@@ -2076,6 +2212,7 @@ module BareRuby
                 failures << embedded.nil_failure_class
               end
               raise_failures(failures.compact.uniq, source: embedded) if failures.include?(nil)
+              merge_ends(embedded, accepted)
               type
             end
 
@@ -2089,6 +2226,7 @@ module BareRuby
               yield_node.callees = callees(members)
               accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
               apply_writes(members)
+              restart_blocks(method_definition, accepted)
               propagate_block_exits(yield_node, accepted, arguments)
               block_type = @block_types[method_definition]
               failures = [(:ArgumentError if accepted.size < members.size)]
@@ -2123,7 +2261,7 @@ module BareRuby
             def infer_block(block, deferred)
               parameters = [*block.positional_parameters, *block.keyword_parameters, *block.block_parameter]
               entry = @current_types
-              @current_types = merge_tables([entry, @loop_tables[block]].compact)
+              @current_types = start_table(block, entry)
               kept = enter_block(block, entry, deferred)
               parameters.each { @current_types[it.variable] = it.variable.type }
               @deferred_blocks << block if deferred
@@ -2144,7 +2282,7 @@ module BareRuby
                 @transfers.fetch(:origins)[filtered] = @transfers.fetch(:origins).fetch(completion, [])
                 filtered
               end
-              record_block_exits(block, exceptions, transfers)
+              record_block_exits(block, exceptions, transfers, entry)
               jump_types(body_type, following).each { widen(block.return_variable, it) }
               widen(block.return_variable, body_type)
               end_tables = following.map { without_block_variables(it.table, block) }
@@ -2171,14 +2309,19 @@ module BareRuby
 
             # All calls of a block share one function, but only the calls that leave out a parameter run its default
             # value, so the exits of the default value are recorded in the parameter.
-            def record_block_exits(block, exceptions, transfers)
+            def record_block_exits(block, exceptions, transfers, entry)
               parts_of(block).each do |part|
                 raised, exceptions = exceptions.partition { it.source.inside?(part) }
                 left, transfers = transfers.partition { it.source.inside?(part) }
-                widen_raised(part, raise_rows(raised))
+                widen_raised(part, raised.map { raise_row(it) })
+                record_outer_types(part, raised_tables(raised).transform_values { changed_types(it, block, entry) })
                 record_transfers(block, left, part:)
               end
               nil
+            end
+
+            def changed_types(table, block, entry)
+              visible_types(table.reject { |key, type| entry[key] == type }, block)
             end
 
             # A method records the exceptions of the bodies of all blocks it takes together, so only those of a default
@@ -2187,7 +2330,8 @@ module BareRuby
               blocks.each do |block|
                 parameters = omitted_parameters(block, arguments)
                 parameters.each { propagate_raises(call, block, part: it) }
-                raise_classes(@raised.fetch(block, []), source: call)
+                rows = @raised.fetch(block, []).map { [*it, raised_table(call, block, block, it)] }
+                raise_classes(rows, source: call)
                 [*parameters, block].each { propagate_transfers(call, block, part: it) }
               end
               nil
@@ -2212,7 +2356,7 @@ module BareRuby
             end
 
             def without_block_variables(table, block)
-              table.reject { |variable, _| !variable.is_a?(Symbol) && variable.parent.equal?(block.body.after) }
+              table.reject { |key, _| key.is_a?(AST::VariableDefinitionNode) && key.parent.equal?(block.body.after) }
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one method binds every yield to the parameters by the rule of the literal and then infers the default values the yields leave out
@@ -2547,10 +2691,26 @@ module BareRuby
               finish_initialize(method_definition, ends) if ends.any? && method_definition.name == :initialize
               @methods.pop
               @writers.pop
-              widen_raised(method_definition, raise_rows(exceptions.select { it.kind == :exception }))
+              raised = exceptions.select { it.kind == :exception }
+              widen_raised(method_definition, raised.map { raise_row(it) })
+              ending = returns.select { it.reached && !ends_only_earlier_run?(it, method_definition) }
+              record_method_ends(method_definition, [end_table, *ending.map(&:table)].compact, raised)
               leaving = returns.select(&:earlier_run) + exceptions.reject { %i[exception pending].include?(it.kind) }
               record_transfers(method_definition, leaving)
               nil
+            end
+
+            # The method was given the block before this run started.
+            def ends_only_earlier_run?(completion, method_definition)
+              origins = @transfers.fetch(:origins).fetch(completion, [])
+              completion.earlier_run && origins.any? { |method, _| method.equal?(method_definition) }
+            end
+
+            def record_method_ends(method_definition, ends, raised)
+              tables = raised_tables(raised)
+              tables[:end] = merge_tables(ends) if ends.any?
+              outer = tables.transform_values { |table| table.select { |key, _| outer_variable?(key) } }
+              record_outer_types(method_definition, outer)
             end
 
             # Ruby evaluates the default values before the body, so what follows a default value that never completes is
