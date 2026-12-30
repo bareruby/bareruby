@@ -23,8 +23,8 @@ module BareRuby
             # The top level is an Object that ran no initialize.
             UNCONSTRUCTED_CLASSES = [:Object, *VALUE_CLASSES].freeze
             Completion = Data.define(:kind, :source, :target, :type, :table,
-                                     :exception_class, :exception_origin, :handled, :reached) do
-              def initialize(reached: true, **) = super
+                                     :exception_class, :exception_origin, :handled, :reached, :earlier_run) do
+              def initialize(reached: true, earlier_run: false, **) = super
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method starts every table the inference keeps across the rounds and the loops
@@ -77,6 +77,7 @@ module BareRuby
                              blocks: {}.compare_by_identity }
               @transfers_changed = false
               @accumulates_transfers = false
+              @runs = {}.compare_by_identity
               @stopped_operands = false
               @settled = false
             end
@@ -457,17 +458,94 @@ module BareRuby
             end
 
             def propagate_transfers(call, owner, part: owner)
+              note_run(owner)
               @transfers.fetch(:summaries).fetch(part, []).each do |completion, origins|
                 remaining = outer_origins(call, owner, origins)
-                next unless remaining
+                propagated = completion_at(call, completion, owner) if remaining
+                next unless propagated
 
-                table = @current_types.merge(completion.table)
-                propagated = completion.with(source: call, table:, handled: @handled.dup)
                 @transfers.fetch(:origins)[propagated] = remaining
                 route_completion(propagated)
               end
               nil
             end
+
+            # The method, the block or the program around a call runs the callee.
+            def note_run(callee)
+              callees = @runs[@writers.last] ||= {}.compare_by_identity
+              return if callees.key?(callee)
+
+              callees[callee] = true
+              @transfers_changed = true
+              nil
+            end
+
+            # Returns the exit of the callee as an exit of the call, or nil when it never ends the code around the call.
+            def completion_at(call, completion, owner)
+              earlier_run = completion.earlier_run || ends_earlier_run?(completion, owner)
+              return if earlier_run && !runs_inside?(@writers.last, completion.target)
+
+              table = earlier_run ? joined_table(call, completion) : @current_types.merge(completion.table)
+              completion.with(source: call, table:, handled: @handled.dup, earlier_run:)
+            end
+
+            # A block belongs to the run of the method or the lambda that made it. While a later run of the same method
+            # or lambda is going on, only a block that is stored or passed to that run can end the earlier one.
+            def ends_earlier_run?(completion, block)
+              return false unless completion.kind == :return && completion.target && block.block_literal?
+
+              types = stored_types + received_types(completion.target)
+              types.any? { proc_type?(it) && proc_members(it).any? { |literal| literal.equal?(block) } }
+            end
+
+            def stored_types
+              [*@storage_types.values, *@constant_types.values, *@class_variable_types.values,
+               *@array_element_types.values.map { it[:type] }]
+            end
+
+            # The types of the values that a run of the method or the lambda has from the code outside it.
+            def received_types(target)
+              parameters = [*target.positional_parameters, *target.keyword_parameters, *target.block_parameter]
+              method = target.is_a?(AST::MethodDefinitionNode)
+              others = method ? [target.body_scope.self_variable] : outer_variables(target)
+              (parameters.map(&:variable) + others).map(&:type)
+            end
+
+            def outer_variables(block)
+              scopes = block.each_ancestor.take_while { !it.is_a?(AST::MethodDefinitionNode) }.grep(AST::ScopeNode)
+              scopes.flat_map { it.variables.to_a }
+            end
+
+            # A return ends the runs between its block and its target, which are all inside the run of the target.
+            def runs_inside?(code, target)
+              reached = { target => true }.compare_by_identity
+              waiting = [target]
+              while (current = waiting.pop)
+                callees = @runs.fetch(current, {}).keys.reject { reached.key?(it) }
+                callees.each { reached[it] = true }
+                waiting.concat(callees)
+              end
+              reached.key?(code)
+            end
+
+            # The run that the return ends and the run around the call have the same variables, and the table does not
+            # tell which of the two runs assigned them. A return that reaches the run it ends leaves the variables as
+            # the block of the call assigned them.
+            def joined_table(call, completion)
+              returns = returns_of_block(call.sub_code_blocks[:block]&.first, completion.target)
+              [completion, *returns].map(&:table).reduce(@current_types) do |joined, table|
+                joined.merge(table) { |_, type, other| least_upper_bound(type, other) }
+              end
+            end
+
+            def returns_of_block(block, target)
+              return [] unless block.is_a?(AST::BlockNode)
+
+              exits = parts_of(block).flat_map { @transfers.fetch(:summaries).fetch(it, []) }.map(&:first)
+              exits.select { it.kind == :return && it.target.equal?(target) }
+            end
+
+            def parts_of(block) = [*block.positional_parameters, *block.keyword_parameters, block]
 
             # Returns the blocks that an exit comes from in the methods around the call, or nil when the call does not
             # pass the block that the exit comes from.
@@ -484,7 +562,8 @@ module BareRuby
                 remaining << [method, owner] if call.is_a?(AST::YieldNode)
                 remaining.concat(bindings.map { |_, block| [method, block] }) if call.is_a?(AST::SuperNode)
               end
-              remaining.uniq
+              # A set, because an array with the same blocks in another order would record the same exit again.
+              remaining.to_set
             end
 
             def propagate_raises(call, owner, part: owner)
@@ -1630,8 +1709,8 @@ module BareRuby
               origins = @transfers.fetch(:origins)
               settled = type != :never && outgoing.none? { it.kind == :pending }
               # The exceptions of one class share a copy, so they may come from different blocks.
-              inherited = key[1] == :exception ? [] : completions.flat_map { origins.fetch(it, []) }
-              outgoing.each { origins[it] = (origins.fetch(it, []) + inherited).uniq }
+              inherited = key[1] == :exception ? [] : completions.flat_map { origins.fetch(it, []).to_a }
+              outgoing.each { origins[it] = (origins.fetch(it, []) + inherited).to_set }
               return outgoing unless settled
 
               left = completions.map { it.with(table: @current_types) }
@@ -2021,7 +2100,7 @@ module BareRuby
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- block exit tables need the same parameter bindings as the body
-            # rubocop:disable-next Metrics/CyclomaticComplexity -- separate exits that are consumed by the block from transfers that leave it
+            # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity -- separate exits that are consumed by the block from transfers that leave it
             def infer_block(block, deferred)
               parameters = [*block.positional_parameters, *block.keyword_parameters, *block.block_parameter]
               entry = @current_types
@@ -2038,6 +2117,7 @@ module BareRuby
               @handled = handled
               exceptions, transfers = exits.partition { it.kind == :exception }
               local, outgoing = transfers.partition { it.target.equal?(block) || it.target.equal?(block.body.after) }
+              outgoing.concat(local.select(&:earlier_run))
               @deferred_blocks.pop if deferred
               breaks, following = local.partition { it.kind == :break && !lambda_literal?(block) }
               transfers = (outgoing + breaks).reject { it.kind == :pending }.map do |completion|
@@ -2073,7 +2153,7 @@ module BareRuby
             # All calls of a block share one function, but only the calls that leave out a parameter run its default
             # value, so the exits of the default value are recorded in the parameter.
             def record_block_exits(block, exceptions, transfers)
-              [*block.positional_parameters, *block.keyword_parameters, block].each do |part|
+              parts_of(block).each do |part|
                 raised, exceptions = exceptions.partition { it.source.inside?(part) }
                 left, transfers = transfers.partition { it.source.inside?(part) }
                 widen_raised(part, raise_rows(raised))
@@ -2449,7 +2529,8 @@ module BareRuby
               @methods.pop
               @writers.pop
               widen_raised(method_definition, raise_rows(exceptions.select { it.kind == :exception }))
-              record_transfers(method_definition, exceptions.reject { %i[exception pending].include?(it.kind) })
+              leaving = returns.select(&:earlier_run) + exceptions.reject { %i[exception pending].include?(it.kind) }
+              record_transfers(method_definition, leaving)
               nil
             end
 

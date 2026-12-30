@@ -482,5 +482,32 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::TypeInferrer do
 
       it { expect(kinds.map { it.include?(:return) }).to eq([false, true]) }
     end
+
+    context "with a recursive call that a stored block may end by returning from an earlier run" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object < BasicObject
+          def keep(&block) = block
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        $k = nil
+        def outer(first)
+          $k = keep { return 5 } if first
+          begin
+            first ? outer(false) : $k.call
+          ensure
+            0
+          end
+        end
+        outer(true)
+      RUBY
+
+      let(:clauses) { children(nodes_of_kind(tree, :begin).fetch(0), :ensure_clause) }
+      let(:return_clauses) { clauses.select { it[:fields].fetch(:kind) == :return } }
+      let(:calls) { nodes_of_kind(tree, :call).select { it[:line] == 15 } }
+
+      it { expect(return_clauses.map { it[:fields].fetch(:source) }).to match_array(calls.map { it.fetch(:id) }) }
+    end
   end
 end
