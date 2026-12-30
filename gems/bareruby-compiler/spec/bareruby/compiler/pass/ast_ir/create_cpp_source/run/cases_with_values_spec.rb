@@ -292,6 +292,37 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { is_expected.to eq("left\ntwo\nfound\nleft\nfound\nelse\n") }
     end
 
+    context "with cases whose value always raises" do
+      let(:program_text) { <<~RUBY }
+        def failing = raise(MatchError)
+        def name
+          case failing
+          when told(1) then "one"
+          else "else"
+          end
+        end
+        begin
+          case failing
+          when told(1) then show("one")
+          end
+        rescue MatchError
+          show("statement")
+        end
+        begin
+          told(1 + case failing when told(1) then 2 else 3 end)
+        rescue MatchError
+          show("argument")
+        end
+        begin
+          show(name)
+        rescue MatchError
+          show("method")
+        end
+      RUBY
+
+      it { is_expected.to eq("statement\nargument\nmethod\n") }
+    end
+
     context "with a case whose value shows before its first condition raises" do
       let(:program_text) { <<~RUBY }
         def failing = raise(MatchError)
