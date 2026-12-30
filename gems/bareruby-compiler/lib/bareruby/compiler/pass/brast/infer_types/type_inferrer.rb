@@ -776,16 +776,12 @@ module BareRuby
               type = :nil
               statement = terminal.after
               until statement.terminal?
-                collector = @completions.last || []
-                count = collector.size
+                exits = @completions.last || []
+                count = exits.size
                 type = block_given? && statement.after.terminal? ? yield(statement) : infer_node(statement)
-                if collector.size > count && collector.drop(count).any? { it.kind == :pending }
-                  if !@settled || @current_types.key?(PENDING_CALL)
-                    type = nil
-                    break
-                  end
-                  # Some path to the next statement does not wait for the call.
-                  collector.reject! { it.kind == :pending }
+                if waiting_after?(exits, count)
+                  type = nil
+                  break
                 end
                 break if type == :never
 
@@ -802,6 +798,17 @@ module BareRuby
               end
               @completions.pop(@completions.size - depth)
               type
+            end
+
+            # Returns whether every path from the code that added the exits past the count waits for a call without a
+            # type. What follows such code may never run.
+            def waiting_after?(exits, count)
+              return false if exits.drop(count).none? { it.kind == :pending }
+              return true if !@settled || @current_types.key?(PENDING_CALL)
+
+              # Some path goes on without waiting for the call.
+              exits.reject! { it.kind == :pending }
+              false
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of node it infers
@@ -1993,12 +2000,13 @@ module BareRuby
               outgoing
             end
 
-            # An unreachable jump keeps its type contribution without running cleanup.
+            # An unreachable jump keeps its type contribution without running cleanup. One in code that waits for a call
+            # without a type gives none until a later round infers that code.
             def route_completion(completion)
               destination = @completions.last
               if destination.nil? && %i[return break next].include?(completion.kind)
                 ensured = inside_ensured_begin?(completion.source, completion.target)
-                destination = @completions.rfind(&:itself) unless ensured
+                destination = @completions.rfind { !it.nil? } unless ensured
                 completion = unreached(completion)
               end
               destination.push(completion) if destination.is_a?(Array)
@@ -2778,22 +2786,28 @@ module BareRuby
               record_outer_types(method_definition, outer)
             end
 
-            # Ruby evaluates the default values before the body, so what follows a default value that never completes is
-            # dead code, like the statements that follow a statement that never completes.
+            # Ruby evaluates the default values before the body, so a default value that never completes or waits for a
+            # call without a type stops what follows it, like a statement does.
             def infer_default_values_and_body(omitted, body)
               depth = @completions.size
               omitted.each { infer_default_value(it) }
               body_type = infer_statements(body)
               dead_code_markers = @completions.pop(@completions.size - depth)
-              dead_code_markers.empty? ? body_type : :never
+              return body_type if dead_code_markers.empty?
+
+              :never if dead_code_markers.first.nil?
             end
 
             def infer_default_value(parameter)
+              exits = @completions.last || []
+              count = exits.size
               type = infer_statements(parameter.value)
               value_type = type == :never ? :nil : type
               @current_types[parameter.variable] = value_type
               widen(parameter.variable, value_type)
-              @completions << nil if type == :never
+              if waiting_after?(exits, count) then @completions << false
+              elsif type == :never then @completions << nil
+              end
               nil
             end
 
