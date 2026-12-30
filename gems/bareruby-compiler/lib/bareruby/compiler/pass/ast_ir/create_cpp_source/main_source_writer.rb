@@ -71,8 +71,8 @@ module BareRuby
             def strings? = @layout.strings?
 
             # A call reads its Proc even when the program never makes one. The code that never runs makes no Proc, but
-            # the declarations of its variables name the type.
-            def procs? = @literals.any? || reached_block_calls.any? || @names_proc
+            # the declarations of its variables name the type, in main.cpp or in objects.hpp.
+            def procs? = @literals.any? || reached_block_calls.any? || @names_proc || @layout.exposed_procs?
 
             def jumps? = @leaving_code.any?
 
