@@ -30,10 +30,11 @@ module BareRuby
               AST::AndWriteNode
             ].freeze
 
-            def initialize(sites, flows, direct_flows)
+            def initialize(sites, flows, direct_flows, other_object_reads)
               @sites = sites
               @flows = flows
               @direct_flows = direct_flows
+              @other_object_reads = other_object_reads
             end
 
             # The handling of an exception ends with the rescue clause and its ensure clause, so nothing may use the
@@ -82,11 +83,23 @@ module BareRuby
               child&.sub_code_block_name == :ensure_clause
             end
 
+            # The first search follows every read of a variable that takes the exception, so it can find a use of
+            # another object. Each search after it leaves out the reads that take another object, until it finds no use
+            # or no such read.
+            def exporting_line(read, clause, other_reads = {}.compare_by_identity)
+              flows = exporting_flows(read, clause, other_reads)
+              line = first_use(flows, read, clause, other_reads)
+              found = line ? @other_object_reads.find(flows) : []
+              return line if found.empty?
+
+              found.each { other_reads[it] = true }
+              exporting_line(read, clause, other_reads)
+            end
+
             # The line is the first use after the clause. An object that the program made before the clause and that the
             # clause stores the exception in is not such a use, so then the line is the read in the clause.
-            def exporting_line(read, clause)
-              flows = exporting_flows(read, clause)
-              users = flows.flat_map { |flow| users_after(flow, clause) }
+            def first_use(flows, read, clause, other_reads)
+              users = flows.flat_map { |flow| users_after(flow, clause) }.reject { other_reads.key?(it) }
               return if users.empty? && flows.all? { |_, _, stored| stored.empty? }
 
               later = users.select { it.is_a?(AST::LocalVariableReadNode) || @flows.follows?(it, clause) }
@@ -100,12 +113,12 @@ module BareRuby
 
             # A block or a lambda that reads the exception takes it along. Its calls give the exception only when its
             # value does.
-            def exporting_flows(read, clause)
-              flows = [@flows.flow([read], [], [], clause)]
+            def exporting_flows(read, clause, other_reads)
+              flows = [@flows.flow([read], [], [], clause, other_reads)]
               literal = NodeRoles.definition(read)
               while literal&.inside?(clause)
                 called = flows.last.fetch(1).key?(NodeRoles.result(literal))
-                flows << (called ? @flows : @direct_flows).flow([literal], [], [], clause)
+                flows << (called ? @flows : @direct_flows).flow([literal], [], [], clause, other_reads)
                 literal = NodeRoles.definition(literal)
               end
               flows

@@ -5981,6 +5981,33 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
         end
 
+        context "with an assignment of another object in the class of a rescue clause, which no program evaluates" do
+          let(:source) { <<~RUBY }
+            #{export_prelude}def run(flag, holder)
+              begin
+                fail_with_rect
+              rescue RectError => e
+                rect = e.rect
+              end
+              begin
+                Primitive.raise_exception(FirstError)
+              rescue (rect = Rect.new(3, 4); FirstError)
+                rect.w
+              end
+              nil
+            end
+            begin
+              run(true, Holder.new)
+            rescue RectError
+              nil
+            end
+          RUBY
+
+          let(:message) { "main.rb:61: the exception rescued at line 55 is used after its rescue clause" }
+
+          it { expect { subject }.to raise_error(BareRuby::Compiler::Error, message) }
+        end
+
         context "with a default value that gives another object to the variable" do
           let(:source) { <<~RUBY }
             #{export_prelude}def run(flag, holder, kept: begin

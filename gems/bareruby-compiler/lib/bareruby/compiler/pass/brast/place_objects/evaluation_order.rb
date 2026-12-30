@@ -45,6 +45,16 @@ module BareRuby
               read?(@runs.fetch(node).flat_map { steps_after(it, @started.fetch(node)) }, variable)
             end
 
+            # Whether the read can give the value of one of the assignments, because a path goes from the assignment to
+            # the read without another assignment of the variable.
+            def reads_value_of?(read, assignments)
+              variable = read.variable
+              return true if @captured.key?(variable) || !variable.inside?(@frame)
+
+              steps = steps_before([@evaluated.fetch(read)], variable)
+              assignments.any? { steps.key?(@evaluated.fetch(it)) }
+            end
+
             # A loop that every run leaves and a begin without retry never start again.
             def starts_again?(node) = @returning.fetch(node).any? { reachable_steps.key?(it) }
 
@@ -53,15 +63,15 @@ module BareRuby
             def read?(steps, variable)
               return in_scope?(steps, variable) if @captured.key?(variable) || !variable.inside?(@frame)
 
-              before_reads = @before_reads[variable] ||= steps_before_reads(variable)
+              before_reads = @before_reads[variable] ||= steps_before(@read.fetch(variable, []), variable)
               steps.any? { before_reads.key?(it) }
             end
 
-            # The steps from which a path reads the variable before it writes the variable. One walk back from the reads
-            # answers for every node. A walk forward from each node would visit the same steps again for each node.
-            def steps_before_reads(variable)
+            # The steps from which a path arrives at one of the given steps before it writes the variable. One walk back
+            # from the reads answers for every node. A walk forward from each node would visit the same steps again for
+            # each node.
+            def steps_before(steps, variable)
               visited = {}
-              steps = @read.fetch(variable, [])
               until steps.empty?
                 steps.each { visited[it] = true }
                 preceding = steps.flat_map { @preceding.fetch(it) }.uniq
@@ -300,7 +310,8 @@ module BareRuby
             def rescue_paths(clause)
               jumps = @jumps.size
               steps = interrupted_steps do
-                chain(clause.exceptions)
+                # CreateCppSource takes the classes from the types and never evaluates the expressions.
+                branches([clause.exceptions]) { chain(it) }
                 take_exception(clause.variable) if clause.variable
                 chain(clause.statements)
               end
