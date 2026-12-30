@@ -45,6 +45,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         Primitive.native_def :-, function: :minus, returns: Int, parameters: { self: Int, other: Int }
         Primitive.native_def :<, function: :less, returns: Bool, parameters: { self: Int, other: Int }
         Primitive.native_def :==, function: :same, returns: Bool, parameters: { self: Int, other: Int }
+        Primitive.native_def :===, function: :same, returns: Bool, parameters: { self: Int, other: Int }
       end
       class String
       end
@@ -176,6 +177,58 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { is_expected.to eq("2\n3\n4\n42\n1\n1\n") }
     end
 
+    context "with a call as the value of a return that a block ends" do
+      let(:program_text) { <<~RUBY }
+        def find(k)
+          begin
+            return pass(k) { |x| return x + 40 if x == 2; 7 }
+          ensure
+            show(k)
+          end
+        end
+        show(find(3))
+        show(find(2))
+      RUBY
+
+      it { is_expected.to eq("3\n7\n2\n42\n") }
+      it { expect(files.fetch("main.cpp").scan("Object::show(k_").size).to eq(2) }
+    end
+
+    context "with a variable that the value of a return assigns after the call that a block ends" do
+      let(:program_text) { <<~RUBY }
+        def find(k)
+          v = nil
+          begin
+            return (r = pass(k) { |x| return x + 40 if x == 2; 7 }; v = 5; r)
+          ensure
+            show(v)
+          end
+        end
+        show(find(3))
+        show(find(2))
+      RUBY
+
+      it { is_expected.to eq("5\n7\nnil\n42\n") }
+    end
+
+    context "with two calls in the value of a return that blocks end" do
+      let(:program_text) { <<~RUBY }
+        def sum(k)
+          v = nil
+          begin
+            return pass(k) { |x| return 40 if x == 2; 1 } + (v = 5; pass(k) { |x| return 50 if x == 4; 2 })
+          ensure
+            show(v)
+          end
+        end
+        show(sum(3))
+        show(sum(2))
+        show(sum(4))
+      RUBY
+
+      it { is_expected.to eq("5\n3\nnil\n40\n5\n50\n") }
+    end
+
     context "with a block written in place of its call that ends earlier runs and this run" do
       let(:program_text) { <<~RUBY }
         def climb(k, earlier)
@@ -250,6 +303,27 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       RUBY
 
       it { is_expected.to eq("2\n102\n3\n103\n42\n1\n101\n1\n") }
+    end
+
+    context "with an outer ensure clause that reads a variable that the value of a return assigns" do
+      let(:program_text) { <<~RUBY }
+        def find(k)
+          v = nil
+          begin
+            begin
+              return (r = pass(k) { |x| return x + 40 if x == 2; 7 }; v = 5; r)
+            ensure
+              show(k)
+            end
+          ensure
+            show(v)
+          end
+        end
+        show(find(3))
+        show(find(2))
+      RUBY
+
+      it { is_expected.to eq("3\n5\n7\n2\nnil\n42\n") }
     end
 
     context "with returns out of a rescue clause and an else clause" do
@@ -374,6 +448,30 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       RUBY
 
       it { is_expected.to eq("2\n2\n3\n3\n3\n43\n2\n3\n3\n4\n2\n") }
+    end
+
+    context "with the returns in a case and as its value" do
+      let(:program_text) { <<~RUBY }
+        def find(k)
+          v = nil
+          begin
+            case k
+            when 5 then return find(k - 1)
+            end
+            return case pass(k) { |x| return x + 40 if x == 2; x }
+                   when 3 then v = 5; find(k - 1)
+                   when (v = 6; pass(k) { |x| return x + 50 if x == 4; x }) then 8
+                   end
+          ensure
+            show(v)
+          end
+        end
+        show(find(3))
+        show(find(5))
+        show(find(1))
+      RUBY
+
+      it { is_expected.to eq("nil\n5\n42\n6\nnil\n54\n6\n8\n") }
     end
 
     context "with break and next in a block through the clause of the returns" do

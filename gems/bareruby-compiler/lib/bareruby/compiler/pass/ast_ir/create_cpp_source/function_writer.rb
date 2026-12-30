@@ -51,6 +51,7 @@ module BareRuby
               @native_headers, @object_moves, @raising_code, @leaving_code = helpers
               @running_names = {}.compare_by_identity
               @clause_runs = {}.compare_by_identity
+              @passing_jumps = {}.compare_by_identity
               @program = nil
               @names = program_writer.region_names.dup
               @region_pointers = {}.compare_by_identity
@@ -1269,8 +1270,23 @@ module BareRuby
             end
 
             def passing_jump(node, target)
-              PassingJump.new(node, @leaving_code.breaks?(target) ? :break : :return, target)
+              jumps = @passing_jumps[node] ||= {}.compare_by_identity
+              jumps[target] ||= shared_jump(node, target) || PassingJump.new(node, passing_kind(target), target)
             end
+
+            # A call in the value of a return leaves with the return when that needs no second copy of the clauses.
+            def shared_jump(node, target)
+              kind = passing_kind(target)
+              around = node.each_ancestor.find do |ancestor|
+                EnsurePaths::JUMPS[ancestor.class] == kind && @leaving_code.target(ancestor).equal?(target)
+              end
+              return unless around
+
+              jump, shared = [node, around].map { PassingJump.new(it, kind, target) }
+              shared if @ensures.all? { it.same_way?(jump, shared) }
+            end
+
+            def passing_kind(target) = @leaving_code.breaks?(target) ? :break : :return
 
             def pointer_temporary
               name = @name_counter.numbered("running")

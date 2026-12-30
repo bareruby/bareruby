@@ -7,11 +7,12 @@ module BareRuby
         class CreateCppSource
           # A jump out of a block that goes on from a call, after the function of the call has returned.
           class PassingJump
-            # The parent is the call, so that the jump is at the place of the call in the tree.
+            # The parent is the call, so that the jump is at the place of the call in the tree. It is the return or the
+            # break around the call when both of them run the same code on the way.
             attr_reader :parent, :kind, :target
 
-            def initialize(call, kind, target)
-              @parent = call
+            def initialize(parent, kind, target)
+              @parent = parent
               @kind = kind
               @target = target
             end

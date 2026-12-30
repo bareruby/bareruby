@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "clause_comparison"
+
 module BareRuby
   module Compiler
     module Pass
@@ -30,13 +32,21 @@ module BareRuby
             end
 
             # A block that is written in place of a call is the source of all jumps in it to the same target. A jump
-            # that goes on from a call is not a node, so the search for the source starts from the parent of the jump.
+            # that goes on from a call is not a node, so the search for the source starts from the parent of the jump. A
+            # call in the value of a return is inside the return too, and only the nearest source is that of the jump.
             def crossed_by(jump)
               kind = JUMPS.fetch(jump.class) { jump.kind }
-              @clauses.find do |clause|
-                clause.kind == kind && same_target?(clause, jump) &&
-                  (clause.source.equal?(jump) || jump.parent.inside?(clause.source))
-              end
+              clauses = @clauses.select { it.kind == kind && same_target?(it, jump) }
+              sources = [jump, jump.parent, *jump.parent.each_ancestor]
+              sources.filter_map { |source| clauses.find { it.source.equal?(source) } }.first
+            end
+
+            def same_way?(jump, other)
+              clause = crossed_by(jump)
+              others = crossed_by(other)
+              return true if clause.equal?(others)
+
+              !clause.nil? && !others.nil? && ClauseComparison.new(clause, others).same?
             end
 
             def add_exit(clause, label, jump, destination)
