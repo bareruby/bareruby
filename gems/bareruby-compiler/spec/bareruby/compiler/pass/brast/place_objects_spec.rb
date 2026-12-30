@@ -3525,6 +3525,14 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         end
         flag = true
       RUBY
+      let(:failing_call_prelude) { <<~RUBY }
+        #{error_prelude}class NilClass
+          def half(rest) = rest
+        end
+        class Integer
+          def half = 1
+        end
+      RUBY
       let(:run) { nodes_of_kind(tree, :method_definition).find { it.fetch(:fields).fetch(:name) == :run } }
       let(:run_scope) { children(run, :body).fetch(0) }
       let(:run_sites) { nodes_of_kind(run, :call).select { it.fetch(:fields).fetch(:name) == :new } }
@@ -3678,18 +3686,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with failures whose exceptions create objects" do
         let(:source) { <<~RUBY }
-          #{error_prelude}class NameError < StandardError
+          #{failing_call_prelude}class ArgumentError < StandardError
             attr_reader :rect
-            def initialize
+            def initialize(message = nil)
               @rect = Rect.new(1, 2)
               $last = Rect.new(3, 4)
             end
           end
-          LIMIT = 1
-          def run = LIMIT
+          $limit = 1
+          def run = $limit.half
           begin
             run
-          rescue NameError => e
+          rescue ArgumentError => e
             e.rect.w
           end
         RUBY
@@ -3699,7 +3707,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         let(:failure) { nodes_of_kind(definition, :raise_exception).fetch(0) }
         let(:held_region) { exception_regions_of(failure, :Rect).fetch(0) }
         let(:kept_region) { passed_regions(failure).fetch(1) }
-        let(:expected_regions) { [created_exception_region_of(failure, :NameError), held_region] }
+        let(:expected_regions) { [created_exception_region_of(failure, :ArgumentError), held_region] }
 
         it { expect(region_declarations(definition_scope, :body)).to match(expected_regions) }
         it { expect(region_ids_of_parameters(definition)).to match([kept_region]) }
@@ -3803,16 +3811,16 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
       context "with a failure whose initialize assigns the exception to a global variable" do
         let(:source) { <<~RUBY }
-          #{error_prelude}class NameError < StandardError
-            def initialize
+          #{failing_call_prelude}class ArgumentError < StandardError
+            def initialize(message = nil)
               $kept = self
             end
           end
-          LIMIT = 1
-          def run = LIMIT
+          $limit = 1
+          def run = $limit.half
           begin
             run
-          rescue NameError
+          rescue ArgumentError
             nil
           end
           $kept
@@ -3988,12 +3996,21 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         context "with a failure whose initialize assigns the exception to a global variable" do
           let(:source) { <<~RUBY }
-            #{storing_prelude}class NameError < GlobalError
+            #{storing_prelude}class NilClass
+              def half(rest) = rest
             end
-            LIMIT = 1
+            class Integer
+              def half = 1
+            end
+            class ArgumentError < GlobalError
+              def initialize(message = nil)
+                super()
+              end
+            end
+            $limit = 1
             def run
-              LIMIT
-            rescue NameError => e
+              $limit.half
+            rescue ArgumentError => e
               e.rect = Rect.new(1, 2)
               nil
             end
@@ -4020,15 +4037,15 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         end
       end
 
-      context "with a constant read that raises a NameError whose initialize stores an object in a global variable" do
+      context "with a call for nil that raises an exception whose initialize stores an object in a global variable" do
         let(:failing_prelude) { <<~RUBY }
-          #{error_prelude}class Node
+          #{failing_call_prelude}class Node
             def initialize(rest)
               @rest = rest
             end
           end
-          class NameError < StandardError
-            def initialize
+          class ArgumentError < StandardError
+            def initialize(message = nil)
               $last = #{created}
             end
           end
@@ -4036,22 +4053,22 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         let(:failures) { nodes_of_kind(tree, :failure) }
         let(:failure_regions) { failures.map { passed_regions(it) } }
 
-        context "when a method has two of the reads and the program calls the method twice" do
+        context "when a method has two of the calls and the program calls the method twice" do
           let(:created) { "Rect.new(1, 2)" }
           let(:source) { <<~RUBY }
             #{failing_prelude}def run
               begin
-                LIMIT
-              rescue NameError
+                $limit.half
+              rescue ArgumentError
                 nil
               end
-              LIMIT
-            rescue NameError
+              $limit.half
+            rescue ArgumentError
               nil
             end
             run
             run
-            LIMIT = 1
+            $limit = 1
           RUBY
 
           let(:run_calls) { calls.select { it.fetch(:fields).fetch(:name) == :run } }
@@ -4061,17 +4078,17 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           it { expect(region_ids(tree, :programs).size).to eq(4) }
         end
 
-        context "when a loop runs the read again" do
+        context "when a loop runs the call again" do
           let(:created) { "Rect.new(1, 2)" }
           let(:source) { <<~RUBY }
             #{failing_prelude}while flag
               begin
-                LIMIT
-              rescue NameError
+                $limit.half
+              rescue ArgumentError
                 nil
               end
             end
-            LIMIT = 1
+            $limit = 1
           RUBY
 
           it { expect(failure_regions).to match([region_ids(tree, :programs)]) }
@@ -4079,20 +4096,20 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           it { expect(holders_of(failures.fetch(0))).to eq([[:$last]]) }
         end
 
-        context "when a loop runs the read again and each object refers to the one before it" do
+        context "when a loop runs the call again and each object refers to the one before it" do
           let(:created) { "Node.new($last)" }
           let(:source) { <<~RUBY }
             #{failing_prelude}def run(flag)
               while flag
                 begin
-                  LIMIT
-                rescue NameError
+                  $limit.half
+                rescue ArgumentError
                   nil
                 end
               end
             end
             run(true)
-            LIMIT = 1
+            $limit = 1
           RUBY
 
           let(:while_node) { nodes_of_kind(run, :while).fetch(0) }
@@ -4101,23 +4118,23 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           it { expect(moves_of(run).map(&:first)).to eq([while_node.fetch(:fields).fetch(:received_region)]) }
         end
 
-        context "when a recursive method runs the read in each call" do
+        context "when a recursive method runs the call each time" do
           let(:created) { "Rect.new(1, 2)" }
           let(:source) { <<~RUBY }
             #{failing_prelude}def run(flag)
               begin
-                LIMIT
-              rescue NameError
+                $limit.half
+              rescue ArgumentError
                 nil
               end
               run(false) if flag
               nil
             end
             run(true)
-            LIMIT = 1
+            $limit = 1
           RUBY
 
-          let(:recursive_call) { nodes_of_kind(run, :call).fetch(0) }
+          let(:recursive_call) { nodes_of_kind(run, :call).find { it.fetch(:fields).fetch(:name) == :run } }
           let(:moved_ids) { [*failure_regions.flatten, recursive_call.fetch(:fields).fetch(:received_region)] }
 
           it { expect(moves_of(run).map(&:first)).to match(moved_ids) }

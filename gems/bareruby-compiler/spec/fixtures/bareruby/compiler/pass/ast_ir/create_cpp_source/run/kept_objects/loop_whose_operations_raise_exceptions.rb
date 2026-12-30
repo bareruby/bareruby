@@ -7,13 +7,16 @@ class Exception
 end
 class StandardError < Exception
 end
-class NoMethodError < StandardError
+class ArgumentError < StandardError
   attr_reader :code
-  def initialize
+  def initialize(message = nil)
     $count = $count + 1
     @code = $count
     $kept = self unless $count == 2
   end
+end
+class NilClass
+  def +(other, step) = other
 end
 class Integer
   Primitive.native_def :+, function: :plus, returns: Int, parameters: { self: Int, other: Int }
@@ -27,7 +30,7 @@ i = 0
 while i < 4
   begin
     show(maybe(i == 0) + 1)
-  rescue NoMethodError
+  rescue ArgumentError
     kept = $kept
     show(kept ? kept.code || 0 : 0)
   end

@@ -145,7 +145,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { expect(program_output({ **files, "native.cpp" => native_text })).to eq("5 0\n5 0\n8 0\n") }
     end
 
-    context "with two calls to a method that reads a constant before its assignment" do
+    context "with two calls to a method that calls a method of a global variable before its assignment" do
       let(:source) { <<~RUBY }
         class BasicObject
           def initialize = nil
@@ -164,14 +164,20 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
           end
           def w = @w
         end
-        class NameError < Exception
-          def initialize
+        class ArgumentError < Exception
+          def initialize(message = nil)
             $last = Rect.new($n)
           end
         end
+        class NilClass
+          def half(rest) = rest
+        end
+        class Integer
+          def half = 1
+        end
         def read
-          LIMIT
-        rescue NameError
+          $limit.half
+        rescue ArgumentError
           0
         end
         $n = 1
@@ -182,7 +188,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         second = $last
         show(first.w) if first
         show(second.w) if second
-        LIMIT = 1
+        $limit = 1
       RUBY
 
       let(:native_text) { <<~CPP }

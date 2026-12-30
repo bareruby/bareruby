@@ -502,12 +502,25 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
     context "with a failure whose exception stores objects when the program creates it" do
       let(:program_text) { <<~'RUBY' }
         $kept = Holder.new
-        class NoMethodError
+        class ArgumentError < StandardError
           def initialize(message = nil)
             $kept.list = Node.new("#{$count}", $kept.list)
           end
         end
         $count = 0
+        class NilClass
+          def name=(value, more)
+            value
+          end
+
+          def list=(value, more)
+            value
+          end
+
+          def list(more) = more
+          def to_s(more) = more
+          def +(other, more) = other
+        end
         def missing(n) = n == 0 ? Holder.new : nil
         def fail(n)
           $count = $count + 1
@@ -518,7 +531,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         while i < 4
           begin
             fail(i)
-          rescue NoMethodError
+          rescue ArgumentError
             overwrite(9)
           end
           i = i + 1
@@ -532,7 +545,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
     context "with a failure inside an expression whose method stored a string before that" do
       let(:program_text) { <<~'RUBY' }
         $kept = Holder.new
-        class NoMethodError
+        class ArgumentError < StandardError
           def initialize(message = nil)
             $kept.name = "#{$kept.name || ""}f"
           end
@@ -540,6 +553,14 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         class Size
           attr_reader :size
           def initialize(size) = @size = size
+        end
+        class NilClass
+          def name=(value, more)
+            value
+          end
+
+          def name(more) = more
+          def size(more) = more
         end
         def missing(n) = n == 0 ? Size.new(7) : nil
         def total(holder, n)
@@ -550,7 +571,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         holder.name = "a"
         begin
           show("#{total(holder, 1)}")
-        rescue NoMethodError
+        rescue ArgumentError
           overwrite(9)
         end
         show(holder.name || "")

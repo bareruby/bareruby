@@ -14,15 +14,18 @@ end
 class Pin
   def number = 8
 end
-class NoMethodError < StandardError
-  def initialize = $last = Pin.new
+class ArgumentError < StandardError
+  def initialize(message = nil) = $last = Pin.new
+end
+class NilClass
+  def size(unit) = unit
 end
 class Integer
   def size = 1
 end
 def failed(a)
   (a ? 3 : nil).size
-rescue NoMethodError
+rescue ArgumentError
   5
 end
 show(failed(false))

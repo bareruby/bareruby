@@ -6,35 +6,35 @@
 
 namespace BareRuby::aot {
 struct KeepError_1;
-struct NoMethodError_2;
+struct ArgumentError_2;
 struct Object {};
 struct KeepError_1 {
   ::BareRuby::Nilable<int32_t> code{};
 };
-struct NoMethodError_2 {
+struct ArgumentError_2 {
   int32_t code{};
 };
-::BareRuby::aot::NoMethodError_2* failed_12{};
+::BareRuby::aot::ArgumentError_2* failed_12{};
 ::BareRuby::aot::KeepError_1* kept_13{};
-[[noreturn]] void fail_NoMethodError_3(::BareRuby::aot::NoMethodError_2*);
-int32_t code_4(::BareRuby::aot::NoMethodError_2*);
-::BareRuby::aot::NoMethodError_2* initialize_5(::BareRuby::aot::NoMethodError_2*);
+[[noreturn]] void fail_ArgumentError_3(::BareRuby::aot::ArgumentError_2*);
+int32_t code_4(::BareRuby::aot::ArgumentError_2*);
+::BareRuby::aot::ArgumentError_2* initialize_5(::BareRuby::aot::ArgumentError_2*);
 ::BareRuby::Nilable<int32_t> code_6(::BareRuby::aot::KeepError_1*);
 ::BareRuby::aot::KeepError_1* initialize_7(::BareRuby::aot::KeepError_1*);
 int32_t next_8(int32_t);
 ::BareRuby::Nilable<int32_t> maybe_9(::BareRuby::aot::Object*, bool);
 int32_t handle_10(::BareRuby::aot::Object*, ::BareRuby::aot::KeepError_1*);
-::BareRuby::Nilable<int32_t> count_11(::BareRuby::aot::Object*, ::BareRuby::aot::NoMethodError_2*, bool);
-[[noreturn]] void fail_NoMethodError_3(::BareRuby::aot::NoMethodError_2* region_14) {
+::BareRuby::Nilable<int32_t> count_11(::BareRuby::aot::Object*, ::BareRuby::aot::ArgumentError_2*, bool);
+[[noreturn]] void fail_ArgumentError_3(::BareRuby::aot::ArgumentError_2* region_14) {
   if (::BareRuby::handled != nullptr) std::terminate();
-  *region_14 = ::BareRuby::aot::NoMethodError_2{};
+  *region_14 = ::BareRuby::aot::ArgumentError_2{};
   ::BareRuby::aot::initialize_5(region_14);
   throw region_14;
 }
-int32_t code_4(::BareRuby::aot::NoMethodError_2* self_15) {
+int32_t code_4(::BareRuby::aot::ArgumentError_2* self_15) {
   return self_15->code;
 }
-::BareRuby::aot::NoMethodError_2* initialize_5(::BareRuby::aot::NoMethodError_2* self_16) {
+::BareRuby::aot::ArgumentError_2* initialize_5(::BareRuby::aot::ArgumentError_2* self_16) {
   self_16->code = 5;
   return (failed_12 = self_16);
 }
@@ -75,14 +75,14 @@ int32_t handle_10(::BareRuby::aot::Object* self_22, ::BareRuby::aot::KeepError_1
     }
   }
 }
-::BareRuby::Nilable<int32_t> count_11(::BareRuby::aot::Object* self_28, ::BareRuby::aot::NoMethodError_2* region_29, bool flag_30) {
+::BareRuby::Nilable<int32_t> count_11(::BareRuby::aot::Object* self_28, ::BareRuby::aot::ArgumentError_2* region_29, bool flag_30) {
   ::BareRuby::Nilable<int32_t> arg_31{};
   ::BareRuby::Nilable<int32_t> value_34{};
   {
     const std::size_t top_35 = ::BareRuby::exception_top;
     try {
-      return (::BareRuby::Object::show((arg_31 = ::BareRuby::aot::maybe_9(self_28, flag_30), (arg_31.present ? static_cast<void>(0) : ::BareRuby::aot::fail_NoMethodError_3(region_29)), ::BareRuby::aot::next_8(arg_31.value))), ::BareRuby::Nilable<int32_t>{});
-    } catch (::BareRuby::aot::NoMethodError_2* exception_32) {
+      return (::BareRuby::Object::show((arg_31 = ::BareRuby::aot::maybe_9(self_28, flag_30), (arg_31.present ? static_cast<void>(0) : ::BareRuby::aot::fail_ArgumentError_3(region_29)), ::BareRuby::aot::next_8(arg_31.value))), ::BareRuby::Nilable<int32_t>{});
+    } catch (::BareRuby::aot::ArgumentError_2* exception_32) {
       ::BareRuby::Handling handling_33{exception_32};
       value_34 = ::BareRuby::Nilable<int32_t>{true, 0};
       ::BareRuby::exception_top = top_35;
@@ -96,15 +96,15 @@ int main() {
   ::BareRuby::aot::Object main_object{};
   ::BareRuby::aot::KeepError_1 region_36{};
   ::BareRuby::aot::KeepError_1 region_37{};
-  ::BareRuby::aot::NoMethodError_2 region_38{};
-  ::BareRuby::aot::NoMethodError_2 region_39{};
+  ::BareRuby::aot::ArgumentError_2 region_38{};
+  ::BareRuby::aot::ArgumentError_2 region_39{};
   ::BareRuby::aot::KeepError_1 region_40{};
   try {
     {
       ::BareRuby::aot::Object* self_41{&main_object};
       int32_t i_42{};
       ::BareRuby::aot::KeepError_1* kept_43{};
-      ::BareRuby::aot::NoMethodError_2* failed_44{};
+      ::BareRuby::aot::ArgumentError_2* failed_44{};
       std::size_t choice_45{};
       ::BareRuby::Nilable<int32_t> left_46{};
       i_42 = 0;

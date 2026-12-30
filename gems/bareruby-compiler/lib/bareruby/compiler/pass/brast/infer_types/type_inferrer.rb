@@ -22,6 +22,8 @@ module BareRuby
             VALUE_CLASSES = %i[String Symbol Float Bool].freeze
             # The top level is an Object that ran no initialize.
             UNCONSTRUCTED_CLASSES = [:Object, *VALUE_CLASSES].freeze
+            # Ruby creates these exceptions without initialize when an expression that is not a raise fails.
+            UNINITIALIZED_EXCEPTIONS = %i[NameError NoMethodError].freeze
             Completion = Data.define(:kind, :source, :target, :type, :table,
                                      :exception_class, :exception_origin, :handled, :reached, :earlier_run) do
               def initialize(reached: true, earlier_run: false, **) = super
@@ -1860,9 +1862,9 @@ module BareRuby
             end
 
             # A missing initialize is not a compile error here, because the values at run time decide whether the
-            # operation fails. Ruby creates a NameError and a NoMethodError without a call of initialize.
+            # operation fails.
             def created_class(class_name)
-              return class_name if %i[NameError NoMethodError].include?(class_name) || !@definitions.key?(class_name)
+              return class_name if UNINITIALIZED_EXCEPTIONS.include?(class_name) || !@definitions.key?(class_name)
 
               lookup_method(class_name, :initialize) ? class_name : :NoMethodError
             end
@@ -1875,7 +1877,6 @@ module BareRuby
             end
 
             # The initialize of one of these exceptions may fail with another class, which this loop then reaches.
-            # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one loop binds the initialize of every exception a failure creates
             def infer_failures
               @failed_classes.each do |class_name|
                 created = created_class(class_name)
@@ -1883,12 +1884,30 @@ module BareRuby
 
                 failure = @failures[class_name] ||= AST::RaiseExceptionNode.new(span: nil, forwarding: false)
                 failure.exception_class = created
-                rows = lookup_method(created, :initialize)
-                failure.callee, parameters = resolve_call(created, rows, [], nil)
-                mismatched = failure.callee && !parameters
-                failure.failure_class = (:ArgumentError if mismatched)
-                @mismatched_callees << [failure, :callee] if mismatched
+                UNINITIALIZED_EXCEPTIONS.include?(created) ? prepare_message(failure) : bind_initialize(failure)
               end
+              nil
+            end
+
+            def bind_initialize(failure)
+              rows = lookup_method(failure.exception_class, :initialize)
+              failure.callee, parameters = resolve_call(failure.exception_class, rows, [], nil)
+              mismatched = failure.callee && !parameters
+              failure.failure_class = (:ArgumentError if mismatched)
+              @mismatched_callees << [failure, :callee] if mismatched
+              nil
+            end
+
+            # Ruby gives the exception a message without a call of initialize. The initialize of Exception prepares the
+            # message here, so it runs alone, on an object that no initialize of a subclass has assigned to. The
+            # variables that it leaves unassigned keep nil.
+            def prepare_message(failure)
+              type = failure.exception_class
+              callee, parameters = resolve_call(type, lookup_method(:Exception, :initialize), [], nil)
+              failure.callee = (callee if parameters)
+              continue_initialize(callee, {}) if @initialize_entries.key?(callee)
+              assigned = parameters ? @initialize_exits.fetch(callee, {}) : {}
+              @member_names[type].each { widen_storage([type, it], :nil) unless assigned.key?(it) }
               nil
             end
 
