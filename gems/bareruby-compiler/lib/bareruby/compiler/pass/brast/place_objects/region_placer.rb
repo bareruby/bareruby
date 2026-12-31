@@ -12,10 +12,10 @@ module BareRuby
           class RegionPlacer # rubocop:disable Metrics/ClassLength
             CLAUSE_CHAINS = %i[rescue_clauses ensure_clauses].freeze
 
-            attr_reader :packing
+            # The blocks and the lambdas that give an object that ends with the run that made it.
+            attr_reader :packing, :ended_results
 
             def initialize(sites, flows, passer, keepers, holder_builder)
-              @root = sites.root
               @sites = sites
               @flows = flows
               @passer = passer
@@ -24,6 +24,7 @@ module BareRuby
               @packed = {}.compare_by_identity
               @strings = {}.compare_by_identity
               @packing = []
+              @ended_results = []
               @unread = []
             end
 
@@ -183,7 +184,7 @@ module BareRuby
               @keepers.order(loop_node).read_after_run?(loop_node, variable)
             end
 
-            def permanent_destinations(stored) = stored.key?(@root) ? [@root] : []
+            def permanent_destinations(stored) = stored.key?(@sites.root) ? [@sites.root] : []
 
             def declare_region(call, type, flow, crossed = [])
               _, reached, stored, raised = flow
@@ -191,14 +192,21 @@ module BareRuby
               return declare_in_method(method, call, type, flow) if @passer.outlives?(method, reached, stored)
 
               lasting = permanent?(stored, raised)
+              add_ended_result(method, reached) unless lasting
               region = lasting ? NodeRoles.make_region(call.span, type) : region_in_frame(call, type, flow)
               insert_region(region_chain(call, flow, crossed), region)
               region
             end
 
+            def add_ended_result(definition, reached)
+              return unless definition&.block_literal? && reached.key?(NodeRoles.result(definition))
+
+              @ended_results |= [definition]
+            end
+
             def region_chain(call, flow, crossed)
               _, _, stored, raised = flow
-              permanent?(stored, raised) ? @root.programs : crossed_chain(call, flow, crossed)
+              permanent?(stored, raised) ? @sites.root.programs : crossed_chain(call, flow, crossed)
             end
 
             def declare_in_method(method, call, type, flow)
@@ -219,11 +227,11 @@ module BareRuby
             # method reads back from what lasts until the program ends.
             def region_in_frame(call, type, flow)
               _, _, stored, raised = flow
-              leaving = !raised.empty? || (stored.key?(@root) && @flows.permanent_exceptions.any?)
+              leaving = !raised.empty? || (stored.key?(@sites.root) && @flows.permanent_exceptions.any?)
               leaving ? exception_region(call, type) : NodeRoles.make_region(call.span, type)
             end
 
-            def permanent?(stored, raised) = stored.key?(@root) || raised.key?(@root)
+            def permanent?(stored, raised) = stored.key?(@sites.root) || raised.key?(@sites.root)
 
             def exception_region(call, type)
               AST::ExceptionRegionNode.new(span: call.span, type:)

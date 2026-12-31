@@ -15,6 +15,7 @@ require_relative "region_placer"
 require_relative "running_raises"
 require_relative "running_variables"
 require_relative "stack_positions"
+require_relative "unused_results"
 require_relative "value_flows"
 
 module BareRuby
@@ -39,13 +40,18 @@ module BareRuby
               flows = checked_flows(sites)
               passer = RegionPasser.new(sites, flows, @references, @keepers, @places).pass
               passer.add_region_parameters
-              placer = RegionPlacer.new(sites, flows, passer, @keepers, @holder_builder)
-              placer.place
-              StackPositions.new(@root, sites.calls + placer.packing).restore
+              place_regions(sites, flows, passer)
               HolderRecords.new(@root, @references, passer.moved_objects).mark
             end
 
             private
+
+            def place_regions(sites, flows, passer)
+              placer = RegionPlacer.new(sites, flows, passer, @keepers, @holder_builder)
+              placer.place
+              StackPositions.new(@root, sites.calls + placer.packing).restore
+              UnusedResults.new(sites, flows, placer.ended_results).clear
+            end
 
             def checked_flows(sites)
               direct_flows = ValueFlows.new(sites, @running_raises, @references).find
