@@ -37,6 +37,20 @@ module BareRuby
 
             def native?(method) = method.kind == :native_def
 
+            # TraceReachableCode did not visit the other literals, so the program never makes a Proc of them.
+            def literals_of_procs(nodes) = nodes.select { it.block_literal? && !it.completes.nil? }
+
+            # A Proc leads to the environment of its literal and to the environments around it.
+            def environments_of_procs(nodes)
+              environments = literals_of_procs(nodes).flat_map { enclosing_environments(it.environment) }
+              reached = environments.to_h { [it, true] }.compare_by_identity
+              nodes.grep(AST::EnvironmentNode).select { reached.key?(it) }
+            end
+
+            def enclosing_environments(environment)
+              environment ? [environment, *enclosing_environments(environment.outer)] : []
+            end
+
             def block_parameters(binding) = binding.values.keys.reject { valueless?(it.type) }
 
             # The conditions of a case read the value of the innermost case around them.
