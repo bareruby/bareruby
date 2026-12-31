@@ -44,7 +44,7 @@ module BareRuby
               @root = root
               @leaving_code = LeavingCode.new(root)
               @helpers = [*helpers, @leaving_code, JumpPaths.new(@leaving_code)]
-              @native_headers, @object_moves, *, @jump_paths = @helpers
+              @native_headers, @object_moves, @raising_code, *, @jump_paths = @helpers
               @name_counter = NameCounter.new
               @names = {}.compare_by_identity
               collect_descendants
@@ -134,11 +134,16 @@ module BareRuby
 
             def collect_nodes
               @literals = numbered_literals
-              @failures = chain(@root.failures).reject { it.body_scope.body.before.failure_class }
+              @failures = called_failures
               @used_regions = identities(used_regions)
               @moved_strings = identities(moved_strings)
               @passed_variables = identities(passed_variables(@root))
             end
+
+            # A program that raises nothing calls none of them, but g++ would keep their code and its memory.
+            def called_failures = @raising_code.raises?(@root) ? raising_failures : []
+
+            def raising_failures = chain(@root.failures).reject { it.body_scope.body.before.failure_class }
 
             def collect_descendants
               @nodes = descendants(@root.programs)
@@ -203,8 +208,9 @@ module BareRuby
               chain(@root.programs).slice_after { it.completes == false }.first.to_a
             end
 
+            # A failure that never runs may still leave a catch clause in the code.
             def raises?
-              @failures.any? || @nodes.any? { raising?(it) }
+              raising_failures.any? || @nodes.any? { raising?(it) }
             end
 
             # A C++ function raises the exceptions that its native_def names.

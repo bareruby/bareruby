@@ -51,7 +51,7 @@ module BareRuby
             // A program that raises nothing takes no memory for exceptions.
             inline constexpr bool raising = %<raising>s;
             inline bool raised(const void* object, std::size_t top) {
-              return raising && Region{&exception_area[top], sizeof(exception_area) - top}.contains(object);
+              return Region{&exception_area[top], sizeof(exception_area) - top}.contains(object);
             }
             inline Region raised_after(std::size_t top) {
               return raising ? Region{&exception_area[top], exception_top - top} : Region{nullptr, 0};
@@ -203,7 +203,8 @@ module BareRuby
             // there, above the top where the function started. The bytes for a string of a caller go to the room, since the
             // function gives back what it takes in the area while the caller still has the string.
             inline bool goes_to_exceptions(const Record& record, const Record* previous, std::size_t top, bool raising) {
-              return alone(record, previous) ? raised(previous->object, top) : raising;
+              // The argument alone does not tell g++ that a program that raises nothing never takes this way.
+              return moving::raising && (alone(record, previous) ? raised(previous->object, top) : raising);
             }
             inline std::size_t received_size(std::size_t top, bool raising) {
               std::size_t size = 0;
