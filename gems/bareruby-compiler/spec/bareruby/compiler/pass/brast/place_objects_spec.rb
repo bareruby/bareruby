@@ -12003,6 +12003,73 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect { subject }.not_to raise_error }
       end
+
+      context "with a clause that ends it only in one branch" do
+        let(:source) { <<~RUBY }
+          #{closing_prelude}def measure(n)
+            return Rect.new(n, 1)
+          ensure
+            return Rect.new(n, 2) if chosen?(n)
+          end
+          measure(1).w
+        RUBY
+
+        let(:jump) { nodes_of_kind(measure, :return).fetch(0) }
+
+        it { expect(region_ids_of_parameters(measure)).to include(*passed_regions(value)) }
+      end
+
+      context "with a call of the block that no clause is around" do
+        let(:source) { <<~RUBY }
+          #{closing_prelude}def read_twice(n, &block)
+            read(n, &block)
+            block.call(n)
+          end
+          def measure(n) = read_twice(n) { |x| break Rect.new(x, 1) }
+          measure(1).w
+        RUBY
+
+        let(:block) { nodes_of_kind(measure, :block).fetch(0) }
+        let(:jump) { nodes_of_kind(measure, :break).fetch(0) }
+
+        it { expect(region_ids_of_parameters(block)).to match(passed_regions(value)) }
+      end
+
+      context "with a method that calls itself" do
+        let(:source) { <<~RUBY }
+          #{closing_prelude}def measure(n)
+            return measure(n) if chosen?(n)
+            return Rect.new(n, 1)
+          ensure
+            return Rect.new(n, 2)
+          end
+          measure(1).w
+        RUBY
+
+        let(:jump) { nodes_of_kind(measure, :return).fetch(1) }
+
+        it { expect(region_ids_of_parameters(measure)).to include(*passed_regions(value)) }
+      end
+
+      context "with a method that calls itself between the block and the clause" do
+        let(:source) { <<~RUBY }
+          #{closing_prelude}def walk(n, &block)
+            walk(n, &block) if chosen?(n)
+            block.call(n)
+          end
+          def measure(n)
+            walk(n) { |x| return Rect.new(x, 1) }
+          ensure
+            return Rect.new(n, 2)
+          end
+          measure(1).w
+        RUBY
+
+        let(:block) { nodes_of_kind(measure, :block).fetch(0) }
+        let(:jump) { nodes_of_kind(measure, :return).fetch(0) }
+
+        it { expect(region_ids_of_parameters(block)).to match(passed_regions(value)) }
+      end
     end
 
     context "with a call that CreateCppSource reports as an error" do
