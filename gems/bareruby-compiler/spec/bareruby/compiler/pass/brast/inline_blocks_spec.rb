@@ -2008,6 +2008,79 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       end
     end
 
+    context "with an expanded call whose block breaks out of a method that an unexpanded call shares" do
+      let(:source) { <<~RUBY }
+        #{prelude}def closing
+          yield
+        ensure
+          1
+        end
+        def pass(&block) = closing(&block)
+        t = true
+        closing do
+          break 2 if t
+          4
+        end
+        pass { 3 }
+      RUBY
+
+      let(:begin_node) { children(children(statements.fetch(2), :body).fetch(0), :body).fetch(0) }
+      let(:ensures) { children(begin_node, :ensure_clause) }
+
+      it { expect(ensures.map { it[:fields].fetch(:kind) }).to eq(%i[normal]) }
+    end
+
+    context "with expanded and unexpanded calls whose blocks break out of one method" do
+      let(:source) { <<~RUBY }
+        #{prelude}def closing
+          yield
+        ensure
+          1
+        end
+        def pass(&block) = closing(&block)
+        t = true
+        closing do
+          break 2 if t
+          4
+        end
+        pass do
+          break 3 if t
+          4
+        end
+      RUBY
+
+      let(:begin_node) { children(children(statements.fetch(2), :body).fetch(0), :body).fetch(0) }
+      let(:ensures) { children(begin_node, :ensure_clause) }
+      let(:breaks) { ensures.select { it[:fields].fetch(:kind) == :break } }
+      let(:passed_block) { children(statements.last, :block).fetch(0) }
+
+      it { expect(breaks.map { it[:fields].fetch(:target) }).to eq([passed_block.fetch(:id)]) }
+    end
+
+    context "with an expanded call whose block breaks in a clause that a later expansion removes" do
+      let(:source) { <<~RUBY }
+        #{prelude}def outer
+          begin
+            4
+          ensure
+            yield
+          end
+        ensure
+          inner { break }
+        end
+        def inner
+          yield
+        ensure
+          1
+        end
+        outer { outer { break } }
+      RUBY
+
+      let(:begin_node) { children(children(statements.fetch(4), :body).fetch(0), :body).fetch(0) }
+
+      it { expect(children(begin_node, :ensure_clause)).to be_empty }
+    end
+
     context "with expanded calls to a method whose copy other blocks that break and return share" do
       let(:source) { <<~RUBY }
         #{prelude}def m
