@@ -2,6 +2,7 @@
 
 require_relative "../../../pass"
 require_relative "../captured_variables"
+require_relative "clause_remover"
 require_relative "possible_ways"
 
 module BareRuby
@@ -20,6 +21,7 @@ module BareRuby
               @removed = removed
               @literal_pairs = literal_pairs
               @possible_ways = PossibleWays.new(literal_pairs)
+              @clause_remover = ClauseRemover.new
               @waiting = placed_pairs.map { |pair| node_table([pair]) }
             end
 
@@ -81,20 +83,11 @@ module BareRuby
               @waiting << node_table(literals)
             end
 
-            # The next clause to copy can be around this one, and its copy has to hold these ways too.
+            # The next clause to copy can be around this one, and its copy has to hold these ways too. The way of an
+            # exception needs no copy, because it runs for every exception of its class that leaves the same statements.
             def copy_ways_from(ensure_node, copies)
-              passed = clauses_around(ensure_node).select { copies.key?(it.source) }
-              passed.reverse_each { copy_ensure(it, :source, copies) }
-            end
-
-            def clauses_around(ensure_node)
-              ensure_node.each_ancestor.flat_map do |node|
-                case node
-                when AST::BeginNode then node.ensure_clause.to_a
-                when AST::RescueNode then node.ensure_clauses.to_a
-                else []
-                end
-              end
+              passed = @clause_remover.clauses_around(ensure_node).select { copies.key?(it.source) }
+              passed.reject { it.kind == :exception }.reverse_each { copy_ensure(it, :source, copies) }
             end
 
             def copy_variables(ensure_node, pairs)
@@ -115,7 +108,8 @@ module BareRuby
               @originals = node_table(@literal_pairs)
               until (unused = ensures.select { unused?(it) }).empty?
                 @removed.concat(unused.flat_map { nodes(it) }.select(&:block_literal?))
-                [*unused.flat_map { environment_variables(it) }.uniq, *unused].each(&:delete)
+                unused.flat_map { environment_variables(it) }.uniq.each(&:delete)
+                @clause_remover.remove(unused)
                 @ensures = nil
               end
             end
