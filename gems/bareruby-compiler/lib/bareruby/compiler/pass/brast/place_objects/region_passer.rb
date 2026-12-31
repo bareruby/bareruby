@@ -21,6 +21,9 @@ module BareRuby
               @root = sites.root
               @sites = sites
               @flows = flows
+              @given_flows = flows.find_with_given_closure_results
+              @given = {}.compare_by_identity
+              @given_uses = {}.compare_by_identity
               @references = references
               @keepers = keepers
               @places = places
@@ -80,9 +83,20 @@ module BareRuby
 
             def receives?(call) = NodeRoles.methods_called(call).any? { @moved.key?(it) }
 
-            def region_flow(call, parameter) = kept_flow(call, { @takers.fetch(parameter) => @kept.fetch(parameter) })
+            # The flow follows a closure to the values of its calls only when a call of a closure can give the object
+            # of the region. The flow itself tells that, and so does the node that creates the object.
+            def region_flow(call, parameter)
+              kept = { @takers.fetch(parameter) => @kept.fetch(parameter) }
+              unless closure_gives?(call, parameter)
+                flow = kept_flow(call, kept, @given_flows)
+                return flow unless @given_flows.closure_gives_any?(flow.fetch(1))
 
-            def received_flow(call) = kept_flow(call, @moved.slice(*NodeRoles.methods_called(call)))
+                give(@given_uses[call] ||= {}.compare_by_identity, parameter)
+              end
+              kept_flow(call, kept, @flows)
+            end
+
+            def received_flow(call) = kept_flow(call, @moved.slice(*NodeRoles.methods_called(call)), @flows)
 
             # The literals around the call that the region is outside of. A variable that a literal captures keeps the
             # object after the run of the literal, so the region is where the variable is.
@@ -388,9 +402,25 @@ module BareRuby
               add_kept_objects(keepers, { method => [] }) if returned?(method, reached)
             end
 
-            def kept_flow(call, kept)
+            # A closure can give the object that the call puts in the region when it can give the object to the method
+            # that takes the region, or when the flow from the call told so.
+            def closure_gives?(call, parameter)
+              return true if @given.key?(parameter) || @given_uses.dig(call, parameter)
+
+              created = @sites.created[parameter]
+              !created.nil? && !created.is_a?(AST::EnvironmentNode) && @given_flows.closure_gives?(created)
+            end
+
+            def give(table, region)
+              return if table.key?(region)
+
+              table[region] = true
+              @additions += 1
+            end
+
+            def kept_flow(call, kept, flows)
               destinations = kept_destinations(call, kept)
-              positions, reached, stored, raised = @flows.flow(*destinations)
+              positions, reached, stored, raised = flows.flow(*destinations)
               aliases(call, stored.keys | destinations.fetch(1).map(&:first)).each { reached[it] = true }
               [positions, reached, stored, raised]
             end
@@ -420,6 +450,7 @@ module BareRuby
             def passed_regions(call, method, parameter, flow)
               regions = added_regions(call, method, parameter, region_count(call, parameter, flow))
               regions.each do |region|
+                give(@given, region) if closure_gives?(call, parameter)
                 take_region(method, region)
                 give_region(call, parameter, region)
               end

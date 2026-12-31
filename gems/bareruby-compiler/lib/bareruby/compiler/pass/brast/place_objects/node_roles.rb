@@ -51,6 +51,14 @@ module BareRuby
               parameter.terminal? ? [] : [parameter.variable]
             end
 
+            # A super without a block hands on the block of the method around it.
+            def handed_block_variables(call)
+              return [] unless call.is_a?(AST::SuperNode) && call.block.after.terminal?
+
+              method = enclosing_method(call)
+              method ? block_variables(method) : []
+            end
+
             def parameter_variables(method)
               [method.positional_parameters, method.keyword_parameters].flat_map { it.map(&:variable) }
             end
