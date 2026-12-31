@@ -65,6 +65,7 @@ module BareRuby
               @returning_defaults = {}.compare_by_identity
               @passed_procs = Hash.new { |procs, method_definition| procs[method_definition] = [] }.compare_by_identity
               @rewritten = {}.compare_by_identity
+              @assigned = {}.compare_by_identity
               @deferred_blocks = []
               @mismatched_callees = []
               @instance_keys = {}.compare_by_identity
@@ -72,6 +73,7 @@ module BareRuby
               @array_spans = []
               @array_element_types = {}
               @raised = {}.compare_by_identity
+              @raisers = {}.compare_by_identity
               @failures = {}
               @failing_nodes = {}.compare_by_identity
               @failed_classes = []
@@ -106,6 +108,7 @@ module BareRuby
                 @inferred = {}.compare_by_identity
                 @mismatched_callees.clear
                 @transfers.fetch(:origins).clear
+                @raisers.clear
                 @failed_classes.clear
                 @failing_nodes.clear
                 @pending_types = false
@@ -235,11 +238,8 @@ module BareRuby
             def collect_native_raises
               rows = @definitions.values.flat_map { it[:methods].values.flatten }.select { it.kind == :native_def }
               rows.each do |row|
-                @raised[row] = []
-                row.raises.each do |constant|
-                  exception_class = AST::TypeName.class_of_singleton(infer_node(constant))
-                  @raised[row] << [exception_class, :unknown, []]
-                end
+                classes = row.raises.map { AST::TypeName.class_of_singleton(infer_node(it)) }
+                widen_raised(row, classes.map { [it, :unknown, nil] })
               end
               nil
             end
@@ -743,13 +743,69 @@ module BareRuby
               remaining.to_set
             end
 
+            # The methods that take blocks of the same types share one copy, so an exception that comes from a given
+            # block is recorded with its raiser, the part of the block that raised it. Only the calls that give the
+            # block take it. A raiser is a part of the block that the running method was given or, in the methods of
+            # Proc, of self. The exceptions of any other Proc have none, because it may run while its method runs again
+            # with another block.
             def propagate_raises(call, owner, part: owner)
-              rows = @raised.fetch(part, []).filter_map do |row|
-                exception_class, origin, origins = row
-                remaining = outer_origins(call, owner, origins)
-                [exception_class, origin, remaining, raised_table(call, owner, part, row)] if remaining
+              rows = @raised.fetch(part, {}).flat_map do |exception, raisers|
+                passed_raisers(call, owner, part, exception, raisers).flat_map do |raiser, passed|
+                  table = raised_table(call, owner, part, [*exception, raiser])
+                  passed.map { [*exception, it, table] }
+                end
               end
               raise_classes(rows, source: call)
+            end
+
+            # Returns the raisers whose exceptions leave the call, each with the raisers that the code around the call
+            # knows them by.
+            def passed_raisers(call, owner, part, exception, raisers)
+              return raisers.transform_values { [part] } if owner.block_literal?
+
+              passed = raisers.slice(nil).transform_values { [nil] }
+              given_procs(call, owner).each do |literals, value|
+                literals.flat_map { parts_of(it) }.each do |raiser|
+                  next unless raisers.key?(raiser)
+
+                  passed[raiser] = passed.fetch(raiser, []) | outer_raisers(value, raiser, exception)
+                end
+              end
+              passed
+            end
+
+            # Returns the literals that the call gives as self and as the block, each with the node of the value. The
+            # node is nil where the call passes on what the running method was given.
+            def given_procs(call, owner)
+              self_type = owner.body_scope.self_variable.type
+              blocks = @transfers.fetch(:blocks).fetch(call, [])
+              given = proc_type?(self_type) ? [[proc_members(self_type), receiver_value(call)]] : []
+              given << [blocks, block_value(call.block.first)] if blocks.any?
+              given
+            end
+
+            def receiver_value(call)
+              case call
+              in AST::CallNode then call.receiver.last
+              in AST::EmbeddedStatementsNode then call.body.last
+              in AST::SuperNode then nil
+              end
+            end
+
+            def block_value(block) = block.is_a?(AST::BlockArgumentNode) ? block.expression.last : block
+
+            def outer_raisers(value, raiser, exception)
+              return [raiser] if value.nil? || given_variable?(value)
+
+              value.block_literal? ? @raised.fetch(raiser).fetch(exception).keys : [nil]
+            end
+
+            def given_variable?(node)
+              return false unless node in AST::LocalVariableReadNode[variable:]
+              return true if variable.name == :self
+
+              parameter = node.each_ancestor.find { it.is_a?(AST::MethodDefinitionNode) }&.block_parameter&.first
+              variable.equal?(parameter&.variable) && !@assigned.key?(variable)
             end
 
             def raised_table(call, owner, part, row)
@@ -758,7 +814,7 @@ module BareRuby
             end
 
             def raise_row(exception)
-              [exception.exception_class, exception.exception_origin, @transfers.fetch(:origins).fetch(exception, [])]
+              [exception.exception_class, exception.exception_origin, @raisers[exception]]
             end
 
             def raised_tables(exceptions)
@@ -997,7 +1053,7 @@ module BareRuby
             def native_classes
               @native_classes ||= begin
                 rows = native_rows(@root)
-                made = rows.flat_map { [it.return_variable.type, *@raised.fetch(it, []).map(&:first)] }
+                made = rows.flat_map { [it.return_variable.type, *@raised.fetch(it, {}).keys.map(&:first)] }
                 taken = class_names(rows.flat_map { it.body_scope.variables.map(&:type) })
                 # The header for C++ defines the struct of a class that is around such a class too.
                 [class_names(made), taken | taken.flat_map { AST::TypeName.enclosing(it) }]
@@ -1503,6 +1559,8 @@ module BareRuby
                 value_type = type == :never ? :nil : type
                 widen(variable, value_type)
                 @current_types[variable] = value_type
+                @changed = true unless @assigned.key?(variable)
+                @assigned[variable] = true
                 if outside_deferred_block?(variable) && !@rewritten.key?(variable)
                   @rewritten[variable] = true
                   @changed = true
@@ -1932,13 +1990,15 @@ module BareRuby
               @handled = handled
               origins = @transfers.fetch(:origins)
               settled = type != :never && outgoing.none? { it.kind == :pending }
-              # The exceptions of one class share a copy, so they may come from different blocks.
-              inherited = key[1] == :exception ? [] : completions.flat_map { origins.fetch(it, []).to_a }
+              inherited = completions.flat_map { origins.fetch(it, []).to_a }
               outgoing.each { origins[it] = (origins.fetch(it, []) + inherited).to_set }
               return outgoing unless settled
 
               left = completions.map { it.with(table: @current_types) }
-              left.zip(completions) { |leaving, arrival| origins[leaving] = origins.fetch(arrival, []) }
+              left.zip(completions) do |leaving, arrival|
+                origins[leaving] = origins.fetch(arrival, [])
+                @raisers[leaving] = @raisers[arrival]
+              end
               outgoing + left
             end
 
@@ -2140,12 +2200,13 @@ module BareRuby
             def raise_classes(classes, source:)
               return unless @completions.last
 
-              classes.each do |exception_class, origin, origins, table|
+              classes.each do |exception_class, origin, raiser, table|
                 origin ||= :new
                 if origin == :current && exception_class == :current
                   current = @handled.rassoc(true)&.first
                   exception_class = current || :current
                   origin = :new if current.nil? && @handled.any?
+                  raiser = nil if current
                 end
                 if @handled.any?
                   next note_halt if origin == :new
@@ -2157,19 +2218,21 @@ module BareRuby
                 completion = Completion.new(kind: :exception, source:, target: nil, type: nil,
                                             table: table || @current_types.dup, exception_class:,
                                             exception_origin: origin, handled: @handled.dup)
-                @transfers.fetch(:origins)[completion] = origins if origins
+                @raisers[completion] = raiser
                 route_completion(completion)
               end
               nil
             end
 
-            def widen_raised(owner, classes)
-              raised = @raised[owner] ||= []
-              added = classes.uniq - raised
-              return if added.empty?
+            def widen_raised(owner, rows)
+              raised = @raised[owner] ||= {}
+              rows.each do |*exception, raiser|
+                raisers = raised[exception] ||= {}.compare_by_identity
+                next if raisers.key?(raiser)
 
-              raised.concat(added)
-              @changed = true
+                raisers[raiser] = true
+                @changed = true
+              end
               nil
             end
 
@@ -2441,16 +2504,11 @@ module BareRuby
               visible_types(table.reject { |key, type| entry[key] == type }, block)
             end
 
-            # A method records the exceptions of the bodies of all blocks it takes together, so only those of a default
-            # value tell the block they come from.
             def propagate_block_exits(call, blocks, arguments)
               blocks.each do |block|
-                parts = run_parts(block, arguments)
-                parameters, body = parts.partition { !it.equal?(block) }
-                parameters.each { propagate_raises(call, block, part: it) }
-                rows = body.flat_map { @raised.fetch(it, []) }
-                raise_classes(rows.map { [*it, raised_table(call, block, block, it)] }, source: call)
-                parts.each { propagate_transfers(call, block, part: it) }
+                run_parts(block, arguments)
+                  .each { propagate_raises(call, block, part: it) }
+                  .each { propagate_transfers(call, block, part: it) }
               end
               nil
             end
