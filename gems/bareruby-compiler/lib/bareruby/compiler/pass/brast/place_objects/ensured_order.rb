@@ -14,14 +14,28 @@ module BareRuby
           class EnsuredOrder < EvaluationOrder
             # A path goes from one of the assignments to the read without another assignment of the variable.
             def reads_value_of?(read, assignments)
-              variable = read.variable
-              return true if @captured.key?(variable) || !variable.inside?(@frame)
+              unordered?(read.variable) || assigned_in?(steps_to(read), assignments)
+            end
 
-              steps = steps_before([@evaluated.fetch(read)], variable)
-              assignments.any? { steps.key?(@evaluated.fetch(it)) }
+            # Such a path to a read in the clause leaves the clause on its way, so the handling of the exception ends
+            # before the read.
+            def reads_value_of_ended_run?(read, assignments, clause)
+              variable = read.variable
+              return true if unordered?(variable)
+
+              run = @runs.fetch(clause).first
+              outside = steps_to(read).keys.reject { run.cover?(it) }
+              assigned_in?(steps_before(outside, variable), assignments)
             end
 
             private
+
+            # The order does not tell when a block or a lambda, or something outside the frame, assigns the variable.
+            def unordered?(variable) = @captured.key?(variable) || !variable.inside?(@frame)
+
+            def steps_to(read) = steps_before([@evaluated.fetch(read)], read.variable)
+
+            def assigned_in?(steps, assignments) = assignments.any? { steps.key?(@evaluated.fetch(it)) }
 
             # The statements and each rescue clause have ensure clauses of their own, so a path goes through the ensure
             # clauses of only one of them.

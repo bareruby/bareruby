@@ -301,7 +301,9 @@ module BareRuby
             def rescue_run(node, clause)
               first = @following.size
               rescue_paths(clause)
-              @runs[node] << (first...@following.size)
+              run = first...@following.size
+              @runs[clause] = [run]
+              @runs[node] << run
             end
 
             def rescue_paths(clause)

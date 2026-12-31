@@ -99,16 +99,16 @@ module BareRuby
             # The line is the first use after the clause. An object that the program made before the clause and that the
             # clause stores the exception in is not such a use, so then the line is the read in the clause.
             def first_use(flows, read, clause, other_reads)
-              users = flows.flat_map { |flow| users_after(flow, clause) }.reject { other_reads.key?(it) }
+              users = users_after(flows, clause, other_reads)
               return if users.empty? && flows.all? { |_, _, stored| stored.empty? }
 
               later = users.select { it.is_a?(AST::LocalVariableReadNode) || @flows.follows?(it, clause) }
               (later.min_by { @sites.order.fetch(it) } || read).span.start_line
             end
 
-            def users_after(flow, clause)
-              positions, reached = flow
-              [*positions, *reached.keys].select { uses_later?(it, clause) }
+            def users_after(flows, clause, other_reads)
+              nodes = flows.flat_map { |positions, reached| positions + reached.keys }.reject { other_reads.key?(it) }
+              @other_object_reads.reject_handled(nodes.select { uses_later?(it, clause) }, flows, clause)
             end
 
             # A block or a lambda that reads the exception takes it along. Its calls give the exception only when its
