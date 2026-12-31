@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "cpp_types"
+require_relative "node_queries"
 
 module BareRuby
   module Compiler
@@ -11,12 +12,11 @@ module BareRuby
           # a closure is one of these objects.
           class MovedTypes
             include CppTypes
+            include NodeQueries
 
             INSTANCE_VARIABLES = [AST::InstanceVariableReadNode, AST::InstanceVariableTargetNode].freeze
 
             STORAGES = [AST::GlobalVariableTargetNode, AST::ClassVariableTargetNode, AST::ConstantTargetNode].freeze
-
-            ARRAY_AND_RANGE_LITERALS = [AST::ArrayNode, AST::RangeNode].freeze
 
             # The type of each instance variable, found by the type of its object and its name, and the type of each
             # captured variable, found by the type of its environment and the variable.
@@ -30,7 +30,7 @@ module BareRuby
               @moves = moves
               @variable_types = variable_types
               @moved_types = moves.filter_map { it.region.type }.map { non_nil_type(it) }.uniq
-              @environments = nodes.grep(AST::EnvironmentNode)
+              @environments = environments_of_procs(nodes)
               find_types(stores)
               return if environments_followed?
 

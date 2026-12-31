@@ -160,10 +160,7 @@ module BareRuby
             def identities(nodes) = nodes.to_h { [it, true] }.compare_by_identity
 
             # The number 0 is the one of nil.
-            def numbered_literals
-              literals = @nodes.select(&:block_literal?)
-              literals.reject { it.completes.nil? }.each.with_index(1).to_h.compare_by_identity
-            end
+            def numbered_literals = literals_of_procs(@nodes).each.with_index(1).to_h.compare_by_identity
 
             def include_lines
               exceptions = raises?
