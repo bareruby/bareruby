@@ -2713,6 +2713,30 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(region_declarations(measure_scope, :body)).to be_empty }
       end
+
+      context "with a condition" do
+        let(:source) { <<~RUBY }
+          #{literal_prelude}def measure(flag, width = (flag ? Rect.new(1, 2).w : 1)) = width
+          measure(true)
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([region_of(default_site)]) }
+      end
+
+      context "with statements that no retry runs again" do
+        let(:source) { <<~RUBY }
+          #{literal_prelude}def fail = Primitive.raise_exception(Exception)
+          def measure(flag, width = begin
+            take(Rect.new(1, 2))
+            flag ? fail : 2
+          rescue Exception
+            3
+          end) = width
+          measure(true)
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to include(region_of(default_site)) }
+      end
     end
 
     context "with an object that the default value of a parameter of a block or a lambda creates" do

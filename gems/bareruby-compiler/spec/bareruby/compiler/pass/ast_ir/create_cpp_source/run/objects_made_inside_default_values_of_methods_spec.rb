@@ -98,6 +98,16 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { is_expected.to eq("3\n8\n") }
     end
 
+    context "with a lambda that reads the exception that it rescues" do
+      let(:program_text) { <<~RUBY }
+        def show_lambda(n, text = ->(x) { begin; raise Failed.new(x); rescue Failed => e; "\#{e.text}!"; end }.call(n)) = show_text(text)
+        show_lambda(1)
+        show_lambda(2, "given")
+      RUBY
+
+      it { is_expected.to eq("f1!\ngiven\n") }
+    end
+
     context "with a block of a method that raises out of the call" do
       let(:program_text) { <<~RUBY }
         def show_held(n, label = begin
@@ -211,6 +221,44 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       RUBY
 
       it { is_expected.to eq("s1\ns2\n") }
+    end
+
+    context "with a block whose loop keeps an object" do
+      let(:program_text) { <<~RUBY }
+        def show_block(n, text = proc { |x| i = 0; l = nil; while i < x; i = i + 1; l = Label.new("p\#{i}"); end; l.text }.call(n)) = show_text(text)
+        show_block(2)
+      RUBY
+
+      it { is_expected.to eq("p2\n") }
+    end
+
+    context "with a proc that the body of the method calls" do
+      let(:program_text) { <<~RUBY }
+        def show_kept(n, f = (label = Label.new("c\#{n}"); proc { label.text })) = show_text(f.call)
+        show_kept(1)
+        show_kept(2)
+      RUBY
+
+      it { is_expected.to eq("c1\nc2\n") }
+    end
+
+    context "with a loop that reads each object in the same run" do
+      let(:program_text) { <<~RUBY }
+        def count(n, i = (i = 0; while i < n; i = i + 1; show_text(Label.new("o\#{i}").text); end; i)) = show(i)
+        count(2)
+      RUBY
+
+      it { is_expected.to eq("o1\no2\n2\n") }
+    end
+
+    context "with a condition that chooses the object" do
+      let(:program_text) { <<~RUBY }
+        def show_chosen(n, label = (n < 2 ? Label.new("x\#{n}") : Label.new("y\#{n}"))) = show_text(label.text)
+        show_chosen(1)
+        show_chosen(2)
+      RUBY
+
+      it { is_expected.to eq("x1\ny2\n") }
     end
   end
 end
