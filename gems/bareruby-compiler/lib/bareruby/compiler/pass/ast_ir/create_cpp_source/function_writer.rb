@@ -276,7 +276,7 @@ module BareRuby
             end
 
             # The bytes of strings keep no object.
-            def object_rooms = @rooms - @contents.values
+            def object_rooms = @rooms & @names.values
 
             def local_variables(method)
               bound = @program_writer.bound_variables(method)
@@ -734,14 +734,44 @@ module BareRuby
               @guarded[node] = true
               lines = CppLines.nested(plain_statement_lines(node, destination))
               @guarded.delete(node)
-              clauses = receiving_failures(node).flat_map { failure_clause_lines(it) }
-              ["try {", *lines, *clauses, "}"]
+              ["try {", *lines, *failure_clause_lines(node, receiving_failures(node)), "}"]
             end
 
-            def failure_clause_lines(failure)
-              type = struct_type(failure.callee.body_scope.body.before.exception_class)
-              ["} catch (#{type}*) {", *CppLines.nested([*receiving_lines(failure, [*raised_root]), "throw;"])]
+            def failure_clause_lines(node, failures)
+              return any_failure_clause_lines(node, failures) if failures.any? { raises_other_class?(it) }
+
+              failures.flat_map do |failure|
+                type = struct_type(exception_class(failure))
+                ["} catch (#{type}*) {", *CppLines.nested([*receiving_lines(failure, [*raised_root]), "throw;"])]
+              end
             end
+
+            # The class of the exception does not tell which failure moved its objects, so one clause takes them for all
+            # of the failures. The area of the exceptions is small, so the clause prefers a room for objects. The other
+            # calls of the statement take their objects themselves, and the records of the holders are their links then.
+            def any_failure_clause_lines(node, failures)
+              failure = failures.find { receives_in_room?(it) } || failures.first
+              share_room(string_room(failure), failures)
+              lines = receiving_lines(failure, [*raised_root])
+              if @object_moves.holders.any? && @raising_code.raises_besides?(node, failures)
+                lines = ["if (::BareRuby::moving::current.first != nullptr) {", *CppLines.nested(lines), "}"]
+              end
+              ["} catch (...) {", *CppLines.nested([*lines, "throw;"])]
+            end
+
+            # A room takes stack even when nothing enters it, so the failures share the room that the clause fills.
+            def share_room(name, failures)
+              failures.each { receives_in_room?(it) ? @names[it.received_region] = name : @contents[it] = name }
+            end
+
+            # The initialize of the exception may end with an exception that the clause for its own class does not take.
+            def raises_other_class?(failure)
+              type = exception_class(failure)
+              classes = @raising_code.raised_classes(failure.callee)
+              classes.any? { it != type && !@native_headers.exposed_ancestors(it).include?(type) }
+            end
+
+            def exception_class(failure) = failure.callee.body_scope.body.before.exception_class
 
             def unguarded?(node) = receiving_failures(node).any? && !@guarded.key?(node)
 
