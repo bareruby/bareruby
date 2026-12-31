@@ -93,7 +93,7 @@ module BareRuby
               in AST::RaiseExceptionNode then reach_raise(node)
               in AST::PrimitiveCallNode then reach_primitive_call(node)
               in AST::EmbeddedStatementsNode then reach_embedded_statements(node)
-              in AST::YieldNode | AST::ProcCallNode then reach_invocation(node)
+              in AST::YieldNode | AST::ProcCallNode then reach_invocation(node) && node.type != :never
               in AST::BlockNode | AST::LambdaNode then reach_literal(node)
               else node.sub_code_blocks.each_value.all? { reach_chain(it) }
               end

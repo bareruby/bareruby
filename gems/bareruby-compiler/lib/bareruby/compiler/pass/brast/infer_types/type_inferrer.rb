@@ -61,6 +61,8 @@ module BareRuby
               @proc_numbers = {}.compare_by_identity
               @invocations = {}.compare_by_identity
               @block_types = {}.compare_by_identity
+              @default_ends = {}.compare_by_identity
+              @returning_defaults = {}.compare_by_identity
               @passed_procs = Hash.new { |procs, method_definition| procs[method_definition] = [] }.compare_by_identity
               @rewritten = {}.compare_by_identity
               @deferred_blocks = []
@@ -476,18 +478,35 @@ module BareRuby
               (names.compact - keywords.map { it.variable.name }).empty? && (required_names - names).empty?
             end
 
-            def invoked_type(members, argument_types)
-              accepted = members.select { accepts_arguments?(it, argument_types.keys.map(&:name)) }
+            def invoked_type(members, arguments, argument_types)
+              accepted = members.select { accepts_arguments?(it, arguments.map(&:first)) }
               return :never if accepted.empty?
 
-              type = accepted.map { it.return_variable.type }.reduce { |left, right| least_upper_bound(left, right) }
-              type = settled_type(type, argument_types.values)
+              type = settled_type(returned_type(accepted, arguments), argument_types.values)
               if type.nil?
                 waiting = Completion.new(kind: :pending, source: nil, target: nil, type: nil,
                                          table: nil, exception_class: nil, exception_origin: nil, handled: nil)
                 route_completion(waiting)
               end
               type
+            end
+
+            # The calls of a block share its return variable, but a call that a default value stops takes no value from
+            # the body. The calls of blocks with different types keep the common type of the blocks, because the C++
+            # source writes them as one expression.
+            def returned_type(blocks, arguments)
+              types = blocks.map { it.return_variable.type }
+              types = blocks.map { stopped_type(it, arguments) } if types.compact.uniq.one?
+              types.reduce { |left, right| least_upper_bound(left, right) }
+            end
+
+            # While the default value waits for a call without a type, so does the call of the block.
+            def stopped_type(block, arguments)
+              type = block.return_variable.type
+              stop = stopping_parameter(block, arguments)
+              return type if stop.nil? || run_parts(block, arguments).any? { @returning_defaults.key?(it) }
+
+              :never if @default_ends[stop] == :never
             end
 
             def record_transfers(owner, completions, part: owner)
@@ -1833,7 +1852,7 @@ module BareRuby
               return unless proc_type?(proc_type)
 
               record_invocation(members, arguments, block_type)
-              invoked_type(members, argument_types)
+              invoked_type(members, arguments, argument_types)
             end
 
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength -- one method infers the protected body, the else clause and the rescue clauses and merges the types and the tables of the ways that end
@@ -2309,7 +2328,7 @@ module BareRuby
 
               # A yield has no way to pass a block.
               record_invocation(members, arguments, :nil)
-              invoked_type(members, argument_types)
+              invoked_type(members, arguments, argument_types)
             end
 
             def yielded_members(method_definition)
@@ -2340,12 +2359,13 @@ module BareRuby
               handled = @handled
               @handled = []
               body_type, exits = collect_completions do
-                bind_block_parameters(block, @invocations.fetch(block, []))
-                infer_statements(block.body_scope.body)
+                invocations = @invocations.fetch(block, []).select { accepts_arguments?(block, it.first.map(&:first)) }
+                bind_block_parameters(block, invocations)
+                infer_block_body(block, invocations)
               end
               @handled = handled
               exceptions, transfers = exits.partition { it.kind == :exception }
-              local, outgoing = transfers.partition { it.target.equal?(block) || it.target.equal?(block.body.after) }
+              local, outgoing = transfers.partition { ends_block?(it, block) }
               outgoing.concat(local.select(&:earlier_run))
               @deferred_blocks.pop if deferred
               breaks, following = local.partition { it.kind == :break && !lambda_literal?(block) }
@@ -2366,6 +2386,29 @@ module BareRuby
               @current_types.merge!(kept)
               @writers.pop
               nil
+            end
+
+            # When a default value stops every call before the body, no call takes the type of the body.
+            def infer_block_body(block, invocations)
+              stops = stopping_parameters(block, invocations)
+              return infer_statements(block.body_scope.body) if stops.empty? || stops.include?(nil)
+
+              ended = stops.all? { @default_ends[it] == :never }
+              @completions << (ended ? nil : false)
+              infer_statements(block.body_scope.body)
+              @completions.pop
+              :never if ended
+            end
+
+            # Only the calls tell which default values come before the body, so a body without a call waits for one.
+            def stopping_parameters(block, invocations)
+              return [parts_of(block).find { !it.equal?(block) && may_stop?(it) }] unless @invocations.key?(block)
+
+              invocations.map { |arguments, _| stopping_parameter(block, arguments) }
+            end
+
+            def ends_block?(completion, block)
+              completion.target.equal?(block) || completion.target.equal?(block.body.after)
             end
 
             # A block that runs later may run before the assignments that follow it and after any of them, so its body
@@ -2401,12 +2444,52 @@ module BareRuby
             # value tell the block they come from.
             def propagate_block_exits(call, blocks, arguments)
               blocks.each do |block|
-                parameters = omitted_parameters(block, arguments)
+                parts = run_parts(block, arguments)
+                parameters, body = parts.partition { !it.equal?(block) }
                 parameters.each { propagate_raises(call, block, part: it) }
-                rows = @raised.fetch(block, []).map { [*it, raised_table(call, block, block, it)] }
-                raise_classes(rows, source: call)
-                [*parameters, block].each { propagate_transfers(call, block, part: it) }
+                rows = body.flat_map { @raised.fetch(it, []) }
+                raise_classes(rows.map { [*it, raised_table(call, block, block, it)] }, source: call)
+                parts.each { propagate_transfers(call, block, part: it) }
               end
+              nil
+            end
+
+            # Returns the parameters whose default values the call runs and the block, up to the one that stops it.
+            def run_parts(block, arguments)
+              parts = [*omitted_parameters(block, arguments), block]
+              stop = stopping_parameter(block, arguments) || block
+              parts.take(parts.index { it.equal?(stop) } + 1)
+            end
+
+            # Returns the first parameter whose default value the call takes and which is not known to complete. The
+            # number of elements of an array decides at run time whether a call takes the one of a positional parameter.
+            def stopping_parameter(block, arguments)
+              parameters = omitted_parameters(block, arguments)
+              parameters -= block.positional_parameters.to_a if splats?(block, arguments)
+              parameters.find { may_stop?(it) && @default_ends[it] != :completes }
+            end
+
+            # A literal always completes, so no call waits for the inference of one.
+            def may_stop?(parameter)
+              value = parameter.value.after
+              !value.terminal? && !(IMMEDIATE_LITERALS.include?(value.class) && value.after.terminal?)
+            end
+
+            # A default value that never completed can complete in a later round, but not the other way around.
+            def note_default_end(parameter, ending)
+              return if ending == :waits || [ending, :completes].include?(@default_ends[parameter])
+
+              @default_ends[parameter] = ending
+              @changed = true
+              nil
+            end
+
+            # A jump in a default value can end the call of the block with a value.
+            def note_default_exits(block, parameter, exits)
+              return if @returning_defaults.key?(parameter) || exits.none? { ends_block?(it, block) }
+
+              @returning_defaults[parameter] = true
+              @changed = true
               nil
             end
 
@@ -2441,8 +2524,6 @@ module BareRuby
               passed = []
               defaulted = invocations.flat_map do |arguments, block_type|
                 names = arguments.map(&:first)
-                next [] unless accepts_arguments?(block, names)
-
                 passed << [block_parameter.variable, block_type] unless block_parameter.terminal?
                 if splats?(block, arguments)
                   array_type = arguments.first.last
@@ -2469,13 +2550,21 @@ module BareRuby
                 passed_table = @current_types.dup
                 passed_table[variable] = passed_types[variable]
                 @current_types[variable] = :nil
-                type = infer_statements(candidate.value)
-                value_type = type == :never ? :nil : type
-                widen(variable, value_type)
-                @current_types[variable] = value_type
-                @current_types = merge_tables([@current_types, passed_table]) if passed_types.key?(variable)
+                ending = infer_block_default_value(block, candidate)
+                next unless passed_types.key?(variable)
+
+                @current_types = merge_tables([(@current_types if ending == :completes), passed_table].compact)
               end
               nil
+            end
+
+            def infer_block_default_value(block, parameter)
+              exits = @completions.last
+              count = exits.size
+              ending = infer_default_value(parameter)
+              note_default_end(parameter, ending)
+              note_default_exits(block, parameter, exits.drop(count))
+              ending
             end
 
             # An array has its length only at run time, so a call that splats one may leave out every parameter.
@@ -2790,7 +2879,10 @@ module BareRuby
             # call without a type stops what follows it, like a statement does.
             def infer_default_values_and_body(omitted, body)
               depth = @completions.size
-              omitted.each { infer_default_value(it) }
+              omitted.each do |parameter|
+                ending = infer_default_value(parameter)
+                @completions << (ending == :never ? nil : false) unless ending == :completes
+              end
               body_type = infer_statements(body)
               dead_code_markers = @completions.pop(@completions.size - depth)
               return body_type if dead_code_markers.empty?
@@ -2798,6 +2890,7 @@ module BareRuby
               :never if dead_code_markers.first.nil?
             end
 
+            # Returns how the default value ends: :never, :waits for a call without a type, or :completes.
             def infer_default_value(parameter)
               exits = @completions.last || []
               count = exits.size
@@ -2805,10 +2898,9 @@ module BareRuby
               value_type = type == :never ? :nil : type
               @current_types[parameter.variable] = value_type
               widen(parameter.variable, value_type)
-              if waiting_after?(exits, count) then @completions << false
-              elsif type == :never then @completions << nil
-              end
-              nil
+              return :waits if waiting_after?(exits, count)
+
+              type == :never ? :never : :completes
             end
 
             # The initialize of a superclass that super calls goes on from the assignments of the initialize that calls
