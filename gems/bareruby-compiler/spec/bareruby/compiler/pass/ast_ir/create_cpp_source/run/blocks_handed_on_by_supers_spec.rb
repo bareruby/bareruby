@@ -102,6 +102,17 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       it { is_expected.to eq("l1\n") }
     end
 
+    context "with a string that is the last value of the block" do
+      let(:program_text) { <<~RUBY }
+        def make(n) = Lower.pick(n) { |x| "t\#{x}" }
+        first = make(1)
+        second = make(2)
+        show_text("\#{first}\#{second}")
+      RUBY
+
+      it { is_expected.to eq("t1t2\n") }
+    end
+
     context "with an argument of super that the block stores in a variable around it" do
       let(:program_text) { <<~RUBY }
         class Upper
@@ -244,6 +255,34 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
       RUBY
 
       it { is_expected.to eq("2\nl1\n") }
+    end
+
+    context "with a block that super takes as its argument" do
+      let(:program_text) { <<~RUBY }
+        class Lower
+          def pick(n, &block) = super(n, &block)
+        end
+        def make(n)
+          Lower.new.pick(n) { |x| return Label.new("l\#{x}") }
+        end
+        label = make(1)
+        show_text(label.text)
+      RUBY
+
+      it { is_expected.to eq("l1\n") }
+    end
+
+    context "with a super that has its own block" do
+      let(:program_text) { <<~RUBY }
+        class Lower
+          def pick(n) = super(n) { |x| Label.new("o\#{x}") }
+        end
+        def make(n) = Lower.new.pick(n) { |x| Label.new("l\#{x}") }
+        label = make(1)
+        show_text(label.text)
+      RUBY
+
+      it { is_expected.to eq("o1\n") }
     end
   end
 end

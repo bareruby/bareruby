@@ -2671,6 +2671,48 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(children(measure, :region_parameters)).to include(region_of(site)) }
       end
+
+      context "with a Proc that the method assigns to the variable of its block" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}class Base
+            def pick(&block)
+              @block = block
+              nil
+            end
+            def run = @block.call
+          end
+          class Picker
+            def pick(&block)
+              rect = Rect.new(1, 2)
+              block = proc { rect.w }
+              block.call
+              super
+            end
+          end
+          picker = Picker.new
+          picker.pick { 1 }
+          picker.run
+        RUBY
+
+        let(:pick) { definitions.rfind { nodes_of_kind(it, :super).any? } }
+
+        it { expect(children(pick, :region_parameters)).to be_empty }
+      end
+
+      context "with an object that a block given to super returns in place of the block of the method" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}class Picker
+            def pick(&block) = super { nil }
+          end
+          def measure(picker)
+            rect = Rect.new(1, 2)
+            picker.pick { rect }
+          end
+          measure(Picker.new)
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to be_empty }
+      end
     end
 
     context "with an object that the default value of a parameter creates" do
@@ -3765,6 +3807,18 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
             RUBY
 
             it { expect(records_holder(target)).to be(true) }
+          end
+
+          context "with a super that has its own block" do
+            let(:source) { <<~RUBY }
+              #{handing_prelude}class SmallKeeper < Keeper
+                def keep(&block) = super { 1 }
+              end
+              SmallKeeper.new.keep(&Maker.new.chain(false))
+              nil
+            RUBY
+
+            it { expect(records_holder(target)).to be(false) }
           end
         end
 
