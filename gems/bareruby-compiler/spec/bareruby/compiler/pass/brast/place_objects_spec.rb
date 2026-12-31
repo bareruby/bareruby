@@ -11808,6 +11808,203 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
+    context "with a jump that an ensure clause ends" do
+      let(:closing_prelude) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Object
+          Primitive.builtin_def :lambda, returns: Proc, parameters: {}
+          Primitive.native_def :chosen?, function: :chosen, returns: Bool, parameters: { n: Int }
+        end
+        def fail = Primitive.raise_exception(Exception)
+        def pass(n, &block) = block.call(n)
+        def read(n, &block)
+          pass(n, &block)
+          Rect.new(n, 2)
+        ensure
+          return Rect.new(n, 3)
+        end
+      RUBY
+
+      let(:measure) { nodes_of_kind(tree, :method_definition).find { it.fetch(:fields).fetch(:name) == :measure } }
+      let(:value) { nodes_of_kind(jump, :call).find { it.fetch(:fields).fetch(:name) == :new } }
+
+      context "with a break from a block" do
+        let(:source) { <<~RUBY }
+          #{closing_prelude}def measure(n) = read(n) { |x| break Rect.new(x, 1) }
+          measure(1).w
+        RUBY
+
+        let(:jump) { nodes_of_kind(measure, :break).fetch(0) }
+
+        it { expect(region_declarations(jump, :value)).to match([region_of(value)]) }
+      end
+
+      context "with a return from a block" do
+        let(:source) { <<~RUBY }
+          #{closing_prelude}def measure(n)
+            read(n) { |x| return Rect.new(x, 1) }
+          end
+          measure(1).w
+        RUBY
+
+        let(:jump) { nodes_of_kind(measure, :return).fetch(0) }
+
+        it { expect(region_declarations(jump, :value)).to match([region_of(value)]) }
+      end
+
+      context "with a return from the method of the clause" do
+        let(:source) { <<~RUBY }
+          #{closing_prelude}def measure(n)
+            return Rect.new(n, 1)
+          ensure
+            return Rect.new(n, 2)
+          end
+          measure(1).w
+        RUBY
+
+        let(:jump) { nodes_of_kind(measure, :return).fetch(0) }
+
+        it { expect(region_declarations(jump, :value)).to match([region_of(value)]) }
+      end
+
+      context "with a next from a lambda" do
+        let(:source) { <<~RUBY }
+          #{closing_prelude}def measure(n)
+            look = lambda do |x|
+              next Rect.new(x, 1)
+            ensure
+              next Rect.new(x, 2)
+            end
+            look.call(n)
+          end
+          measure(1).w
+        RUBY
+
+        let(:jump) { nodes_of_kind(measure, :next).fetch(0) }
+
+        it { expect(region_declarations(jump, :value)).to match([region_of(value)]) }
+      end
+
+      context "with a return from a rescue clause" do
+        let(:source) { <<~RUBY }
+          #{closing_prelude}def measure(n)
+            fail
+            Rect.new(n, 3)
+          rescue Exception
+            return Rect.new(n, 1)
+          ensure
+            return Rect.new(n, 2)
+          end
+          measure(1).w
+        RUBY
+
+        let(:jump) { nodes_of_kind(nodes_of_kind(measure, :rescue).fetch(0), :return).fetch(0) }
+
+        it { expect(region_declarations(jump, :value)).to match([region_of(value)]) }
+      end
+
+      context "with a clause that always raises" do
+        let(:source) { <<~RUBY }
+          #{closing_prelude}def measure(n)
+            return Rect.new(n, 2) if chosen?(n)
+            begin
+              return Rect.new(n, 1)
+            ensure
+              fail
+            end
+          end
+          measure(1).w
+        RUBY
+
+        let(:jump) { nodes_of_kind(nodes_of_kind(measure, :begin).fetch(0), :return).fetch(0) }
+
+        it { expect(region_declarations(jump, :value)).to match([region_of(value)]) }
+      end
+
+      context "with a clause around it that goes on to the next statement" do
+        let(:source) { <<~RUBY }
+          #{closing_prelude}def measure(n)
+            begin
+              return Rect.new(n, 1)
+            ensure
+              Rect.new(n, 3).wide?
+            end
+          ensure
+            return Rect.new(n, 2)
+          end
+          measure(1).w
+        RUBY
+
+        let(:jump) { nodes_of_kind(measure, :return).fetch(0) }
+
+        it { expect(region_declarations(jump, :value)).to match([region_of(value)]) }
+      end
+
+      context "with a break from a lambda in a method that calls itself" do
+        let(:source) { <<~RUBY }
+          #{closing_prelude}def measure(n)
+            look = lambda do |x|
+              break Rect.new(x, 1)
+            ensure
+              break Rect.new(x, 2)
+            end
+            measure(n) if chosen?(n)
+            look.call(n).w
+          end
+          measure(1)
+        RUBY
+
+        let(:jump) { nodes_of_kind(measure, :break).fetch(0) }
+
+        it { expect(region_declarations(jump, :value)).to match([region_of(value)]) }
+      end
+
+      context "with a break from a loop in a method that a method that calls itself calls" do
+        let(:source) { <<~RUBY }
+          #{closing_prelude}def measure(n)
+            rect = while true
+              begin
+                break Rect.new(n, 1)
+              ensure
+                break Rect.new(n, 2)
+              end
+            end
+            rect.w
+          end
+          def walk(n)
+            walk(n) if chosen?(n)
+            measure(n)
+          end
+          walk(1)
+        RUBY
+
+        let(:jump) { nodes_of_kind(measure, :break).fetch(0) }
+
+        it { expect(region_declarations(jump, :value)).to match([region_of(value)]) }
+      end
+
+      context "with a return of the exception that a rescue clause takes" do
+        let(:source) { <<~RUBY }
+          #{closing_prelude}def measure
+            fail
+            Exception.new
+          rescue Exception => e
+            return e
+          ensure
+            return Exception.new
+          end
+          measure
+        RUBY
+
+        it { expect { subject }.not_to raise_error }
+      end
+    end
+
     context "with a call that CreateCppSource reports as an error" do
       let(:source) { <<~RUBY }
         #{prelude}class Exception

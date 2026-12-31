@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../pass"
+require_relative "ended_jumps"
 require_relative "node_roles"
 require_relative "object_references"
 require_relative "value_stores"
@@ -29,6 +30,7 @@ module BareRuby
               @sites = sites
               @running_raises = running_raises
               @references = references
+              @ended_jumps = EndedJumps.new(sites)
               @reaching = {}.compare_by_identity
               @stored = {}.compare_by_identity
               @source_flows = {}.compare_by_identity
@@ -633,6 +635,7 @@ module BareRuby
               owner = node.parent
               name = node.sub_code_block_name
               return [[], [], [], []] unless node.after.terminal? || ELEMENT_CHAINS.include?(name)
+              return [[], [], [], []] if @ended_jumps.include?(owner)
 
               case [owner, name]
               in [AST::ScopeNode, :body]

@@ -13,13 +13,9 @@ module BareRuby
           # run that made it. The calls on the way pass the value on, and those that move objects read it.
           class UnusedResults
             def initialize(sites, flows, literals)
-              @root = sites.root
+              @sites = sites
               @flows = flows
               @literals = literals
-              @callers = {}.compare_by_identity
-              sites.calls.each do |call|
-                NodeRoles.methods_called(call).each { (@callers[it] ||= []) << call }
-              end
             end
 
             # A move does not read the objects of the types that it does not visit.
@@ -27,7 +23,7 @@ module BareRuby
               read = @literals.select { read_by_callers?(it, {}.compare_by_identity) }
               return if read.empty?
 
-              types = VisitedTypes.new(@root)
+              types = VisitedTypes.new(@sites.root)
               read.select { types.include?(it.return_variable.type) }.each { give_nil(it) }
               nil
             end
@@ -39,7 +35,7 @@ module BareRuby
               return false if visited.key?(definition)
 
               visited[definition] = true
-              calls = @callers.fetch(definition, []).select { NodeRoles.gives_return_value?(it) }
+              calls = @sites.callers_of(definition).select { NodeRoles.gives_return_value?(it) }
               calls.any? { receives?(it) || read_after?(it, visited) }
             end
 

@@ -32,6 +32,7 @@ module BareRuby
               @created = {}.compare_by_identity
               @captors = {}.compare_by_identity
               @callees = {}.compare_by_identity
+              @callers = {}.compare_by_identity
               @permanent = {}.compare_by_identity
               @takers = {}.compare_by_identity
             end
@@ -61,10 +62,31 @@ module BareRuby
 
             def callees_of(caller) = @callees.fetch(caller, [])
 
+            def callers_of(definition) = @callers.fetch(definition, [])
+
+            # Whether a run of the caller can run the method, by itself or through the methods and the blocks it calls.
+            def calls_method?(caller, method)
+              visited = {}.compare_by_identity
+              callers = [caller]
+              until callers.empty?
+                current = callers.shift
+                next if visited.key?(current)
+
+                visited[current] = true
+                callers.concat(callees_of(current))
+                return true if callers.any? { it.equal?(method) }
+              end
+              false
+            end
+
             private
 
             def find_callees
-              @calls.each { (@callees[NodeRoles.definition(it)] ||= []).concat(NodeRoles.methods_called(it)) }
+              @calls.each do |call|
+                callees = NodeRoles.methods_called(call)
+                (@callees[NodeRoles.definition(call)] ||= []).concat(callees)
+                callees.each { (@callers[it] ||= []) << call }
+              end
               @handled = (@raises | @calls).group_by { handling_clause(it) }.compare_by_identity
             end
 
