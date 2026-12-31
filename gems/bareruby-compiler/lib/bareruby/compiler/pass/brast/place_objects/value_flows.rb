@@ -17,6 +17,13 @@ module BareRuby
             ELEMENT_CHAINS = %i[elements conditions rescue_clauses parts].freeze
             # Stands for every variable outside a block or a lambda that keeps an object from inside it.
             CLOSURE = :closure
+            # The sources whose flow tells whether a call of a block or a lambda can give them. The others are the
+            # exceptions and what lasts until the program ends, which every call can give.
+            GIVEN_BY_FLOW = [
+              AST::NewInstanceNode, AST::BlockNode, AST::LambdaNode, AST::ArrayNode, AST::RangeNode,
+              AST::InterpolatedStringNode, AST::CallNode, AST::SuperNode, AST::YieldNode, AST::ProcCallNode,
+              AST::VariableDefinitionNode
+            ].freeze
             REPEATING_NODES = [AST::WhileNode, AST::UntilNode, AST::ForNode, AST::BlockNode, AST::LambdaNode].freeze
             # InferTypes copies a rescue clause for each class and an ensure clause for each way out of the statements.
             # A run of a begin evaluates at most one node of all these chains together.
@@ -47,6 +54,9 @@ module BareRuby
               @store_destinations = {}
               @keeper_flows = {}
               @closure_results_included = false
+              @full_flows = nil
+              @given = {}.compare_by_identity
+              @given_positions = {}.compare_by_identity
               @additions = 0
             end
 
@@ -64,6 +74,30 @@ module BareRuby
               @destinations.clear
               @store_destinations.clear
               flows
+            end
+
+            # Gives other flows that follow a block or a lambda to the values of its calls only from what a call of a
+            # block or a lambda can give. The flows that receive this message follow all the others there too.
+            def find_with_given_closure_results
+              flows = dup
+              flows.include_given_closure_results(self)
+              flows
+            end
+
+            # A super hands on the block that the caller gives, which flows from the variable itself. A Proc that the
+            # method assigns to the variable flows from its own literal, so it does not go to the super.
+            def given_destinations(source)
+              NodeRoles.join([[[source], [], []], *@sites.supers_of(source).map { pass(it, source) }])
+            end
+
+            # Whether the value of a call of a block or a lambda can be the object of the source, or lead to it.
+            def closure_gives?(source)
+              @given.key?(source) || !GIVEN_BY_FLOW.include?(source.class) || @sites.clauses.key?(source)
+            end
+
+            # Whether a value that reached the nodes can be the value of a call of a block or a lambda.
+            def closure_gives_any?(reached)
+              reached.each_key.any? { literal_result?(it) || @given_positions.key?(it) }
             end
 
             # A flow of an exception of a clause leaves out the reads that take another object.
@@ -206,7 +240,30 @@ module BareRuby
               find_used_results
             end
 
+            # The tables that the flows only read stay the ones of the flows that follow every closure, which have
+            # all that these flows could add to them.
+            def include_given_closure_results(full_flows)
+              @full_flows = full_flows
+              @reaching, @stored, @raised, @source_flows = Array.new(4) { {}.compare_by_identity }
+              @earlier_containers = {}.compare_by_identity
+              @destinations = {}.compare_by_identity
+              @store_destinations = {}
+              @keeper_flows = {}
+              @closure_results_included = false
+              repeat_given_flows
+            end
+
             private
+
+            def repeat_given_flows
+              loop do
+                additions = @additions
+                [@earlier_containers, @store_destinations].each(&:clear)
+                @sites.sources.each { find_flow(it) }
+                @sites.calls.each { give_through(it) }
+                break if @additions == additions
+              end
+            end
 
             # An object stored in a container is read wherever the container is read, so a value also flows to every
             # source that the container can come from. The search repeats until no source reaches more.
@@ -223,17 +280,55 @@ module BareRuby
               end
             end
 
-            # A super hands on the block that the caller gives, which flows from the variable itself. A Proc that the
-            # method assigns to the variable flows from its own literal, so it does not go to the super.
             def find_flow(source)
-              handed = @sites.supers_of(source).map { pass(it, source) }
-              _, reached, containers, raised = flow(*NodeRoles.join([[[source], [], []], *handed]))
+              flows = flows_of(source)
+              _, reached, containers, raised = flows.flow(*flows.given_destinations(source))
               replace_objects(@raised, source, raised)
               nodes = reached.keys
               @source_flows[source] = [nodes, containers]
               replace_objects(@stored, source, kept_outside(NodeRoles.definition(source), nodes, containers))
-              carriers = nodes + earlier_flow(source)
+              add_carriers(source, nodes + earlier_flow(source, flows))
+            end
+
+            def add_carriers(source, carriers)
+              give(source) if carriers.any? { literal_result?(it) }
               carriers.each { add_reaching(it, source) }
+            end
+
+            # The flows that follow every closure have the flow of a source that a call of a closure can give.
+            def flows_of(source) = @full_flows && closure_gives?(source) ? @full_flows : self
+
+            def give(source)
+              return if @full_flows.nil? || closure_gives?(source)
+
+              @given[source] = true
+              @destinations.clear
+              @additions += 1
+            end
+
+            def literal_result?(node) = node.is_a?(AST::ScopeNode) && node.parent.block_literal?
+
+            # A call gives what its method gives. A method gives its argument to its caller in a way that the flow of
+            # the argument does not follow when a closure in the method gives the parameter, so a closure can give
+            # what the call passes to that parameter too.
+            def give_through(call)
+              NodeRoles.methods_called(call).reject { it.equal?(call) }.each do |method|
+                give(call) if @reaching.fetch(NodeRoles.result(method), {}).each_key.any? { closure_gives?(it) }
+                given_variables(method).each { give_passed(passed_values(call, method, it)) }
+              end
+            end
+
+            def give_passed(values)
+              values.each do |node|
+                @given_positions[node] = true
+                @reaching.fetch(node, {}).each_key { give(it) }
+              end
+            end
+
+            def given_variables(method)
+              variables = NodeRoles.parameter_variables(method) + NodeRoles.block_variables(method)
+              variables << method.body_scope.variables.after unless method.block_literal?
+              variables.select { @given.key?(it) }
             end
 
             # A call gives back an argument when its method does.
@@ -262,9 +357,11 @@ module BareRuby
             end
 
             # Where the object of the source goes from what kept it before the source gave it.
-            def earlier_flow(source)
+            def earlier_flow(source, flows)
               earlier = @earlier_stores.fetch(source, {}).keys
-              nodes, stored = flow_from(earlier.map { |created, keeper| keeping_container(keeper, created) })
+              containers = earlier.map { |created, keeper| keeping_container(keeper, created) }
+              _, reached, stored = flows.flow([], containers)
+              nodes = reached.keys
               kept_outside(NodeRoles.definition(source), nodes, stored)
               nodes
             end

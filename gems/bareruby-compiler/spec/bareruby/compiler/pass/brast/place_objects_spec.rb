@@ -2713,6 +2713,73 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
 
         it { expect(children(measure, :region_parameters)).to be_empty }
       end
+
+      context "with a block that creates its value from a variable around it" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}def measure(picker, width)
+            picker.pick { Rect.new(width, 2) }
+          end
+          measure(Picker.new, 1).w
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to match([include(fields: { name: nil, type: :Rect })]) }
+      end
+
+      context "with a block that creates its value from a variable around it and that super passes with &" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}class Picker
+            def pick(&block) = super(&block)
+          end
+          def measure(picker, width)
+            picker.pick { Rect.new(width, 2) }
+          end
+          measure(Picker.new, 1).w
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to match([include(fields: { name: nil, type: :Rect })]) }
+      end
+
+      context "with an object that the block reads and does not give" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}def measure(picker)
+            rect = Rect.new(1, 2)
+            picker.pick { Rect.new(rect.w, 2) }
+          end
+          measure(Picker.new).w
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).not_to include(region_of(site)) }
+      end
+
+      context "with an object that the block stores in a variable around it and does not give" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}def measure(picker)
+            kept = Rect.new(1, 2)
+            rect = picker.pick { kept = Rect.new(3, 4); Rect.new(5, 6) }
+            take(kept)
+            rect
+          end
+          measure(Picker.new).w
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to match([include(fields: { name: nil, type: :Rect })]) }
+      end
+
+      context "with an object that the called method creates and that the Proc it returns gives" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}def make
+            rect = Rect.new(1, 2)
+            proc { rect }
+          end
+          def measure
+            reader = make
+            reader.call
+          end
+          measure.w
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to match([include(fields: { name: nil, type: :Rect })]) }
+      end
     end
 
     context "with an object that the default value of a parameter creates" do
