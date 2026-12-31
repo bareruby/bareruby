@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../pass"
+require_relative "enclosing_chains"
 require_relative "node_roles"
 require_relative "use_counter"
 require_relative "value_stores"
@@ -12,6 +13,9 @@ module BareRuby
         class PlaceObjects
           # RegionPasser stays one class because every round of its search reads and writes the same tables.
           class RegionPasser # rubocop:disable Metrics/ClassLength
+            # The chains that a region of a node can be in.
+            attr_reader :chains
+
             # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one line makes each table that the search fills
             def initialize(sites, flows, references, keepers, places)
               @root = sites.root
@@ -20,6 +24,7 @@ module BareRuby
               @references = references
               @keepers = keepers
               @places = places
+              @chains = EnclosingChains.new(sites.root)
               @takers = sites.takers.dup
               @origins = {}.compare_by_identity
               @added = {}.compare_by_identity
@@ -108,7 +113,7 @@ module BareRuby
               return true if stored.key?(@root) || outlives?(NodeRoles.definition(call), reached, stored)
 
               terminal = reading_chain(call, positions, reached)
-              NodeRoles.enclosing_chains(loop_node).any? { it.equal?(terminal) }
+              @chains.of(loop_node).any? { it.equal?(terminal) }
             end
 
             def outlives?(method, reached, stored)
@@ -117,7 +122,7 @@ module BareRuby
 
             def reading_chain(call, positions, reached)
               variables = reached.keys.grep(AST::VariableDefinitionNode)
-              NodeRoles.innermost_chain([call, *positions, *@keepers.loops(call, variables)])
+              @chains.innermost([call, *positions, *@keepers.loops(call, variables)])
             end
 
             def takes_region?(node) = @taken.key?(node)

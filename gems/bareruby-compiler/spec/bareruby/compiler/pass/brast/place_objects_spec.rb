@@ -2619,6 +2619,126 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
+    context "with an object that a part of the default value of a method creates apart from the rest" do
+      let(:literal_prelude) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class String
+        end
+        class Exception
+          def initialize = nil
+        end
+      RUBY
+      let(:measure) { nodes_of_kind(tree, :method_definition).find { it.fetch(:fields).fetch(:name) == :measure } }
+      let(:measure_scope) { children(measure, :body).fetch(0) }
+      let(:default_site) { nodes_of_kind(measure, :call).find { it.fetch(:fields).fetch(:name) == :new } }
+
+      context "with a block" do
+        let(:source) { <<~RUBY }
+          #{literal_prelude}def measure(width = proc { Rect.new(1, 2).w }.call) = width
+          measure
+        RUBY
+
+        let(:block_scope) { children(nodes_of_kind(measure, :block).fetch(0), :body).fetch(0) }
+
+        it { expect(region_declarations(block_scope, :body)).to match([region_of(default_site)]) }
+        it { expect(region_declarations(measure_scope, :body)).to be_empty }
+      end
+
+      context "with a lambda that raises" do
+        let(:source) { <<~RUBY }
+          #{literal_prelude}def measure(width = ->(w) { w ? 1 : Primitive.raise_exception(Exception) }.call(true)) = width
+          measure
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to be_empty }
+      end
+
+      context "with a loop that reads the object in the same run" do
+        let(:source) { <<~RUBY }
+          #{literal_prelude}def measure(again, width = (while again; again = false; take(Rect.new(1, 2)); end; 1)) = width
+          measure(true)
+        RUBY
+
+        let(:while_node) { nodes_of_kind(measure, :while).fetch(0) }
+
+        it { expect(region_declarations(while_node, :statements)).to match([region_of(default_site)]) }
+      end
+
+      context "with a loop that keeps the object of its last run for the body of the method" do
+        let(:source) { <<~RUBY }
+          #{literal_prelude}def measure(again, rect = (while again; again = false; r = Rect.new("\#{"a"}b", 2); end; r)) = take(rect)
+          measure(true)
+        RUBY
+
+        let(:while_node) { nodes_of_kind(measure, :while).fetch(0) }
+
+        it { expect(region_declarations(measure_scope, :body)).to include(received_region_of(while_node)) }
+      end
+
+      context "with statements that retry runs again" do
+        let(:source) { <<~RUBY }
+          #{literal_prelude}def fail = Primitive.raise_exception(Exception)
+          def measure(again, width = begin
+            take(Rect.new(1, 2))
+            again ? fail : 2
+          rescue Exception
+            again = false
+            retry
+          end) = width
+          measure(true)
+        RUBY
+
+        let(:begin_node) { nodes_of_kind(measure, :begin).fetch(0) }
+
+        it { expect(region_declarations(begin_node, :statements)).to match([region_of(default_site)]) }
+      end
+
+      context "with a string that retry makes again when the call passes the argument" do
+        let(:source) { <<~RUBY }
+          #{literal_prelude}def fail = Primitive.raise_exception(Exception)
+          def measure(again, width = begin
+            take("\#{"a"}b")
+            again ? fail : 2
+          rescue Exception
+            again = false
+            retry
+          end) = width
+          measure(true, 3)
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to be_empty }
+      end
+
+      context "with a condition" do
+        let(:source) { <<~RUBY }
+          #{literal_prelude}def measure(flag, width = (flag ? Rect.new(1, 2).w : 1)) = width
+          measure(true)
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to match([region_of(default_site)]) }
+      end
+
+      context "with statements that no retry runs again" do
+        let(:source) { <<~RUBY }
+          #{literal_prelude}def fail = Primitive.raise_exception(Exception)
+          def measure(flag, width = begin
+            take(Rect.new(1, 2))
+            flag ? fail : 2
+          rescue Exception
+            3
+          end) = width
+          measure(true)
+        RUBY
+
+        it { expect(region_declarations(measure_scope, :body)).to include(region_of(default_site)) }
+      end
+    end
+
     context "with an object that the default value of a parameter of a block or a lambda creates" do
       let(:closure_prelude) { <<~RUBY }
         #{prelude}class Object

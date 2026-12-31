@@ -49,7 +49,7 @@ module BareRuby
             # The callee creates the exception only to raise it, so the region is not a region parameter of the method.
             def place_created_exception(raise_node)
               raise_node.region = exception_region(raise_node, raise_node.exception_class)
-              insert_region(NodeRoles.innermost_chain([raise_node]), raise_node.region)
+              insert_region(@passer.chains.innermost([raise_node]), raise_node.region)
             end
 
             def pass_regions_to(call, parameter, regions)
@@ -108,13 +108,13 @@ module BareRuby
             def region_in_loop(chain, node, type, flow)
               _, reached = flow
               clauses = reached.keys.grep(AST::RescueNode)
-              leaving = clauses.any? { |clause| NodeRoles.enclosing_chains(clause).none? { it.equal?(chain) } }
+              leaving = clauses.any? { |clause| @passer.chains.of(clause).none? { it.equal?(chain) } }
               leaving ? exception_region(node, type) : region_in_frame(node, type, flow)
             end
 
             # A begin runs its statements and its rescue clauses at different times, so each of them has its own chain.
             def chain_in(owner, node)
-              chains = NodeRoles.enclosing_chains(node)
+              chains = @passer.chains.of(node)
               chains = chains.take(chains.index { it.parent.equal?(owner) } + 1)
               chains.reject { CLAUSE_CHAINS.include?(it.sub_code_block_name) }.last
             end
@@ -132,7 +132,7 @@ module BareRuby
             end
 
             def pack_loops
-              pack_objects(@packed.each_key.max_by { NodeRoles.enclosing_chains(it).size }) until @packed.empty?
+              pack_objects(@packed.each_key.max_by { @passer.chains.of(it).size }) until @packed.empty?
               @strings.each do |loop_node, regions|
                 @packing << loop_node
                 regions.each { |region, flows| move_in_loop(loop_node, region, merged_flow(flows)) }
