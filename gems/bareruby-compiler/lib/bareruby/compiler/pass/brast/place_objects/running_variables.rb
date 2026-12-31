@@ -82,7 +82,13 @@ module BareRuby
               variable
             end
 
-            def scope(call) = call.each_ancestor.find { it.is_a?(AST::ScopeNode) }
+            # The default value of a parameter is outside the body, but each run of the method, the block or the lambda
+            # evaluates it. The runs would share a variable of the scope around, and the block or the lambda would
+            # capture an environment that it makes itself.
+            def scope(call)
+              owner = call.each_ancestor.find { it.is_a?(AST::ScopeNode) || it.frame? }
+              owner.frame? ? owner.body_scope : owner
+            end
 
             def program(jump) = jump.each_ancestor.find { it.is_a?(AST::ProgramNode) }
 
