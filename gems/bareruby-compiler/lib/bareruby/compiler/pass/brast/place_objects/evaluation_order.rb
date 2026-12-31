@@ -46,16 +46,6 @@ module BareRuby
               read?(@runs.fetch(node).flat_map { steps_after(it, @started.fetch(node)) }, variable)
             end
 
-            # Whether the read can give the value of one of the assignments, because a path goes from the assignment to
-            # the read without another assignment of the variable.
-            def reads_value_of?(read, assignments)
-              variable = read.variable
-              return true if @captured.key?(variable) || !variable.inside?(@frame)
-
-              steps = steps_before([@evaluated.fetch(read)], variable)
-              assignments.any? { steps.key?(@evaluated.fetch(it)) }
-            end
-
             # A loop that every run leaves and a begin without retry never start again.
             def starts_again?(node) = @returning.fetch(node).any? { reachable_steps.key?(it) }
 
@@ -289,17 +279,20 @@ module BareRuby
 
             def begin_paths(node)
               @started[node] = step
-              jumps = @jumps.size
-              steps = interrupted_steps { rescued_paths(node) }
-              ensure_paths(node.ensure_clause.to_a, steps, jumps)
+              ensure_paths(node, node.ensure_clause.to_a) { rescued_paths(node, unrescued_paths(node)) }
               start_again(node, jumps_to(node, :retry))
             end
 
-            # Nothing arrives at a clause that no exception reaches, so what it reads and assigns changes no path.
-            def rescued_paths(node)
+            # Gives the steps from which an exception can leave the statements.
+            def unrescued_paths(node)
               raised = interrupted_steps { chain(node.statements) }
               @runs[node] = [@started.fetch(node)...@following.size]
               chain(node.else_clause) if node.else_clause
+              raised
+            end
+
+            # Nothing arrives at a clause that no exception reaches, so what it reads and assigns changes no path.
+            def rescued_paths(node, raised)
               taking, unused = node.rescue_clauses.partition(&:exception_class)
               branches(taking, from: raised) { rescue_run(node, it) }
               branches(unused, from: []) { rescue_run(node, it) }
@@ -312,14 +305,12 @@ module BareRuby
             end
 
             def rescue_paths(clause)
-              jumps = @jumps.size
-              steps = interrupted_steps do
+              ensure_paths(clause.parent, clause.ensure_clauses.to_a) do
                 # CreateCppSource takes the classes from the types and never evaluates the expressions.
                 branches([clause.exceptions]) { chain(it) }
                 take_exception(clause.variable) if clause.variable
                 chain(clause.statements)
               end
-              ensure_paths(clause.ensure_clauses.to_a, steps, jumps)
               end_scopes([clause.variable]) if clause.variable
             end
 
@@ -328,8 +319,11 @@ module BareRuby
               start_scopes([variable])
             end
 
-            # Every way out of the statements evaluates one of the clauses and goes on where it would go without them.
-            def ensure_paths(clauses, steps, jumps)
+            # Every way out of what the block evaluates goes through one of the clauses and goes on where it would go
+            # without them. The paths that skip the clauses remain as well.
+            def ensure_paths(_node, clauses, &)
+              jumps = @jumps.size
+              steps = interrupted_steps(&)
               return if clauses.empty?
 
               left = @jumps.drop(jumps)
