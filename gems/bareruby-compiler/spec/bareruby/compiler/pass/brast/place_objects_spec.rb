@@ -8531,6 +8531,64 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(steps).to include(%i[environment call]) }
       end
 
+      context "with a break in the default value of a parameter" do
+        let(:variables) { environment.fetch(:fields).fetch(:variables) }
+
+        context "with a method" do
+          let(:source) { <<~RUBY }
+            #{closure_prelude}def make(value = Runner.new.run { break 1 }) = value
+            make
+          RUBY
+
+          it { expect(variables).to eq([variable_id(make_scope, :running)]) }
+        end
+
+        context "with a lambda" do
+          let(:source) { <<~RUBY }
+            #{closure_prelude}def make = ->(value = Runner.new.run { break 1 }) { value }.call
+            make
+          RUBY
+
+          let(:lambda_scope) { children(nodes_of_kind(tree, :lambda).fetch(0), :body).fetch(0) }
+
+          it { expect(variables).to eq([variable_id(lambda_scope, :running)]) }
+        end
+
+        context "with a keyword of a block" do
+          let(:source) { <<~RUBY }
+            #{closure_prelude}def make = proc { |first, value: Runner.new.run { break 1 }| value }.call(1)
+            make
+          RUBY
+
+          let(:block_scope) { children(nodes_of_kind(tree, :block).fetch(0), :body).fetch(0) }
+
+          it { expect(variables).to eq([variable_id(block_scope, :running)]) }
+        end
+
+        context "with a lambda in the default value of a method" do
+          let(:source) { <<~RUBY }
+            #{closure_prelude}def make(value = ->(inner = Runner.new.run { break 1 }) { inner }.call) = value
+            make
+          RUBY
+
+          let(:lambda_scope) { children(nodes_of_kind(tree, :lambda).fetch(0), :body).fetch(0) }
+
+          it { expect(variables).to eq([variable_id(lambda_scope, :running)]) }
+        end
+
+        context "with a call whose block may run after it" do
+          let(:source) { <<~RUBY }
+            #{closure_prelude}class LocalJumpError
+            end
+            def make = proc { |value = Runner.new.store { break }| value }.call
+            make
+            Runner.new.store { nil }
+          RUBY
+
+          it { expect(literal_environments.first(2)).to eq([nil, environment.fetch(:id)]) }
+        end
+      end
+
       context "with a block that returns from the program" do
         let(:source) { <<~RUBY }
           #{closure_prelude}Runner.new.run { return }
