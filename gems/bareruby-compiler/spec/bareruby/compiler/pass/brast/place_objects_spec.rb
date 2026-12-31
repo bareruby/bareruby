@@ -2765,6 +2765,94 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
         it { expect(children(measure, :region_parameters)).to match([include(fields: { name: nil, type: :Rect })]) }
       end
 
+      context "with an object that a Proc reads when the Proc is the value of the block" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}def measure(picker)
+            rect = Rect.new(1, 2)
+            picker.pick { proc { rect.w } }
+          end
+          measure(Picker.new).call
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to include(region_of(site)) }
+      end
+
+      context "with an object that a block inside the block gives" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}def measure(picker)
+            rect = Rect.new(1, 2)
+            picker.pick { picker.pick { rect } }
+          end
+          measure(Picker.new).w
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to include(region_of(site)) }
+      end
+
+      context "with an object passed to a method whose Proc gives the parameter" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}def wrap(rect) = proc { rect }
+          def measure
+            rect = Rect.new(1, 2)
+            wrap(rect).call
+          end
+          measure.w
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to include(region_of(site)) }
+      end
+
+      context "with an object that the receiver keeps and that a Proc of a method of the receiver gives" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}class Base
+            def keep(rect) = @rect = rect
+            def reader = proc { @rect }
+          end
+          def measure(picker)
+            rect = Rect.new(1, 2)
+            picker.keep(rect)
+            picker.reader.call
+          end
+          measure(Picker.new).w
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to include(region_of(site)) }
+      end
+
+      context "with an object that an object created in the method keeps and that a Proc of its method gives" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}class Base
+            def keep(rect) = @rect = rect
+            def reader = proc { @rect }
+          end
+          def measure
+            picker = Picker.new
+            picker.keep(Rect.new(1, 2))
+            picker.reader.call
+          end
+          measure.w
+        RUBY
+
+        let(:site) { nodes_of_kind(measure, :call).select { it.fetch(:fields).fetch(:name) == :new }.fetch(1) }
+
+        it { expect(children(measure, :region_parameters)).to include(region_of(site)) }
+      end
+
+      context "with an object passed through a second method to a method whose Proc gives the parameter" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}def wrap(rect) = proc { rect }
+          def hand(rect) = wrap(rect)
+          def measure
+            rect = Rect.new(1, 2)
+            reader = hand(rect)
+            reader.call
+          end
+          measure.w
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to include(region_of(site)) }
+      end
+
       context "with an object that the called method creates and that the Proc it returns gives" do
         let(:source) { <<~RUBY }
           #{super_prelude}def make
