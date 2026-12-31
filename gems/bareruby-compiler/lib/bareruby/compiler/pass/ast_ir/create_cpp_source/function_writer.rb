@@ -34,6 +34,8 @@ module BareRuby
             ].freeze
             CONSTANT_NODES = [*IMMEDIATE_LITERALS, AST::StringNode, AST::CaseSubjectNode].freeze
             OPERATIONS = [*CALLS, *ARRAY_AND_RANGE_LITERALS, AST::PrimitiveCallNode].freeze
+            # The expressions that do nothing but run the ones inside them.
+            BRANCHES = [AST::IfNode, AST::AndNode, AST::OrNode, AST::StatementsNode].freeze
             OWNED_READS = [AST::ConstantReadNode, AST::ClassVariableReadNode].freeze
             # The chains with these names are written as statements of their own, so each one gives back the regions
             # that it takes. Any other chain is a part of a statement, which takes the regions for it.
@@ -76,6 +78,7 @@ module BareRuby
               @ensures = []
               @retries = program_writer.retries
               @terminates = false
+              @acting_methods = {}.compare_by_identity
             end
 
             # Tells whether the code calls std::terminate.
@@ -810,9 +813,13 @@ module BareRuby
               [*lines, *creation_lines(node, codes)]
             end
 
-            # A test and the call of initialize both read a message that may be nil, so a temporary holds it.
+            # A test and the call of initialize both read a message that may be nil, so a temporary holds it. A message
+            # that does something runs before the check of the class.
             def tested_message(node, source)
-              chain(node.arguments).last.value.before if source&.parameter || nil_paths?(node)
+              message = chain(node.arguments).last.value.before
+              return message if source&.parameter || nil_paths?(node)
+
+              message if source && !source.value.before.equal?(message) && acts?(message)
             end
 
             # The value that is checked keeps its own type, since the type of the parameter has no value for a branch
@@ -1862,6 +1869,43 @@ module BareRuby
               end
             end
 
+            # Tells whether the program can see when the value is evaluated.
+            def acts?(node)
+              case node
+              in _ if pure?(node) then false
+              in _ if any_kind?(node, BRANCHES) then acting_part?(node.sub_code_blocks.values)
+              in AST::CallNode then acting_call?(node)
+              else !parameter_write?(node) || acting_part?([node.value])
+              end
+            end
+
+            # The write of a parameter of an expanded call or block. Nothing outside of the expansion reads it.
+            def parameter_write?(node)
+              return false if !node.is_a?(AST::WriteNode) || receiver_write?(node)
+
+              node.parent.is_a?(AST::StatementsNode) && node.span.equal?(node.parent.span)
+            end
+
+            def acting_part?(terminals)
+              terminals.any? { |terminal| !skipped?(terminal) && chain(terminal).any? { acts?(it) } }
+            end
+
+            # The C++ of a native method may do anything, and a call takes one of two ways when its receiver may be nil.
+            def acting_call?(node)
+              return true unless %i[def attr_reader].include?(node.callee&.kind)
+              return true if nilable_receiver?(node) || !node.block.after.terminal?
+
+              acting_part?([node.receiver, *chain(node.arguments).map(&:value)]) || acting_method?(node.callee)
+            end
+
+            # A method that calls itself may never end, so it acts until the whole of it is read.
+            def acting_method?(method)
+              return @acting_methods[method] if @acting_methods.key?(method)
+
+              @acting_methods[method] = true
+              @acting_methods[method] = acting_part?([*parameters(method).map(&:value), method.body_scope.body])
+            end
+
             def name_variables(variables)
               variables.each { @names[it] = @name_counter.numbered(@layout.variable_name(it)) }
             end
@@ -2331,7 +2375,7 @@ module BareRuby
             end
 
             def branching_call(node)
-              _lines, codes, evaluations = branch_operands(node)
+              _lines, codes, evaluations = branch_operands(node, value_used: true)
               ways = [value_path(node), nil_path(node)].map { path_code(node, it, codes) }
               comma_code([*evaluations, "(#{value_test(node.receiver.before, codes)} ? #{ways.join(" : ")})"])
             end
@@ -2344,7 +2388,7 @@ module BareRuby
             end
 
             def branching_call_lines(node, destination)
-              lines, codes, evaluations = branch_operands(node)
+              lines, codes, evaluations = branch_operands(node, value_used: destination)
               lines.concat(evaluations.map { "#{it};" })
               lines.push("if (#{value_test(node.receiver.before, codes)}) {",
                          *CppLines.nested(way_lines(node, value_path(node), codes, destination)))
@@ -2378,13 +2422,21 @@ module BareRuby
             end
 
             # Safe navigation evaluates the arguments only where the receiver is not nil.
-            def branch_operands(node)
+            def branch_operands(node, value_used:)
               receiver = node.receiver.before
               arguments = argument_operands(node)
               operands = [[receiver, receiver, expression_type(receiver)]]
               operands.concat(arguments) unless node.safe_navigation
               held = !pure?(receiver) || arguments.any? { |_key, value, _type| !constant?(value) }
-              lowered_operands(operands, held ? [receiver] : [], overwritten_operands(node, receiver, arguments))
+              reread = held ? [receiver, *values_before_ways(node, value_used)] : []
+              lowered_operands(operands, reread, overwritten_operands(node, receiver, arguments))
+            end
+
+            def values_before_ways(node, value_used)
+              return [] if node.safe_navigation
+
+              written = assigned_value(node) if value_used
+              reread_arguments(node, value_path(node), written).select { acts?(it) }
             end
 
             # The two ways read the receiver, and an assignment gives its value, after this evaluates the operands.
@@ -2434,7 +2486,7 @@ module BareRuby
               written = assigned_value(node) if value_used
               operands = path_operands(node, path, held, failure)
               checked = operands_before_check(node, operands, failure)
-              reread = [nilable_argument(node, path) || written, *checked, *chosen_after(node)]
+              reread = [*reread_arguments(node, path, written), *checked, *chosen_after(node)]
               lines, codes, evaluations = lowered_operands(operands, reread, [*overwritten_value(node, written)])
               codes = held.merge(codes)
               evaluations += [missing_way_check(node, path, codes, failure)] if failure
@@ -2498,6 +2550,18 @@ module BareRuby
 
               chain(node.arguments).map { it.value.before }.find { nilable?(expression_type(it)) }
             end
+
+            # Ruby evaluates every argument once and before it looks for the method. The tests of the rows read the
+            # arguments that may be nil, a row without a method fails, and an assignment gives its value after the call.
+            def reread_arguments(node, path, written)
+              return [*written] unless nil_rows?(node, path)
+
+              values = chain(node.arguments).map { it.value.before }
+              values.select! { it.equal?(written) || nilable?(expression_type(it)) } unless failing_row?(node)
+              [nilable_argument(node, path), *values.select { acts?(it) }]
+            end
+
+            def failing_row?(node) = chain(node.nil_argument_paths).any? { it.callee.nil? }
 
             # The paths come in the order of the number of their nil arguments, so the last one is tested first. A path
             # without a row fails.
@@ -2616,7 +2680,8 @@ module BareRuby
 
             def lowered_range(node)
               ends = checked_ends(node)
-              lines, codes, evaluations = lowered_operands(range_operands(node), ends.map(&:first))
+              operands = range_operands(node)
+              lines, codes, evaluations = lowered_operands(operands, ends_before_check(ends, operands))
               [lines, comma_code([*evaluations, *order_checks(ends, codes, node), range_code(node, codes.values)])]
             end
 
@@ -2626,6 +2691,13 @@ module BareRuby
               return [] if ends.any? { |_value, type| type == :nil } || ends.none? { number_test?(*it) }
 
               ends.select { |value, type| nilable?(type) || number_test?(value, type) }
+            end
+
+            # The check reads its ends, and the values that do something run before it.
+            def ends_before_check(ends, operands)
+              return [] if ends.empty?
+
+              [*ends.map(&:first), *operands.map { |_key, value, _type| value }.select { acts?(it) }]
             end
 
             def number_test?(value, type)
