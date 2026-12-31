@@ -226,7 +226,7 @@ module BareRuby
             def passes_to_recursion?(call, parameter, flow)
               method = home(call, parameter, flow)
               _, reached, stored = flow
-              outlives?(method, reached, stored) && calls_method?(@takers.fetch(parameter), method)
+              outlives?(method, reached, stored) && @sites.calls_method?(@takers.fetch(parameter), method)
             end
 
             def lists_places?(call)
@@ -256,7 +256,7 @@ module BareRuby
 
             # A run of a literal uses its environment until it ends, and no variable tells that to a run inside it.
             def environment_in_use?(call, crossed)
-              call.is_a?(AST::EnvironmentNode) && crossed.any? { calls_method?(it, it) }
+              call.is_a?(AST::EnvironmentNode) && crossed.any? { @sites.calls_method?(it, it) }
             end
 
             def lasts?(literal)
@@ -462,24 +462,10 @@ module BareRuby
 
             # The calls of one recursion pass one region, so a method that takes one of two branches needs only one.
             def shared_region(method, parameter)
-              return unless calls_method?(@takers.fetch(parameter), method)
+              return unless @sites.calls_method?(@takers.fetch(parameter), method)
 
               shared = @origins.find { |added, origin| origin.equal?(parameter) && @takers.fetch(added).equal?(method) }
               shared&.first
-            end
-
-            def calls_method?(caller, method)
-              visited = {}.compare_by_identity
-              callers = [caller]
-              until callers.empty?
-                current = callers.shift
-                next if visited.key?(current)
-
-                visited[current] = true
-                callers.concat(@sites.callees_of(current))
-                return true if callers.any? { it.equal?(method) }
-              end
-              false
             end
           end
         end
