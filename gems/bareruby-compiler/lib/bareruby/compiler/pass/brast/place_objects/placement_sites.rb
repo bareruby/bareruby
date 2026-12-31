@@ -21,6 +21,7 @@ module BareRuby
               @order = {}.compare_by_identity
               @reads = {}.compare_by_identity
               @subjects = {}.compare_by_identity
+              @supers = {}.compare_by_identity
               @sources = []
               @calls = []
               @clauses = {}.compare_by_identity
@@ -48,6 +49,9 @@ module BareRuby
 
             # The arguments of === that take the value of the case.
             def subjects_of(case_node) = @subjects.fetch(case_node, [])
+
+            # The supers that hand on the block of the variable.
+            def supers_of(variable) = @supers.fetch(variable, [])
 
             def clauses_of(variable) = @clauses.fetch(variable, [])
 
@@ -132,6 +136,7 @@ module BareRuby
                 @sources << node
                 (@reads[node.enclosing_self_variable] ||= []) << node unless NodeRoles.receiver(node)
                 @calls << node
+                NodeRoles.handed_block_variables(node).each { (@supers[it] ||= []) << node }
                 add_created_region(node.callee) if creates?(node)
               when AST::EmbeddedStatementsNode, AST::FailureNode
                 @calls << node

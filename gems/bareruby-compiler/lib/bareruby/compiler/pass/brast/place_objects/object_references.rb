@@ -367,7 +367,9 @@ module BareRuby
             end
 
             def block_value(call)
-              call.sub_code_blocks.key?(:block) ? last_value(call.block) : []
+              return [] unless call.sub_code_blocks.key?(:block)
+
+              last_value(call.block) + NodeRoles.handed_block_variables(call).flat_map { objects_of(it) }
             end
 
             # These nodes call initialize of the object that they create.
@@ -401,7 +403,7 @@ module BareRuby
               return [call] if creates?(call)
 
               gives_block = methods_called(call).any? { it in { kind: :builtin_def, name: :proc | :lambda } }
-              given = gives_block ? last_value(call.block) : methods_called(call).flat_map { objects_of(it) }
+              given = gives_block ? block_value(call) : methods_called(call).flat_map { objects_of(it) }
               given + objects_of(call)
             end
 

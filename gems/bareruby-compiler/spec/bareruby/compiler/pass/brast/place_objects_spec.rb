@@ -2572,6 +2572,107 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
       end
     end
 
+    context "with a block that a super without a block hands on" do
+      let(:super_prelude) { <<~RUBY }
+        #{prelude}class Object
+          def initialize = nil
+          Primitive.builtin_def :proc, returns: Proc, parameters: {}
+        end
+        class Proc
+          def call(...) = Primitive.proc_call(...)
+        end
+        class Base
+          def pick = yield
+        end
+        class Picker < Base
+          def pick = super
+        end
+      RUBY
+      let(:definitions) { nodes_of_kind(tree, :method_definition) }
+      let(:measure) { definitions.find { it.fetch(:fields).fetch(:name) == :measure } }
+      let(:site) { nodes_of_kind(measure, :call).find { it.fetch(:fields).fetch(:name) == :new } }
+
+      context "with an object that return in the block gives" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}def measure(picker)
+            picker.pick { return Rect.new(1, 2) }
+          end
+          measure(Picker.new).w
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to match([include(fields: { name: nil, type: :Rect })]) }
+      end
+
+      context "with an object that is the last value of the block" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}def measure(picker)
+            rect = Rect.new(1, 2)
+            picker.pick { rect }
+          end
+          measure(Picker.new).w
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to include(region_of(site)) }
+      end
+
+      context "with an argument of super that the block stores in a variable around it" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}class Base
+            def give(rect) = yield(rect)
+          end
+          class Picker
+            def give = super(Rect.new(1, 2))
+          end
+          def measure(picker)
+            kept = nil
+            picker.give { |rect| kept = rect; nil }
+            take(kept)
+          end
+          measure(Picker.new)
+        RUBY
+
+        let(:give) { definitions.find { nodes_of_kind(it, :super).any? { |node| children(node, :arguments).any? } } }
+
+        it { expect(children(give, :region_parameters)).to match([include(fields: { name: nil, type: :Rect })]) }
+      end
+
+      context "with a block that the method of the superclass keeps" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}class Base
+            def pick(&block)
+              @block = block
+              nil
+            end
+            def run = @block.call
+          end
+          def measure(picker)
+            rect = Rect.new(1, 2)
+            picker.pick { rect.w }
+          end
+          picker = Picker.new
+          measure(picker)
+          picker.run
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to include(region_of(site)) }
+      end
+
+      context "with a super that calls the builtin proc" do
+        let(:source) { <<~RUBY }
+          #{super_prelude}class Picker
+            def proc(&block) = super
+          end
+          def measure(picker)
+            rect = Rect.new(1, 2)
+            picker.proc { rect.w }
+          end
+          measure(Picker.new).call
+        RUBY
+
+        it { expect(children(measure, :region_parameters)).to include(region_of(site)) }
+      end
+    end
+
     context "with an object that the default value of a parameter creates" do
       let(:method_definitions) { nodes_of_kind(tree, :method_definition) }
       let(:measure) { method_definitions.find { it.fetch(:fields).fetch(:name) == :measure } }
@@ -3615,6 +3716,56 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::PlaceObjects do
           RUBY
 
           it { expect(records_holder(environment)).to be(true) }
+        end
+
+        context "with a Proc of the recursion that a super to the builtin proc makes" do
+          let(:source) { <<~RUBY }
+            #{closure_prelude}class Maker
+              def proc(&block) = super
+              def chain(done)
+                holder = Holder.new
+                holder.kept = chain(true) unless done
+                proc { holder }
+              end
+            end
+            Maker.new.chain(false)
+            nil
+          RUBY
+
+          let(:target_name) { :@kept }
+
+          it { expect(records_holder(target)).to be(true) }
+        end
+
+        context "with a Proc of the recursion as the block of a method that calls super" do
+          let(:handing_prelude) { <<~RUBY }
+            #{closure_prelude}class Maker
+              def chain(done)
+                holder = Holder.new
+                holder.kept = chain(true) unless done
+                proc { holder }
+              end
+            end
+            class Keeper
+              def keep(&block)
+                @block = block
+                nil
+              end
+            end
+          RUBY
+          let(:target_name) { :@block }
+
+          context "with a super without a block" do
+            let(:source) { <<~RUBY }
+              #{handing_prelude}class SmallKeeper < Keeper
+                def keep(&block) = super
+              end
+              SmallKeeper.new.keep(&Maker.new.chain(false))
+              nil
+            RUBY
+
+            it { expect(records_holder(target)).to be(true) }
+          end
         end
 
         context "with an environment around it that a recursion creates" do

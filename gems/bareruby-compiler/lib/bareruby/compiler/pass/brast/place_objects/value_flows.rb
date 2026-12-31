@@ -223,8 +223,11 @@ module BareRuby
               end
             end
 
+            # A super hands on the block that the caller gives, which flows from the variable itself. A Proc that the
+            # method assigns to the variable flows from its own literal, so it does not go to the super.
             def find_flow(source)
-              _, reached, containers, raised = flow([source], [])
+              handed = @sites.supers_of(source).map { pass(it, source) }
+              _, reached, containers, raised = flow(*NodeRoles.join([[[source], [], []], *handed]))
               replace_objects(@raised, source, raised)
               nodes = reached.keys
               @source_flows[source] = [nodes, containers]
@@ -727,7 +730,7 @@ module BareRuby
             def block_values(call)
               return [] unless call.sub_code_blocks.key?(:block)
 
-              call.block.after.terminal? ? [] : [call.block.before]
+              call.block.after.terminal? ? NodeRoles.handed_block_variables(call) : [call.block.before]
             end
 
             # Follows an exception outward from the node to the rescue clauses that take it. The exception is the node
