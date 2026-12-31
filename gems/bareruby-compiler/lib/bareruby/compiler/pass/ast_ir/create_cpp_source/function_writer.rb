@@ -2287,6 +2287,8 @@ module BareRuby
             end
 
             def invocation(node, callee, codes)
+              return comma_code(builtin_codes(node, callee, codes)) if callee.kind == :builtin_def
+
               codes = { **codes, **region_codes(node, @choices[node]), **block_codes(node, callee, codes) }
               arguments = @program_writer.parameter_variables(callee).map do |variable|
                 codes.fetch(variable) { @names.fetch(node.enclosing_self_variable) }
@@ -2340,7 +2342,8 @@ module BareRuby
               value = block_value(node)
               return [] unless value
 
-              [[value, value, called_definitions(node).any? { taken_blocks(it).any? } ? expression_type(value) : :nil]]
+              taken = called_definitions(node).any? { makes_proc?(it) || taken_blocks(it).any? }
+              [[value, value, taken ? expression_type(value) : :nil]]
             end
 
             def called_definitions(node)
@@ -2380,7 +2383,7 @@ module BareRuby
             end
 
             def branching_call?(node)
-              return false unless node.is_a?(AST::CallNode) && nilable_receiver?(node)
+              return false if !node.is_a?(AST::CallNode) || !nilable_receiver?(node) || builtin_call?(node)
 
               rejected_call?(node) || two_ways?(node)
             end
@@ -2533,9 +2536,9 @@ module BareRuby
               [code, codes[written]]
             end
 
-            # The check reads the receiver, and the arguments that do something run before it.
+            # The check reads the receiver, and the arguments that do something run before it. A proc checks its block.
             def operands_before_check(node, operands, failure)
-              return [] unless failure
+              return [*checked_block(node)] unless failure
 
               arguments = operands.map { |_key, value, _type| value }.reject { pure?(it) }
               [receiver(node), *arguments]
@@ -2567,8 +2570,11 @@ module BareRuby
             def path_type(node, path)
               return expression_type(assigned_value(node)) if node.attribute_write
 
-              nil_rows?(node, path) ? node.type : path.first.return_variable.type
+              nil_rows?(node, path) ? node.type : returned_type(path.first)
             end
+
+            # Every Proc has the same C++ type.
+            def returned_type(callee) = makes_proc?(callee) ? :"Proc[]" : callee.return_variable.type
 
             # The rows that take nil belong to the way where the receiver is not nil.
             def nil_rows?(node, path) = path.first.equal?(node.callee) && nil_paths?(node)
@@ -3198,26 +3204,48 @@ module BareRuby
               valueless?(node.type) ? code : default_after(code, node.type)
             end
 
-            def proc_creation?(node) = (node in { callee: { kind: :builtin_def, name: :proc | :lambda } })
+            # A call takes two ways when only one of them reaches the method that the compiler makes itself.
+            def builtin_call?(node)
+              return false unless node in { callee: { kind: :builtin_def } => callee }
 
-            # The block or the lambda whose Proc this expression always gives.
-            def created_literal(node)
-              return node if node.is_a?(AST::LambdaNode)
+              !node.is_a?(AST::CallNode) || !nilable_receiver?(node) || callee.equal?(node.nil_callee)
+            end
 
-              node.block.after if proc_creation?(node) && block_value(node).nil?
+            def proc_creation?(node) = builtin_call?(node) && makes_proc?(node.callee)
+
+            def makes_proc?(callee) = (callee in { kind: :builtin_def, name: :proc | :lambda })
+
+            def builtin_codes(node, callee, codes)
+              makes_proc?(callee) ? proc_codes(node, codes) : [block_query_code(node)]
+            end
+
+            # The compiler makes these methods itself and none of them takes its receiver, so the receiver only runs.
+            def builtin_operands(node)
+              [*[*receiver(node)].reject { pure?(it) }.map { [it, it, :nil] }, *block_operands(node)]
+            end
+
+            def lowered_proc(node, value_used:)
+              value = block_value(node)
+              operands = builtin_operands(node)
+              return lowered(value) if value && operands.one? && checked_block(node).nil?
+
+              lines, codes, evaluations = lowered_operands(operands, [*checked_block(node)])
+              [lines, comma_code([*evaluations, *(proc_codes(node, codes) if value || value_used)])]
             end
 
             # The Proc of a block passed with & is that same Proc, so a lambda stays a lambda.
-            def lowered_proc(node, value_used:)
+            def proc_codes(node, codes)
               value = block_value(node)
-              return [[], (literal_code(node.block.after) if value_used)] unless value
+              return [literal_code(node.block.after)] unless value
 
-              type = expression_type(value)
-              return lowered(value) unless nilable?(type)
+              passes = presence_code(codes[value], expression_type(value)) if checked_block(node)
+              [*(check_code(passes, :ArgumentError, node) if passes), codes[value]]
+            end
 
-              lines, codes, evaluations = lowered_operands([[value, value, type]], [value])
-              check = check_code(presence_code(codes[value], type), :ArgumentError, node)
-              [lines, comma_code([*evaluations, check, codes[value]])]
+            # The value that proc fails without.
+            def checked_block(node)
+              value = block_value(node)
+              value if value && nilable?(expression_type(value)) && called_definitions(node).any? { makes_proc?(it) }
             end
 
             # Primitive.proc_call calls the Proc that is the self of the method around it.
@@ -3292,13 +3320,11 @@ module BareRuby
               "static_cast<#{environment_pointer(literal)}>(#{called_code(node)}.environment)"
             end
 
-            def block_query?(node)
-              node in { callee: { kind: :builtin_def, name: :block_given? } }
-            end
+            def block_query?(node) = builtin_call?(node) && node.callee.name == :block_given?
 
             # The answer is about the block of the method around the call, so the value passed with & only runs.
             def lowered_block_query(node)
-              lines, _codes, evaluations = lowered_operands(block_operands(node))
+              lines, _codes, evaluations = lowered_operands(builtin_operands(node))
               [lines, comma_code([*evaluations, block_query_code(node)])]
             end
 
@@ -3513,12 +3539,20 @@ module BareRuby
 
             def constant?(node)
               case node
-              in _ if any_kind?(node, CONSTANT_NODES) || created_literal(node) then true
-              in _ if block_query?(node) then [*block_value(node)].all? { pure?(it) }
+              in _ if any_kind?(node, CONSTANT_NODES) || node.is_a?(AST::LambdaNode) then true
+              in _ if builtin_call?(node) then constant_builtin?(node)
               in AST::LocalVariableReadNode then valueless?(node.type) || fixed_variable?(node.variable)
               in AST::ConstantReadNode then fixed_constant?(node)
               else false
               end
+            end
+
+            # The answer of block_given? and the Proc of a literal are the same wherever the code reads them.
+            def constant_builtin?(node)
+              value = block_value(node)
+              return false if value && proc_creation?(node)
+
+              [*receiver(node), *value].all? { pure?(it) }
             end
 
             def fixed_constant?(node)
