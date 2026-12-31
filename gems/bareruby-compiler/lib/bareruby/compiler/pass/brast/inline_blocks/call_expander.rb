@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../pass"
+require_relative "clause_remover"
 require_relative "ensure_copier"
 require_relative "possible_ways"
 
@@ -345,7 +346,8 @@ module BareRuby
             # The callee has a way for every block that its calls pass, but only this block runs here.
             def delete_foreign(ways)
               possible_ways = PossibleWays.new(@copies)
-              ways.reject { possible_ways.include?(it.source, it.target) }.each(&:delete)
+              foreign = ways.reject { possible_ways.include?(it.source, it.target) }
+              ClauseRemover.new.remove(foreign)
             end
 
             def callers

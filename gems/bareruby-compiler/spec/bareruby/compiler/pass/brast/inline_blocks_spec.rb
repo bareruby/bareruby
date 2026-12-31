@@ -2081,6 +2081,329 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InlineBlocks do
       it { expect(children(begin_node, :ensure_clause)).to be_empty }
     end
 
+    context "with an ensure clause that raises in another one and expanded calls whose blocks return" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception
+        end
+        def boom = Primitive.raise_exception(CleanupError)
+        def closing(t)
+          begin
+            yield
+          ensure
+            boom if t
+          end
+        ensure
+          1
+        end
+        def first(t)
+          closing(t) { return 2 if t }
+          3
+        end
+        def second(t)
+          closing(t) { return 4 if t }
+          5
+        end
+        first(true)
+        second(true)
+      RUBY
+
+      let(:method_scope) { children(statements.find { it[:fields][:name] == :second }, :body).fetch(0) }
+      let(:begin_node) { nodes_of_kind(method_scope, :begin).fetch(0) }
+      let(:clauses) { children(begin_node, :ensure_clause) }
+      let(:exception_way) { clauses.find { it[:fields].fetch(:kind) == :exception } }
+      let(:source_id) { exception_way&.dig(:fields, :source) }
+      let(:calls) { nodes_of_kind(begin_node, :call).select { it[:fields].fetch(:name) == :boom } }
+
+      it { expect(calls.map { it.fetch(:id) }).to include(source_id) }
+    end
+
+    context "with an ensure clause that calls a method of nil in another one and expanded calls whose blocks return" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class NoMethodError < Exception
+        end
+        class NilClass
+        end
+        class Integer
+          def value = 1
+        end
+        def one(t)
+          1 if t
+        end
+        def closing(t)
+          begin
+            yield
+          ensure
+            one(t).value
+          end
+        ensure
+          2
+        end
+        def first(t)
+          closing(t) { return 3 if t }
+          4
+        end
+        def second(t)
+          closing(t) { return 5 if t }
+          6
+        end
+        first(true)
+        second(true)
+      RUBY
+
+      let(:method_scope) { children(statements.find { it[:fields][:name] == :second }, :body).fetch(0) }
+      let(:begin_node) { nodes_of_kind(method_scope, :begin).fetch(0) }
+      let(:clauses) { children(begin_node, :ensure_clause) }
+      let(:exception_way) { clauses.find { it[:fields].fetch(:kind) == :exception } }
+      let(:source_id) { exception_way&.dig(:fields, :source) }
+      let(:calls) { nodes_of_kind(begin_node, :call).select { it[:fields].fetch(:name) == :value } }
+
+      it { expect(calls.map { it.fetch(:id) }).to include(source_id) }
+    end
+
+    context "with an ensure clause that calls a native method that raises in another one and expanded calls" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Object
+          Primitive.native_def :probe, function: :probe, returns: Int, parameters: {}, raises: [Fault]
+        end
+        class Exception
+          def initialize = nil
+        end
+        class Fault < Exception
+        end
+        class Integer
+        end
+        def closing(t)
+          begin
+            yield
+          ensure
+            probe if t
+          end
+        ensure
+          1
+        end
+        def first(t)
+          closing(t) { return 2 if t }
+          3
+        end
+        def second(t)
+          closing(t) { return 4 if t }
+          5
+        end
+        first(true)
+        second(true)
+      RUBY
+
+      let(:method_scope) { children(statements.find { it[:fields][:name] == :second }, :body).fetch(0) }
+      let(:begin_node) { nodes_of_kind(method_scope, :begin).fetch(0) }
+      let(:clauses) { children(begin_node, :ensure_clause) }
+
+      it { expect(clauses.map { it[:fields].fetch(:kind) }).to eq(%i[exception normal return]) }
+    end
+
+    context "with an ensure clause that yields in another one and expanded calls whose blocks raise and do not raise" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception
+        end
+        def boom = Primitive.raise_exception(CleanupError)
+        def closing(t)
+          begin
+            yield 1
+          ensure
+            yield 2
+          end
+        ensure
+          1
+        end
+        def first(t)
+          closing(t) do |x|
+            return x if t
+            boom if t
+            x
+          end
+        end
+        def second(t) = closing(t) { |x| x }
+        first(true)
+        second(true)
+      RUBY
+
+      let(:method_scope) { children(statements.find { it[:fields][:name] == :second }, :body).fetch(0) }
+      let(:begin_node) { nodes_of_kind(method_scope, :begin).fetch(0) }
+      let(:clauses) { children(begin_node, :ensure_clause) }
+
+      it { expect(clauses.map { it[:fields].fetch(:kind) }).to eq(%i[normal]) }
+    end
+
+    context "with an expanded call whose block does not raise and a rescue clause for another exception of the class" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception
+        end
+        def boom = Primitive.raise_exception(CleanupError)
+        def closing(t)
+          begin
+            yield 1
+          ensure
+            yield 2
+          end
+          begin
+            boom if t
+          rescue CleanupError
+            3
+          end
+        ensure
+          1
+        end
+        def first(t)
+          closing(t) do |x|
+            return x if t
+            boom if t
+            x
+          end
+        end
+        def second(t) = closing(t) { |x| x }
+        first(true)
+        second(true)
+      RUBY
+
+      let(:method_scope) { children(statements.find { it[:fields][:name] == :second }, :body).fetch(0) }
+      let(:begin_node) { nodes_of_kind(method_scope, :begin).fetch(0) }
+      let(:clauses) { children(begin_node, :ensure_clause) }
+
+      it { expect(clauses.map { it[:fields].fetch(:kind) }).to eq(%i[normal]) }
+    end
+
+    context "with an expanded call whose block does not raise and a rescue clause that raises another exception" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception
+        end
+        class OtherError < Exception
+        end
+        def boom = Primitive.raise_exception(CleanupError)
+        def closing(t)
+          begin
+            yield 1
+          ensure
+            yield 2
+          end
+          begin
+            Primitive.raise_exception(OtherError) if t
+          rescue OtherError
+            boom if t
+          end
+        ensure
+          1
+        end
+        def first(t)
+          closing(t) do |x|
+            return x if t
+            boom if t
+            x
+          end
+        end
+        def second(t) = closing(t) { |x| x }
+        first(true)
+        second(true)
+      RUBY
+
+      let(:method_scope) { children(statements.find { it[:fields][:name] == :second }, :body).fetch(0) }
+      let(:begin_node) { nodes_of_kind(method_scope, :begin).fetch(0) }
+      let(:clauses) { children(begin_node, :ensure_clause) }
+
+      it { expect(clauses.map { it[:fields].fetch(:kind) }).to eq(%i[normal]) }
+    end
+
+    context "with an expanded call whose block does not raise and a call to a method that another block raises in" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception
+        end
+        def boom = Primitive.raise_exception(CleanupError)
+        def again(t)
+          yield
+          again(t) { 3 } if t
+        end
+        def closing(t)
+          begin
+            yield 1
+          ensure
+            yield 2
+          end
+          again(t) { 4 }
+        ensure
+          1
+        end
+        def first(t)
+          closing(t) do |x|
+            return x if t
+            boom if t
+            x
+          end
+        end
+        def second(t) = closing(t) { |x| x }
+        first(true)
+        second(true)
+        again(true) do
+          boom if true
+          5
+        end
+      RUBY
+
+      let(:method_scope) { children(statements.find { it[:fields][:name] == :second }, :body).fetch(0) }
+      let(:begin_node) { nodes_of_kind(method_scope, :begin).fetch(0) }
+      let(:clauses) { children(begin_node, :ensure_clause) }
+
+      it { expect(clauses.map { it[:fields].fetch(:kind) }).to eq(%i[normal]) }
+    end
+
+    context "with an ensure clause that raises in another one and an expanded block that passes a block that breaks" do
+      let(:source) { <<~RUBY }
+        #{prelude}class Exception
+          def initialize = nil
+        end
+        class CleanupError < Exception
+        end
+        def boom = Primitive.raise_exception(CleanupError)
+        def closing(t)
+          begin
+            yield
+          ensure
+            boom if t
+          end
+        ensure
+          1
+        end
+        def twice
+          yield
+          yield
+        end
+        def second(t) = twice { closing(t) { break if t } }
+        closing(true) { 2 }
+        second(true)
+      RUBY
+
+      let(:method_scope) { children(statements.find { it[:fields][:name] == :second }, :body).fetch(0) }
+      let(:begin_node) { nodes_of_kind(method_scope, :begin).fetch(0) }
+      let(:clauses) { children(begin_node, :ensure_clause) }
+
+      it { expect(clauses.map { it[:fields].fetch(:kind) }).to eq(%i[break exception normal]) }
+    end
+
     context "with expanded calls to a method whose copy other blocks that break and return share" do
       let(:source) { <<~RUBY }
         #{prelude}def m
