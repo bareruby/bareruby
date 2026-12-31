@@ -225,5 +225,35 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
 
       it { is_expected.to eq("1\n5\n5\n") }
     end
+
+    context "with a block whose default value calls a method that yields in its own block" do
+      let(:program_text) { <<~RUBY }
+        give(1) { |a, b = down(a) { |x| break x + 4 if x < 1 }| show(b) }
+      RUBY
+
+      it { is_expected.to eq("4\n99\n") }
+    end
+
+    context "with a call in the default value that is expanded" do
+      let(:program_text) { <<~RUBY }
+        def once(n)
+          yield n
+          n
+        end
+        give(2) { |a, b: once(a) { |x| break x + 3 }| show(b) }
+      RUBY
+
+      it { is_expected.to eq("5\n99\n") }
+    end
+
+    context "with a proc in the default value of a method" do
+      let(:program_text) { <<~RUBY }
+        def run(a = proc { give(1) { |x| break x + 3 } }.call) = show(a)
+        run
+        run(2)
+      RUBY
+
+      it { is_expected.to eq("4\n2\n") }
+    end
   end
 end
