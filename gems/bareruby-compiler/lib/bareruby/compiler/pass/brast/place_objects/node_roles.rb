@@ -70,23 +70,6 @@ module BareRuby
               destinations.reduce([[], [], []]) { |joined, each| joined.zip(each).map { |left, right| left + right } }
             end
 
-            def innermost_chain(nodes) = nodes.map { enclosing_chains(it) }.reduce(:&).first
-
-            def enclosing_chains(node)
-              terminals = []
-              until node.parent.nil?
-                terminals << node.parent.sub_code_blocks.fetch(node.sub_code_block_name)
-                node = node.parent
-                next unless node.is_a?(AST::ParameterNode)
-
-                # The default value of a parameter is evaluated before the first statement of the body.
-                terminals.clear if node.parent.is_a?(AST::MethodDefinitionNode)
-                node = node.parent.body_scope
-                terminals << node.body
-              end
-              terminals
-            end
-
             def make_region(span, type)
               region = AST::VariableDefinitionNode.new(span:, name: nil)
               region.type = type
