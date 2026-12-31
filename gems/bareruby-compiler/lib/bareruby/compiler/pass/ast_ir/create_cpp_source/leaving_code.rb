@@ -15,11 +15,13 @@ module BareRuby
           # add checks to the calls that pass other blocks.
           class LeavingCode # rubocop:disable Metrics/ClassLength -- one class follows the jumps through the calls
             FRAMES_AND_PROGRAMS = [AST::MethodDefinitionNode, AST::BlockNode, AST::LambdaNode, AST::ProgramNode].freeze
+            # These nodes give a value to their variable without an assignment.
+            GIVING_NODES = [AST::ParameterNode, AST::RescueNode, AST::ForNode].freeze
 
             attr_reader :jumps
 
             def initialize(root)
-              @nodes = reached_nodes(root)
+              collect_nodes(root)
               @jumps = @nodes.select { leaves?(it) }
               @leaving = Hash.new { |table, frame| table[frame] = {}.compare_by_identity }.compare_by_identity
               @passing = {}.compare_by_identity
@@ -100,6 +102,14 @@ module BareRuby
 
             private
 
+            def collect_nodes(root)
+              nodes = descendants(root)
+              @nodes = nodes.reject { it.completes.nil? }
+              @writes = @nodes.grep(AST::LocalVariableTargetNode).group_by(&:variable).compare_by_identity
+              variables = nodes.select { |node| GIVING_NODES.any? { node.is_a?(it) } }.map(&:variable)
+              @given = variables.to_h { [it, true] }.compare_by_identity
+            end
+
             def collect_targets
               @variables = @jumps.to_h { [target(it), it.running_variable] }.compare_by_identity
               @numbers = @variables.keys.each.with_index(1).to_h.compare_by_identity
@@ -111,15 +121,18 @@ module BareRuby
               @called = @calls.group_by { frame(it) }.compare_by_identity
               @callers = callers
               @passing_calls = passing_calls
-              @assigned = @nodes.grep(AST::LocalVariableTargetNode).map(&:variable)
               @reached = @numbers.keys.to_h { [it, frames_from(home(it))] }.compare_by_identity
             end
 
             # The check of the targets has to know where the jumps go, so it runs before the clauses end some of them.
+            # It also runs before the assignments tell the blocks of a variable. No call takes a jump of a Proc that the
+            # method never passes, so a check after that would reject a program that CRuby runs.
             def trace_jumps
               follow_jumps { false }
               check_targets
-              leave_out_ended_jumps if @nodes.grep(AST::EnsureNode).any? { it.completes == false }
+              @assignments_known = @nodes.grep(AST::BlockArgumentNode).any?
+              ending = @nodes.grep(AST::EnsureNode).any? { it.completes == false }
+              leave_out_jumps if @assignments_known || ending
             end
 
             # The block tells whether an item ends in the function of the node.
@@ -130,7 +143,7 @@ module BareRuby
               end
             end
 
-            def leave_out_ended_jumps
+            def leave_out_jumps
               [@leaving, @passing].each(&:clear)
               follow_jumps { |node, item| resolve([item]).all? { ended?(node, target(it)) } }
               @passing.clear
@@ -202,24 +215,51 @@ module BareRuby
               end.uniq(&:object_id)
             end
 
-            def passed_items(call)
+            def passed_items(call, followed = {}.compare_by_identity)
               block = call.sub_code_blocks[:block]&.after
               case block
               when AST::BlockNode then @leaving[block].keys
-              when AST::BlockArgumentNode then handed_items(block.expression.before)
+              when AST::BlockArgumentNode then handed_items(block.expression.before, followed)
               else call.is_a?(AST::SuperNode) ? [method_block(call)].compact : []
               end
             end
 
-            # The value of any other expression, and of a variable that the method assigns, can be any block.
-            def handed_items(value)
-              variable = method_block(value)
-              return @jumps unless value.is_a?(AST::LocalVariableReadNode)
+            # The value of any other expression can be any block.
+            def handed_items(value, followed)
+              return variable_items(value, followed) if value.is_a?(AST::LocalVariableReadNode)
+              return @jumps unless @assignments_known
 
-              value.variable.equal?(variable) && !assigned?(variable) ? [variable] : @jumps
+              case value
+              when AST::NilNode then []
+              when AST::LambdaNode then @leaving[value].keys
+              else makes_proc?(value) ? passed_items(value, followed) : @jumps
+              end
             end
 
-            def assigned?(variable) = @assigned.any? { it.equal?(variable) }
+            def makes_proc?(value)
+              value in AST::CallNode[callee: { kind: :builtin_def, name: :proc | :lambda }]
+            end
+
+            # A variable holds the block of the method, or the values that the program assigns to it.
+            def variable_items(read, followed)
+              variable = read.variable
+              return [] if followed.key?(variable)
+
+              block = [method_block(read)].select { variable.equal?(it) }
+              return block if block.any? && !@writes.key?(variable)
+              return @jumps unless assigned_values_only?(variable, block)
+
+              followed[variable] = true
+              [*block, *@writes[variable].flat_map { assigned_items(it.parent, followed) }].uniq(&:object_id)
+            end
+
+            def assigned_values_only?(variable, block)
+              @assignments_known && @writes.key?(variable) && (block.any? || !@given.key?(variable))
+            end
+
+            def assigned_items(write, followed)
+              write.is_a?(AST::WriteNode) ? handed_items(write.value.before, followed) : @jumps
+            end
 
             def resolve(items, followed = {}.compare_by_identity)
               items.flat_map do |item|
@@ -252,8 +292,6 @@ module BareRuby
             def enclosing(node, classes)
               node.each_ancestor.find { |ancestor| classes.any? { ancestor.is_a?(it) } }
             end
-
-            def reached_nodes(root) = descendants(root).reject { it.completes.nil? }
 
             def descendants(node)
               children = node.sub_code_blocks.each_value.flat_map(&:to_a)
