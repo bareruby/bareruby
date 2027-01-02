@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "bareruby/command/target/list"
+require "tmpdir"
 
 RSpec.describe BareRuby::CLI do
   describe "#run" do
@@ -10,6 +11,7 @@ RSpec.describe BareRuby::CLI do
       Usage: bareruby COMMAND
 
       Commands:
+        new NAME         Create a project with a sample program that blinks an LED
         target list      List the machines and the bindings that you can choose
 
       Options:
@@ -59,6 +61,15 @@ RSpec.describe BareRuby::CLI do
       let(:argv) { [] }
 
       it { expect { run }.to output(usage).to_stdout }
+      it { is_expected.to eq(0) }
+    end
+
+    context "with new and a name" do
+      around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
+
+      let(:argv) { %w[new blink] }
+
+      it { expect { run }.to output(/^Next steps:$/).to_stdout }
       it { is_expected.to eq(0) }
     end
 
