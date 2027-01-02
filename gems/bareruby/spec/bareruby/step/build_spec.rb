@@ -10,7 +10,26 @@ RSpec.describe BareRuby::Step::Build do
   let(:target) { { "name" => "blink" } }
   let(:adapter) { Object.new }
 
-  before { allow(Bundler).to receive(:root).and_return(root) }
+  let(:compile_directory) { File.join(root, ".bareruby/compile/blink") }
+  let(:manifest_path) { File.join(compile_directory, "build_manifest.yml") }
+  let(:kernel_cpp) { "/gems/bareruby-compiler-0.2.0/core/object/kernel.cpp" }
+  let(:integer_cpp) { "/gems/bareruby-compiler-0.2.0/core/numeric/integer.cpp" }
+  let(:manifest) { <<~YAML }
+    ---
+    generated_sources:
+    - main.cpp
+    - tasks.cpp
+    native_sources:
+    - "#{kernel_cpp}"
+    - "#{integer_cpp}"
+  YAML
+
+  before do
+    allow(Bundler).to receive(:root).and_return(root)
+    allow(adapter).to receive(:install_tools)
+    FileUtils.mkdir_p(compile_directory)
+    File.write(manifest_path, manifest)
+  end
 
   after { FileUtils.remove_entry(root) }
 
@@ -18,9 +37,43 @@ RSpec.describe BareRuby::Step::Build do
     subject(:run) { described_class.new(target, adapter).run }
 
     context "with tools that the adapter cannot install and without build_manifest.yml" do
-      before { allow(adapter).to receive(:install_tools).and_raise(BareRuby::Error, "the tools are not available") }
+      before do
+        allow(adapter).to receive(:install_tools).and_raise(BareRuby::Error, "the tools are not available")
+        File.delete(manifest_path)
+      end
 
       it { expect { run }.to raise_error(BareRuby::Error, "the tools are not available") }
+    end
+
+    context "without build_manifest.yml" do
+      before { File.delete(manifest_path) }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the target blink is not compiled.
+        Run `bareruby compile --target blink` before the build.
+      TEXT
+
+      it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
+    end
+  end
+
+  describe "the files in build/ after #run" do
+    subject { Dir.glob("**/*", base: File.join(root, "build")) }
+
+    before do
+      FileUtils.mkdir_p(File.join(root, "build/blink"))
+      File.write(File.join(root, "build/blink/old"), "")
+    end
+
+    context "without build_manifest.yml" do
+      before do
+        File.delete(manifest_path)
+        described_class.new(target, adapter).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to contain_exactly("blink", "blink/old") }
     end
   end
 end
