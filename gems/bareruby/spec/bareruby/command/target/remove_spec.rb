@@ -86,6 +86,27 @@ RSpec.describe BareRuby::Command::Target::Remove do
 
       it { expect { run }.to raise_error(BareRuby::Error, "invalid option: --board") }
     end
+
+    context "with a name that contains an uppercase letter and that a user wrote by hand" do
+      let(:argv) { %w[--target Blink] }
+      let(:text) { <<~YAML }
+        ---
+        targets:
+        - name: Blink
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+      YAML
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the target name "Blink" in config/target.yml cannot be used.
+        Use lowercase letters, digits, _, and - in the name, and start it with a lowercase letter or a digit.
+        Fix the name in config/target.yml.
+      TEXT
+
+      it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
+    end
   end
 
   describe "config/target.yml after #run" do
@@ -170,6 +191,26 @@ RSpec.describe BareRuby::Command::Target::Remove do
 
       it { is_expected.to eq(text) }
     end
+
+    context "with a name that contains an uppercase letter and that a user wrote by hand" do
+      let(:text) { <<~YAML }
+        ---
+        targets:
+        - name: Blink
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+      YAML
+
+      before do
+        described_class.new(%w[--target Blink]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq(text) }
+    end
   end
 
   describe "directories of generated files after #run" do
@@ -230,6 +271,27 @@ RSpec.describe BareRuby::Command::Target::Remove do
 
       before do
         described_class.new(["--target", ""]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to include(*directories) }
+    end
+
+    context "with a name that contains an uppercase letter and that a user wrote by hand" do
+      let(:text) { <<~YAML }
+        ---
+        targets:
+        - name: Blink
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+      YAML
+      let(:directories) { %w[.bareruby/compile/Blink .bareruby/build/Blink build/Blink] }
+
+      before do
+        described_class.new(%w[--target Blink]).run
       rescue BareRuby::Error
         nil
       end
