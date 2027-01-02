@@ -858,6 +858,21 @@ RSpec.describe "exe/bareruby" do
       it { expect(result.last.exitstatus).to eq(1) }
       it { expect { result }.not_to(change { Dir.glob("build/*", base: directory) }) }
     end
+
+    context "without build_manifest.yml of the second target" do
+      let(:options) { [] }
+
+      before { File.delete(File.join(compile_directories.last, "build_manifest.yml")) }
+
+      let(:expected_text) { <<~TEXT }
+        bareruby: the target blink is not compiled.
+        Run `bareruby compile --target blink` before the build.
+      TEXT
+
+      it { expect(result.first).to include(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+      it { expect { result }.to change { Dir.glob("build/*/*", base: directory) }.to(["build/simulator/main"]) }
+    end
   end
 
   describe "the process of new without bundle exec" do
