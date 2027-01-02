@@ -8,6 +8,7 @@
 - Add the `target edit` command, which changes the name or the program of a target in `config/target.yml`
 - Let `target add`, `target edit`, and `target remove` ask questions in a terminal when options are missing
 - Write paths outside ASCII from the options of `target add` and `target edit` as they are in the C locale too
+- Exit with the status 130 and without a backtrace when users press Ctrl+C during a command
 
 ## [0.1.0] - 2026-09-22
 

@@ -118,6 +118,15 @@ RSpec.describe BareRuby::CLI do
       it { is_expected.to eq(1) }
     end
 
+    context "when Ctrl+C interrupts the command" do
+      let(:argv) { %w[target list] }
+
+      before { allow(BareRuby::Command::Target::List).to receive(:new).and_raise(Interrupt) }
+
+      it { expect { run }.to output("\n").to_stderr }
+      it { is_expected.to eq(130) }
+    end
+
     context "with target and a command that does not exist" do
       let(:argv) { %w[target unknown] }
 
