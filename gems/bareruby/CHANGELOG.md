@@ -12,6 +12,7 @@
 - Create a `.gitignore` in the projects of `new`, which keeps the directories of generated files out of git
 - Delete the generated files of a target in `target edit` and `target remove`
 - Add the `build` command, which builds the programs of the targets from their compiled files and puts them in `build/`
+- Stop `target add`, `target edit`, `target remove`, and `build` before they change files when `config/target.yml` has a name that cannot be used or that two targets share
 
 ## [0.1.0] - 2026-09-22
 
