@@ -33,8 +33,15 @@ module BareRuby
       end
 
       def select_targets(names)
-        targets = TargetFile.new(Bundler.root).read
-        names.empty? ? targets : TargetSelection.new(targets).select(names)
+        # When a user deletes every target by hand, the value of targets can be empty instead of [].
+        targets = [*TargetFile.new(Bundler.root).read]
+        return TargetSelection.new(targets).select(names) unless names.empty?
+        raise Error, <<~TEXT.chomp if targets.empty?
+          no targets are registered in #{TargetFile::PATH}.
+          Run `bareruby target add` to register a target.
+        TEXT
+
+        targets
       end
 
       def build(target, adapter)

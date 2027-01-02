@@ -45,5 +45,29 @@ RSpec.describe BareRuby::Command::Build do
 
       it { expect { run }.to raise_error(BareRuby::Error, "invalid argument: blink") }
     end
+
+    context "without targets in config/target.yml" do
+      let(:argv) { [] }
+      let(:text) { "---\ntargets: []\n" }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        no targets are registered in config/target.yml.
+        Run `bareruby target add` to register a target.
+      TEXT
+
+      it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
+    context "without a value for targets in config/target.yml" do
+      let(:argv) { [] }
+      let(:text) { "---\ntargets:\n" }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        no targets are registered in config/target.yml.
+        Run `bareruby target add` to register a target.
+      TEXT
+
+      it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
+    end
   end
 end
