@@ -1,0 +1,32 @@
+# frozen_string_literal: true
+
+require "bareruby/library_files"
+
+RSpec.describe BareRuby::LibraryFiles do
+  let(:gems_directory) { File.expand_path("../fixtures/gems", __dir__) }
+  let(:binding_directory) { File.join(gems_directory, "bareruby-binding-example-first_sdk") }
+  let(:machine_directory) { File.join(gems_directory, "bareruby-machine-example-board") }
+  let(:gemspec_paths) { gem_names.map { |name| File.join(gems_directory, name, "#{name}.gemspec") } }
+  let(:gemspecs) { gemspec_paths.map { |path| Gem::Specification.load(path) } }
+
+  before do
+    allow(Gem).to receive(:loaded_specs).and_return(gemspecs.to_h { |gemspec| [gemspec.name, gemspec] })
+    # A gemspec that is loaded without Bundler answers the directory where RubyGems would install the gem.
+    gemspecs.each { |gemspec| allow(gemspec).to receive(:gem_dir).and_return(File.join(gems_directory, gemspec.name)) }
+  end
+
+  describe "#core_implementations" do
+    subject { described_class.new(target).core_implementations }
+
+    context "with files for the core in the binding gem and the machine gem" do
+      let(:gem_names) { %w[bareruby-machine-example-board bareruby-binding-example-first_sdk] }
+      let(:target) { { "name" => "board", "machine" => "example-board", "binding" => "example-first_sdk" } }
+
+      let(:kernel_path) { File.join(binding_directory, "core/object/kernel.rb") }
+      let(:clock_path) { File.join(binding_directory, "core/object/kernel/clock.rb") }
+      let(:integer_path) { File.join(machine_directory, "core/numeric/integer.rb") }
+
+      it { is_expected.to match([kernel_path, clock_path, integer_path]) }
+    end
+  end
+end

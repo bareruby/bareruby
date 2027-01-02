@@ -8,7 +8,7 @@ Gem::Specification.new do |spec|
   spec.required_ruby_version = ">= 4.0"
   spec.metadata["bareruby_machine"] = "BareRuby::Machine::Example::Board::Plugin"
   spec.metadata["rubygems_mfa_required"] = "true"
-  spec.files = Dir.glob("lib/**/*.rb", base: __dir__)
+  spec.files = Dir.glob("{core,lib}/**/*.rb", base: __dir__)
 
   spec.add_dependency "bareruby"
 end
