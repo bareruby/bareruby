@@ -49,5 +49,12 @@ RSpec.describe BareRuby::CLI do
       it { expect { run }.to output(usage).to_stdout }
       it { is_expected.to eq(0) }
     end
+
+    context "without arguments" do
+      let(:argv) { [] }
+
+      it { expect { run }.to output(usage).to_stdout }
+      it { is_expected.to eq(0) }
+    end
   end
 end

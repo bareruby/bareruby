@@ -17,7 +17,7 @@ module BareRuby
     def run
       case @argv.first
       when "--version", "-v" then $stdout.puts "bareruby #{VERSION}"
-      when "--help", "-h" then $stdout.puts USAGE
+      when "--help", "-h", nil then $stdout.puts USAGE
       end
       0
     end
