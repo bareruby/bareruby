@@ -367,6 +367,94 @@ RSpec.describe "exe/bareruby" do
     end
   end
 
+  describe "the process of target edit in a terminal" do
+    subject(:result) do
+      Bundler.with_unbundled_env { PseudoTerminal.capture2e(*command, *options, stdin_data:, chdir: directory) }
+    end
+
+    let(:executable) { File.join(gem_directory, "exe/bareruby") }
+    let(:command) { [RbConfig.ruby, "-I", File.join(gem_directory, "lib"), executable, "target", "edit"] }
+    let(:directory) { Dir.mktmpdir }
+    let(:target_file_path) { File.join(directory, "config/target.yml") }
+    let(:gemfile) { <<~RUBY }
+      source "https://rubygems.org"
+
+      gem "bareruby", path: "#{gem_directory}"
+      gem "bareruby-compiler", path: "#{File.expand_path("../bareruby-compiler", gem_directory)}"
+    RUBY
+    let(:text) { <<~YAML }
+      ---
+      targets:
+      - name: simulator
+        machine: host
+        binding: host
+        app_root_file: app/main.rb
+        boards: []
+      - name: blink
+        machine: host
+        binding: host
+        app_root_file: app/blink.rb
+        boards: []
+    YAML
+
+    before do
+      FileUtils.mkdir_p(File.dirname(target_file_path))
+      File.write(File.join(directory, "Gemfile"), gemfile)
+      File.write(target_file_path, text)
+    end
+
+    after { FileUtils.remove_entry(directory) }
+
+    context "without --target" do
+      let(:options) { %w[--name fade] }
+      let(:stdin_data) { "2\n" }
+
+      let(:expected_text) { <<~TEXT }
+        Which target do you edit?
+          1. simulator
+          2. blink
+        Enter a number: Changed this target in config/target.yml:
+
+        - name: fade
+          machine: host
+          binding: host
+          app_root_file: app/blink.rb
+          boards: []
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(0) }
+      it { expect { result }.to change { File.read(target_file_path) }.to(text.sub("name: blink", "name: fade")) }
+    end
+
+    context "without targets in config/target.yml" do
+      let(:text) { "---\ntargets: []\n" }
+      let(:options) { %w[--name fade] }
+      let(:stdin_data) { "" }
+
+      let(:expected_text) { <<~TEXT }
+        bareruby: no targets are registered in config/target.yml.
+        Run `bareruby target add` to register a target.
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+    end
+
+    context "without a value for targets in config/target.yml" do
+      let(:text) { "---\ntargets:\n" }
+      let(:options) { %w[--name fade] }
+      let(:stdin_data) { "" }
+
+      let(:expected_text) { <<~TEXT }
+        bareruby: no targets are registered in config/target.yml.
+        Run `bareruby target add` to register a target.
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+    end
+  end
+
   describe "the process of target remove without bundle exec" do
     subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, *options, chdir: app_directory) } }
 
