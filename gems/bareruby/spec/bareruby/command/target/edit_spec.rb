@@ -108,6 +108,47 @@ RSpec.describe BareRuby::Command::Target::Edit do
 
       it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
     end
+
+    context "with a name that no target has" do
+      let(:argv) { %w[--target led --name fade] }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        targets not found in config/target.yml: led
+        Registered targets: simulator, blink, sensor
+      TEXT
+
+      it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
+    context "with --target twice" do
+      let(:argv) { %w[--target simulator --target blink --name fade] }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "specify only one --target NAME") }
+    end
+
+    context "without --target" do
+      let(:argv) { %w[--name fade] }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "specify the target to edit with --target NAME") }
+    end
+
+    context "without --name and --app-root-file" do
+      let(:argv) { %w[--target blink] }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "specify --name, --app-root-file, or both") }
+    end
+
+    context "with --target that does not have its value" do
+      let(:argv) { ["--target"] }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "missing argument: --target") }
+    end
+
+    context "with --machine" do
+      let(:argv) { %w[--target blink --machine host] }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "invalid option: --machine") }
+    end
   end
 
   describe "config/target.yml after #run" do
@@ -144,6 +185,46 @@ RSpec.describe BareRuby::Command::Target::Edit do
     context "with --name that contains an uppercase letter" do
       before do
         described_class.new(%w[--target blink --name Fade]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq(text) }
+    end
+
+    context "with a name that no target has" do
+      before do
+        described_class.new(%w[--target led --name fade]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq(text) }
+    end
+
+    context "with --target twice" do
+      before do
+        described_class.new(%w[--target simulator --target blink --name fade]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq(text) }
+    end
+
+    context "without --target" do
+      before do
+        described_class.new(%w[--name fade]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq(text) }
+    end
+
+    context "without --name and --app-root-file" do
+      before do
+        described_class.new(%w[--target blink]).run
       rescue BareRuby::Error
         nil
       end

@@ -16,6 +16,7 @@ module BareRuby
 
         def run
           names, values = parse_options
+          check_options(names, values)
           target_file = TargetFile.new(Bundler.root)
           targets = target_file.read
           target = TargetSelection.new(targets).select(names).first
@@ -35,6 +36,14 @@ module BareRuby
           parser.on("--app-root-file VALUE") { |value| values["app_root_file"] = value }
           parser.parse(@argv)
           [names, values]
+        rescue OptionParser::ParseError => e
+          raise Error, e.message
+        end
+
+        def check_options(names, values)
+          raise Error, "specify the target to edit with --target NAME" if names.empty?
+          raise Error, "specify only one --target NAME" if names.size > 1
+          raise Error, "specify --name, --app-root-file, or both" if values.empty?
         end
       end
     end
