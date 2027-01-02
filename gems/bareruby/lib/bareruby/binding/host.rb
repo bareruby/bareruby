@@ -14,6 +14,7 @@ module BareRuby
         messages, status = Open3.capture2e(*command, *generated_sources, *native_sources)
         raise Error, "g++ cannot build the program:\n#{messages.chomp}" unless status.success?
 
+        $stderr.print messages
         [program]
       end
     end

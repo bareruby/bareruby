@@ -55,5 +55,14 @@ RSpec.describe BareRuby::Binding::Host do
 
       it { expect { build }.to raise_error(BareRuby::Error, /\Ag\+\+ cannot build the program:\n.*unknown_name/m) }
     end
+
+    context "with a source that g++ warns about" do
+      let(:main_source) { <<~CPP }
+        #warning "check this program"
+        int main() {}
+      CPP
+
+      it { expect { build }.to output(/#warning "check this program"/).to_stderr }
+    end
   end
 end
