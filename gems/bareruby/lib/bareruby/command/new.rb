@@ -18,7 +18,12 @@ module BareRuby
         end
       RUBY
 
-      FILES = { "app/main.rb" => MAIN_RB }.freeze
+      TARGET_YML = <<~YAML
+        ---
+        targets: []
+      YAML
+
+      FILES = { "app/main.rb" => MAIN_RB, "config/target.yml" => TARGET_YML }.freeze
 
       def initialize(argv)
         @argv = argv

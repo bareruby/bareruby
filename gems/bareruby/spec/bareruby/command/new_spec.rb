@@ -28,4 +28,19 @@ RSpec.describe BareRuby::Command::New do
       it { is_expected.to eq(expected_text) }
     end
   end
+
+  describe "config/target.yml after #run" do
+    subject { File.read("blink/config/target.yml") }
+
+    context "with a name that is not used" do
+      before { described_class.new(["blink"]).run }
+
+      let(:expected_text) { <<~YAML }
+        ---
+        targets: []
+      YAML
+
+      it { is_expected.to eq(expected_text) }
+    end
+  end
 end
