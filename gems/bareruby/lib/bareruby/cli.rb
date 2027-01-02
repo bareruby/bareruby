@@ -9,6 +9,7 @@ module BareRuby
         new NAME         Create a project with a sample program that blinks an LED
         target add       Register a target: a machine, a binding, and a program to run on them
         target list      List the machines and the bindings that you can choose
+        target remove    Remove a target from config/target.yml
 
       Options:
         -h, --help       Show this message
@@ -36,6 +37,7 @@ module BareRuby
       in ["new", *argv] then create_project(argv)
       in ["target", "add", *argv] then add_target(argv)
       in ["target", "list", *argv] then list_targets(argv)
+      in ["target", "remove", *argv] then remove_target(argv)
       else return report_unknown_command
       end
       0
@@ -62,6 +64,12 @@ module BareRuby
       set_up_bundle
       require_relative "command/target/list"
       Command::Target::List.new(argv).run
+    end
+
+    def remove_target(argv)
+      set_up_bundle
+      require_relative "command/target/remove"
+      Command::Target::Remove.new(argv).run
     end
 
     def set_up_bundle
