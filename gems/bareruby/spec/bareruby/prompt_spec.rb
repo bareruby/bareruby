@@ -70,4 +70,50 @@ RSpec.describe BareRuby::Prompt do
       it { is_expected.to eq("#{question * 2}\nanswer: \"example-board\"\n") }
     end
   end
+
+  describe "#ask" do
+    subject { PseudoTerminal.capture2e(environment, *command, stdin_data:).first }
+
+    let(:environment) { {} }
+    let(:script) { <<~RUBY }
+      answer = BareRuby::Prompt.new.ask(#{arguments})
+      puts "", "answer: \#{answer.inspect}"
+    RUBY
+
+    context "with a text between spaces" do
+      let(:arguments) { '"Name of the target"' }
+      let(:stdin_data) { "  blink \n" }
+
+      it { is_expected.to eq("Name of the target: \nanswer: \"blink\"\n") }
+    end
+
+    context "with an empty line before a text" do
+      let(:arguments) { '"Name of the target"' }
+      let(:stdin_data) { "\nblink\n" }
+
+      it { is_expected.to eq("Name of the target: Name of the target: \nanswer: \"blink\"\n") }
+    end
+
+    context "with a default and a text" do
+      let(:arguments) { '"File to run", default: "app/main.rb"' }
+      let(:stdin_data) { "app/blink.rb\n" }
+
+      it { is_expected.to eq("File to run [app/main.rb]: \nanswer: \"app/blink.rb\"\n") }
+    end
+
+    context "with a default and an empty line" do
+      let(:arguments) { '"File to run", default: "app/main.rb"' }
+      let(:stdin_data) { "\n" }
+
+      it { is_expected.to eq("File to run [app/main.rb]: \nanswer: \"app/main.rb\"\n") }
+    end
+
+    context "with a text that is not ASCII in the C locale" do
+      let(:environment) { { "LC_ALL" => "C" } }
+      let(:arguments) { '"File to run"' }
+      let(:stdin_data) { "app/光.rb\n" }
+
+      it { is_expected.to eq("File to run: \nanswer: \"app/\\u5149.rb\"\n") }
+    end
+  end
 end
