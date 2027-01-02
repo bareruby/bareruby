@@ -134,6 +134,18 @@ RSpec.describe BareRuby::TargetFile do
 
       it { expect { targets }.to raise_error(BareRuby::Error, expected_text) }
     end
+
+    context "with a target that does not have a name" do
+      before { File.write(path, "targets:\n- machine: host\n") }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the target name nil in config/target.yml cannot be used.
+        Use lowercase letters, digits, _, and - in the name, and start it with a lowercase letter or a digit.
+        Fix the name in config/target.yml.
+      TEXT
+
+      it { expect { targets }.to raise_error(BareRuby::Error, expected_text) }
+    end
   end
 
   describe "config/target.yml after #write with the targets that #read returns" do
