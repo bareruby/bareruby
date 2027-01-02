@@ -17,7 +17,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
     let(:fixtures) { File.expand_path("#{fixtures_path}/native_methods", __dir__) }
     let(:source) { File.read(File.join(fixtures, "#{fixture}.rb")) }
     let(:expected_source) { File.read(File.join(fixtures, "#{fixture}.cpp")) }
-    let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
+    let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new(compile_context("main.rb")).run.result }
     let(:desugared_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
     let(:typed_ast) { BareRuby::Compiler::Pass::BRAST::InferTypes.new(desugared_ast).run.result }
     let(:inlined_ast) { BareRuby::Compiler::Pass::BRAST::InlineBlocks.new(typed_ast).run.result }
@@ -119,7 +119,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
         { "pin/led.rb" => pin_source, "pwm/led.rb" => pwm_source }.each do |path, text|
           Dir.mkdir(File.dirname(path))
           File.write(path, text)
-          program = BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new(path).run.result.root.programs.after.detach
+          program = BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new(compile_context(path)).run.result.root.programs.after.detach
           created_ast.root.programs.insert_before(program)
         end
       end

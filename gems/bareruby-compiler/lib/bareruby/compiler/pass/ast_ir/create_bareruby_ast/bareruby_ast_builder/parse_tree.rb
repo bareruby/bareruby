@@ -12,8 +12,8 @@ module BareRuby
             # ParseTree stays one class instead of one per group of syntax,
             # so it grows with each syntax the language accepts.
             class ParseTree # rubocop:disable Metrics/ClassLength
-              def initialize(bareruby_ast, path, prism_program)
-                @bareruby_ast = bareruby_ast
+              def initialize(source_reader, path, prism_program)
+                @source_reader = source_reader
                 @path = path
                 @prism_program = prism_program
                 @scopes = []
@@ -139,16 +139,8 @@ module BareRuby
                                    name: :native_def | :builtin_def => kind,
                                    arguments: Prism::ArgumentsNode[arguments: [method_name, options]]]
                   option_values = options.elements.to_h { [it.key.unescaped.to_sym, it.value] }
-                  type_nodes = [option_values[:returns], *option_values[:parameters].elements.map(&:value)]
-                  type_names = []
-                  type_nodes.each do |type_node|
-                    case type_node
-                    in Prism::ConstantReadNode | Prism::CallNode then type_names << type_node.name
-                    in Prism::ConstantPathNode then type_names << type_node.full_name.to_sym
-                    in Prism::NilNode then type_names << :nil
-                    end
-                  end
-                  returns, *parameter_types = type_names
+                  returns = type_name(option_values[:returns])
+                  parameter_types = option_values[:parameters].elements.map { type_name(it.value) }
                   scope = scope_node(span, [], with_self: true)
                   parameter_nodes = []
                   option_values[:parameters].elements.zip(parameter_types).each do |assoc, type|
@@ -480,7 +472,8 @@ module BareRuby
                 end
               end
 
-              # rubocop:disable-next Metrics/CyclomaticComplexity, Metrics/MethodLength -- one case covers every form that holds statements
+              # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every form that holds statements
+              # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every form that holds statements
               def statements(prism_node)
                 case prism_node
                 in nil then []
@@ -497,8 +490,79 @@ module BareRuby
                                    arguments: Prism::ArgumentsNode[arguments: [Prism::StringNode => namespace]]]
                   @namespaces[@scopes.last] = namespace.unescaped
                   []
+                in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name: :native_const,
+                                   arguments: Prism::ArgumentsNode[arguments: [constant_name, options]]]
+                  native_constant(span(prism_node.location), constant_name, options)
+                in Prism::CallNode[receiver: nil, name: :require | :require_relative,
+                                   arguments: Prism::ArgumentsNode[arguments: [_]]] if top_level?(prism_node)
+                  required_programs(prism_node)
                 else [node(prism_node)]
                 end
+              end
+
+              def top_level?(prism_node) = @prism_program.statements.body.any? { it.equal?(prism_node) }
+
+              # The programs take the place of the call, since their statements run there.
+              def required_programs(prism_call)
+                name = required_name(prism_call)
+                paths = prism_call.name == :require ? @source_reader.library_paths(name) : relative_paths(name)
+                fail_require(prism_call, "cannot load such file -- #{name}") unless paths
+
+                @source_reader.required_programs(paths)
+              end
+
+              def required_name(prism_call)
+                argument = prism_call.arguments.arguments.first
+                unless argument.is_a?(Prism::StringNode)
+                  fail_require(prism_call, "the argument of #{prism_call.name} is not a string literal")
+                end
+                return argument.unescaped if prism_call.name == :require
+
+                File.expand_path(argument.unescaped, File.dirname(@path))
+              end
+
+              def relative_paths(name)
+                path = name.end_with?(".rb") ? name : "#{name}.rb"
+                [path] if File.file?(path)
+              end
+
+              def fail_require(prism_call, message)
+                raise Compiler::Error, "#{@path}:#{prism_call.location.start_line}: #{message}"
+              end
+
+              def type_name(type_node)
+                case type_node
+                in Prism::ConstantReadNode | Prism::CallNode then type_node.name
+                in Prism::ConstantPathNode then type_node.full_name.to_sym
+                in Prism::NilNode then :nil
+                end
+              end
+
+              # The class calls the function once, where it declares the constant. No program can call the method that
+              # stands for the function, since its name has a space.
+              # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength -- one method builds the method and the assignment that calls it
+              def native_constant(span, constant_name, options)
+                option_values = options.elements.to_h { [it.key.unescaped.to_sym, it.value] }
+                constant = constant_name.unescaped.to_sym
+                name = :"native_const #{constant}"
+                scope = scope_node(span, [], with_self: true)
+                return_variable = return_variable(scope)
+                return_variable.type = type_name(option_values[:returns])
+                definition = AST::MethodDefinitionNode.new(
+                  span:, name:, kind: :native_def, function: option_values[:function].unescaped.to_sym,
+                  namespace: @namespaces[@scopes.last], forwarding: false, return_variable:
+                )
+                definition.receiver.insert_before(AST::LocalVariableReadNode.new(span:, variable: self_variable))
+                definition.body.insert_before(scope)
+                write = AST::WriteNode.new(span:)
+                target_span = span(constant_name.location)
+                target = AST::ConstantTargetNode.new(span: target_span, name: constant, qualified: false)
+                write.target.insert_before(target)
+                call = AST::CallNode.new(
+                  span:, name:, safe_navigation: false, forwarding: false, attribute_write: false
+                )
+                write.value.insert_before(call)
+                [definition, write]
               end
 
               # Not used where an empty chain gives nil. After other statements it leaves the value of the last one, and

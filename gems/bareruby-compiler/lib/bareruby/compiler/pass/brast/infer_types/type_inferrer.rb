@@ -246,13 +246,16 @@ module BareRuby
               nil
             end
 
+            # A return at the top level ends only its file, so the program that requires the file goes on.
             def infer_program(program)
               scope = program.scope.after
               @writers << program
-              collect_completions { with_current_types([scope.variables.after]) { infer_statements(scope.body) } }
+              type, completions = collect_completions do
+                with_current_types([scope.variables.after]) { infer_statements(scope.body) }
+              end
               @writers.pop
               @handled = []
-              nil
+              type == :never && completions.none? { it.kind == :return } ? :never : :nil
             end
 
             # The name of a Proc type merges the types of its literals. A name written during the walk would be merged
@@ -937,6 +940,7 @@ module BareRuby
                 node.type = with_current_types([scope.variables.after]) { infer_statements(scope.body) }
                 forget_storage
                 node.type
+              in AST::ProgramNode then infer_program(node).tap { forget_storage }
               else nil
               end
             end

@@ -9,13 +9,16 @@ module BareRuby
         class CreateBareRubyAST
           attr_reader :result
 
-          def initialize(entry_point)
-            @entry_point = entry_point
+          def initialize(compile_context)
+            @compile_context = compile_context
           end
 
           def run
             brast_builder = BareRubyASTBuilder.new
-            brast_builder.entry_point = @entry_point
+            brast_builder.entry_point = @compile_context.fetch(:entry_point)
+            brast_builder.core_implementations = @compile_context.fetch(:core_implementations)
+            brast_builder.libraries = @compile_context.fetch(:libraries)
+            brast_builder.int_width = @compile_context.fetch(:int_width)
             @result = brast_builder.brast
 
             self

@@ -78,6 +78,10 @@ module BareRuby
 
             def objects_header = @layout.objects_header
 
+            # The block of a required file is inside the one of the program that requires it, and its jumps and areas
+            # end there, so it has a writer of its own.
+            def program_lines(program) = written_lines { it.program_lines(program) }
+
             def function_header(method, parameters, name = @names.fetch(method))
               attribute = "[[noreturn]] " if method.return_variable.type == :never && !@leaving_code.left?(method)
               "#{attribute}#{return_type(method)} #{name}(#{parameters.join(", ")})"
@@ -194,7 +198,7 @@ module BareRuby
             # C++ may stop the program without leaving the functions an exception goes through, so main takes every
             # exception that the program does not.
             def program_block_lines
-              lines = evaluated_programs.flat_map { |program| written_lines { it.program_lines(program) } }
+              lines = evaluated_programs.flat_map { program_lines(it) }
               return lines unless raises?
 
               ["try {", *CppLines.nested(lines), "} catch (...) {", *CppLines.nested(["std::terminate();"]), "}"]

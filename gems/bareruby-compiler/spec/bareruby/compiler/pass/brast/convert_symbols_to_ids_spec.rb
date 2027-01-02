@@ -13,7 +13,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::ConvertSymbolsToIDs do
 
     before { File.write("main.rb", source) }
 
-    let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
+    let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new(compile_context("main.rb")).run.result }
     let(:desugared_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
     let(:inferred_ast) { BareRuby::Compiler::Pass::BRAST::InferTypes.new(desugared_ast).run.result }
     let(:bareruby_ast) { BareRuby::Compiler::Pass::BRAST::InlineBlocks.new(inferred_ast).run.result }

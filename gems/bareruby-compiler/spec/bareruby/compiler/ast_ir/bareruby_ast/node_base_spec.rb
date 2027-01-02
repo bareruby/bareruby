@@ -60,7 +60,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::NodeBase do
 
     around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
 
-    let(:brast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
+    let(:brast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new(compile_context("main.rb")).run.result }
     let(:source) { <<~RUBY }
       value = 1
       if value

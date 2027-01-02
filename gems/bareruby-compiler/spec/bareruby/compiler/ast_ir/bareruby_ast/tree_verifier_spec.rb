@@ -16,7 +16,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::TreeVerifier do
       before { File.write("main.rb", source) }
 
       let(:passes) { BareRuby::Compiler::Pipeline::PASSES - [BareRuby::Compiler::Pass::ASTIR::CreateCppSource] }
-      let(:root) { passes.reduce("main.rb") { |input, pass| pass.new(input).run.result }.root }
+      let(:root) { passes.reduce(compile_context("main.rb")) { |input, pass| pass.new(input).run.result }.root }
       let(:source) { <<~RUBY }
         class BasicObject
         end

@@ -8,7 +8,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST do
 
   before { File.write("main.rb", source) }
 
-  let(:bareruby_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
+  let(:bareruby_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new(compile_context("main.rb")).run.result }
 
   describe "#run" do
     subject(:dump) { described_class.new(bareruby_ast).run.result.dump }
