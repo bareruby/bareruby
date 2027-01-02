@@ -35,9 +35,17 @@ module BareRuby
       in ["--version" | "-v", *] then $stdout.puts "bareruby #{VERSION}"
       in [] | ["--help" | "-h", *] then $stdout.puts USAGE
       in ["new", *argv] then create_project(argv)
-      in ["target", "add", *argv] then add_target(argv)
-      in ["target", "list", *argv] then list_targets(argv)
-      in ["target", "remove", *argv] then remove_target(argv)
+      in ["target", *argv] then return run_target_command(argv)
+      else return report_unknown_command
+      end
+      0
+    end
+
+    def run_target_command(argv)
+      case argv
+      in ["add", *options] then add_target(options)
+      in ["list", *options] then list_targets(options)
+      in ["remove", *options] then remove_target(options)
       else return report_unknown_command
       end
       0
