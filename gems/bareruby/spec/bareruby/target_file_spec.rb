@@ -86,6 +86,77 @@ RSpec.describe BareRuby::TargetFile do
 
       it { expect { targets }.to raise_error(BareRuby::Error, expected_text) }
     end
+
+    context "with a name that contains a path after a name that targets can have" do
+      before { File.write(path, "targets:\n- name: blink\n- name: ../app\n") }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the target name "../app" in config/target.yml cannot be used.
+        Use lowercase letters, digits, _, and - in the name, and start it with a lowercase letter or a digit.
+        Fix the name in config/target.yml.
+      TEXT
+
+      it { expect { targets }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
+    context "with an empty name" do
+      before { File.write(path, "targets:\n- name: \"\"\n") }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the target name "" in config/target.yml cannot be used.
+        Use lowercase letters, digits, _, and - in the name, and start it with a lowercase letter or a digit.
+        Fix the name in config/target.yml.
+      TEXT
+
+      it { expect { targets }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
+    context "with a name that contains an uppercase letter" do
+      before { File.write(path, "targets:\n- name: Blink\n") }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the target name "Blink" in config/target.yml cannot be used.
+        Use lowercase letters, digits, _, and - in the name, and start it with a lowercase letter or a digit.
+        Fix the name in config/target.yml.
+      TEXT
+
+      it { expect { targets }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
+    context "with a name that YAML reads as a number" do
+      before { File.write(path, "targets:\n- name: 2027\n") }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the target name 2027 in config/target.yml cannot be used.
+        Use lowercase letters, digits, _, and - in the name, and start it with a lowercase letter or a digit.
+        Fix the name in config/target.yml.
+      TEXT
+
+      it { expect { targets }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
+    context "with a target that does not have a name" do
+      before { File.write(path, "targets:\n- machine: host\n") }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the target name nil in config/target.yml cannot be used.
+        Use lowercase letters, digits, _, and - in the name, and start it with a lowercase letter or a digit.
+        Fix the name in config/target.yml.
+      TEXT
+
+      it { expect { targets }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
+    context "with two targets of the same name" do
+      before { File.write(path, "targets:\n- name: simulator\n- name: blink\n- name: simulator\n") }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the target name simulator is used by more than one target in config/target.yml.
+        Use a different name for each target, and fix the names in config/target.yml.
+      TEXT
+
+      it { expect { targets }.to raise_error(BareRuby::Error, expected_text) }
+    end
   end
 
   describe "config/target.yml after #write with the targets that #read returns" do
