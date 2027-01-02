@@ -786,6 +786,7 @@ RSpec.describe "exe/bareruby" do
 
     context "without a Gemfile" do
       let(:expected_text) { <<~TEXT }
+        Created blink/.gitignore
         Created blink/Gemfile
         Created blink/app/main.rb
         Created blink/config/target.yml
