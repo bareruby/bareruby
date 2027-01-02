@@ -92,6 +92,21 @@ RSpec.describe BareRuby::AdapterLoader do
 
         it { expect { adapter }.to raise_error(BareRuby::Error, expected_text) }
       end
+
+      context "when the version of the binding gem is outside the requirement of the machine gem" do
+        let(:gem_names) { %w[bareruby-machine-example-board bareruby-binding-example-first_sdk] }
+        let(:metadata) { { "bareruby_binding" => "BareRuby::Binding::Example::FirstSDK::Plugin" } }
+        let(:binding_gemspec) { Gem::Specification.new(gem_names.last, "1.0.0") { |spec| spec.metadata = metadata } }
+        let(:gemspecs) { [Gem::Specification.load(gemspec_paths.first), binding_gemspec] }
+        let(:target) { { "name" => "board", "machine" => "example-board", "binding" => "example-first_sdk" } }
+
+        let(:expected_text) { <<~TEXT.chomp }
+          the gem bareruby-machine-example-board requires bareruby-binding-example-first_sdk ~> 0.1.
+          The version of bareruby-binding-example-first_sdk in the bundle is 1.0.0.
+        TEXT
+
+        it { expect { adapter }.to raise_error(BareRuby::Error, expected_text) }
+      end
     end
   end
 end

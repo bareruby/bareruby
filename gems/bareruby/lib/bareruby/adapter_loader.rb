@@ -8,6 +8,8 @@ module BareRuby
       machine = load_plugin(target, :machine)
       declaration = find_declaration(target, machine.adapters)
       binding = load_plugin(target, :binding, declaration[:requirement])
+      machine_gem_name = PluginLoader.new(:machine).gem_name(target["machine"])
+      check_binding_version(target, machine_gem_name, declaration[:requirement]) if declaration[:requirement]
       require declaration[:require_path]
       Kernel.const_get(declaration[:class_name]).new(machine:, binding:)
     end
@@ -36,6 +38,16 @@ module BareRuby
           Bindings that the machine supports: #{adapters.keys.join(", ")}
         TEXT
       end
+    end
+
+    def check_binding_version(target, machine_gem_name, requirement)
+      binding_gemspec = Gem.loaded_specs[PluginLoader.new(:binding).gem_name(target["binding"])]
+      return if Gem::Requirement.new(requirement).satisfied_by?(binding_gemspec.version)
+
+      raise Error, <<~TEXT.chomp
+        the gem #{machine_gem_name} requires #{binding_gemspec.name} #{requirement}.
+        The version of #{binding_gemspec.name} in the bundle is #{binding_gemspec.version}.
+      TEXT
     end
   end
 end
