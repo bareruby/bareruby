@@ -7,6 +7,31 @@ require "tmpdir"
 RSpec.describe BareRuby::Command::New do
   around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
 
+  before { $stdout = StringIO.new }
+
+  after { $stdout = STDOUT }
+
+  describe "#run" do
+    subject(:run) { described_class.new(argv).run }
+
+    context "with a name that is not used" do
+      let(:argv) { ["blink"] }
+
+      let(:expected_text) { <<~TEXT }
+        Created blink/Gemfile
+        Created blink/app/main.rb
+        Created blink/config/target.yml
+
+        Next steps:
+          cd blink
+          bundle install
+          bareruby target add
+      TEXT
+
+      it { expect { run }.to output(expected_text).to_stdout }
+    end
+  end
+
   describe "app/main.rb after #run" do
     subject { File.read("blink/app/main.rb") }
 

@@ -42,6 +42,13 @@ module BareRuby
       def run
         name = @argv.first
         FILES.each { |path, content| write(File.join(name, path), content) }
+        $stdout.puts <<~TEXT
+
+          Next steps:
+            cd #{name}
+            bundle install
+            bareruby target add
+        TEXT
       end
 
       private
@@ -49,6 +56,7 @@ module BareRuby
       def write(path, content)
         FileUtils.mkdir_p(File.dirname(path))
         File.write(path, content)
+        $stdout.puts "Created #{path}"
       end
     end
   end
