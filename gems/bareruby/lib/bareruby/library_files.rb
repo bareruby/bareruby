@@ -10,12 +10,12 @@ module BareRuby
     end
 
     def libraries
-      library_roots = library_gemspecs.map(&:gem_dir)
+      gemspecs = library_gemspecs
+      gemspecs.each { |gemspec| require_plugin(gemspec.name) }
+      library_roots = gemspecs.map(&:gem_dir)
+      roots = library_roots + implementation_roots
       paths = library_roots.flat_map { |root| Dir.glob("library/**/*.rb", base: root) }.uniq
-      paths.to_h do |path|
-        files = [*library_roots, *implementation_roots].map { |root| File.join(root, path) }
-        [path.delete_prefix("library/").delete_suffix(".rb"), files.select { |file| File.exist?(file) }]
-      end
+      paths.to_h { |path| [path.delete_prefix("library/").delete_suffix(".rb"), existing_files(roots, path)] }
     end
 
     def core_implementations
@@ -36,6 +36,16 @@ module BareRuby
     def dependencies(gemspec, gemspecs)
       names = gemspec.runtime_dependencies.map(&:name)
       gemspecs.select { |other| names.include?(other.name) }
+    end
+
+    def require_plugin(gem_name)
+      require gem_name.tr("-", "/")
+    rescue LoadError => e
+      raise Error, "the gem #{gem_name} cannot be loaded: #{e.message}"
+    end
+
+    def existing_files(roots, path)
+      roots.map { |root| File.join(root, path) }.select { |file| File.exist?(file) }
     end
 
     def implementation_roots

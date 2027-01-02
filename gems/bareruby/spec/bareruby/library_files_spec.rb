@@ -48,6 +48,19 @@ RSpec.describe BareRuby::LibraryFiles do
       it { expect(libraries["switch"]).to match([devices_path, buttons_path, panels_path]) }
     end
 
+    context "when a library gem does not have the file named after the gem" do
+      let(:gem_names) { [] }
+      let(:target) { { "name" => "simulator", "machine" => "host", "binding" => "host" } }
+      let(:metadata) { { "bareruby_library" => "Example::MissingFile::Plugin" } }
+      let(:gemspecs) { [Gem::Specification.new("example-missing_file", "0.1.0") { |spec| spec.metadata = metadata }] }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the gem example-missing_file cannot be loaded: cannot load such file -- example/missing_file
+      TEXT
+
+      it { expect { libraries }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
     context "when no library gem has the files that the binding gem and the machine gem implement" do
       let(:gem_names) { %w[bareruby-machine-example-board bareruby-binding-example-first_sdk] }
 
