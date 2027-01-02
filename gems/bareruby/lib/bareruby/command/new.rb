@@ -1,10 +1,20 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require_relative "../version"
 
 module BareRuby
   module Command
     class New
+      GEMFILE = <<~RUBY.freeze
+        # frozen_string_literal: true
+
+        source "https://rubygems.org"
+
+        gem "bareruby", "~> #{VERSION}"
+        gem "bareruby-stdlib", "~> #{VERSION}"
+      RUBY
+
       MAIN_RB = <<~RUBY
         require "onboard_led"
 
@@ -23,7 +33,7 @@ module BareRuby
         targets: []
       YAML
 
-      FILES = { "app/main.rb" => MAIN_RB, "config/target.yml" => TARGET_YML }.freeze
+      FILES = { "Gemfile" => GEMFILE, "app/main.rb" => MAIN_RB, "config/target.yml" => TARGET_YML }.freeze
 
       def initialize(argv)
         @argv = argv
