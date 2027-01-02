@@ -56,5 +56,12 @@ RSpec.describe BareRuby::CLI do
       it { expect { run }.to output(usage).to_stdout }
       it { is_expected.to eq(0) }
     end
+
+    context "with a command that does not exist" do
+      let(:argv) { ["unknown"] }
+
+      it { expect { run }.to output(usage).to_stderr }
+      it { is_expected.to eq(1) }
+    end
   end
 end

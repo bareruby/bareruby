@@ -18,6 +18,10 @@ module BareRuby
       case @argv.first
       when "--version", "-v" then $stdout.puts "bareruby #{VERSION}"
       when "--help", "-h", nil then $stdout.puts USAGE
+      else
+        # warn prints nothing when Ruby runs with -W0.
+        $stderr.print USAGE
+        return 1
       end
       0
     end
