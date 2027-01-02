@@ -10,6 +10,7 @@
 - Write paths outside ASCII from the options of `target add` and `target edit` as they are in the C locale too
 - Exit with the status 130 and without a backtrace when users press Ctrl+C during a command
 - Create a `.gitignore` in the projects of `new`, which keeps the directories of generated files out of git
+- Delete the generated files of a target in `target edit` and `target remove`
 
 ## [0.1.0] - 2026-09-22
 
