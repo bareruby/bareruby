@@ -775,6 +775,72 @@ RSpec.describe "exe/bareruby" do
     end
   end
 
+  describe "the process of build without bundle exec" do
+    subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, *options, chdir: app_directory) } }
+
+    let(:executable) { File.join(gem_directory, "exe/bareruby") }
+    let(:command) { [RbConfig.ruby, "-I", File.join(gem_directory, "lib"), executable, "build"] }
+    let(:directory) { Dir.mktmpdir }
+    let(:app_directory) { File.join(directory, "app") }
+    let(:gemfile) { <<~RUBY }
+      source "https://rubygems.org"
+
+      gem "bareruby", path: "#{gem_directory}"
+      gem "bareruby-compiler", path: "#{File.expand_path("../bareruby-compiler", gem_directory)}"
+    RUBY
+    let(:text) { <<~YAML }
+      ---
+      targets:
+      - name: simulator
+        machine: host
+        binding: host
+        app_root_file: app/main.rb
+        boards: []
+      - name: blink
+        machine: host
+        binding: host
+        app_root_file: app/blink.rb
+        boards: []
+    YAML
+    let(:manifest) { <<~YAML }
+      ---
+      generated_sources:
+      - main.cpp
+      native_sources: []
+    YAML
+    let(:main_source) { <<~CPP }
+      #include <cstdio>
+      int main() { std::puts("LED on"); }
+    CPP
+    let(:compile_directories) { %w[simulator blink].map { File.join(directory, ".bareruby/compile", it) } }
+
+    before do
+      FileUtils.mkdir_p([app_directory, File.join(directory, "config"), *compile_directories])
+      File.write(File.join(directory, "Gemfile"), gemfile)
+      File.write(File.join(directory, "config/target.yml"), text)
+      compile_directories.each do |compile_directory|
+        File.write(File.join(compile_directory, "main.cpp"), main_source)
+        File.write(File.join(compile_directory, "build_manifest.yml"), manifest)
+      end
+    end
+
+    after { FileUtils.remove_entry(directory) }
+
+    context "without --target" do
+      let(:options) { [] }
+
+      let(:expected_text) { <<~TEXT }
+        Created build/simulator/main
+        Created build/blink/main
+      TEXT
+      let(:expected_programs) { %w[build/blink/main build/simulator/main] }
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(0) }
+      it { expect { result }.to change { Dir.glob("build/*/*", base: directory) }.to(expected_programs) }
+    end
+  end
+
   describe "the process of new without bundle exec" do
     subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, chdir: directory) } }
 

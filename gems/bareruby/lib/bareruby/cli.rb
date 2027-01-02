@@ -43,6 +43,7 @@ module BareRuby
       in [] | ["--help" | "-h", *] then $stdout.puts USAGE
       in ["new", *argv] then create_project(argv)
       in ["target", *argv] then return run_target_command(argv)
+      in ["build", *argv] then build_targets(argv)
       else return report_unknown_command
       end
       0
@@ -92,6 +93,12 @@ module BareRuby
       set_up_bundle
       require_relative "command/target/remove"
       Command::Target::Remove.new(argv).run
+    end
+
+    def build_targets(argv)
+      set_up_bundle
+      require_relative "command/build"
+      Command::Build.new(argv).run
     end
 
     def set_up_bundle
