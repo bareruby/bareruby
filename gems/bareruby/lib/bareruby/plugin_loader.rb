@@ -24,7 +24,9 @@ module BareRuby
     end
 
     def root(value)
-      File.expand_path("../../#{@kind}/#{value}", __dir__)
+      return File.expand_path("../../#{@kind}/#{value}", __dir__) if BUILT_IN[@kind].key?(value)
+
+      Gem.loaded_specs[gem_name(value)].gem_dir
     end
 
     def load(value)
