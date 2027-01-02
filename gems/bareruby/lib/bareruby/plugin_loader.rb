@@ -13,9 +13,18 @@ module BareRuby
     end
 
     def load(value)
-      plugin = BUILT_IN.dig(@kind, value)
+      plugin = BUILT_IN.dig(@kind, value) || gem_plugin("bareruby-#{@kind}-#{value}")
       require plugin[:require_path]
       Kernel.const_get(plugin[:class_name]).new
+    end
+
+    private
+
+    def gem_plugin(gem_name)
+      {
+        require_path: gem_name.tr("-", "/"),
+        class_name: Gem.loaded_specs[gem_name].metadata["bareruby_#{@kind}"]
+      }
     end
   end
 end
