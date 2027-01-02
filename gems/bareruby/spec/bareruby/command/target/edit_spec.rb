@@ -80,6 +80,28 @@ RSpec.describe BareRuby::Command::Target::Edit do
 
       it { expect { run }.to output(expected_text).to_stdout }
     end
+
+    context "with --name of another target" do
+      let(:argv) { %w[--target blink --name sensor] }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the target name sensor is already used.
+        Use a different name for each target.
+      TEXT
+
+      it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
+    context "with --name that contains an uppercase letter" do
+      let(:argv) { %w[--target blink --name Fade] }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the target name "Fade" cannot be used.
+        Use lowercase letters, digits, _, and - in the name, and start it with a lowercase letter or a digit.
+      TEXT
+
+      it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
+    end
   end
 
   describe "config/target.yml after #run" do
@@ -95,6 +117,26 @@ RSpec.describe BareRuby::Command::Target::Edit do
       before { described_class.new(%w[--target blink --name fade]).run }
 
       it { is_expected.to eq(text.sub("name: blink", "name: fade")) }
+    end
+
+    context "with --name of another target" do
+      before do
+        described_class.new(%w[--target blink --name sensor]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq(text) }
+    end
+
+    context "with --name that contains an uppercase letter" do
+      before do
+        described_class.new(%w[--target blink --name Fade]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq(text) }
     end
   end
 end
