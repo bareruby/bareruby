@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "fileutils"
+require "open3"
 require "tmpdir"
 require_relative "../../support/cpp_compiler"
 
@@ -43,6 +45,29 @@ RSpec.describe BareRuby::Compiler::Pipeline do
 
       it { expect(files.fetch("main.cpp")).to eq(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
+    end
+  end
+
+  describe "the process that requires the pipeline in a bundle" do
+    subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, chdir: directory) } }
+
+    let(:gem_directory) { File.expand_path("../../..", __dir__) }
+    let(:script) { "require 'bareruby/compiler/pipeline'; puts BareRuby::Compiler::Pipeline" }
+    let(:command) { [RbConfig.ruby, "-r", "bundler/setup", "-e", script] }
+    let(:directory) { Dir.mktmpdir }
+
+    after { FileUtils.remove_entry(directory) }
+
+    context "with only bareruby-compiler in the Gemfile" do
+      let(:gemfile) { <<~RUBY }
+        source "https://rubygems.org"
+
+        gem "bareruby-compiler", path: "#{gem_directory}"
+      RUBY
+
+      before { File.write(File.join(directory, "Gemfile"), gemfile) }
+
+      it { expect(result.first).to eq("BareRuby::Compiler::Pipeline\n") }
     end
   end
 end
