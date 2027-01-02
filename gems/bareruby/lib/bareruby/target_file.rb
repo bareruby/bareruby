@@ -31,6 +31,8 @@ module BareRuby
           Use lowercase letters, digits, _, and - in the name, and start it with a lowercase letter or a digit.
         TEXT
       end
+      duplicate = names.find { |name| names.count(name) > 1 }
+      raise Error, "the target name #{duplicate} is already used.\nUse a different name for each target." if duplicate
     end
 
     def load_document

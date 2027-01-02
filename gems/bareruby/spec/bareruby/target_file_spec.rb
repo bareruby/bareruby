@@ -216,6 +216,17 @@ RSpec.describe BareRuby::TargetFile do
 
       it { expect { write }.to raise_error(BareRuby::Error, /\Athe target name nil cannot be used\.$/) }
     end
+
+    context "with two targets of the same name" do
+      let(:targets) { [{ "name" => "simulator" }, { "name" => "blink" }, { "name" => "simulator" }] }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the target name simulator is already used.
+        Use a different name for each target.
+      TEXT
+
+      it { expect { write }.to raise_error(BareRuby::Error, expected_text) }
+    end
   end
 
   describe "config/target.yml after #write raises BareRuby::Error" do
@@ -228,6 +239,16 @@ RSpec.describe BareRuby::TargetFile do
     context "with a name that contains an uppercase letter" do
       before do
         target_file.write([{ "name" => "Blink" }])
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq(text) }
+    end
+
+    context "with two targets of the same name" do
+      before do
+        target_file.write([{ "name" => "blink" }, { "name" => "blink" }])
       rescue BareRuby::Error
         nil
       end
