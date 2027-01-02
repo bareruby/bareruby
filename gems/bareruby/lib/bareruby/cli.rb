@@ -11,6 +11,7 @@ module BareRuby
         target list      List the machines and the bindings that you can choose
         target edit      Change the name or the program of a target
         target remove    Remove a target from config/target.yml
+        build            Build the program of each target from its compiled files
 
       Options:
         -h, --help       Show this message
