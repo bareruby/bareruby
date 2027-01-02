@@ -24,6 +24,18 @@ RSpec.describe BareRuby::LibraryFiles do
 
     after { $LOAD_PATH.shift(gem_names.size) }
 
+    context "with a target of the host and a library gem for the onboard LED" do
+      let(:gem_names) { ["example-leds"] }
+      let(:target) { { "name" => "simulator", "machine" => "host", "binding" => "host" } }
+
+      let(:library_path) { File.join(gems_directory, "example-leds/library/onboard_led.rb") }
+      let(:binding_path) { File.expand_path("../../binding/host/library/onboard_led.rb", __dir__) }
+      let(:native_path) { File.expand_path("../../binding/host/library/onboard_led.cpp", __dir__) }
+
+      it { expect(libraries["onboard_led"]).to match([library_path, binding_path]) }
+      it { expect(File).to exist(native_path) }
+    end
+
     context "with a library gem in the bundle" do
       let(:gem_names) { %w[bareruby-machine-example-board bareruby-binding-example-first_sdk example-devices] }
 
