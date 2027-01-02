@@ -42,7 +42,7 @@ module BareRuby
 
         def ask_missing_items(target, prompt)
           target["machine"] ||= choose_machine(prompt)
-          target["binding"] ||= default_binding(target["machine"])
+          target["binding"] ||= default_binding(target["machine"]) || choose_binding(target["machine"], prompt)
           AdapterLoader.new.load(target)
           target["name"] ||= prompt.ask("Name of the target")
           target["app_root_file"] ||= prompt.ask("File to run", default: "app/main.rb")
@@ -55,6 +55,14 @@ module BareRuby
           prompt.choose("Which machine do you use?", choices)
         end
 
+        def choose_binding(machine, prompt)
+          bindings = supported_bindings(machine)
+          # AdapterLoader reports the machine gem that is not in the bundle.
+          return if bindings.empty?
+
+          prompt.choose("Which binding do you use?", bindings.map { |binding| [binding, binding] })
+        end
+
         def check_target(target)
           target["binding"] ||= default_binding(target["machine"])
           check_items(target)
@@ -62,11 +70,13 @@ module BareRuby
         end
 
         def default_binding(machine)
-          loader = PluginLoader.new(:machine)
-          return unless loader.available?(machine)
-
-          bindings = loader.load(machine).adapters.keys
+          bindings = supported_bindings(machine)
           bindings.first if bindings.one?
+        end
+
+        def supported_bindings(machine)
+          loader = PluginLoader.new(:machine)
+          loader.available?(machine) ? loader.load(machine).adapters.keys : []
         end
 
         def check_items(target)

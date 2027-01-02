@@ -226,6 +226,53 @@ RSpec.describe "exe/bareruby" do
       it { expect(result.first).to eq(expected_text) }
     end
 
+    context "with a machine that supports two bindings" do
+      let(:binding_gem_directory) { "#{gem_directory}/spec/fixtures/gems/bareruby-binding-example-first_sdk" }
+      let(:binding_line) { "gem \"bareruby-binding-example-first_sdk\", path: \"#{binding_gem_directory}\"\n" }
+      let(:options) { [] }
+      let(:stdin_data) { "2\n1\nblink\n\n" }
+
+      before { File.write(File.join(directory, "Gemfile"), gemfile + binding_line) }
+
+      let(:expected_text) { <<~TEXT }
+        Which machine do you use?
+          1. host (try without a board)
+          2. example-board
+        Enter a number: Which binding do you use?
+          1. example-first_sdk
+          2. example-second_sdk
+        Enter a number: Name of the target: File to run [app/main.rb]: Added this target to config/target.yml:
+
+        - name: blink
+          machine: example-board
+          binding: example-first_sdk
+          app_root_file: app/main.rb
+          boards: []
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(0) }
+    end
+
+    context "with the choice of a binding gem that is not in the Gemfile" do
+      let(:options) { %w[--machine example-board] }
+      let(:stdin_data) { "2\n" }
+
+      let(:expected_text) { <<~TEXT }
+        Which binding do you use?
+          1. example-first_sdk
+          2. example-second_sdk
+        Enter a number: bareruby: the gem bareruby-binding-example-second_sdk is not in the bundle.
+        The target needs it for the binding example-second_sdk.
+        Add this line to Gemfile, then run `bundle install`:
+
+          gem "bareruby-binding-example-second_sdk"
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+    end
+
     context "with a machine gem that is not in the Gemfile" do
       let(:options) { %w[--machine other-board] }
       let(:stdin_data) { "" }
