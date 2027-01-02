@@ -120,5 +120,35 @@ RSpec.describe BareRuby::Step::Build do
 
       it { is_expected.to contain_exactly("blink") }
     end
+
+    context "with a file of another target and an empty name that a user wrote by hand" do
+      let(:target) { { "name" => "" } }
+      let(:compile_directory) { File.join(root, ".bareruby/compile") }
+
+      before { described_class.new(target, adapter).run }
+
+      it { is_expected.to contain_exactly("blink", "blink/old") }
+    end
+  end
+
+  describe "the files in app/ after #run" do
+    subject { Dir.children(File.join(root, "app")) }
+
+    before do
+      FileUtils.mkdir_p(File.join(root, "app"))
+      File.write(File.join(root, "app/main.rb"), "")
+    end
+
+    context "with the name ../app that a user wrote by hand" do
+      let(:target) { { "name" => "../app" } }
+      let(:compile_directory) { File.join(root, ".bareruby/app") }
+
+      before do
+        FileUtils.mkdir_p([File.join(root, "build"), File.join(root, ".bareruby/compile")])
+        described_class.new(target, adapter).run
+      end
+
+      it { is_expected.to contain_exactly("main.rb") }
+    end
   end
 end

@@ -18,7 +18,7 @@ module BareRuby
       def run
         @adapter.install_tools
         check_manifest
-        FileUtils.rm_r(@artifact_directory) if Dir.exist?(@artifact_directory)
+        remove_artifacts
         FileUtils.mkdir_p(@work_directory)
         artifacts = build
         FileUtils.mkdir_p(@artifact_directory)
@@ -37,6 +37,14 @@ module BareRuby
           the target #{@name} is not compiled.
           Run `bareruby compile --target #{@name}` before the build.
         TEXT
+      end
+
+      # Users can write any name by hand. This compares names instead of using the path made from the name,
+      # because a path that contains a name such as "" or "../app" is not a directory of this target.
+      def remove_artifacts
+        Dir.glob("build/*", base: Bundler.root).each do |path|
+          FileUtils.rm_r(File.join(Bundler.root, path)) if File.basename(path) == @name
+        end
       end
 
       def build
