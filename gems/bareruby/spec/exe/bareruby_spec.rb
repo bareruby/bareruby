@@ -55,6 +55,33 @@ RSpec.describe "exe/bareruby" do
       it { expect(result.first).to eq(expected_text) }
       it { expect(result.last.exitstatus).to eq(0) }
     end
+
+    context "without a Gemfile" do
+      let(:expected_text) { <<~TEXT }
+        bareruby: no Gemfile was found in this directory or the directories above it. Run this command inside a project.
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+    end
+
+    context "with a gem that is not installed in the Gemfile of the directory" do
+      let(:gemfile) { <<~RUBY }
+        source "https://rubygems.org"
+
+        gem "bareruby-machine-not_installed"
+      RUBY
+
+      before { File.write(File.join(directory, "Gemfile"), gemfile) }
+
+      let(:expected_text) { <<~TEXT }
+        bareruby: Could not find gem 'bareruby-machine-not_installed' in locally installed gems.
+        Run `bundle install` to install the gems of the project.
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+    end
   end
 
   describe "the executables of the gemspec" do

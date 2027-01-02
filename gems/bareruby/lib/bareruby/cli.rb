@@ -50,6 +50,11 @@ module BareRuby
       require "bundler"
       # Without silence, Bundler prints its progress to the standard output when Gemfile.lock is missing or out of date.
       Bundler.ui.silence { Bundler.setup }
+    rescue Bundler::GemfileNotFound
+      raise Error, "no Gemfile was found in this directory or the directories above it. " \
+                   "Run this command inside a project."
+    rescue Bundler::GemNotFound => e
+      raise Error, "#{e.message.chomp}\nRun `bundle install` to install the gems of the project."
     end
   end
 end
