@@ -6,6 +6,11 @@ require_relative "../version"
 module BareRuby
   module Command
     class New
+      GITIGNORE = <<~TEXT
+        /.bareruby/
+        /build/
+      TEXT
+
       GEMFILE = <<~RUBY.freeze
         # frozen_string_literal: true
 
@@ -33,7 +38,9 @@ module BareRuby
         targets: []
       YAML
 
-      FILES = { "Gemfile" => GEMFILE, "app/main.rb" => MAIN_RB, "config/target.yml" => TARGET_YML }.freeze
+      FILES = {
+        ".gitignore" => GITIGNORE, "Gemfile" => GEMFILE, "app/main.rb" => MAIN_RB, "config/target.yml" => TARGET_YML
+      }.freeze
 
       def initialize(argv)
         @argv = argv
