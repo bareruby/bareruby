@@ -10,8 +10,8 @@ module BareRuby
       binding = load_plugin(target, :binding, declaration[:requirement])
       machine_gem_name = PluginLoader.new(:machine).gem_name(target["machine"])
       check_binding_version(target, machine_gem_name, declaration[:requirement]) if declaration[:requirement]
-      require declaration[:require_path]
-      Kernel.const_get(declaration[:class_name]).new(machine:, binding:)
+      require_adapter(machine_gem_name, declaration[:require_path])
+      find_class(machine_gem_name, declaration[:class_name]).new(machine:, binding:)
     end
 
     private
@@ -48,6 +48,18 @@ module BareRuby
         the gem #{machine_gem_name} requires #{binding_gemspec.name} #{requirement}.
         The version of #{binding_gemspec.name} in the bundle is #{binding_gemspec.version}.
       TEXT
+    end
+
+    def require_adapter(machine_gem_name, require_path)
+      require require_path
+    rescue LoadError => e
+      raise Error, "the gem #{machine_gem_name} cannot load #{require_path}:\n#{e.message}"
+    end
+
+    def find_class(machine_gem_name, class_name)
+      Kernel.const_get(class_name)
+    rescue NameError
+      raise Error, "the gem #{machine_gem_name} does not define #{class_name}"
     end
   end
 end

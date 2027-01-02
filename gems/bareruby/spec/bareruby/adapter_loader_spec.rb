@@ -107,6 +107,29 @@ RSpec.describe BareRuby::AdapterLoader do
 
         it { expect { adapter }.to raise_error(BareRuby::Error, expected_text) }
       end
+
+      context "when the machine gem does not have the file of the adapter" do
+        let(:gem_names) { %w[bareruby-machine-missing_adapter_file bareruby-binding-example-first_sdk] }
+        let(:target) { { "name" => "board", "machine" => "missing_adapter_file", "binding" => "example-first_sdk" } }
+
+        let(:expected_text) { <<~TEXT.chomp }
+          the gem bareruby-machine-missing_adapter_file cannot load bareruby/machine/missing_adapter_file/first_sdk_adapter:
+          cannot load such file -- bareruby/machine/missing_adapter_file/first_sdk_adapter
+        TEXT
+
+        it { expect { adapter }.to raise_error(BareRuby::Error, expected_text) }
+      end
+
+      context "when the machine gem does not define the class of the adapter" do
+        let(:gem_names) { %w[bareruby-machine-missing_adapter_class bareruby-binding-example-first_sdk] }
+        let(:target) { { "name" => "board", "machine" => "missing_adapter_class", "binding" => "example-first_sdk" } }
+
+        let(:expected_text) { <<~TEXT.chomp }
+          the gem bareruby-machine-missing_adapter_class does not define BareRuby::Machine::MissingAdapterClass::FirstSDKAdapter
+        TEXT
+
+        it { expect { adapter }.to raise_error(BareRuby::Error, expected_text) }
+      end
     end
   end
 end
