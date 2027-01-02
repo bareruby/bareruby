@@ -6,7 +6,7 @@ module BareRuby
   class AdapterLoader
     def load(target)
       machine = load_plugin(target, :machine)
-      declaration = machine.adapters[target["binding"]]
+      declaration = find_declaration(target, machine.adapters)
       binding = load_plugin(target, :binding, declaration[:requirement])
       require declaration[:require_path]
       Kernel.const_get(declaration[:class_name]).new(machine:, binding:)
@@ -27,6 +27,15 @@ module BareRuby
 
           gem #{[gem_name, requirement].compact.map(&:inspect).join(", ")}
       TEXT
+    end
+
+    def find_declaration(target, adapters)
+      adapters.fetch(target["binding"]) do |binding|
+        raise Error, <<~TEXT.chomp
+          the machine #{target["machine"]} of the target #{target["name"]} does not support the binding #{binding}.
+          Bindings that the machine supports: #{adapters.keys.join(", ")}
+        TEXT
+      end
     end
   end
 end

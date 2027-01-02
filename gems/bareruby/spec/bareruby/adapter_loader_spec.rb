@@ -80,6 +80,18 @@ RSpec.describe BareRuby::AdapterLoader do
 
         it { expect { adapter }.to raise_error(BareRuby::Error, expected_text) }
       end
+
+      context "when the machine does not support the binding" do
+        let(:gem_names) { ["bareruby-machine-example-board"] }
+        let(:target) { { "name" => "board", "machine" => "example-board", "binding" => "example-third_sdk" } }
+
+        let(:expected_text) { <<~TEXT.chomp }
+          the machine example-board of the target board does not support the binding example-third_sdk.
+          Bindings that the machine supports: example-first_sdk, example-second_sdk
+        TEXT
+
+        it { expect { adapter }.to raise_error(BareRuby::Error, expected_text) }
+      end
     end
   end
 end
