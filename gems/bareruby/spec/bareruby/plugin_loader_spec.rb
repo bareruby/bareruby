@@ -31,6 +31,28 @@ RSpec.describe BareRuby::PluginLoader do
 
         it { is_expected.to be_an_instance_of(BareRuby::Machine::Example::Board::Plugin) }
       end
+
+      context "when the gem does not define the class in its metadata" do
+        let(:value) { "missing_class" }
+
+        let(:expected_text) { <<~TEXT.chomp }
+          the gem bareruby-machine-missing_class does not define BareRuby::Machine::MissingClass::Plugin
+        TEXT
+
+        it { expect { plugin }.to raise_error(BareRuby::Error, expected_text) }
+      end
+
+      context "when the gem does not have the file named after the gem" do
+        let(:value) { "missing_file" }
+        let(:metadata) { { "bareruby_machine" => "BareRuby::Machine::MissingFile::Plugin" } }
+        let(:gemspec) { Gem::Specification.new(gem_name, "0.1.0") { |spec| spec.metadata = metadata } }
+
+        let(:expected_text) { <<~TEXT.chomp }
+          the gem bareruby-machine-missing_file cannot be loaded: cannot load such file -- bareruby/machine/missing_file
+        TEXT
+
+        it { expect { plugin }.to raise_error(BareRuby::Error, expected_text) }
+      end
     end
   end
 end
