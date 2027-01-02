@@ -232,4 +232,21 @@ RSpec.describe BareRuby::Command::Target::Edit do
       it { is_expected.to eq(text) }
     end
   end
+
+  describe "directories of generated files after #run" do
+    subject { Dir.glob("{.bareruby/*,build}{,/*}", base: root) }
+
+    before do
+      FileUtils.mkdir_p(directories.map { |directory| File.join(root, directory) })
+      directories.each { |directory| File.write(File.join(root, directory, "main.cpp"), "") }
+    end
+
+    context "with --name" do
+      let(:directories) { %w[.bareruby/compile/blink .bareruby/build/blink build/blink] }
+
+      before { described_class.new(%w[--target blink --name fade]).run }
+
+      it { is_expected.to contain_exactly(".bareruby/compile", ".bareruby/build", "build") }
+    end
+  end
 end
