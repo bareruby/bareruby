@@ -9,7 +9,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
   before { File.write("main.rb", source) }
 
   describe "#run" do
-    subject(:dump) { described_class.new("main.rb").run.result.dump }
+    subject(:dump) { described_class.new(compile_context("main.rb")).run.result.dump }
 
     let(:fixtures_path) { "../../../../fixtures/bareruby/compiler/pass/ast_ir/create_bareruby_ast" }
     let(:fixtures) { File.expand_path(fixtures_path, __dir__) }
@@ -663,7 +663,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST do
   describe "#run read by to_tree" do
     include BrastTree
 
-    subject(:tree) { described_class.new("main.rb").run.result.to_tree }
+    subject(:tree) { described_class.new(compile_context("main.rb")).run.result.to_tree }
 
     let(:program) { children(tree, :programs).fetch(0) }
     let(:scope) { children(program, :scope).fetch(0) }

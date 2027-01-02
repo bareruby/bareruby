@@ -9,7 +9,9 @@ RSpec.describe BareRuby::Compiler::Pipeline do
   include CppCompiler
 
   describe "#run" do
-    subject(:files) { described_class.new("main.rb").run.result }
+    subject(:files) { described_class.new(**inputs).run.result }
+
+    let(:inputs) { { entry_point: "main.rb", core_implementations: [], libraries: {}, int_width: 32 } }
 
     around { |example| Dir.mktmpdir { |directory| Dir.chdir(directory) { example.run } } }
 

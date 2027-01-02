@@ -17,7 +17,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
     let(:fixtures) { File.expand_path("#{fixtures_path}/unreachable_code", __dir__) }
     let(:source) { File.read(File.join(fixtures, "#{fixture}.rb")) }
     let(:expected_source) { File.read(File.join(fixtures, "#{fixture}.cpp")) }
-    let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
+    let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new(compile_context("main.rb")).run.result }
     let(:desugared_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
     let(:typed_ast) { BareRuby::Compiler::Pass::BRAST::InferTypes.new(desugared_ast).run.result }
     let(:inlined_ast) { BareRuby::Compiler::Pass::BRAST::InlineBlocks.new(typed_ast).run.result }
@@ -50,7 +50,7 @@ RSpec.describe BareRuby::Compiler::Pass::ASTIR::CreateCppSource do
     context "with returns at the top level of two files that run one after the other" do
       let(:fixture) { "returns_at_top_level_of_two_files_that_run_one_after_other" }
       let(:first_source) { File.read(File.join(fixtures, fixture, "first.rb")) }
-      let(:first_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("first.rb").run.result }
+      let(:first_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new(compile_context("first.rb")).run.result }
       let(:source) { File.read(File.join(fixtures, fixture, "main.rb")) }
 
       before do

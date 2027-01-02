@@ -21,7 +21,7 @@ RSpec.describe BareRuby::Compiler::ASTIR::BareRubyAST::Dumper do
 
       before { File.write("main.rb", "a = 2_147_483_647\n") }
 
-      let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
+      let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new(compile_context("main.rb")).run.result }
       let(:desugared_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
       let(:root) { BareRuby::Compiler::Pass::BRAST::InferTypes.new(desugared_ast).run.result.root }
 

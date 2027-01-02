@@ -10,17 +10,32 @@ module BareRuby
       module ASTIR
         class CreateBareRubyAST
           class BareRubyASTBuilder
-            attr_reader :entry_point
+            attr_reader :entry_point, :core_implementations, :libraries, :int_width
 
             def entry_point=(entry_point)
               @entry_point = entry_point
               @brast = nil
             end
 
+            def core_implementations=(core_implementations)
+              @core_implementations = core_implementations
+              @brast = nil
+            end
+
+            def libraries=(libraries)
+              @libraries = libraries
+              @brast = nil
+            end
+
+            def int_width=(int_width)
+              @int_width = int_width
+              @brast = nil
+            end
+
             def brast
               @brast ||= begin
                 bareruby_ast = AST.new
-                add_source(bareruby_ast, @entry_point)
+                [*@core_implementations, @entry_point].each { add_source(bareruby_ast, it) }
                 bareruby_ast
               end
             end

@@ -13,7 +13,7 @@ RSpec.describe BareRuby::Compiler::Pass::BRAST::InferTypes::DefinitionCollector 
 
     before { File.write("main.rb", source) }
 
-    let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new("main.rb").run.result }
+    let(:created_ast) { BareRuby::Compiler::Pass::ASTIR::CreateBareRubyAST.new(compile_context("main.rb")).run.result }
     let(:bareruby_ast) { BareRuby::Compiler::Pass::BRAST::DesugarBareRubyAST.new(created_ast).run.result }
     let(:prelude) { "class BasicObject\nend\nclass Object < BasicObject\nend\n" }
     let(:class_entry) { { kind: :class, includes: [], methods: {}, constants: {} } }

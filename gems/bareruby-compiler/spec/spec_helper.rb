@@ -1,9 +1,12 @@
 # frozen_string_literal: true
 
 require "bareruby/compiler"
+require_relative "support/compile_context"
 require_relative "support/verified_passes"
 
 RSpec.configure do |config|
+  config.include CompileContext
+
   # Enable flags like --only-failures and --next-failure
   config.example_status_persistence_file_path = ".rspec_status"
 

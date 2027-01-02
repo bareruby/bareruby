@@ -25,12 +25,12 @@ module BareRuby
 
       attr_reader :result
 
-      def initialize(entry_point)
-        @entry_point = entry_point
+      def initialize(entry_point:, core_implementations:, libraries:, int_width:)
+        @compile_context = { entry_point:, core_implementations:, libraries:, int_width: }.freeze
       end
 
       def run
-        @result = PASSES.reduce(@entry_point) { |input, pass| pass.new(input).run.result }
+        @result = PASSES.reduce(@compile_context) { |input, pass| pass.new(input).run.result }
 
         self
       end
