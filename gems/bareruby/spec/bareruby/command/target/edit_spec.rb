@@ -81,6 +81,12 @@ RSpec.describe BareRuby::Command::Target::Edit do
       it { expect { run }.to output(expected_text).to_stdout }
     end
 
+    context "with --name that the target already has" do
+      let(:argv) { %w[--target blink --name blink] }
+
+      it { expect { run }.to output(/^- name: blink$/).to_stdout }
+    end
+
     context "with --name of another target" do
       let(:argv) { %w[--target blink --name sensor] }
 
@@ -117,6 +123,12 @@ RSpec.describe BareRuby::Command::Target::Edit do
       before { described_class.new(%w[--target blink --name fade]).run }
 
       it { is_expected.to eq(text.sub("name: blink", "name: fade")) }
+    end
+
+    context "with --name that the target already has" do
+      before { described_class.new(%w[--target blink --name blink]).run }
+
+      it { is_expected.to eq(text) }
     end
 
     context "with --name of another target" do
