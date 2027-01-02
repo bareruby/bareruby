@@ -4,6 +4,7 @@ require "bundler"
 require "optparse"
 require "yaml"
 require_relative "../../adapter_loader"
+require_relative "../../plugin_loader"
 require_relative "../../target_file"
 
 module BareRuby
@@ -18,6 +19,7 @@ module BareRuby
 
         def run
           target = parse_target
+          target["binding"] ||= default_binding(target["machine"])
           AdapterLoader.new.load(target)
           target_file = TargetFile.new(Bundler.root)
           target_file.write([*target_file.read, target])
@@ -32,6 +34,11 @@ module BareRuby
           ITEMS.each { |item| parser.on("--#{item.tr("_", "-")} VALUE") { |value| target[item] = value } }
           parser.parse(@argv)
           target
+        end
+
+        def default_binding(machine)
+          bindings = PluginLoader.new(:machine).load(machine).adapters.keys
+          bindings.first if bindings.one?
         end
       end
     end

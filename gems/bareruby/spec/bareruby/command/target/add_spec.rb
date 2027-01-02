@@ -48,6 +48,23 @@ RSpec.describe BareRuby::Command::Target::Add do
 
       it { expect { run }.to output(expected_text).to_stdout }
     end
+
+    context "without --binding for a machine that supports one binding" do
+      let(:gem_names) { [] }
+      let(:argv) { %w[--name simulator --machine host --app-root-file app/main.rb] }
+
+      let(:expected_text) { <<~TEXT }
+        Added this target to config/target.yml:
+
+        - name: simulator
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+      TEXT
+
+      it { expect { run }.to output(expected_text).to_stdout }
+    end
   end
 
   describe "config/target.yml after #run" do
