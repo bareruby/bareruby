@@ -873,6 +873,32 @@ RSpec.describe "exe/bareruby" do
       it { expect(result.last.exitstatus).to eq(1) }
       it { expect { result }.to change { Dir.glob("build/*/*", base: directory) }.to(["build/simulator/main"]) }
     end
+
+    context "with the name ../app that a user wrote by hand" do
+      let(:options) { [] }
+      let(:text) { <<~YAML }
+        ---
+        targets:
+        - name: ../app
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+      YAML
+      let(:compile_directories) { [File.join(directory, ".bareruby/app")] }
+
+      before { FileUtils.mkdir_p([File.join(directory, ".bareruby/compile"), File.join(directory, "build")]) }
+
+      let(:expected_text) { <<~TEXT }
+        bareruby: the target name "../app" in config/target.yml cannot be used.
+        Use lowercase letters, digits, _, and - in the name, and start it with a lowercase letter or a digit.
+        Fix the name in config/target.yml.
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+      it { expect { result }.not_to(change { Dir.children(app_directory) }) }
+    end
   end
 
   describe "the process of new without bundle exec" do
