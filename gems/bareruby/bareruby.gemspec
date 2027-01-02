@@ -20,6 +20,8 @@ Gem::Specification.new do |spec|
   spec.metadata["rubygems_mfa_required"] = "true"
 
   spec.add_dependency "bareruby-compiler", "= #{spec.version}"
+  # Ruby 4.1 and later do not include tsort in the default gems, so Bundler loads it only as a dependency.
+  spec.add_dependency "tsort", "~> 0.2"
 
   gemspec = File.basename(__FILE__)
   spec.files = IO.popen(%w[git ls-files -z], chdir: __dir__, err: IO::NULL) do |ls|

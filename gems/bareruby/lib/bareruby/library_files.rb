@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "tsort"
 require_relative "plugin_loader"
 
 module BareRuby
@@ -27,7 +28,14 @@ module BareRuby
     private
 
     def library_gemspecs
-      Gem.loaded_specs.values.select { |gemspec| gemspec.metadata.key?("bareruby_library") }
+      gemspecs = Gem.loaded_specs.values.select { |gemspec| gemspec.metadata.key?("bareruby_library") }.sort_by(&:name)
+      each_dependency = ->(gemspec, &block) { dependencies(gemspec, gemspecs).each(&block) }
+      TSort.tsort(gemspecs.method(:each), each_dependency)
+    end
+
+    def dependencies(gemspec, gemspecs)
+      names = gemspec.runtime_dependencies.map(&:name)
+      gemspecs.select { |other| names.include?(other.name) }
     end
 
     def implementation_roots

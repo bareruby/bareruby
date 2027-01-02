@@ -37,6 +37,17 @@ RSpec.describe BareRuby::LibraryFiles do
       it { expect(libraries["example/thermometer"]).to match([library_only_path]) }
     end
 
+    context "when several library gems have a file of the same name" do
+      let(:gem_names) { %w[example-panels example-buttons example-devices] }
+      let(:target) { { "name" => "simulator", "machine" => "host", "binding" => "host" } }
+
+      let(:devices_path) { File.join(gems_directory, "example-devices/library/switch.rb") }
+      let(:buttons_path) { File.join(gems_directory, "example-buttons/library/switch.rb") }
+      let(:panels_path) { File.join(gems_directory, "example-panels/library/switch.rb") }
+
+      it { expect(libraries["switch"]).to match([devices_path, buttons_path, panels_path]) }
+    end
+
     context "when no library gem has the files that the binding gem and the machine gem implement" do
       let(:gem_names) { %w[bareruby-machine-example-board bareruby-binding-example-first_sdk] }
 
