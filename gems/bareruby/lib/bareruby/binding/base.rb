@@ -2,8 +2,8 @@
 
 module BareRuby
   module Binding
-    # The class has no methods because no command asks a binding anything yet.
-    class Base # rubocop:disable Lint/EmptyClass
+    class Base
+      def install_tools(adapter); end
     end
   end
 end

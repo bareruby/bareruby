@@ -23,4 +23,14 @@ RSpec.describe BareRuby::Machine::Adapter do
 
     it { is_expected.to be(false) }
   end
+
+  describe "#install_tools" do
+    subject { adapter.install_tools }
+
+    let(:adapter) { described_class.new(machine:, binding:) }
+
+    before { allow(binding).to receive(:install_tools) { |receiver| receiver } }
+
+    it { is_expected.to equal(adapter) }
+  end
 end
