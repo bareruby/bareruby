@@ -22,7 +22,7 @@ module BareRuby
           target_file = TargetFile.new(Bundler.root)
           targets = target_file.read
           target = select_target(names, targets, prompt)
-          target.merge!(values)
+          target.merge!(values.empty? ? ask_values(target, prompt) : values)
           target_file.write(targets)
           $stdout.puts "Changed this target in #{TargetFile::PATH}:", "", YAML.dump([target]).delete_prefix("---\n")
         end
@@ -44,7 +44,8 @@ module BareRuby
 
         def check_options(names, values, prompt)
           raise Error, "specify only one --target NAME" if names.size > 1
-          raise Error, "specify the target to edit with --target NAME" if names.empty? && !prompt.terminal?
+          return if prompt.terminal?
+          raise Error, "specify the target to edit with --target NAME" if names.empty?
           raise Error, "specify --name, --app-root-file, or both" if values.empty?
         end
 
@@ -62,6 +63,13 @@ module BareRuby
           TEXT
 
           prompt.choose("Which target do you edit?", names.map { |name| [name, name] })
+        end
+
+        def ask_values(target, prompt)
+          {
+            "name" => prompt.ask("Name of the target", default: target["name"]),
+            "app_root_file" => prompt.ask("File to run", default: target["app_root_file"])
+          }
         end
       end
     end

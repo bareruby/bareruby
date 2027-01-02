@@ -427,6 +427,55 @@ RSpec.describe "exe/bareruby" do
       it { expect { result }.to change { File.read(target_file_path) }.to(text.sub("name: blink", "name: fade")) }
     end
 
+    context "without options" do
+      let(:options) { [] }
+      let(:stdin_data) { "2\nfade\napp/fade.rb\n" }
+
+      let(:expected_text) { <<~TEXT }
+        Which target do you edit?
+          1. simulator
+          2. blink
+        Enter a number: Name of the target [blink]: File to run [app/blink.rb]: Changed this target in config/target.yml:
+
+        - name: fade
+          machine: host
+          binding: host
+          app_root_file: app/fade.rb
+          boards: []
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(0) }
+    end
+
+    context "without --name and --app-root-file and with an empty line for the name" do
+      let(:options) { %w[--target blink] }
+      let(:stdin_data) { "\napp/fade.rb\n" }
+
+      it { expect { result }.to change { File.read(target_file_path) }.to(text.sub("app/blink.rb", "app/fade.rb")) }
+    end
+
+    context "without --name and --app-root-file and with empty lines for both" do
+      let(:options) { %w[--target blink] }
+      let(:stdin_data) { "\n\n" }
+
+      it { expect(result.last.exitstatus).to eq(0) }
+      it { expect { result }.not_to(change { File.read(target_file_path) }) }
+    end
+
+    context "without --name and --app-root-file and with the name of another target" do
+      let(:options) { %w[--target blink] }
+      let(:stdin_data) { "simulator\n\n" }
+
+      let(:expected_text) { <<~TEXT }
+        Name of the target [blink]: File to run [app/blink.rb]: bareruby: the target name simulator is already used.
+        Use a different name for each target.
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect { result }.not_to(change { File.read(target_file_path) }) }
+    end
+
     context "without targets in config/target.yml" do
       let(:text) { "---\ntargets: []\n" }
       let(:options) { %w[--name fade] }
