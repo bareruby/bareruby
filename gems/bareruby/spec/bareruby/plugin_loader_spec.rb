@@ -13,6 +13,13 @@ RSpec.describe BareRuby::PluginLoader do
       it { is_expected.to be_an_instance_of(BareRuby::Machine::Host) }
     end
 
+    context "with the host binding" do
+      let(:kind) { :binding }
+      let(:value) { "host" }
+
+      it { is_expected.to be_an_instance_of(BareRuby::Binding::Host) }
+    end
+
     context "with a machine gem in the bundle" do
       let(:kind) { :machine }
       let(:gem_name) { "bareruby-machine-#{value}" }

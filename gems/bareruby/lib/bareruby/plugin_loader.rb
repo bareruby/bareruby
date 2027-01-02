@@ -5,6 +5,9 @@ module BareRuby
     BUILT_IN = {
       machine: {
         "host" => { require_path: "bareruby/machine/host", class_name: "BareRuby::Machine::Host" }
+      },
+      binding: {
+        "host" => { require_path: "bareruby/binding/host", class_name: "BareRuby::Binding::Host" }
       }
     }.freeze
 
