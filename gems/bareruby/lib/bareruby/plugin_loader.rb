@@ -5,6 +5,9 @@ module BareRuby
     BUILT_IN = {
       machine: {
         "host" => { require_path: "bareruby/machine/host", class_name: "BareRuby::Machine::Host" }
+      },
+      binding: {
+        "host" => { require_path: "bareruby/binding/host", class_name: "BareRuby::Binding::Host" }
       }
     }.freeze
 
@@ -12,8 +15,16 @@ module BareRuby
       @kind = kind
     end
 
+    def gem_name(value)
+      "bareruby-#{@kind}-#{value}"
+    end
+
+    def available?(value)
+      BUILT_IN[@kind].key?(value) || Gem.loaded_specs.key?(gem_name(value))
+    end
+
     def load(value)
-      gem_name = "bareruby-#{@kind}-#{value}"
+      gem_name = gem_name(value)
       plugin = BUILT_IN.dig(@kind, value) || gem_plugin(gem_name)
       require_plugin(gem_name, plugin[:require_path])
       find_class(gem_name, plugin[:class_name]).new

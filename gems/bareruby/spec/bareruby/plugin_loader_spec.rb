@@ -3,6 +3,34 @@
 require "bareruby/plugin_loader"
 
 RSpec.describe BareRuby::PluginLoader do
+  describe "#available?" do
+    subject { described_class.new(:machine).available?(value) }
+
+    before { allow(Gem).to receive(:loaded_specs).and_return(gemspecs) }
+
+    context "with the host" do
+      let(:value) { "host" }
+      let(:gemspecs) { {} }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a gem in the bundle" do
+      let(:value) { "example-board" }
+      let(:gem_name) { "bareruby-machine-example-board" }
+      let(:gemspecs) { { gem_name => Gem::Specification.new(gem_name, "0.1.0") } }
+
+      it { is_expected.to be(true) }
+    end
+
+    context "with a gem that is not in the bundle" do
+      let(:value) { "example-board" }
+      let(:gemspecs) { {} }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
   describe "#load" do
     subject(:plugin) { described_class.new(kind).load(value) }
 
@@ -11,6 +39,13 @@ RSpec.describe BareRuby::PluginLoader do
       let(:value) { "host" }
 
       it { is_expected.to be_an_instance_of(BareRuby::Machine::Host) }
+    end
+
+    context "with the host binding" do
+      let(:kind) { :binding }
+      let(:value) { "host" }
+
+      it { is_expected.to be_an_instance_of(BareRuby::Binding::Host) }
     end
 
     context "with a machine gem in the bundle" do

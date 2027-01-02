@@ -9,7 +9,7 @@ module BareRuby
             {
               "example-first_sdk" => {
                 class_name: "BareRuby::Machine::Example::Board::FirstSDKAdapter",
-                require_path: "bareruby/machine/example/board/first_sdk_adapter"
+                require_path: "bareruby/machine/example/board/first_sdk_adapter", requirement: "~> 0.1"
               },
               "example-second_sdk" => {
                 class_name: "BareRuby::Machine::Example::Board::SecondSDKAdapter",
