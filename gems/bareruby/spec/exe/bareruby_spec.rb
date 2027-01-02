@@ -845,6 +845,19 @@ RSpec.describe "exe/bareruby" do
 
       it { expect { result }.to change { Dir.glob("build/*/*", base: directory) }.to(["build/blink/main"]) }
     end
+
+    context "with a name that no target has after the name of a target" do
+      let(:options) { %w[--target blink --target led] }
+
+      let(:expected_text) { <<~TEXT }
+        bareruby: targets not found in config/target.yml: led
+        Registered targets: simulator, blink
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+      it { expect { result }.not_to(change { Dir.glob("build/*", base: directory) }) }
+    end
   end
 
   describe "the process of new without bundle exec" do
