@@ -31,6 +31,17 @@ RSpec.describe BareRuby::PluginLoader do
     end
   end
 
+  describe "#root" do
+    subject { described_class.new(kind).root(value) }
+
+    context "with the host binding" do
+      let(:kind) { :binding }
+      let(:value) { "host" }
+
+      it { is_expected.to eq(File.expand_path("../../binding/host", __dir__)) }
+    end
+  end
+
   describe "#load" do
     subject(:plugin) { described_class.new(kind).load(value) }
 
