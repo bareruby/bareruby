@@ -62,6 +62,30 @@ RSpec.describe BareRuby::Command::Target::Remove do
 
       it { expect { run }.to output(expected_text).to_stdout }
     end
+
+    context "with --target twice" do
+      let(:argv) { %w[--target simulator --target blink] }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "specify only one --target NAME") }
+    end
+
+    context "without --target" do
+      let(:argv) { [] }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "specify the target to remove with --target NAME") }
+    end
+
+    context "with --target that does not have its value" do
+      let(:argv) { ["--target"] }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "missing argument: --target") }
+    end
+
+    context "with an option that does not exist" do
+      let(:argv) { %w[--target blink --board blink_01] }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "invalid option: --board") }
+    end
   end
 
   describe "config/target.yml after #run" do
@@ -86,6 +110,46 @@ RSpec.describe BareRuby::Command::Target::Remove do
       YAML
 
       it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a name that no target has" do
+      before do
+        described_class.new(%w[--target led]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq(text) }
+    end
+
+    context "with --target twice" do
+      before do
+        described_class.new(%w[--target simulator --target blink]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq(text) }
+    end
+
+    context "without --target" do
+      before do
+        described_class.new([]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq(text) }
+    end
+
+    context "with --target that does not have its value" do
+      before do
+        described_class.new(["--target"]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq(text) }
     end
   end
 end
