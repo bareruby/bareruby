@@ -11,7 +11,9 @@ module BareRuby
       def build(adapter, generated_sources:, native_sources:, include_directory:, work_directory:)
         program = File.join(work_directory, "main")
         command = [*cxx_command(adapter), "-O2", "-flto", "-I", include_directory, "-o", program]
-        Open3.capture2e(*command, *generated_sources, *native_sources)
+        messages, status = Open3.capture2e(*command, *generated_sources, *native_sources)
+        raise Error, "g++ cannot build the program:\n#{messages.chomp}" unless status.success?
+
         [program]
       end
     end

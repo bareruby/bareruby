@@ -49,5 +49,11 @@ RSpec.describe BareRuby::Binding::Host do
       it { is_expected.to match([program]) }
       it { expect(Open3.capture2e(*build).first).to eq("42\n") }
     end
+
+    context "with a source that g++ cannot compile" do
+      let(:main_source) { "int main() { return unknown_name; }\n" }
+
+      it { expect { build }.to raise_error(BareRuby::Error, /\Ag\+\+ cannot build the program:\n.*unknown_name/m) }
+    end
   end
 end
