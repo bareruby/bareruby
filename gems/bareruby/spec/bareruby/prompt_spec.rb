@@ -32,12 +32,17 @@ RSpec.describe BareRuby::Prompt do
   end
 
   describe "#choose" do
-    subject { PseudoTerminal.capture2e(*command, stdin_data:).first }
+    subject { PseudoTerminal.capture2e(*command, stdin_data:, **options).first }
 
+    let(:options) { {} }
     let(:script) { <<~RUBY }
-      choices = [["host (try without a board)", "host"], ["example-board", "example-board"]]
-      answer = BareRuby::Prompt.new.choose("Which machine do you use?", choices)
-      puts "", "answer: \#{answer.inspect}"
+      begin
+        choices = [["host (try without a board)", "host"], ["example-board", "example-board"]]
+        answer = BareRuby::Prompt.new.choose("Which machine do you use?", choices)
+        puts "", "answer: \#{answer.inspect}"
+      rescue BareRuby::Error => e
+        puts "error: \#{e.message}"
+      end
     RUBY
     let(:question) { <<~TEXT.chomp }
       Which machine do you use?
@@ -69,15 +74,42 @@ RSpec.describe BareRuby::Prompt do
 
       it { is_expected.to eq("#{question * 2}\nanswer: \"example-board\"\n") }
     end
+
+    context "with an input that ends before the number of a choice" do
+      let(:stdin_data) { "3\n" }
+
+      let(:expected_text) { <<~TEXT }
+        #{question * 2}
+        error: the input ended before the answer to "Which machine do you use?"
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a standard input that is not a terminal" do
+      let(:options) { { in: File::NULL } }
+      let(:stdin_data) { "" }
+
+      let(:expected_text) { <<~TEXT }
+        error: cannot ask "Which machine do you use?" because the input or the output is not a terminal
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
   end
 
   describe "#ask" do
-    subject { PseudoTerminal.capture2e(environment, *command, stdin_data:).first }
+    subject { PseudoTerminal.capture2e(environment, *command, stdin_data:, **options).first }
 
+    let(:options) { {} }
     let(:environment) { {} }
     let(:script) { <<~RUBY }
-      answer = BareRuby::Prompt.new.ask(#{arguments})
-      puts "", "answer: \#{answer.inspect}"
+      begin
+        answer = BareRuby::Prompt.new.ask(#{arguments})
+        puts "", "answer: \#{answer.inspect}"
+      rescue BareRuby::Error => e
+        puts "error: \#{e.message}"
+      end
     RUBY
 
     context "with a text between spaces" do
@@ -114,6 +146,30 @@ RSpec.describe BareRuby::Prompt do
       let(:stdin_data) { "app/光.rb\n" }
 
       it { is_expected.to eq("File to run: \nanswer: \"app/\\u5149.rb\"\n") }
+    end
+
+    context "with an input that ends before a text" do
+      let(:arguments) { '"File to run", default: "app/main.rb"' }
+      let(:stdin_data) { "" }
+
+      let(:expected_text) { <<~TEXT }
+        File to run [app/main.rb]:#{" "}
+        error: the input ended before the answer to "File to run"
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
+    end
+
+    context "with a standard input that is not a terminal" do
+      let(:options) { { in: File::NULL } }
+      let(:arguments) { '"File to run", default: "app/main.rb"' }
+      let(:stdin_data) { "" }
+
+      let(:expected_text) { <<~TEXT }
+        error: cannot ask "File to run" because the input or the output is not a terminal
+      TEXT
+
+      it { is_expected.to eq(expected_text) }
     end
   end
 end
