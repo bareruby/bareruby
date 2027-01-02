@@ -7,6 +7,7 @@ module BareRuby
 
       Commands:
         new NAME         Create a project with a sample program that blinks an LED
+        target add       Register a target: a machine, a binding, and a program to run on them
         target list      List the machines and the bindings that you can choose
 
       Options:
@@ -33,6 +34,7 @@ module BareRuby
       in ["--version" | "-v", *] then $stdout.puts "bareruby #{VERSION}"
       in [] | ["--help" | "-h", *] then $stdout.puts USAGE
       in ["new", *argv] then create_project(argv)
+      in ["target", "add", *argv] then add_target(argv)
       in ["target", "list", *argv] then list_targets(argv)
       else return report_unknown_command
       end
@@ -48,6 +50,12 @@ module BareRuby
     def create_project(argv)
       require_relative "command/new"
       Command::New.new(argv).run
+    end
+
+    def add_target(argv)
+      set_up_bundle
+      require_relative "command/target/add"
+      Command::Target::Add.new(argv).run
     end
 
     def list_targets(argv)

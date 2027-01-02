@@ -12,6 +12,7 @@ RSpec.describe BareRuby::CLI do
 
       Commands:
         new NAME         Create a project with a sample program that blinks an LED
+        target add       Register a target: a machine, a binding, and a program to run on them
         target list      List the machines and the bindings that you can choose
 
       Options:
@@ -71,6 +72,13 @@ RSpec.describe BareRuby::CLI do
 
       it { expect { run }.to output(/^Next steps:$/).to_stdout }
       it { is_expected.to eq(0) }
+    end
+
+    context "with target add and a missing option" do
+      let(:argv) { %w[target add --name simulator --machine host] }
+
+      it { expect { run }.to output("bareruby: specify the missing options: --app-root-file\n").to_stderr }
+      it { is_expected.to eq(1) }
     end
 
     context "with target list" do

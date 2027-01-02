@@ -84,6 +84,74 @@ RSpec.describe "exe/bareruby" do
     end
   end
 
+  describe "the process of target add without bundle exec" do
+    subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, *options, chdir: app_directory) } }
+
+    let(:executable) { File.join(gem_directory, "exe/bareruby") }
+    let(:command) { [RbConfig.ruby, "-I", File.join(gem_directory, "lib"), executable, "target", "add"] }
+    let(:directory) { Dir.mktmpdir }
+    let(:app_directory) { File.join(directory, "app") }
+    let(:target_file_path) { File.join(directory, "config/target.yml") }
+    let(:gemfile) { <<~RUBY }
+      source "https://rubygems.org"
+
+      gem "bareruby", path: "#{gem_directory}"
+      gem "bareruby-compiler", path: "#{File.expand_path("../bareruby-compiler", gem_directory)}"
+      gem "bareruby-machine-example-board", path: "#{gem_directory}/spec/fixtures/gems/bareruby-machine-example-board"
+    RUBY
+
+    before do
+      FileUtils.mkdir_p([app_directory, File.dirname(target_file_path)])
+      File.write(File.join(directory, "Gemfile"), gemfile)
+      File.write(target_file_path, "---\ntargets: []\n")
+    end
+
+    after { FileUtils.remove_entry(directory) }
+
+    context "with the host machine in a directory below the project" do
+      let(:options) { %w[--name simulator --machine host --app-root-file app/main.rb] }
+
+      let(:expected_text) { <<~TEXT }
+        Added this target to config/target.yml:
+
+        - name: simulator
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+      TEXT
+      let(:expected_yaml) { <<~YAML }
+        ---
+        targets:
+        - name: simulator
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+      YAML
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(0) }
+      it { expect { result }.to change { File.read(target_file_path) }.to(expected_yaml) }
+    end
+
+    context "with a binding gem that is not in the Gemfile" do
+      let(:machine_options) { %w[--machine example-board --binding example-first_sdk] }
+      let(:options) { ["--name", "blink", *machine_options, "--app-root-file", "app/main.rb"] }
+
+      let(:expected_text) { <<~TEXT }
+        bareruby: the gem bareruby-binding-example-first_sdk is not in the bundle.
+        The target blink needs it for the binding example-first_sdk.
+        Add this line to Gemfile, then run `bundle install`:
+
+          gem "bareruby-binding-example-first_sdk", "~> 0.1"
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+    end
+  end
+
   describe "the process of new without bundle exec" do
     subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, chdir: directory) } }
 
