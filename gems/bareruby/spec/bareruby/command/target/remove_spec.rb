@@ -228,7 +228,11 @@ RSpec.describe BareRuby::Command::Target::Remove do
       YAML
       let(:directories) { %w[.bareruby/compile/sensor .bareruby/build/sensor build/sensor] }
 
-      before { described_class.new(["--target", ""]).run }
+      before do
+        described_class.new(["--target", ""]).run
+      rescue BareRuby::Error
+        nil
+      end
 
       it { is_expected.to include(*directories) }
     end

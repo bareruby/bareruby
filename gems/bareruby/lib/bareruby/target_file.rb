@@ -12,7 +12,10 @@ module BareRuby
     end
 
     def read
-      load_document["targets"]
+      targets = load_document["targets"]
+      # When a user deletes every target by hand, the value of targets can be empty instead of [].
+      check_names_in_file([*targets].map { |target| target["name"] })
+      targets
     end
 
     def write(targets)
@@ -21,6 +24,18 @@ module BareRuby
     end
 
     private
+
+    def check_names_in_file(names)
+      names.each do |name|
+        next if name in NAME_PATTERN
+
+        raise Error, <<~TEXT.chomp
+          the target name #{name.inspect} in #{PATH} cannot be used.
+          Use lowercase letters, digits, _, and - in the name, and start it with a lowercase letter or a digit.
+          Fix the name in #{PATH}.
+        TEXT
+      end
+    end
 
     def check_names(names)
       names.each do |name|
