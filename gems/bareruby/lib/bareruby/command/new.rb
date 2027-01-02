@@ -40,7 +40,7 @@ module BareRuby
       end
 
       def run
-        name = @argv.first
+        name = project_name
         create_directory(name)
         FILES.each { |path, content| write(File.join(name, path), content) }
         $stdout.puts <<~TEXT
@@ -53,6 +53,13 @@ module BareRuby
       end
 
       private
+
+      def project_name
+        case @argv
+        in [name] then name
+        else raise Error, "specify one project name: bareruby new NAME"
+        end
+      end
 
       def create_directory(name)
         Dir.mkdir(name)

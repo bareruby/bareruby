@@ -46,6 +46,18 @@ RSpec.describe BareRuby::Command::New do
 
       it { expect { run }.to raise_error(BareRuby::Error, "blink already exists") }
     end
+
+    context "without a name" do
+      let(:argv) { [] }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "specify one project name: bareruby new NAME") }
+    end
+
+    context "with two names" do
+      let(:argv) { %w[blink sensor] }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "specify one project name: bareruby new NAME") }
+    end
   end
 
   describe "the paths in the directory after #run raises BareRuby::Error" do
@@ -60,6 +72,16 @@ RSpec.describe BareRuby::Command::New do
       end
 
       it { is_expected.to match(["blink"]) }
+    end
+
+    context "with two names" do
+      before do
+        described_class.new(%w[blink sensor]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to be_empty }
     end
   end
 
