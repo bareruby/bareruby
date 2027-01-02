@@ -35,6 +35,8 @@ module BareRuby
           ITEMS.each { |item| parser.on("--#{item.tr("_", "-")} VALUE") { |value| target[item] = value } }
           parser.parse(@argv)
           target
+        rescue OptionParser::ParseError => e
+          raise Error, e.message
         end
 
         def default_binding(machine)

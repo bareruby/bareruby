@@ -136,6 +136,20 @@ RSpec.describe BareRuby::Command::Target::Add do
 
       it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
     end
+
+    context "with an option that does not exist" do
+      let(:gem_names) { [] }
+      let(:argv) { %w[--board blink_01] }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "invalid option: --board") }
+    end
+
+    context "with an option that does not have its value" do
+      let(:gem_names) { [] }
+      let(:argv) { %w[--machine host --name] }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "missing argument: --name") }
+    end
   end
 
   describe "config/target.yml after #run" do
