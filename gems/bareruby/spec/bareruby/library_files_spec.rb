@@ -36,6 +36,12 @@ RSpec.describe BareRuby::LibraryFiles do
       it { expect(libraries["switch"]).to match([library_path, binding_path, machine_path]) }
       it { expect(libraries["example/thermometer"]).to match([library_only_path]) }
     end
+
+    context "when no library gem has the files that the binding gem and the machine gem implement" do
+      let(:gem_names) { %w[bareruby-machine-example-board bareruby-binding-example-first_sdk] }
+
+      it { is_expected.to be_empty }
+    end
   end
 
   describe "#core_implementations" do
