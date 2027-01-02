@@ -34,12 +34,15 @@ module BareRuby
       in [] | ["--help" | "-h", *] then $stdout.puts USAGE
       in ["new", *argv] then create_project(argv)
       in ["target", "list", *argv] then list_targets(argv)
-      else
-        # warn prints nothing when Ruby runs with -W0.
-        $stderr.print USAGE
-        return 1
+      else return report_unknown_command
       end
       0
+    end
+
+    def report_unknown_command
+      # warn prints nothing when Ruby runs with -W0.
+      $stderr.print USAGE
+      1
     end
 
     def create_project(argv)
