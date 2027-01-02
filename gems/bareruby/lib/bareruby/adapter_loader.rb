@@ -24,7 +24,7 @@ module BareRuby
       gem_name = loader.gem_name(value)
       raise Error, <<~TEXT.chomp
         the gem #{gem_name} is not in the bundle.
-        The target #{target["name"]} needs it for the #{kind} #{value}.
+        The #{target_label(target)} needs it for the #{kind} #{value}.
         Add this line to Gemfile, then run `bundle install`:
 
           gem #{[gem_name, requirement].compact.map(&:inspect).join(", ")}
@@ -34,10 +34,15 @@ module BareRuby
     def find_declaration(target, adapters)
       adapters.fetch(target["binding"]) do |binding|
         raise Error, <<~TEXT.chomp
-          the machine #{target["machine"]} of the target #{target["name"]} does not support the binding #{binding}.
+          the machine #{target["machine"]} of the #{target_label(target)} does not support the binding #{binding}.
           Bindings that the machine supports: #{adapters.keys.join(", ")}
         TEXT
       end
+    end
+
+    def target_label(target)
+      # The user has not given the name yet when target add checks the gems before it asks for the name.
+      ["target", target["name"]].compact.join(" ")
     end
 
     def check_binding_version(target, machine_gem_name, requirement)

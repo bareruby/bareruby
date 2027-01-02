@@ -2,6 +2,7 @@
 
 require "fileutils"
 require "open3"
+require "support/pseudo_terminal"
 require "tmpdir"
 
 RSpec.describe "exe/bareruby" do
@@ -152,6 +153,157 @@ RSpec.describe "exe/bareruby" do
     end
   end
 
+  describe "the process of target add in a terminal" do
+    subject(:result) do
+      Bundler.with_unbundled_env { PseudoTerminal.capture2e(*command, *options, stdin_data:, chdir: directory) }
+    end
+
+    let(:executable) { File.join(gem_directory, "exe/bareruby") }
+    let(:command) { [RbConfig.ruby, "-I", File.join(gem_directory, "lib"), executable, "target", "add"] }
+    let(:directory) { Dir.mktmpdir }
+    let(:target_file_path) { File.join(directory, "config/target.yml") }
+    let(:gemfile) { <<~RUBY }
+      source "https://rubygems.org"
+
+      gem "bareruby", path: "#{gem_directory}"
+      gem "bareruby-compiler", path: "#{File.expand_path("../bareruby-compiler", gem_directory)}"
+      gem "bareruby-machine-example-board", path: "#{gem_directory}/spec/fixtures/gems/bareruby-machine-example-board"
+    RUBY
+
+    before do
+      FileUtils.mkdir_p(File.dirname(target_file_path))
+      File.write(File.join(directory, "Gemfile"), gemfile)
+      File.write(target_file_path, "---\ntargets: []\n")
+    end
+
+    after { FileUtils.remove_entry(directory) }
+
+    context "without options" do
+      let(:options) { [] }
+      let(:stdin_data) { "1\nsimulator\n\n" }
+
+      let(:expected_text) { <<~TEXT }
+        Which machine do you use?
+          1. host (try without a board)
+          2. example-board
+        Enter a number: Name of the target: File to run [app/main.rb]: Added this target to config/target.yml:
+
+        - name: simulator
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+      TEXT
+      let(:expected_yaml) { <<~YAML }
+        ---
+        targets:
+        - name: simulator
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+      YAML
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(0) }
+      it { expect { result }.to change { File.read(target_file_path) }.to(expected_yaml) }
+    end
+
+    context "without --app-root-file" do
+      let(:options) { %w[--name simulator --machine host] }
+      let(:stdin_data) { "app/blink.rb\n" }
+
+      let(:expected_text) { <<~TEXT }
+        File to run [app/main.rb]: Added this target to config/target.yml:
+
+        - name: simulator
+          machine: host
+          binding: host
+          app_root_file: app/blink.rb
+          boards: []
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+    end
+
+    context "with a machine that supports two bindings" do
+      let(:binding_gem_directory) { "#{gem_directory}/spec/fixtures/gems/bareruby-binding-example-first_sdk" }
+      let(:binding_line) { "gem \"bareruby-binding-example-first_sdk\", path: \"#{binding_gem_directory}\"\n" }
+      let(:options) { [] }
+      let(:stdin_data) { "2\n1\nblink\n\n" }
+
+      before { File.write(File.join(directory, "Gemfile"), gemfile + binding_line) }
+
+      let(:expected_text) { <<~TEXT }
+        Which machine do you use?
+          1. host (try without a board)
+          2. example-board
+        Enter a number: Which binding do you use?
+          1. example-first_sdk
+          2. example-second_sdk
+        Enter a number: Name of the target: File to run [app/main.rb]: Added this target to config/target.yml:
+
+        - name: blink
+          machine: example-board
+          binding: example-first_sdk
+          app_root_file: app/main.rb
+          boards: []
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(0) }
+    end
+
+    context "with the choice of a binding gem that is not in the Gemfile" do
+      let(:options) { %w[--machine example-board] }
+      let(:stdin_data) { "2\n" }
+
+      let(:expected_text) { <<~TEXT }
+        Which binding do you use?
+          1. example-first_sdk
+          2. example-second_sdk
+        Enter a number: bareruby: the gem bareruby-binding-example-second_sdk is not in the bundle.
+        The target needs it for the binding example-second_sdk.
+        Add this line to Gemfile, then run `bundle install`:
+
+          gem "bareruby-binding-example-second_sdk"
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+    end
+
+    context "with a machine gem that is not in the Gemfile" do
+      let(:options) { %w[--machine other-board] }
+      let(:stdin_data) { "" }
+
+      let(:expected_text) { <<~TEXT }
+        bareruby: the gem bareruby-machine-other-board is not in the bundle.
+        The target needs it for the machine other-board.
+        Add this line to Gemfile, then run `bundle install`:
+
+          gem "bareruby-machine-other-board"
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+    end
+
+    context "with an answer that names cannot use" do
+      let(:options) { %w[--machine host --app-root-file app/main.rb] }
+      let(:stdin_data) { "Simulator\n" }
+
+      let(:expected_text) { <<~TEXT }
+        Name of the target: bareruby: the target name "Simulator" cannot be used.
+        Use lowercase letters, digits, _, and - in the name, and start it with a lowercase letter or a digit.
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+      it { expect { result }.not_to(change { File.read(target_file_path) }) }
+    end
+  end
+
   describe "the process of target edit without bundle exec" do
     subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, *options, chdir: app_directory) } }
 
@@ -215,6 +367,143 @@ RSpec.describe "exe/bareruby" do
     end
   end
 
+  describe "the process of target edit in a terminal" do
+    subject(:result) do
+      Bundler.with_unbundled_env { PseudoTerminal.capture2e(*command, *options, stdin_data:, chdir: directory) }
+    end
+
+    let(:executable) { File.join(gem_directory, "exe/bareruby") }
+    let(:command) { [RbConfig.ruby, "-I", File.join(gem_directory, "lib"), executable, "target", "edit"] }
+    let(:directory) { Dir.mktmpdir }
+    let(:target_file_path) { File.join(directory, "config/target.yml") }
+    let(:gemfile) { <<~RUBY }
+      source "https://rubygems.org"
+
+      gem "bareruby", path: "#{gem_directory}"
+      gem "bareruby-compiler", path: "#{File.expand_path("../bareruby-compiler", gem_directory)}"
+    RUBY
+    let(:text) { <<~YAML }
+      ---
+      targets:
+      - name: simulator
+        machine: host
+        binding: host
+        app_root_file: app/main.rb
+        boards: []
+      - name: blink
+        machine: host
+        binding: host
+        app_root_file: app/blink.rb
+        boards: []
+    YAML
+
+    before do
+      FileUtils.mkdir_p(File.dirname(target_file_path))
+      File.write(File.join(directory, "Gemfile"), gemfile)
+      File.write(target_file_path, text)
+    end
+
+    after { FileUtils.remove_entry(directory) }
+
+    context "without --target" do
+      let(:options) { %w[--name fade] }
+      let(:stdin_data) { "2\n" }
+
+      let(:expected_text) { <<~TEXT }
+        Which target do you edit?
+          1. simulator
+          2. blink
+        Enter a number: Changed this target in config/target.yml:
+
+        - name: fade
+          machine: host
+          binding: host
+          app_root_file: app/blink.rb
+          boards: []
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(0) }
+      it { expect { result }.to change { File.read(target_file_path) }.to(text.sub("name: blink", "name: fade")) }
+    end
+
+    context "without options" do
+      let(:options) { [] }
+      let(:stdin_data) { "2\nfade\napp/fade.rb\n" }
+
+      let(:expected_text) { <<~TEXT }
+        Which target do you edit?
+          1. simulator
+          2. blink
+        Enter a number: Name of the target [blink]: File to run [app/blink.rb]: Changed this target in config/target.yml:
+
+        - name: fade
+          machine: host
+          binding: host
+          app_root_file: app/fade.rb
+          boards: []
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(0) }
+    end
+
+    context "without --name and --app-root-file and with an empty line for the name" do
+      let(:options) { %w[--target blink] }
+      let(:stdin_data) { "\napp/fade.rb\n" }
+
+      it { expect { result }.to change { File.read(target_file_path) }.to(text.sub("app/blink.rb", "app/fade.rb")) }
+    end
+
+    context "without --name and --app-root-file and with empty lines for both" do
+      let(:options) { %w[--target blink] }
+      let(:stdin_data) { "\n\n" }
+
+      it { expect(result.last.exitstatus).to eq(0) }
+      it { expect { result }.not_to(change { File.read(target_file_path) }) }
+    end
+
+    context "without --name and --app-root-file and with the name of another target" do
+      let(:options) { %w[--target blink] }
+      let(:stdin_data) { "simulator\n\n" }
+
+      let(:expected_text) { <<~TEXT }
+        Name of the target [blink]: File to run [app/blink.rb]: bareruby: the target name simulator is already used.
+        Use a different name for each target.
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect { result }.not_to(change { File.read(target_file_path) }) }
+    end
+
+    context "without targets in config/target.yml" do
+      let(:text) { "---\ntargets: []\n" }
+      let(:options) { %w[--name fade] }
+      let(:stdin_data) { "" }
+
+      let(:expected_text) { <<~TEXT }
+        bareruby: no targets are registered in config/target.yml.
+        Run `bareruby target add` to register a target.
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+    end
+
+    context "without a value for targets in config/target.yml" do
+      let(:text) { "---\ntargets:\n" }
+      let(:options) { %w[--name fade] }
+      let(:stdin_data) { "" }
+
+      let(:expected_text) { <<~TEXT }
+        bareruby: no targets are registered in config/target.yml.
+        Run `bareruby target add` to register a target.
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+    end
+  end
+
   describe "the process of target remove without bundle exec" do
     subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, *options, chdir: app_directory) } }
 
@@ -263,6 +552,120 @@ RSpec.describe "exe/bareruby" do
       it { expect(result.first).to eq(expected_text) }
       it { expect(result.last.exitstatus).to eq(0) }
       it { expect { result }.to change { File.read(target_file_path) }.to("---\ntargets: []\n") }
+    end
+  end
+
+  describe "the process of target remove in a terminal" do
+    subject(:result) do
+      Bundler.with_unbundled_env { PseudoTerminal.capture2e(*command, *options, stdin_data:, chdir: directory) }
+    end
+
+    let(:executable) { File.join(gem_directory, "exe/bareruby") }
+    let(:command) { [RbConfig.ruby, "-I", File.join(gem_directory, "lib"), executable, "target", "remove"] }
+    let(:directory) { Dir.mktmpdir }
+    let(:target_file_path) { File.join(directory, "config/target.yml") }
+    let(:gemfile) { <<~RUBY }
+      source "https://rubygems.org"
+
+      gem "bareruby", path: "#{gem_directory}"
+      gem "bareruby-compiler", path: "#{File.expand_path("../bareruby-compiler", gem_directory)}"
+    RUBY
+    let(:text) { <<~YAML }
+      ---
+      targets:
+      - name: simulator
+        machine: host
+        binding: host
+        app_root_file: app/main.rb
+        boards: []
+      - name: blink
+        machine: host
+        binding: host
+        app_root_file: app/blink.rb
+        boards: []
+    YAML
+
+    before do
+      FileUtils.mkdir_p(File.dirname(target_file_path))
+      File.write(File.join(directory, "Gemfile"), gemfile)
+      File.write(target_file_path, text)
+    end
+
+    after { FileUtils.remove_entry(directory) }
+
+    context "without --target" do
+      let(:options) { [] }
+      let(:stdin_data) { "1\n" }
+
+      let(:expected_text) { <<~TEXT }
+        Which target do you remove?
+          1. simulator
+          2. blink
+        Enter a number: Removed this target from config/target.yml:
+
+        - name: simulator
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+      TEXT
+      let(:expected_yaml) { <<~YAML }
+        ---
+        targets:
+        - name: blink
+          machine: host
+          binding: host
+          app_root_file: app/blink.rb
+          boards: []
+      YAML
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(0) }
+      it { expect { result }.to change { File.read(target_file_path) }.to(expected_yaml) }
+    end
+
+    context "with --target" do
+      let(:options) { %w[--target blink] }
+      let(:stdin_data) { "" }
+
+      let(:expected_text) { <<~TEXT }
+        Removed this target from config/target.yml:
+
+        - name: blink
+          machine: host
+          binding: host
+          app_root_file: app/blink.rb
+          boards: []
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+    end
+
+    context "without targets in config/target.yml" do
+      let(:text) { "---\ntargets: []\n" }
+      let(:options) { [] }
+      let(:stdin_data) { "" }
+
+      let(:expected_text) { <<~TEXT }
+        bareruby: no targets are registered in config/target.yml.
+        Run `bareruby target add` to register a target.
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+    end
+
+    context "without a value for targets in config/target.yml" do
+      let(:text) { "---\ntargets:\n" }
+      let(:options) { [] }
+      let(:stdin_data) { "" }
+
+      let(:expected_text) { <<~TEXT }
+        bareruby: no targets are registered in config/target.yml.
+        Run `bareruby target add` to register a target.
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
     end
   end
 

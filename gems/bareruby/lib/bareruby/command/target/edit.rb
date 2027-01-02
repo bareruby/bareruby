@@ -3,6 +3,7 @@
 require "bundler"
 require "optparse"
 require "yaml"
+require_relative "../../prompt"
 require_relative "../../target_file"
 require_relative "../../target_selection"
 
@@ -16,11 +17,12 @@ module BareRuby
 
         def run
           names, values = parse_options
-          check_options(names, values)
+          prompt = Prompt.new
+          check_options(names, values, prompt)
           target_file = TargetFile.new(Bundler.root)
           targets = target_file.read
-          target = TargetSelection.new(targets).select(names).first
-          target.merge!(values)
+          target = select_target(names, targets, prompt)
+          target.merge!(values.empty? ? ask_values(target, prompt) : values)
           target_file.write(targets)
           $stdout.puts "Changed this target in #{TargetFile::PATH}:", "", YAML.dump([target]).delete_prefix("---\n")
         end
@@ -40,10 +42,34 @@ module BareRuby
           raise Error, e.message
         end
 
-        def check_options(names, values)
-          raise Error, "specify the target to edit with --target NAME" if names.empty?
+        def check_options(names, values, prompt)
           raise Error, "specify only one --target NAME" if names.size > 1
+          return if prompt.terminal?
+          raise Error, "specify the target to edit with --target NAME" if names.empty?
           raise Error, "specify --name, --app-root-file, or both" if values.empty?
+        end
+
+        def select_target(names, targets, prompt)
+          name = names.first || choose_name(targets, prompt)
+          TargetSelection.new(targets).select([name]).first
+        end
+
+        def choose_name(targets, prompt)
+          # When a user deletes every target by hand, the value of targets can be empty instead of [].
+          names = [*targets].map { |target| target["name"] }
+          raise Error, <<~TEXT.chomp if names.empty?
+            no targets are registered in #{TargetFile::PATH}.
+            Run `bareruby target add` to register a target.
+          TEXT
+
+          prompt.choose("Which target do you edit?", names.map { |name| [name, name] })
+        end
+
+        def ask_values(target, prompt)
+          {
+            "name" => prompt.ask("Name of the target", default: target["name"]),
+            "app_root_file" => prompt.ask("File to run", default: target["app_root_file"])
+          }
         end
       end
     end
