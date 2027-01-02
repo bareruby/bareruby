@@ -65,6 +65,33 @@ RSpec.describe BareRuby::Command::Target::Add do
 
       it { expect { run }.to output(expected_text).to_stdout }
     end
+
+    context "without options" do
+      let(:gem_names) { [] }
+      let(:argv) { [] }
+
+      let(:expected_text) { "specify the missing options: --name, --machine, --binding, --app-root-file" }
+
+      it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
+    context "without --name and --app-root-file" do
+      let(:gem_names) { [] }
+      let(:argv) { %w[--machine host] }
+
+      let(:expected_text) { "specify the missing options: --name, --app-root-file" }
+
+      it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
+    context "without --binding for a machine that supports two bindings" do
+      let(:gem_names) { %w[bareruby-machine-example-board bareruby-binding-example-first_sdk] }
+      let(:argv) { %w[--name blink --machine example-board --app-root-file app/main.rb] }
+
+      let(:expected_text) { "specify the missing options: --binding" }
+
+      it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
+    end
   end
 
   describe "config/target.yml after #run" do
@@ -95,6 +122,18 @@ RSpec.describe BareRuby::Command::Target::Add do
       YAML
 
       it { is_expected.to eq(expected_text) }
+    end
+
+    context "without --app-root-file" do
+      let(:gem_names) { [] }
+
+      before do
+        described_class.new(%w[--name simulator --machine host]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq("---\ntargets: []\n") }
     end
   end
 end

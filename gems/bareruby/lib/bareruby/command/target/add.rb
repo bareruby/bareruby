@@ -19,7 +19,8 @@ module BareRuby
 
         def run
           target = parse_target
-          target["binding"] ||= default_binding(target["machine"])
+          target["binding"] ||= default_binding(target["machine"]) if target["machine"]
+          check_items(target)
           AdapterLoader.new.load(target)
           target_file = TargetFile.new(Bundler.root)
           target_file.write([*target_file.read, target])
@@ -39,6 +40,14 @@ module BareRuby
         def default_binding(machine)
           bindings = PluginLoader.new(:machine).load(machine).adapters.keys
           bindings.first if bindings.one?
+        end
+
+        def check_items(target)
+          missing = ITEMS.reject { |item| target[item] }
+          return if missing.empty?
+
+          options = missing.map { |item| "--#{item.tr("_", "-")}" }
+          raise Error, "specify the missing options: #{options.join(", ")}"
         end
       end
     end
