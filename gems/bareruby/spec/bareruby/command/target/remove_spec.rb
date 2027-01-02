@@ -203,5 +203,17 @@ RSpec.describe BareRuby::Command::Target::Remove do
 
       it { is_expected.to contain_exactly(".bareruby/compile") }
     end
+
+    context "with a name that no target has" do
+      let(:directories) { %w[.bareruby/compile/led .bareruby/build/led build/led] }
+
+      before do
+        described_class.new(%w[--target led]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to include(*directories) }
+    end
   end
 end
