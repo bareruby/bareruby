@@ -335,7 +335,9 @@ module BareRuby
 
             def jump(node)
               node.sub_code_blocks.each_value { chain(it) }
-              @jumps << [node.target, jump_kind(node), @arriving]
+              # A return at the top level has no target, and the program that requires its file goes on after the file.
+              target = node.target || node.each_ancestor.find { it.is_a?(AST::ProgramNode) }
+              @jumps << [target, jump_kind(node), @arriving]
               @arriving = []
             end
 

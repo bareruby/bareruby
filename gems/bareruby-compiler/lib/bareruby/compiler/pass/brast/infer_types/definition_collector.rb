@@ -21,11 +21,8 @@ module BareRuby
             end
 
             def collect
-              @root.programs.each do |program|
-                @lexical_classes = [:Object]
-                program.scope.after.variables.after.type = :Object
-                collect_statements(program.scope.after)
-              end
+              @lexical_classes = [:Object]
+              @root.programs.each { collect_program(it) }
               apply_parents
               link_body_self_parents
               @definitions
@@ -33,12 +30,19 @@ module BareRuby
 
             private
 
+            def collect_program(program)
+              scope = program.scope.after
+              scope.variables.after.type = :Object
+              collect_statements(scope)
+            end
+
             # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity -- one case covers every kind of definition statement
             # rubocop:disable-next Metrics/MethodLength, Metrics/PerceivedComplexity -- one case covers every kind of definition statement
             def collect_statements(scope_node)
               class_span = (scope_node.parent.span if scope_node.parent.is_a?(AST::ClassNode))
               scope_node.body.each do |statement|
                 case statement
+                in AST::ProgramNode then collect_program(statement)
                 in AST::MethodDefinitionNode
                   register_method(method_definition_target(statement), statement)
                 in AST::CallNode[name: :include, span: ^class_span]

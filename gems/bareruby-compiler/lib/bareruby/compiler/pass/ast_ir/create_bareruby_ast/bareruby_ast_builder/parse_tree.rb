@@ -12,8 +12,8 @@ module BareRuby
             # ParseTree stays one class instead of one per group of syntax,
             # so it grows with each syntax the language accepts.
             class ParseTree # rubocop:disable Metrics/ClassLength
-              def initialize(bareruby_ast, path, prism_program)
-                @bareruby_ast = bareruby_ast
+              def initialize(source_reader, path, prism_program)
+                @source_reader = source_reader
                 @path = path
                 @prism_program = prism_program
                 @scopes = []
@@ -493,8 +493,30 @@ module BareRuby
                 in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name: :native_const,
                                    arguments: Prism::ArgumentsNode[arguments: [constant_name, options]]]
                   native_constant(span(prism_node.location), constant_name, options)
+                in Prism::CallNode[receiver: nil, name: :require,
+                                   arguments: Prism::ArgumentsNode[arguments: [_]]] if top_level?(prism_node)
+                  required_programs(prism_node)
                 else [node(prism_node)]
                 end
+              end
+
+              def top_level?(prism_node) = @prism_program.statements.body.any? { it.equal?(prism_node) }
+
+              # The programs take the place of the call, since their statements run there.
+              def required_programs(prism_call)
+                argument = prism_call.arguments.arguments.first
+                unless argument.is_a?(Prism::StringNode)
+                  fail_require(prism_call, "the argument of #{prism_call.name} is not a string literal")
+                end
+                name = argument.unescaped
+                paths = @source_reader.library_paths(name)
+                fail_require(prism_call, "cannot load such file -- #{name}") unless paths
+
+                @source_reader.required_programs(paths)
+              end
+
+              def fail_require(prism_call, message)
+                raise Compiler::Error, "#{@path}:#{prism_call.location.start_line}: #{message}"
               end
 
               def type_name(type_node)

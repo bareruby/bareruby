@@ -22,7 +22,7 @@ module BareRuby
             LOOPS = [AST::WhileNode, AST::UntilNode].freeze
             COMPOUNDS = [
               *LOOPS, *ProgramLayout::CLASS_DEFINITIONS, AST::IfNode, AST::CaseNode, AST::AndNode, AST::OrNode,
-              AST::StatementsNode, AST::AndWriteNode, AST::OrWriteNode, AST::BeginNode
+              AST::StatementsNode, AST::AndWriteNode, AST::OrWriteNode, AST::BeginNode, AST::ProgramNode
             ].freeze
             STEPS = [
               *LOOPS, *ProgramLayout::CLASS_DEFINITIONS, AST::ReturnNode, AST::BreakNode, AST::NextNode,
@@ -904,6 +904,7 @@ module BareRuby
               case node
               in _ if node.loop? then loop_lines(node, destination)
               in _ if node.class_definition? then class_lines(node, destination)
+              in AST::ProgramNode then @program_writer.program_lines(node)
               in AST::StatementsNode then block_lines(node, destination)
               in AST::BeginNode then begin_lines(node, destination)
               in AST::IfNode then if_lines(node, destination)
