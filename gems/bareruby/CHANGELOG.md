@@ -6,6 +6,7 @@
 - Add the `target add` command, which registers a target in `config/target.yml` from options
 - Add the `target remove` command, which removes a target from `config/target.yml`
 - Add the `target edit` command, which changes the name or the program of a target in `config/target.yml`
+- Let `target add`, `target edit`, and `target remove` ask questions in a terminal when options are missing
 
 ## [0.1.0] - 2026-09-22
 
