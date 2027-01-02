@@ -27,7 +27,7 @@ module BareRuby
             "  static #{declaration[:return_type]} #{declaration[:name]}(#{parameter_list(declaration)});\n"
           end
           class_definition = "class #{header[:class_name]} {\npublic:\n#{declarations.join}};\n"
-          forward = header[:structs].map { in_namespaces(%w[BareRuby generated], "struct #{it};\n") }.join
+          forward = header[:structs].map { in_namespaces(%w[BareRuby aot], "struct #{it};\n") }.join
           "#pragma once\n#include <cstdint>\n#{nilable_include(header)}#{forward}" \
             "#{in_namespaces(header[:namespaces], class_definition)}"
         end

@@ -5,7 +5,7 @@ module BareRuby
     module Pass
       class LirGenerator
         class CppNames
-          STRUCT_NAMESPACES = %w[BareRuby generated].freeze
+          STRUCT_NAMESPACES = %w[BareRuby aot].freeze
           FIXED_TYPES = { Bool: "bool", UInt8: "uint8_t", UInt64: "uint64_t", Float: "float", Symbol: "uint32_t",
                           nil: "void" }.freeze
 
