@@ -114,5 +114,11 @@ RSpec.describe BareRuby::Step::Build do
 
       it { is_expected.to contain_exactly("blink", "blink/old") }
     end
+
+    context "with an old file that the adapter does not build again" do
+      before { described_class.new(target, adapter).run }
+
+      it { is_expected.to contain_exactly("blink") }
+    end
   end
 end

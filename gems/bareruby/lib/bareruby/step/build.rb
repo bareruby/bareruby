@@ -18,6 +18,7 @@ module BareRuby
       def run
         @adapter.install_tools
         check_manifest
+        FileUtils.rm_r(@artifact_directory) if Dir.exist?(@artifact_directory)
         FileUtils.mkdir_p(@work_directory)
         artifacts = build
         FileUtils.mkdir_p(@artifact_directory)
