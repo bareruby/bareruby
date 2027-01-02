@@ -2,6 +2,7 @@
 
 require "fileutils"
 require "open3"
+require "support/pseudo_terminal"
 require "tmpdir"
 
 RSpec.describe "exe/bareruby" do
@@ -149,6 +150,110 @@ RSpec.describe "exe/bareruby" do
 
       it { expect(result.first).to eq(expected_text) }
       it { expect(result.last.exitstatus).to eq(1) }
+    end
+  end
+
+  describe "the process of target add in a terminal" do
+    subject(:result) do
+      Bundler.with_unbundled_env { PseudoTerminal.capture2e(*command, *options, stdin_data:, chdir: directory) }
+    end
+
+    let(:executable) { File.join(gem_directory, "exe/bareruby") }
+    let(:command) { [RbConfig.ruby, "-I", File.join(gem_directory, "lib"), executable, "target", "add"] }
+    let(:directory) { Dir.mktmpdir }
+    let(:target_file_path) { File.join(directory, "config/target.yml") }
+    let(:gemfile) { <<~RUBY }
+      source "https://rubygems.org"
+
+      gem "bareruby", path: "#{gem_directory}"
+      gem "bareruby-compiler", path: "#{File.expand_path("../bareruby-compiler", gem_directory)}"
+      gem "bareruby-machine-example-board", path: "#{gem_directory}/spec/fixtures/gems/bareruby-machine-example-board"
+    RUBY
+
+    before do
+      FileUtils.mkdir_p(File.dirname(target_file_path))
+      File.write(File.join(directory, "Gemfile"), gemfile)
+      File.write(target_file_path, "---\ntargets: []\n")
+    end
+
+    after { FileUtils.remove_entry(directory) }
+
+    context "without options" do
+      let(:options) { [] }
+      let(:stdin_data) { "1\nsimulator\n\n" }
+
+      let(:expected_text) { <<~TEXT }
+        Which machine do you use?
+          1. host (try without a board)
+          2. example-board
+        Enter a number: Name of the target: File to run [app/main.rb]: Added this target to config/target.yml:
+
+        - name: simulator
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+      TEXT
+      let(:expected_yaml) { <<~YAML }
+        ---
+        targets:
+        - name: simulator
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+      YAML
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(0) }
+      it { expect { result }.to change { File.read(target_file_path) }.to(expected_yaml) }
+    end
+
+    context "without --app-root-file" do
+      let(:options) { %w[--name simulator --machine host] }
+      let(:stdin_data) { "app/blink.rb\n" }
+
+      let(:expected_text) { <<~TEXT }
+        File to run [app/main.rb]: Added this target to config/target.yml:
+
+        - name: simulator
+          machine: host
+          binding: host
+          app_root_file: app/blink.rb
+          boards: []
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+    end
+
+    context "with a machine gem that is not in the Gemfile" do
+      let(:options) { %w[--machine other-board] }
+      let(:stdin_data) { "" }
+
+      let(:expected_text) { <<~TEXT }
+        bareruby: the gem bareruby-machine-other-board is not in the bundle.
+        The target needs it for the machine other-board.
+        Add this line to Gemfile, then run `bundle install`:
+
+          gem "bareruby-machine-other-board"
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+    end
+
+    context "with an answer that names cannot use" do
+      let(:options) { %w[--machine host --app-root-file app/main.rb] }
+      let(:stdin_data) { "Simulator\n" }
+
+      let(:expected_text) { <<~TEXT }
+        Name of the target: bareruby: the target name "Simulator" cannot be used.
+        Use lowercase letters, digits, _, and - in the name, and start it with a lowercase letter or a digit.
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(1) }
+      it { expect { result }.not_to(change { File.read(target_file_path) }) }
     end
   end
 
