@@ -26,6 +26,8 @@ module BareRuby
         parser.on("--target NAME") { |name| names << name }
         parser.parse(@argv)
         names
+      rescue OptionParser::ParseError => e
+        raise Error, e.message
       end
 
       def select_targets(names)
