@@ -19,6 +19,9 @@ Gem::Specification.new do |spec|
   spec.metadata["changelog_uri"] = "#{spec.metadata["source_code_uri"]}/CHANGELOG.md"
   spec.metadata["rubygems_mfa_required"] = "true"
 
+  # Ruby 4.1 and later do not include prism in the default gems, so Bundler loads it only as a dependency.
+  spec.add_dependency "prism", "~> 2.3"
+
   spec.bindir = "exe"
   spec.executables = spec.files.grep(%r{\Aexe/}) { |f| File.basename(f) }
   spec.require_paths = ["lib"]
