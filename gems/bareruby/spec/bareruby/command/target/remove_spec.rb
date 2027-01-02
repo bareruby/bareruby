@@ -112,6 +112,25 @@ RSpec.describe BareRuby::Command::Target::Remove do
       it { is_expected.to eq(expected_text) }
     end
 
+    context "with the name of a target whose gems are not in the bundle" do
+      let(:text) { <<~YAML }
+        ---
+        targets:
+        - name: blink
+          machine: example-board
+          binding: example-first_sdk
+          app_root_file: app/main.rb
+          boards: []
+      YAML
+
+      before do
+        allow(Gem).to receive(:loaded_specs).and_return({})
+        described_class.new(%w[--target blink]).run
+      end
+
+      it { is_expected.to eq("---\ntargets: []\n") }
+    end
+
     context "with a name that no target has" do
       before do
         described_class.new(%w[--target led]).run
