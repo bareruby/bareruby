@@ -31,6 +31,31 @@ RSpec.describe BareRuby::PluginLoader do
     end
   end
 
+  describe "#root" do
+    subject { described_class.new(kind).root(value) }
+
+    context "with the host binding" do
+      let(:kind) { :binding }
+      let(:value) { "host" }
+
+      it { is_expected.to eq(File.expand_path("../../binding/host", __dir__)) }
+    end
+
+    context "with a binding gem in the bundle" do
+      let(:kind) { :binding }
+      let(:value) { "example-first_sdk" }
+      let(:gem_name) { "bareruby-binding-example-first_sdk" }
+      let(:gemspec) { Gem::Specification.new(gem_name, "0.1.0") }
+
+      before do
+        allow(Gem).to receive(:loaded_specs).and_return(gem_name => gemspec)
+        allow(gemspec).to receive(:gem_dir).and_return("/gems/bareruby-binding-example-first_sdk-0.1.0")
+      end
+
+      it { is_expected.to eq("/gems/bareruby-binding-example-first_sdk-0.1.0") }
+    end
+  end
+
   describe "#load" do
     subject(:plugin) { described_class.new(kind).load(value) }
 

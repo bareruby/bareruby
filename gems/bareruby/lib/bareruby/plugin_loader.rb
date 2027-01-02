@@ -23,6 +23,12 @@ module BareRuby
       BUILT_IN[@kind].key?(value) || Gem.loaded_specs.key?(gem_name(value))
     end
 
+    def root(value)
+      return File.expand_path("../../#{@kind}/#{value}", __dir__) if BUILT_IN[@kind].key?(value)
+
+      Gem.loaded_specs[gem_name(value)].gem_dir
+    end
+
     def load(value)
       gem_name = gem_name(value)
       plugin = BUILT_IN.dig(@kind, value) || gem_plugin(gem_name)
