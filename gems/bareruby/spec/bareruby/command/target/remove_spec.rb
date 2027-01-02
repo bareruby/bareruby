@@ -195,5 +195,13 @@ RSpec.describe BareRuby::Command::Target::Remove do
 
       it { is_expected.to include(*directories) }
     end
+
+    context "with only one of the directories of the target" do
+      let(:directories) { %w[.bareruby/compile/blink] }
+
+      before { described_class.new(%w[--target blink]).run }
+
+      it { is_expected.to contain_exactly(".bareruby/compile") }
+    end
   end
 end
