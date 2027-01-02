@@ -19,7 +19,7 @@ module BareRuby
 
         def run
           target = parse_target
-          target["binding"] ||= default_binding(target["machine"]) if target["machine"]
+          target["binding"] ||= default_binding(target["machine"])
           check_items(target)
           AdapterLoader.new.load(target)
           target_file = TargetFile.new(Bundler.root)
@@ -38,12 +38,18 @@ module BareRuby
         end
 
         def default_binding(machine)
-          bindings = PluginLoader.new(:machine).load(machine).adapters.keys
+          loader = PluginLoader.new(:machine)
+          return unless loader.available?(machine)
+
+          bindings = loader.load(machine).adapters.keys
           bindings.first if bindings.one?
         end
 
         def check_items(target)
           missing = ITEMS.reject { |item| target[item] }
+          # Only the machine gem knows whether --binding can be left out. When the gem is not in the bundle,
+          # AdapterLoader reports the gem instead.
+          missing.delete("binding") if target["machine"] && !PluginLoader.new(:machine).available?(target["machine"])
           return if missing.empty?
 
           options = missing.map { |item| "--#{item.tr("_", "-")}" }

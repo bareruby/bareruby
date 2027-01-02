@@ -92,6 +92,50 @@ RSpec.describe BareRuby::Command::Target::Add do
 
       it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
     end
+
+    context "without --binding for a machine gem that is not in the bundle" do
+      let(:gem_names) { [] }
+      let(:argv) { %w[--name blink --machine example-board --app-root-file app/main.rb] }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the gem bareruby-machine-example-board is not in the bundle.
+        The target blink needs it for the machine example-board.
+        Add this line to Gemfile, then run `bundle install`:
+
+          gem "bareruby-machine-example-board"
+      TEXT
+
+      it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
+    context "with a binding gem that is not in the bundle" do
+      let(:gem_names) { ["bareruby-machine-example-board"] }
+      let(:machine_options) { %w[--machine example-board --binding example-first_sdk] }
+      let(:argv) { ["--name", "blink", *machine_options, "--app-root-file", "app/main.rb"] }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the gem bareruby-binding-example-first_sdk is not in the bundle.
+        The target blink needs it for the binding example-first_sdk.
+        Add this line to Gemfile, then run `bundle install`:
+
+          gem "bareruby-binding-example-first_sdk", "~> 0.1"
+      TEXT
+
+      it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
+    context "with a binding that the machine does not support" do
+      let(:gem_names) { ["bareruby-machine-example-board"] }
+      let(:machine_options) { %w[--machine example-board --binding example-third_sdk] }
+      let(:argv) { ["--name", "blink", *machine_options, "--app-root-file", "app/main.rb"] }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the machine example-board of the target blink does not support the binding example-third_sdk.
+        Bindings that the machine supports: example-first_sdk, example-second_sdk
+      TEXT
+
+      it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
+    end
   end
 
   describe "config/target.yml after #run" do
@@ -129,6 +173,32 @@ RSpec.describe BareRuby::Command::Target::Add do
 
       before do
         described_class.new(%w[--name simulator --machine host]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq("---\ntargets: []\n") }
+    end
+
+    context "with a binding gem that is not in the bundle" do
+      let(:gem_names) { ["bareruby-machine-example-board"] }
+      let(:machine_options) { %w[--machine example-board --binding example-first_sdk] }
+
+      before do
+        described_class.new(["--name", "blink", *machine_options, "--app-root-file", "app/main.rb"]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to eq("---\ntargets: []\n") }
+    end
+
+    context "with a binding that the machine does not support" do
+      let(:gem_names) { ["bareruby-machine-example-board"] }
+      let(:machine_options) { %w[--machine example-board --binding example-third_sdk] }
+
+      before do
+        described_class.new(["--name", "blink", *machine_options, "--app-root-file", "app/main.rb"]).run
       rescue BareRuby::Error
         nil
       end
