@@ -9,10 +9,11 @@ module BareRuby
     end
 
     def libraries
-      roots = library_gemspecs.map(&:gem_dir)
-      paths = roots.flat_map { |root| Dir.glob("library/**/*.rb", base: root) }.uniq
+      library_roots = library_gemspecs.map(&:gem_dir)
+      paths = library_roots.flat_map { |root| Dir.glob("library/**/*.rb", base: root) }.uniq
       paths.to_h do |path|
-        [path.delete_prefix("library/").delete_suffix(".rb"), roots.map { |root| File.join(root, path) }]
+        files = [*library_roots, *implementation_roots].map { |root| File.join(root, path) }
+        [path.delete_prefix("library/").delete_suffix(".rb"), files]
       end
     end
 
