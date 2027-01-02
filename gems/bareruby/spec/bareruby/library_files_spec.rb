@@ -15,6 +15,22 @@ RSpec.describe BareRuby::LibraryFiles do
     gemspecs.each { |gemspec| allow(gemspec).to receive(:gem_dir).and_return(File.join(gems_directory, gemspec.name)) }
   end
 
+  describe "#libraries" do
+    subject(:libraries) { described_class.new(target).libraries }
+
+    let(:target) { { "name" => "board", "machine" => "example-board", "binding" => "example-first_sdk" } }
+
+    before { $LOAD_PATH.unshift(*gem_names.map { |name| File.join(gems_directory, name, "lib") }) }
+
+    after { $LOAD_PATH.shift(gem_names.size) }
+
+    context "with a library gem in the bundle" do
+      let(:gem_names) { %w[bareruby-machine-example-board bareruby-binding-example-first_sdk example-devices] }
+
+      it { expect(libraries.keys).to contain_exactly("switch", "example/thermometer") }
+    end
+  end
+
   describe "#core_implementations" do
     subject { described_class.new(target).core_implementations }
 

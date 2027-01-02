@@ -8,6 +8,14 @@ module BareRuby
       @target = target
     end
 
+    def libraries
+      roots = library_gemspecs.map(&:gem_dir)
+      paths = roots.flat_map { |root| Dir.glob("library/**/*.rb", base: root) }.uniq
+      paths.to_h do |path|
+        [path.delete_prefix("library/").delete_suffix(".rb"), roots.map { |root| File.join(root, path) }]
+      end
+    end
+
     def core_implementations
       implementation_roots.flat_map do |root|
         # The order of Dir.glob alone would put kernel/clock.rb before kernel.rb.
@@ -16,6 +24,10 @@ module BareRuby
     end
 
     private
+
+    def library_gemspecs
+      Gem.loaded_specs.values.select { |gemspec| gemspec.metadata.key?("bareruby_library") }
+    end
 
     def implementation_roots
       [PluginLoader.new(:binding).root(@target["binding"]), PluginLoader.new(:machine).root(@target["machine"])]
