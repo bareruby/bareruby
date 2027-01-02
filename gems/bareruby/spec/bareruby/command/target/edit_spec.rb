@@ -256,5 +256,13 @@ RSpec.describe BareRuby::Command::Target::Edit do
 
       it { is_expected.to contain_exactly(".bareruby/compile", ".bareruby/build", "build") }
     end
+
+    context "with the directories of another target" do
+      let(:directories) { %w[.bareruby/compile/sensor .bareruby/build/sensor build/sensor] }
+
+      before { described_class.new(%w[--target blink --name fade]).run }
+
+      it { is_expected.to include(*directories) }
+    end
   end
 end
