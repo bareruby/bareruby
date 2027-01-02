@@ -64,5 +64,18 @@ RSpec.describe BareRuby::Binding::Host do
 
       it { expect { build }.to output(/#warning "check this program"/).to_stderr }
     end
+
+    context "without g++ in PATH" do
+      around do |example|
+        path = ENV.fetch("PATH")
+        ENV["PATH"] = directory
+        example.run
+        ENV["PATH"] = path
+      end
+
+      let(:main_source) { "int main() {}\n" }
+
+      it { expect { build }.to raise_error(BareRuby::Error, "the host binding needs g++, which was not found in PATH") }
+    end
   end
 end

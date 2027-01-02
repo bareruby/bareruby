@@ -16,6 +16,8 @@ module BareRuby
 
         $stderr.print messages
         [program]
+      rescue Errno::ENOENT
+        raise Error, "the host binding needs g++, which was not found in PATH"
       end
     end
   end
