@@ -248,5 +248,13 @@ RSpec.describe BareRuby::Command::Target::Edit do
 
       it { is_expected.to contain_exactly(".bareruby/compile", ".bareruby/build", "build") }
     end
+
+    context "with --app-root-file" do
+      let(:directories) { %w[.bareruby/compile/blink .bareruby/build/blink build/blink] }
+
+      before { described_class.new(%w[--target blink --app-root-file app/fade.rb]).run }
+
+      it { is_expected.to contain_exactly(".bareruby/compile", ".bareruby/build", "build") }
+    end
   end
 end
