@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
 require "bundler"
+require "optparse"
 require_relative "../adapter_loader"
 require_relative "../step/build"
 require_relative "../target_file"
+require_relative "../target_selection"
 
 module BareRuby
   module Command
@@ -13,10 +15,23 @@ module BareRuby
       end
 
       def run
-        TargetFile.new(Bundler.root).read.each { |target| build(target, AdapterLoader.new.load(target)) }
+        select_targets(parse_names).each { |target| build(target, AdapterLoader.new.load(target)) }
       end
 
       private
+
+      def parse_names
+        names = []
+        parser = OptionParser.new
+        parser.on("--target NAME") { |name| names << name }
+        parser.parse(@argv)
+        names
+      end
+
+      def select_targets(names)
+        targets = TargetFile.new(Bundler.root).read
+        names.empty? ? targets : TargetSelection.new(targets).select(names)
+      end
 
       def build(target, adapter)
         Step::Build.new(target, adapter).run.each do |path|

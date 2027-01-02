@@ -839,6 +839,12 @@ RSpec.describe "exe/bareruby" do
       it { expect(result.last.exitstatus).to eq(0) }
       it { expect { result }.to change { Dir.glob("build/*/*", base: directory) }.to(expected_programs) }
     end
+
+    context "with --target" do
+      let(:options) { %w[--target blink] }
+
+      it { expect { result }.to change { Dir.glob("build/*/*", base: directory) }.to(["build/blink/main"]) }
+    end
   end
 
   describe "the process of new without bundle exec" do
