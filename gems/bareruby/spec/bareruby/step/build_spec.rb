@@ -131,6 +131,20 @@ RSpec.describe BareRuby::Step::Build do
     end
   end
 
+  describe "the files in .bareruby/build/ after #run" do
+    subject { Dir.glob("**/*", base: File.join(root, ".bareruby/build")) }
+
+    context "with a file of the previous build" do
+      before do
+        FileUtils.mkdir_p(File.join(root, ".bareruby/build/blink"))
+        File.write(File.join(root, ".bareruby/build/blink/main.o"), "")
+        described_class.new(target, adapter).run
+      end
+
+      it { is_expected.to contain_exactly("blink", "blink/main.o") }
+    end
+  end
+
   describe "the files in app/ after #run" do
     subject { Dir.children(File.join(root, "app")) }
 
