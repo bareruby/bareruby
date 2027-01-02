@@ -21,5 +21,16 @@ RSpec.describe BareRuby::TargetSelection do
 
       it { is_expected.to match([blink, simulator]) }
     end
+
+    context "with names that no target has" do
+      let(:names) { %w[led blink motor led] }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        targets not found in config/target.yml: led, motor
+        Registered targets: simulator, blink, sensor
+      TEXT
+
+      it { expect { select }.to raise_error(BareRuby::Error, expected_text) }
+    end
   end
 end
