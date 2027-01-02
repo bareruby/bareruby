@@ -11,6 +11,7 @@
 - Exit with the status 130 and without a backtrace when users press Ctrl+C during a command
 - Create a `.gitignore` in the projects of `new`, which keeps the directories of generated files out of git
 - Delete the generated files of a target in `target edit` and `target remove`
+- Add the `build` command, which builds the programs of the targets from their compiled files and puts them in `build/`
 
 ## [0.1.0] - 2026-09-22
 
