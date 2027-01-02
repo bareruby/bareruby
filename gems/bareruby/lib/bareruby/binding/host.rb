@@ -1,11 +1,19 @@
 # frozen_string_literal: true
 
+require "open3"
 require_relative "base"
 
 module BareRuby
   module Binding
     class Host < Base
       def cxx_command(_adapter) = ["g++"]
+
+      def build(adapter, generated_sources:, native_sources:, include_directory:, work_directory:)
+        program = File.join(work_directory, "main")
+        command = [*cxx_command(adapter), "-O2", "-flto", "-I", include_directory, "-o", program]
+        Open3.capture2e(*command, *generated_sources, *native_sources)
+        [program]
+      end
     end
   end
 end
