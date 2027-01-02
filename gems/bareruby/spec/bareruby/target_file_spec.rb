@@ -49,6 +49,43 @@ RSpec.describe BareRuby::TargetFile do
 
       it { is_expected.to match([simulator.merge(simulator_program), blink.merge(blink_program)]) }
     end
+
+    context "without the file" do
+      let(:expected_text) { "config/target.yml was not found in #{root}" }
+
+      it { expect { targets }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
+    context "with an anchor and an alias" do
+      before { File.write(path, <<~YAML) }
+        targets:
+        - name: simulator
+          app_root_file: &program app/main.rb
+        - name: blink
+          app_root_file: *program
+      YAML
+
+      let(:expected_text) { <<~TEXT.chomp }
+        config/target.yml contains a YAML alias, which bareruby does not read.
+        Write the value itself in the place of each alias.
+      TEXT
+
+      it { expect { targets }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
+    context "with a syntax error of YAML" do
+      before { File.write(path, "targets: [\n") }
+
+      it { expect { targets }.to raise_error(BareRuby::Error, %r{\Aconfig/target\.yml cannot be read: .* at line 2}) }
+    end
+
+    context "with a value that YAML reads as a date" do
+      before { File.write(path, "targets:\n- name: 2027-01-02\n") }
+
+      let(:expected_text) { "config/target.yml cannot be read: Tried to load unspecified class: Date" }
+
+      it { expect { targets }.to raise_error(BareRuby::Error, expected_text) }
+    end
   end
 
   describe "config/target.yml after #write with the targets that #read returns" do

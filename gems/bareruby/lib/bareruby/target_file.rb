@@ -37,6 +37,15 @@ module BareRuby
 
     def load_document
       YAML.safe_load_file(File.join(@root, PATH))
+    rescue Errno::ENOENT
+      raise Error, "#{PATH} was not found in #{@root}"
+    rescue Psych::AliasesNotEnabled
+      raise Error, <<~TEXT.chomp
+        #{PATH} contains a YAML alias, which bareruby does not read.
+        Write the value itself in the place of each alias.
+      TEXT
+    rescue Psych::Exception => e
+      raise Error, "#{PATH} cannot be read: #{e.message}"
     end
   end
 end
