@@ -86,8 +86,11 @@ RSpec.describe "exe/bareruby" do
   end
 
   describe "the process of target add without bundle exec" do
-    subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, *options, chdir: app_directory) } }
+    subject(:result) do
+      Bundler.with_unbundled_env { Open3.capture2e(environment, *command, *options, chdir: app_directory) }
+    end
 
+    let(:environment) { {} }
     let(:executable) { File.join(gem_directory, "exe/bareruby") }
     let(:command) { [RbConfig.ruby, "-I", File.join(gem_directory, "lib"), executable, "target", "add"] }
     let(:directory) { Dir.mktmpdir }
@@ -133,6 +136,23 @@ RSpec.describe "exe/bareruby" do
 
       it { expect(result.first).to eq(expected_text) }
       it { expect(result.last.exitstatus).to eq(0) }
+      it { expect { result }.to change { File.read(target_file_path) }.to(expected_yaml) }
+    end
+
+    context "with a path that is not ASCII in the C locale" do
+      let(:environment) { { "LC_ALL" => "C" } }
+      let(:options) { %w[--name simulator --machine host --app-root-file app/光.rb] }
+
+      let(:expected_yaml) { <<~YAML }
+        ---
+        targets:
+        - name: simulator
+          machine: host
+          binding: host
+          app_root_file: app/光.rb
+          boards: []
+      YAML
+
       it { expect { result }.to change { File.read(target_file_path) }.to(expected_yaml) }
     end
 
@@ -305,8 +325,11 @@ RSpec.describe "exe/bareruby" do
   end
 
   describe "the process of target edit without bundle exec" do
-    subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, *options, chdir: app_directory) } }
+    subject(:result) do
+      Bundler.with_unbundled_env { Open3.capture2e(environment, *command, *options, chdir: app_directory) }
+    end
 
+    let(:environment) { {} }
     let(:executable) { File.join(gem_directory, "exe/bareruby") }
     let(:command) { [RbConfig.ruby, "-I", File.join(gem_directory, "lib"), executable, "target", "edit"] }
     let(:directory) { Dir.mktmpdir }
@@ -364,6 +387,22 @@ RSpec.describe "exe/bareruby" do
       it { expect(result.first).to eq(expected_text) }
       it { expect(result.last.exitstatus).to eq(0) }
       it { expect { result }.to change { File.read(target_file_path) }.to(expected_yaml) }
+    end
+
+    context "with a path that is not ASCII in the C locale" do
+      let(:environment) { { "LC_ALL" => "C" } }
+      let(:options) { %w[--target blink --app-root-file app/光.rb] }
+      let(:text) { <<~YAML }
+        ---
+        targets:
+        - name: blink
+          machine: host
+          binding: host
+          app_root_file: app/blink.rb
+          boards: []
+      YAML
+
+      it { expect { result }.to change { File.read(target_file_path) }.to(text.sub("app/blink.rb", "app/光.rb")) }
     end
   end
 

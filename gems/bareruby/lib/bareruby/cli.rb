@@ -18,7 +18,8 @@ module BareRuby
     USAGE
 
     def initialize(argv)
-      @argv = argv
+      # In the C locale, Ruby gives arguments outside ASCII as binary data, which YAML.dump writes as !binary.
+      @argv = argv.map { |arg| arg.encoding == Encoding::BINARY ? arg.dup.force_encoding(Encoding::UTF_8) : arg }
     end
 
     def run
