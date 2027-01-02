@@ -708,6 +708,73 @@ RSpec.describe "exe/bareruby" do
     end
   end
 
+  describe "the process with Ctrl+C during a question in a terminal" do
+    subject(:result) do
+      Bundler.with_unbundled_env do
+        PseudoTerminal.capture2e_with_interrupt(*command, *argv, question:, stdin_data:, chdir: directory)
+      end
+    end
+
+    let(:command) { [RbConfig.ruby, "-I", File.join(gem_directory, "lib"), File.join(gem_directory, "exe/bareruby")] }
+    let(:directory) { Dir.mktmpdir }
+    let(:target_file_path) { File.join(directory, "config/target.yml") }
+    let(:gemfile) { <<~RUBY }
+      source "https://rubygems.org"
+
+      gem "bareruby", path: "#{gem_directory}"
+      gem "bareruby-compiler", path: "#{File.expand_path("../bareruby-compiler", gem_directory)}"
+    RUBY
+    let(:text) { <<~YAML }
+      ---
+      targets:
+      - name: blink
+        machine: host
+        binding: host
+        app_root_file: app/blink.rb
+        boards: []
+    YAML
+
+    before do
+      FileUtils.mkdir_p(File.dirname(target_file_path))
+      File.write(File.join(directory, "Gemfile"), gemfile)
+      File.write(target_file_path, text)
+    end
+
+    after { FileUtils.remove_entry(directory) }
+
+    context "with target add and the answers to the questions before the last one" do
+      let(:argv) { %w[target add] }
+      let(:stdin_data) { "1\nsimulator\n" }
+      let(:question) { "File to run [app/main.rb]: " }
+
+      let(:expected_text) { <<~TEXT }
+        Which machine do you use?
+          1. host (try without a board)
+        Enter a number: Name of the target: File to run [app/main.rb]:#{" "}
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(130) }
+      it { expect { result }.not_to(change { File.read(target_file_path) }) }
+    end
+
+    context "with target edit and the answers to the questions before the last one" do
+      let(:argv) { %w[target edit] }
+      let(:stdin_data) { "1\nfade\n" }
+      let(:question) { "File to run [app/blink.rb]: " }
+
+      it { expect { result }.not_to(change { File.read(target_file_path) }) }
+    end
+
+    context "with target remove" do
+      let(:argv) { %w[target remove] }
+      let(:stdin_data) { "" }
+      let(:question) { "Enter a number: " }
+
+      it { expect { result }.not_to(change { File.read(target_file_path) }) }
+    end
+  end
+
   describe "the process of new without bundle exec" do
     subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, chdir: directory) } }
 

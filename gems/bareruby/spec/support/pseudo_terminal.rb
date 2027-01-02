@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
+require "expect"
 require "io/console"
 require "pty"
 
 module PseudoTerminal
+  CTRL_C = "\x03"
   CTRL_D = "\x04"
 
   # Runs a command as Open3.capture2e does, with a pseudo terminal in the place of the pipes.
@@ -18,6 +20,21 @@ module PseudoTerminal
       output = read_until_closed(terminal)
       [output.gsub("\r\n", "\n"), Process.wait2(pid).last]
     end
+  end
+
+  # Runs a command as capture2e does, and presses Ctrl+C when the command has printed the question.
+  # PTY.spawn is used because Ctrl+C sends SIGINT only to processes whose controlling terminal is the pseudo terminal.
+  def self.capture2e_with_interrupt(*command, question:, stdin_data: "", **)
+    command_output, command_input, pid = PTY.spawn(*command, **)
+    command_input.echo = false
+    command_input.write(stdin_data)
+    output = command_output.expect(question, 10).first
+    command_input.write(CTRL_C)
+    output << read_until_closed(command_output)
+    [output.gsub("\r\n", "\n"), Process.wait2(pid).last]
+  ensure
+    command_output.close
+    command_input.close
   end
 
   def self.read_until_closed(terminal)
