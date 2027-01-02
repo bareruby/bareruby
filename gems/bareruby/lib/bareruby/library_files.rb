@@ -13,7 +13,7 @@ module BareRuby
       paths = library_roots.flat_map { |root| Dir.glob("library/**/*.rb", base: root) }.uniq
       paths.to_h do |path|
         files = [*library_roots, *implementation_roots].map { |root| File.join(root, path) }
-        [path.delete_prefix("library/").delete_suffix(".rb"), files]
+        [path.delete_prefix("library/").delete_suffix(".rb"), files.select { |file| File.exist?(file) }]
       end
     end
 

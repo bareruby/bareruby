@@ -28,11 +28,13 @@ RSpec.describe BareRuby::LibraryFiles do
       let(:gem_names) { %w[bareruby-machine-example-board bareruby-binding-example-first_sdk example-devices] }
 
       let(:library_path) { File.join(gems_directory, "example-devices/library/switch.rb") }
+      let(:library_only_path) { File.join(gems_directory, "example-devices/library/example/thermometer.rb") }
       let(:binding_path) { File.join(binding_directory, "library/switch.rb") }
       let(:machine_path) { File.join(machine_directory, "library/switch.rb") }
 
       it { expect(libraries.keys).to contain_exactly("switch", "example/thermometer") }
       it { expect(libraries["switch"]).to match([library_path, binding_path, machine_path]) }
+      it { expect(libraries["example/thermometer"]).to match([library_only_path]) }
     end
   end
 
