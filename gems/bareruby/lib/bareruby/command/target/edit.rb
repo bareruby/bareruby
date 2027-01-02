@@ -31,6 +31,7 @@ module BareRuby
           values = {}
           parser = OptionParser.new
           parser.on("--target NAME") { |name| names << name }
+          parser.on("--name VALUE") { |value| values["name"] = value }
           parser.on("--app-root-file VALUE") { |value| values["app_root_file"] = value }
           parser.parse(@argv)
           [names, values]

@@ -62,6 +62,24 @@ RSpec.describe BareRuby::Command::Target::Edit do
 
       it { expect { run }.to output(expected_text).to_stdout }
     end
+
+    context "with --name and --app-root-file" do
+      let(:argv) { %w[--target blink --name fade --app-root-file app/fade.rb] }
+
+      let(:expected_text) { <<~TEXT }
+        Changed this target in config/target.yml:
+
+        - name: fade
+          note: on the shelf
+          machine: host
+          binding: host
+          app_root_file: app/fade.rb
+          boards:
+          - blink_01
+      TEXT
+
+      it { expect { run }.to output(expected_text).to_stdout }
+    end
   end
 
   describe "config/target.yml after #run" do
@@ -71,6 +89,12 @@ RSpec.describe BareRuby::Command::Target::Edit do
       before { described_class.new(%w[--target blink --app-root-file app/fade.rb]).run }
 
       it { is_expected.to eq(text.sub("app/blink.rb", "app/fade.rb")) }
+    end
+
+    context "with --name" do
+      before { described_class.new(%w[--target blink --name fade]).run }
+
+      it { is_expected.to eq(text.sub("name: blink", "name: fade")) }
     end
   end
 end
