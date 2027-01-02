@@ -33,4 +33,24 @@ RSpec.describe BareRuby::Machine::Adapter do
 
     it { is_expected.to equal(adapter) }
   end
+
+  describe "#cxx_command" do
+    subject { adapter.cxx_command }
+
+    let(:adapter) { described_class.new(machine:, binding:) }
+
+    before { allow(binding).to receive(:cxx_command) { |receiver| receiver } }
+
+    it { is_expected.to equal(adapter) }
+  end
+
+  describe "#build" do
+    subject { adapter.build(work_directory: "/blink/build") }
+
+    let(:adapter) { described_class.new(machine:, binding:) }
+
+    before { allow(binding).to receive(:build) { |*arguments, **options| [*arguments, options] } }
+
+    it { is_expected.to match([adapter, { work_directory: "/blink/build" }]) }
+  end
 end

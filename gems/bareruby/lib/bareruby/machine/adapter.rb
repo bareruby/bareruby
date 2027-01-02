@@ -12,6 +12,8 @@ module BareRuby
 
       def simulator? = false
       def install_tools = binding.install_tools(self)
+      def cxx_command = binding.cxx_command(self)
+      def build(...) = binding.build(self, ...)
     end
   end
 end
