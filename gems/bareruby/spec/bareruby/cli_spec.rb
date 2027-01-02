@@ -14,6 +14,7 @@ RSpec.describe BareRuby::CLI do
         new NAME         Create a project with a sample program that blinks an LED
         target add       Register a target: a machine, a binding, and a program to run on them
         target list      List the machines and the bindings that you can choose
+        target edit      Change the name or the program of a target
         target remove    Remove a target from config/target.yml
 
       Options:
@@ -92,6 +93,13 @@ RSpec.describe BareRuby::CLI do
 
       it { expect { run }.to output(expected_text).to_stdout }
       it { is_expected.to eq(0) }
+    end
+
+    context "with target edit and a missing option" do
+      let(:argv) { %w[target edit] }
+
+      it { expect { run }.to output("bareruby: specify the target to edit with --target NAME\n").to_stderr }
+      it { is_expected.to eq(1) }
     end
 
     context "with target remove and a missing option" do

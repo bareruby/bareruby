@@ -152,6 +152,69 @@ RSpec.describe "exe/bareruby" do
     end
   end
 
+  describe "the process of target edit without bundle exec" do
+    subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, *options, chdir: app_directory) } }
+
+    let(:executable) { File.join(gem_directory, "exe/bareruby") }
+    let(:command) { [RbConfig.ruby, "-I", File.join(gem_directory, "lib"), executable, "target", "edit"] }
+    let(:directory) { Dir.mktmpdir }
+    let(:app_directory) { File.join(directory, "app") }
+    let(:target_file_path) { File.join(directory, "config/target.yml") }
+    let(:gemfile) { <<~RUBY }
+      source "https://rubygems.org"
+
+      gem "bareruby", path: "#{gem_directory}"
+      gem "bareruby-compiler", path: "#{File.expand_path("../bareruby-compiler", gem_directory)}"
+    RUBY
+
+    before do
+      FileUtils.mkdir_p([app_directory, File.dirname(target_file_path)])
+      File.write(File.join(directory, "Gemfile"), gemfile)
+      File.write(target_file_path, text)
+    end
+
+    after { FileUtils.remove_entry(directory) }
+
+    context "with a target whose gems are not in the Gemfile" do
+      let(:options) { %w[--target blink --name fade --app-root-file app/fade.rb] }
+      let(:text) { <<~YAML }
+        ---
+        targets:
+        - name: blink
+          machine: example-board
+          binding: example-first_sdk
+          app_root_file: app/blink.rb
+          boards:
+          - blink_01
+      YAML
+
+      let(:expected_text) { <<~TEXT }
+        Changed this target in config/target.yml:
+
+        - name: fade
+          machine: example-board
+          binding: example-first_sdk
+          app_root_file: app/fade.rb
+          boards:
+          - blink_01
+      TEXT
+      let(:expected_yaml) { <<~YAML }
+        ---
+        targets:
+        - name: fade
+          machine: example-board
+          binding: example-first_sdk
+          app_root_file: app/fade.rb
+          boards:
+          - blink_01
+      YAML
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(0) }
+      it { expect { result }.to change { File.read(target_file_path) }.to(expected_yaml) }
+    end
+  end
+
   describe "the process of target remove without bundle exec" do
     subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, *options, chdir: app_directory) } }
 
