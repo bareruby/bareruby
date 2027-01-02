@@ -493,7 +493,7 @@ module BareRuby
                 in Prism::CallNode[receiver: Prism::ConstantReadNode[name: :Primitive], name: :native_const,
                                    arguments: Prism::ArgumentsNode[arguments: [constant_name, options]]]
                   native_constant(span(prism_node.location), constant_name, options)
-                in Prism::CallNode[receiver: nil, name: :require,
+                in Prism::CallNode[receiver: nil, name: :require | :require_relative,
                                    arguments: Prism::ArgumentsNode[arguments: [_]]] if top_level?(prism_node)
                   required_programs(prism_node)
                 else [node(prism_node)]
@@ -504,15 +504,26 @@ module BareRuby
 
               # The programs take the place of the call, since their statements run there.
               def required_programs(prism_call)
+                name = required_name(prism_call)
+                paths = prism_call.name == :require ? @source_reader.library_paths(name) : relative_paths(name)
+                fail_require(prism_call, "cannot load such file -- #{name}") unless paths
+
+                @source_reader.required_programs(paths)
+              end
+
+              def required_name(prism_call)
                 argument = prism_call.arguments.arguments.first
                 unless argument.is_a?(Prism::StringNode)
                   fail_require(prism_call, "the argument of #{prism_call.name} is not a string literal")
                 end
-                name = argument.unescaped
-                paths = @source_reader.library_paths(name)
-                fail_require(prism_call, "cannot load such file -- #{name}") unless paths
+                return argument.unescaped if prism_call.name == :require
 
-                @source_reader.required_programs(paths)
+                File.expand_path(argument.unescaped, File.dirname(@path))
+              end
+
+              def relative_paths(name)
+                path = name.end_with?(".rb") ? name : "#{name}.rb"
+                [path] if File.file?(path)
               end
 
               def fail_require(prism_call, message)
