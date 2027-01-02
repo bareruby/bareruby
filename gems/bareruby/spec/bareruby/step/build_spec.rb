@@ -57,6 +57,26 @@ RSpec.describe BareRuby::Step::Build do
     end
   end
 
+  describe "the files of Adapter#build after #run" do
+    subject(:paths) { described_class.new(target, adapter).run }
+
+    let(:work_directory) { File.join(root, ".bareruby/build/blink") }
+    let(:program) { File.join(work_directory, "main") }
+    let(:map) { File.join(work_directory, "main.map") }
+
+    before do
+      allow(adapter).to receive(:build) do
+        File.write(program, "the program", perm: 0o755)
+        File.write(map, "the map")
+        [program, map]
+      end
+    end
+
+    it { is_expected.to match([File.join(root, "build/blink/main"), File.join(root, "build/blink/main.map")]) }
+    it { expect(paths.map { File.read(it) }).to match(["the program", "the map"]) }
+    it { expect(paths.map { File.executable?(it) }).to match([true, false]) }
+  end
+
   describe "the arguments of Adapter#build in #run" do
     subject { arguments }
 

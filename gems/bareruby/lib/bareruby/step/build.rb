@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "bundler"
+require "fileutils"
 require "yaml"
 
 module BareRuby
@@ -11,12 +12,17 @@ module BareRuby
         @adapter = adapter
         @compile_directory = File.join(Bundler.root, ".bareruby/compile", @name)
         @work_directory = File.join(Bundler.root, ".bareruby/build", @name)
+        @artifact_directory = File.join(Bundler.root, "build", @name)
       end
 
       def run
         @adapter.install_tools
         check_manifest
-        build
+        FileUtils.mkdir_p(@work_directory)
+        artifacts = build
+        FileUtils.mkdir_p(@artifact_directory)
+        FileUtils.cp(artifacts, @artifact_directory)
+        artifacts.map { |path| File.join(@artifact_directory, File.basename(path)) }
       end
 
       private
