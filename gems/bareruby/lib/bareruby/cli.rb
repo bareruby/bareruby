@@ -18,6 +18,16 @@ module BareRuby
     end
 
     def run
+      run_command
+    rescue Error => e
+      # warn prints nothing when Ruby runs with -W0.
+      $stderr.print "bareruby: #{e.message}\n"
+      1
+    end
+
+    private
+
+    def run_command
       case @argv
       in ["--version" | "-v", *] then $stdout.puts "bareruby #{VERSION}"
       in [] | ["--help" | "-h", *] then $stdout.puts USAGE
@@ -29,8 +39,6 @@ module BareRuby
       end
       0
     end
-
-    private
 
     def list_targets(argv)
       set_up_bundle

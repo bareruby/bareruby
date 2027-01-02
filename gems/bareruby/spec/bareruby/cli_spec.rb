@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "bareruby/command/target/list"
+
 RSpec.describe BareRuby::CLI do
   describe "#run" do
     subject(:run) { described_class.new(argv).run }
@@ -70,6 +72,15 @@ RSpec.describe BareRuby::CLI do
 
       it { expect { run }.to output(expected_text).to_stdout }
       it { is_expected.to eq(0) }
+    end
+
+    context "when the command raises BareRuby::Error" do
+      let(:argv) { %w[target list] }
+
+      before { allow(BareRuby::Command::Target::List).to receive(:new).and_raise(BareRuby::Error, "the reason") }
+
+      it { expect { run }.to output("bareruby: the reason\n").to_stderr }
+      it { is_expected.to eq(1) }
     end
 
     context "with target and a command that does not exist" do
