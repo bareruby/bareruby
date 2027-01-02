@@ -11,7 +11,7 @@ module BareRuby
 
     def libraries
       gemspecs = library_gemspecs
-      gemspecs.each { |gemspec| require_plugin(gemspec.name) }
+      gemspecs.each { |gemspec| check_plugin(gemspec) }
       library_roots = gemspecs.map(&:gem_dir)
       roots = library_roots + implementation_roots
       paths = library_roots.flat_map { |root| Dir.glob("library/**/*.rb", base: root) }.uniq
@@ -38,10 +38,21 @@ module BareRuby
       gemspecs.select { |other| names.include?(other.name) }
     end
 
+    def check_plugin(gemspec)
+      require_plugin(gemspec.name)
+      find_class(gemspec.name, gemspec.metadata["bareruby_library"])
+    end
+
     def require_plugin(gem_name)
       require gem_name.tr("-", "/")
     rescue LoadError => e
       raise Error, "the gem #{gem_name} cannot be loaded: #{e.message}"
+    end
+
+    def find_class(gem_name, class_name)
+      Kernel.const_get(class_name)
+    rescue NameError
+      raise Error, "the gem #{gem_name} does not define #{class_name}"
     end
 
     def existing_files(roots, path)

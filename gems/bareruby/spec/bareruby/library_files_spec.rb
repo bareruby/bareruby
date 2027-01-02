@@ -61,6 +61,17 @@ RSpec.describe BareRuby::LibraryFiles do
       it { expect { libraries }.to raise_error(BareRuby::Error, expected_text) }
     end
 
+    context "when a library gem does not define the class in its metadata" do
+      let(:gem_names) { ["example-missing_class"] }
+      let(:target) { { "name" => "simulator", "machine" => "host", "binding" => "host" } }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the gem example-missing_class does not define Example::MissingClass::Plugin
+      TEXT
+
+      it { expect { libraries }.to raise_error(BareRuby::Error, expected_text) }
+    end
+
     context "when no library gem has the files that the binding gem and the machine gem implement" do
       let(:gem_names) { %w[bareruby-machine-example-board bareruby-binding-example-first_sdk] }
 
