@@ -30,6 +30,37 @@ RSpec.describe BareRuby::Command::New do
 
       it { expect { run }.to output(expected_text).to_stdout }
     end
+
+    context "with the name of a directory that exists" do
+      let(:argv) { ["blink"] }
+
+      before { Dir.mkdir("blink") }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "blink already exists") }
+    end
+
+    context "with the name of a file that exists" do
+      let(:argv) { ["blink"] }
+
+      before { File.write("blink", "") }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "blink already exists") }
+    end
+  end
+
+  describe "the paths in the directory after #run raises BareRuby::Error" do
+    subject { Dir.glob("**/*") }
+
+    context "with the name of a directory that exists" do
+      before do
+        Dir.mkdir("blink")
+        described_class.new(["blink"]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to match(["blink"]) }
+    end
   end
 
   describe "app/main.rb after #run" do

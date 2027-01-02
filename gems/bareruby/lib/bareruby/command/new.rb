@@ -41,6 +41,7 @@ module BareRuby
 
       def run
         name = @argv.first
+        create_directory(name)
         FILES.each { |path, content| write(File.join(name, path), content) }
         $stdout.puts <<~TEXT
 
@@ -52,6 +53,12 @@ module BareRuby
       end
 
       private
+
+      def create_directory(name)
+        Dir.mkdir(name)
+      rescue Errno::EEXIST
+        raise Error, "#{name} already exists"
+      end
 
       def write(path, content)
         FileUtils.mkdir_p(File.dirname(path))
