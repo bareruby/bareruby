@@ -15,7 +15,10 @@ module BareRuby
       end
 
       def run
-        select_targets(parse_names).each { |target| build(target, AdapterLoader.new.load(target)) }
+        targets = select_targets(parse_names)
+        # Every adapter is loaded before the first build so that a missing gem does not leave only some targets built.
+        adapters = targets.map { |target| AdapterLoader.new.load(target) }
+        targets.zip(adapters) { |target, adapter| build(target, adapter) }
       end
 
       private

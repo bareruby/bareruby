@@ -69,5 +69,25 @@ RSpec.describe BareRuby::Command::Build do
 
       it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
     end
+
+    context "with a target that is not compiled before a target whose gems are not in the bundle" do
+      let(:argv) { [] }
+      let(:text) { <<~YAML }
+        ---
+        targets:
+        - name: simulator
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+        - name: blink
+          machine: example-board
+          binding: example-first_sdk
+          app_root_file: app/blink.rb
+          boards: []
+      YAML
+
+      it { expect { run }.to raise_error(BareRuby::Error, /\Athe gem bareruby-machine-example-board is not in the bundle/) }
+    end
   end
 end
