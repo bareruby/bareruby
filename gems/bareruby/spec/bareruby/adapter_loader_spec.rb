@@ -93,6 +93,33 @@ RSpec.describe BareRuby::AdapterLoader do
         it { expect { adapter }.to raise_error(BareRuby::Error, expected_text) }
       end
 
+      context "when the target does not have a name and the machine gem is not in the bundle" do
+        let(:gem_names) { [] }
+        let(:target) { { "name" => nil, "machine" => "example-board", "binding" => nil } }
+
+        let(:expected_text) { <<~TEXT.chomp }
+          the gem bareruby-machine-example-board is not in the bundle.
+          The target needs it for the machine example-board.
+          Add this line to Gemfile, then run `bundle install`:
+
+            gem "bareruby-machine-example-board"
+        TEXT
+
+        it { expect { adapter }.to raise_error(BareRuby::Error, expected_text) }
+      end
+
+      context "when the target does not have a name and the machine does not support the binding" do
+        let(:gem_names) { ["bareruby-machine-example-board"] }
+        let(:target) { { "name" => nil, "machine" => "example-board", "binding" => "example-third_sdk" } }
+
+        let(:expected_text) { <<~TEXT.chomp }
+          the machine example-board of the target does not support the binding example-third_sdk.
+          Bindings that the machine supports: example-first_sdk, example-second_sdk
+        TEXT
+
+        it { expect { adapter }.to raise_error(BareRuby::Error, expected_text) }
+      end
+
       context "when the version of the binding gem is outside the requirement of the machine gem" do
         let(:gem_names) { %w[bareruby-machine-example-board bareruby-binding-example-first_sdk] }
         let(:metadata) { { "bareruby_binding" => "BareRuby::Binding::Example::FirstSDK::Plugin" } }
