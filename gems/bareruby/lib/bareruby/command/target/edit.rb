@@ -22,9 +22,8 @@ module BareRuby
           target_file = TargetFile.new(Bundler.root)
           targets = target_file.read
           target = select_target(names, targets, prompt)
-          target.merge!(values.empty? ? ask_values(target, prompt) : values)
-          target_file.write(targets)
-          $stdout.puts "Changed this target in #{TargetFile::PATH}:", "", YAML.dump([target]).delete_prefix("---\n")
+          values = ask_values(target, prompt) if values.empty?
+          change_target(target, values, targets, target_file)
         end
 
         private
@@ -70,6 +69,12 @@ module BareRuby
             "name" => prompt.ask("Name of the target", default: target["name"]),
             "app_root_file" => prompt.ask("File to run", default: target["app_root_file"])
           }
+        end
+
+        def change_target(target, values, targets, target_file)
+          target.merge!(values)
+          target_file.write(targets)
+          $stdout.puts "Changed this target in #{TargetFile::PATH}:", "", YAML.dump([target]).delete_prefix("---\n")
         end
       end
     end
