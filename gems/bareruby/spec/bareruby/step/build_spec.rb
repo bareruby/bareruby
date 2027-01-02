@@ -129,6 +129,17 @@ RSpec.describe BareRuby::Step::Build do
 
       it { is_expected.to contain_exactly("blink", "blink/old") }
     end
+
+    context "with an adapter that cannot build the program" do
+      before do
+        allow(adapter).to receive(:build).and_raise(BareRuby::Error, "the program has an error")
+        described_class.new(target, adapter).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to be_empty }
+    end
   end
 
   describe "the files in .bareruby/build/ after #run" do
