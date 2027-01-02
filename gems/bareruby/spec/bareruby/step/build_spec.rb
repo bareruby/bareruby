@@ -26,7 +26,7 @@ RSpec.describe BareRuby::Step::Build do
 
   before do
     allow(Bundler).to receive(:root).and_return(root)
-    allow(adapter).to receive(:install_tools)
+    allow(adapter).to receive_messages(install_tools: nil, build: [])
     FileUtils.mkdir_p(compile_directory)
     File.write(manifest_path, manifest)
   end
@@ -55,6 +55,25 @@ RSpec.describe BareRuby::Step::Build do
 
       it { expect { run }.to raise_error(BareRuby::Error, expected_text) }
     end
+  end
+
+  describe "the arguments of Adapter#build in #run" do
+    subject { arguments }
+
+    let(:arguments) { {} }
+
+    before do
+      allow(adapter).to receive(:build) do |**options|
+        arguments.update(options)
+        []
+      end
+      described_class.new(target, adapter).run
+    end
+
+    it { is_expected.to include(generated_sources: %w[main.cpp tasks.cpp].map { File.join(compile_directory, it) }) }
+    it { is_expected.to include(native_sources: [kernel_cpp, integer_cpp]) }
+    it { is_expected.to include(include_directory: compile_directory) }
+    it { is_expected.to include(work_directory: File.join(root, ".bareruby/build/blink")) }
   end
 
   describe "the files in build/ after #run" do
