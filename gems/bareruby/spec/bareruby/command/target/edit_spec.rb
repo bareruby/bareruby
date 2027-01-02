@@ -264,5 +264,17 @@ RSpec.describe BareRuby::Command::Target::Edit do
 
       it { is_expected.to include(*directories) }
     end
+
+    context "with --name of another target" do
+      let(:directories) { %w[.bareruby/compile/blink .bareruby/build/blink build/blink] }
+
+      before do
+        described_class.new(%w[--target blink --name sensor]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to include(*directories) }
+    end
   end
 end
