@@ -28,6 +28,11 @@ module BareRuby
       # warn prints nothing when Ruby runs with -W0.
       $stderr.print "bareruby: #{e.message}\n"
       1
+    rescue Interrupt
+      # Ctrl+C can leave the cursor on the line of a question, where the shell would continue with its prompt.
+      $stderr.puts
+      # Shells use 128 + the signal number for a process that a signal ended. SIGINT is 2.
+      130
     end
 
     private
