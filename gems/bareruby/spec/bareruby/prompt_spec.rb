@@ -30,4 +30,44 @@ RSpec.describe BareRuby::Prompt do
       it { is_expected.to eq("false") }
     end
   end
+
+  describe "#choose" do
+    subject { PseudoTerminal.capture2e(*command, stdin_data:).first }
+
+    let(:script) { <<~RUBY }
+      choices = [["host (try without a board)", "host"], ["example-board", "example-board"]]
+      answer = BareRuby::Prompt.new.choose("Which machine do you use?", choices)
+      puts "", "answer: \#{answer.inspect}"
+    RUBY
+    let(:question) { <<~TEXT.chomp }
+      Which machine do you use?
+        1. host (try without a board)
+        2. example-board
+      Enter a number:#{" "}
+    TEXT
+
+    context "with the number of a choice" do
+      let(:stdin_data) { "1\n" }
+
+      it { is_expected.to eq("#{question}\nanswer: \"host\"\n") }
+    end
+
+    context "with a number that no choice has before the number of a choice" do
+      let(:stdin_data) { "0\n3\n2\n" }
+
+      it { is_expected.to eq("#{question * 3}\nanswer: \"example-board\"\n") }
+    end
+
+    context "with the text of a choice before the number of a choice" do
+      let(:stdin_data) { "example-board\n2\n" }
+
+      it { is_expected.to eq("#{question * 2}\nanswer: \"example-board\"\n") }
+    end
+
+    context "with an empty line before the number of a choice" do
+      let(:stdin_data) { "\n2\n" }
+
+      it { is_expected.to eq("#{question * 2}\nanswer: \"example-board\"\n") }
+    end
+  end
 end
