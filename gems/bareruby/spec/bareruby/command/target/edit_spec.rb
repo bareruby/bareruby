@@ -276,5 +276,22 @@ RSpec.describe BareRuby::Command::Target::Edit do
 
       it { is_expected.to include(*directories) }
     end
+
+    context "with an empty name that a user wrote by hand" do
+      let(:text) { <<~YAML }
+        ---
+        targets:
+        - name: ""
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+      YAML
+      let(:directories) { %w[.bareruby/compile/sensor .bareruby/build/sensor build/sensor] }
+
+      before { described_class.new(["--target", "", "--name", "blink"]).run }
+
+      it { is_expected.to include(*directories) }
+    end
   end
 end
