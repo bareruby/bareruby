@@ -8,6 +8,18 @@ require_relative "../../support/cpp_compiler"
 RSpec.describe BareRuby::Compiler::Pipeline do
   include CppCompiler
 
+  describe "::CORE_FILES" do
+    subject { described_class::CORE_FILES }
+
+    let(:core_directory) { File.expand_path("../../../core", __dir__) }
+
+    context "with the files under core" do
+      let(:names) { Dir.glob("**/*.rb", base: core_directory) }
+
+      it { is_expected.to match_array(names) }
+    end
+  end
+
   describe "#run" do
     subject(:files) { described_class.new(**inputs).run.result }
 
@@ -24,28 +36,22 @@ RSpec.describe BareRuby::Compiler::Pipeline do
         y = x
       RUBY
 
+      let(:main_source) { files.fetch("main.cpp") }
+
       let(:expected_text) { <<~CPP }
-        #include <cstdint>
-        #include "nilable.hpp"
-
-        namespace BareRuby::aot {
-        struct Object {};
-        }
-
-        int main() {
-          ::BareRuby::aot::Object main_object{};
           {
-            ::BareRuby::aot::Object* self_1{&main_object};
-            ::BareRuby::Nilable<int32_t> x_2{};
-            int32_t y_3{};
-            x_2 = ::BareRuby::Nilable<int32_t>{};
-            x_2 = ::BareRuby::Nilable<int32_t>{true, 1};
-            y_3 = x_2.value;
+            ::BareRuby::aot::Object* self{&main_object};
+            ::BareRuby::Nilable<int32_t> x{};
+            int32_t y{};
+            x = ::BareRuby::Nilable<int32_t>{};
+            x = ::BareRuby::Nilable<int32_t>{true, 1};
+            y = x.value;
           }
         }
       CPP
 
-      it { expect(files.fetch("main.cpp")).to eq(expected_text) }
+      # The numbers after the names count the variables of core too.
+      it { expect(main_source.gsub(/_\d+/, "")).to end_with(expected_text) }
       it { expect(gxx_errors(files)).to be_empty }
     end
   end
