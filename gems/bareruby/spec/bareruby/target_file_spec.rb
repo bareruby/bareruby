@@ -146,6 +146,17 @@ RSpec.describe BareRuby::TargetFile do
 
       it { expect { targets }.to raise_error(BareRuby::Error, expected_text) }
     end
+
+    context "with two targets of the same name" do
+      before { File.write(path, "targets:\n- name: simulator\n- name: blink\n- name: simulator\n") }
+
+      let(:expected_text) { <<~TEXT.chomp }
+        the target name simulator is used by more than one target in config/target.yml.
+        Use a different name for each target, and fix the names in config/target.yml.
+      TEXT
+
+      it { expect { targets }.to raise_error(BareRuby::Error, expected_text) }
+    end
   end
 
   describe "config/target.yml after #write with the targets that #read returns" do

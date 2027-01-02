@@ -14,7 +14,9 @@ module BareRuby
     def read
       targets = load_document["targets"]
       # When a user deletes every target by hand, the value of targets can be empty instead of [].
-      check_names_in_file([*targets].map { |target| target["name"] })
+      names = [*targets].map { |target| target["name"] }
+      check_names_in_file(names)
+      check_duplicates_in_file(names)
       targets
     end
 
@@ -35,6 +37,14 @@ module BareRuby
           Fix the name in #{PATH}.
         TEXT
       end
+    end
+
+    def check_duplicates_in_file(names)
+      duplicate = names.find { |name| names.count(name) > 1 }
+      raise Error, <<~TEXT.chomp if duplicate
+        the target name #{duplicate} is used by more than one target in #{PATH}.
+        Use a different name for each target, and fix the names in #{PATH}.
+      TEXT
     end
 
     def check_names(names)
