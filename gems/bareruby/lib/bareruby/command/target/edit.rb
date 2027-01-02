@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "bundler"
+require "fileutils"
 require "optparse"
 require "yaml"
 require_relative "../../prompt"
@@ -22,9 +23,8 @@ module BareRuby
           target_file = TargetFile.new(Bundler.root)
           targets = target_file.read
           target = select_target(names, targets, prompt)
-          target.merge!(values.empty? ? ask_values(target, prompt) : values)
-          target_file.write(targets)
-          $stdout.puts "Changed this target in #{TargetFile::PATH}:", "", YAML.dump([target]).delete_prefix("---\n")
+          values = ask_values(target, prompt) if values.empty?
+          change_target(target, values, targets, target_file)
         end
 
         private
@@ -70,6 +70,22 @@ module BareRuby
             "name" => prompt.ask("Name of the target", default: target["name"]),
             "app_root_file" => prompt.ask("File to run", default: target["app_root_file"])
           }
+        end
+
+        def change_target(target, values, targets, target_file)
+          name = target["name"]
+          target.merge!(values)
+          target_file.write(targets)
+          $stdout.puts "Changed this target in #{TargetFile::PATH}:", "", YAML.dump([target]).delete_prefix("---\n")
+          remove_generated_files(name)
+        end
+
+        # Users can write any name by hand. This compares names instead of making paths from the name,
+        # because a path that contains a name such as "" or "../app" is not a directory of this target.
+        def remove_generated_files(name)
+          Dir.glob("{.bareruby/compile,.bareruby/build,build}/*", base: Bundler.root).each do |path|
+            FileUtils.rm_r(File.join(Bundler.root, path)) if File.basename(path) == name
+          end
         end
       end
     end

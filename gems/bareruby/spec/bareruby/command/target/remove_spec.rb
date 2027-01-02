@@ -171,4 +171,66 @@ RSpec.describe BareRuby::Command::Target::Remove do
       it { is_expected.to eq(text) }
     end
   end
+
+  describe "directories of generated files after #run" do
+    subject { Dir.glob("{.bareruby/*,build}{,/*}", base: root) }
+
+    before do
+      FileUtils.mkdir_p(directories.map { |directory| File.join(root, directory) })
+      directories.each { |directory| File.write(File.join(root, directory, "main.cpp"), "") }
+    end
+
+    context "with the directories of the target" do
+      let(:directories) { %w[.bareruby/compile/blink .bareruby/build/blink build/blink] }
+
+      before { described_class.new(%w[--target blink]).run }
+
+      it { is_expected.to contain_exactly(".bareruby/compile", ".bareruby/build", "build") }
+    end
+
+    context "with the directories of another target" do
+      let(:directories) { %w[.bareruby/compile/sensor .bareruby/build/sensor build/sensor] }
+
+      before { described_class.new(%w[--target blink]).run }
+
+      it { is_expected.to include(*directories) }
+    end
+
+    context "with only one of the directories of the target" do
+      let(:directories) { %w[.bareruby/compile/blink] }
+
+      before { described_class.new(%w[--target blink]).run }
+
+      it { is_expected.to contain_exactly(".bareruby/compile") }
+    end
+
+    context "with a name that no target has" do
+      let(:directories) { %w[.bareruby/compile/led .bareruby/build/led build/led] }
+
+      before do
+        described_class.new(%w[--target led]).run
+      rescue BareRuby::Error
+        nil
+      end
+
+      it { is_expected.to include(*directories) }
+    end
+
+    context "with an empty name that a user wrote by hand" do
+      let(:text) { <<~YAML }
+        ---
+        targets:
+        - name: ""
+          machine: host
+          binding: host
+          app_root_file: app/main.rb
+          boards: []
+      YAML
+      let(:directories) { %w[.bareruby/compile/sensor .bareruby/build/sensor build/sensor] }
+
+      before { described_class.new(["--target", ""]).run }
+
+      it { is_expected.to include(*directories) }
+    end
+  end
 end

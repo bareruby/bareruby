@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "bundler"
+require "fileutils"
 require "optparse"
 require "yaml"
 require_relative "../../prompt"
@@ -24,6 +25,7 @@ module BareRuby
           target = TargetSelection.new(targets).select([name]).first
           target_file.write(targets - [target])
           $stdout.puts "Removed this target from #{TargetFile::PATH}:", "", YAML.dump([target]).delete_prefix("---\n")
+          remove_generated_files(name)
         end
 
         private
@@ -50,6 +52,14 @@ module BareRuby
           TEXT
 
           prompt.choose("Which target do you remove?", names.map { |name| [name, name] })
+        end
+
+        # Users can write any name by hand. This compares names instead of making paths from the name,
+        # because a path that contains a name such as "" or "../app" is not a directory of this target.
+        def remove_generated_files(name)
+          Dir.glob("{.bareruby/compile,.bareruby/build,build}/*", base: Bundler.root).each do |path|
+            FileUtils.rm_r(File.join(Bundler.root, path)) if File.basename(path) == name
+          end
         end
       end
     end
