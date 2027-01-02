@@ -82,6 +82,17 @@ RSpec.describe BareRuby::LibraryFiles do
   describe "#core_implementations" do
     subject { described_class.new(target).core_implementations }
 
+    context "with a target of the host" do
+      let(:gem_names) { [] }
+      let(:target) { { "name" => "simulator", "machine" => "host", "binding" => "host" } }
+
+      let(:kernel_path) { File.expand_path("../../binding/host/core/object/kernel.rb", __dir__) }
+      let(:native_path) { File.expand_path("../../binding/host/core/object/kernel.cpp", __dir__) }
+
+      it { is_expected.to match([kernel_path]) }
+      it { expect(File).to exist(native_path) }
+    end
+
     context "with files for the core in the binding gem and the machine gem" do
       let(:gem_names) { %w[bareruby-machine-example-board bareruby-binding-example-first_sdk] }
       let(:target) { { "name" => "board", "machine" => "example-board", "binding" => "example-first_sdk" } }
