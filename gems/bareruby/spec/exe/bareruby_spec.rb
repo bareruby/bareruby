@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
+require "fileutils"
 require "open3"
+require "tmpdir"
 
 RSpec.describe "exe/bareruby" do
   let(:gem_directory) { File.expand_path("../..", __dir__) }
@@ -20,6 +22,38 @@ RSpec.describe "exe/bareruby" do
 
       it { expect(result.first).to eq(BareRuby::CLI::USAGE) }
       it { expect(result.last.exitstatus).to eq(1) }
+    end
+  end
+
+  describe "the process of target list without bundle exec" do
+    subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, chdir: directory) } }
+
+    let(:executable) { File.join(gem_directory, "exe/bareruby") }
+    let(:command) { [RbConfig.ruby, "-I", File.join(gem_directory, "lib"), executable, "target", "list"] }
+    let(:directory) { Dir.mktmpdir }
+
+    after { FileUtils.remove_entry(directory) }
+
+    context "with a machine gem in the Gemfile of the directory" do
+      let(:gemfile) { <<~RUBY }
+        source "https://rubygems.org"
+
+        gem "bareruby", path: "#{gem_directory}"
+        gem "bareruby-compiler", path: "#{File.expand_path("../bareruby-compiler", gem_directory)}"
+        gem "bareruby-machine-example-board", path: "#{gem_directory}/spec/fixtures/gems/bareruby-machine-example-board"
+      RUBY
+
+      before { File.write(File.join(directory, "Gemfile"), gemfile) }
+
+      let(:expected_text) { <<~TEXT }
+        MACHINE        BINDING
+        host           host
+        example-board  example-first_sdk
+        example-board  example-second_sdk
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(0) }
     end
   end
 

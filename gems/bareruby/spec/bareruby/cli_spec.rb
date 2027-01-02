@@ -7,6 +7,9 @@ RSpec.describe BareRuby::CLI do
     let(:usage) { <<~TEXT }
       Usage: bareruby COMMAND
 
+      Commands:
+        target list      List the machines and the bindings that you can choose
+
       Options:
         -h, --help       Show this message
         -v, --version    Show the version
@@ -55,6 +58,25 @@ RSpec.describe BareRuby::CLI do
 
       it { expect { run }.to output(usage).to_stdout }
       it { is_expected.to eq(0) }
+    end
+
+    context "with target list" do
+      let(:argv) { %w[target list] }
+
+      let(:expected_text) { <<~TEXT }
+        MACHINE  BINDING
+        host     host
+      TEXT
+
+      it { expect { run }.to output(expected_text).to_stdout }
+      it { is_expected.to eq(0) }
+    end
+
+    context "with target and a command that does not exist" do
+      let(:argv) { %w[target unknown] }
+
+      it { expect { run }.to output(usage).to_stderr }
+      it { is_expected.to eq(1) }
     end
 
     context "with a command that does not exist" do
