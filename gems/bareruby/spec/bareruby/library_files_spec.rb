@@ -28,5 +28,15 @@ RSpec.describe BareRuby::LibraryFiles do
 
       it { is_expected.to match([kernel_path, clock_path, integer_path]) }
     end
+
+    context "when the machine gem does not have the core directory" do
+      let(:gem_names) { %w[bareruby-machine-missing_class bareruby-binding-example-first_sdk] }
+      let(:target) { { "name" => "board", "machine" => "missing_class", "binding" => "example-first_sdk" } }
+
+      let(:kernel_path) { File.join(binding_directory, "core/object/kernel.rb") }
+      let(:clock_path) { File.join(binding_directory, "core/object/kernel/clock.rb") }
+
+      it { is_expected.to match([kernel_path, clock_path]) }
+    end
   end
 end
