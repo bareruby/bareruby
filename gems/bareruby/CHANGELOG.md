@@ -7,6 +7,7 @@
 - Add the `target remove` command, which removes a target from `config/target.yml`
 - Add the `target edit` command, which changes the name or the program of a target in `config/target.yml`
 - Let `target add`, `target edit`, and `target remove` ask questions in a terminal when options are missing
+- Write paths outside ASCII from the options of `target add` and `target edit` as they are in the C locale too
 
 ## [0.1.0] - 2026-09-22
 
