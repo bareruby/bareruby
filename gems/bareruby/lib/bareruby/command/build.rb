@@ -24,7 +24,9 @@ module BareRuby
         names = []
         parser = OptionParser.new
         parser.on("--target NAME") { |name| names << name }
-        parser.parse(@argv)
+        arguments = parser.parse(@argv)
+        raise Error, "invalid argument: #{arguments.join(" ")}" unless arguments.empty?
+
         names
       rescue OptionParser::ParseError => e
         raise Error, e.message

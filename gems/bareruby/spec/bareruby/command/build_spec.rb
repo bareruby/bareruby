@@ -39,5 +39,11 @@ RSpec.describe BareRuby::Command::Build do
 
       it { expect { run }.to raise_error(BareRuby::Error, "invalid option: --board") }
     end
+
+    context "with the name of a target without --target" do
+      let(:argv) { %w[blink] }
+
+      it { expect { run }.to raise_error(BareRuby::Error, "invalid argument: blink") }
+    end
   end
 end
