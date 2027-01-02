@@ -35,6 +35,51 @@ RSpec.describe BareRuby::AdapterLoader do
         it { expect(adapter.machine).to be_an_instance_of(BareRuby::Machine::Example::Board::Plugin) }
         it { expect(adapter.binding).to be_an_instance_of(BareRuby::Binding::Example::FirstSDK::Plugin) }
       end
+
+      context "when the machine gem is not in the bundle" do
+        let(:gem_names) { ["bareruby-binding-example-first_sdk"] }
+        let(:target) { { "name" => "board", "machine" => "example-board", "binding" => "example-first_sdk" } }
+
+        let(:expected_text) { <<~TEXT.chomp }
+          the gem bareruby-machine-example-board is not in the bundle.
+          The target board needs it for the machine example-board.
+          Add this line to Gemfile, then run `bundle install`:
+
+            gem "bareruby-machine-example-board"
+        TEXT
+
+        it { expect { adapter }.to raise_error(BareRuby::Error, expected_text) }
+      end
+
+      context "when the binding gem is not in the bundle and the machine gem requires a version of it" do
+        let(:gem_names) { ["bareruby-machine-example-board"] }
+        let(:target) { { "name" => "board", "machine" => "example-board", "binding" => "example-first_sdk" } }
+
+        let(:expected_text) { <<~TEXT.chomp }
+          the gem bareruby-binding-example-first_sdk is not in the bundle.
+          The target board needs it for the binding example-first_sdk.
+          Add this line to Gemfile, then run `bundle install`:
+
+            gem "bareruby-binding-example-first_sdk", "~> 0.1"
+        TEXT
+
+        it { expect { adapter }.to raise_error(BareRuby::Error, expected_text) }
+      end
+
+      context "when the binding gem is not in the bundle and the machine gem accepts every version of it" do
+        let(:gem_names) { ["bareruby-machine-example-board"] }
+        let(:target) { { "name" => "board", "machine" => "example-board", "binding" => "example-second_sdk" } }
+
+        let(:expected_text) { <<~TEXT.chomp }
+          the gem bareruby-binding-example-second_sdk is not in the bundle.
+          The target board needs it for the binding example-second_sdk.
+          Add this line to Gemfile, then run `bundle install`:
+
+            gem "bareruby-binding-example-second_sdk"
+        TEXT
+
+        it { expect { adapter }.to raise_error(BareRuby::Error, expected_text) }
+      end
     end
   end
 end
