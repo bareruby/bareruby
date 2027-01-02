@@ -14,6 +14,10 @@ module BareRuby
       load_document["targets"]
     end
 
+    def write(targets)
+      File.write(File.join(@root, PATH), YAML.dump(load_document.merge("targets" => targets)))
+    end
+
     private
 
     def load_document
