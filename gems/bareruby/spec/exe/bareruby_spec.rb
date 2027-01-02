@@ -84,6 +84,32 @@ RSpec.describe "exe/bareruby" do
     end
   end
 
+  describe "the process of new without bundle exec" do
+    subject(:result) { Bundler.with_unbundled_env { Open3.capture2e(*command, chdir: directory) } }
+
+    let(:executable) { File.join(gem_directory, "exe/bareruby") }
+    let(:command) { [RbConfig.ruby, "-I", File.join(gem_directory, "lib"), executable, "new", "blink"] }
+    let(:directory) { Dir.mktmpdir }
+
+    after { FileUtils.remove_entry(directory) }
+
+    context "without a Gemfile" do
+      let(:expected_text) { <<~TEXT }
+        Created blink/Gemfile
+        Created blink/app/main.rb
+        Created blink/config/target.yml
+
+        Next steps:
+          cd blink
+          bundle install
+          bareruby target add
+      TEXT
+
+      it { expect(result.first).to eq(expected_text) }
+      it { expect(result.last.exitstatus).to eq(0) }
+    end
+  end
+
   describe "the executables of the gemspec" do
     subject { Gem::Specification.load(File.join(gem_directory, "bareruby.gemspec")).executables }
 

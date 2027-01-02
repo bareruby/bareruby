@@ -6,6 +6,7 @@ module BareRuby
       Usage: bareruby COMMAND
 
       Commands:
+        new NAME         Create a project with a sample program that blinks an LED
         target list      List the machines and the bindings that you can choose
 
       Options:
@@ -31,6 +32,7 @@ module BareRuby
       case @argv
       in ["--version" | "-v", *] then $stdout.puts "bareruby #{VERSION}"
       in [] | ["--help" | "-h", *] then $stdout.puts USAGE
+      in ["new", *argv] then create_project(argv)
       in ["target", "list", *argv] then list_targets(argv)
       else
         # warn prints nothing when Ruby runs with -W0.
@@ -38,6 +40,11 @@ module BareRuby
         return 1
       end
       0
+    end
+
+    def create_project(argv)
+      require_relative "command/new"
+      Command::New.new(argv).run
     end
 
     def list_targets(argv)
